@@ -1,0 +1,23 @@
+# Xcode and Swift Package Manager
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Release output and signing material never live in the repo
+*.dmg
+*.xcarchive
+*.p12
+*.cer
+*.mobileprovision
+.env
+.env.*
+!.env.example
+
+# Local scratch
+/.tmp/
+.DS_Store
