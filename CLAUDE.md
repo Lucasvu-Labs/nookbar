@@ -1,0 +1,12 @@
+# furl
+
+Furl is a native macOS menu bar manager: it hides, shows and arranges other apps' menu bar icons, keeps the hidden ones in a secondary bar, and adds quick search, hotkeys, rules and menu bar styling. Root `../CLAUDE.md` is the workspace policy; this file adds what is specific here. Decisions: [DECISIONS.md](DECISIONS.md). Specs go in `docs/specs/` (none yet).
+
+## Stack
+- Swift, with AppKit for status items, the secondary bar, event handling and Accessibility, and SwiftUI for settings and onboarding. macOS 14 and later, signed with Developer ID, notarized and shipped outside the Mac App Store without the App Sandbox (ADR-FURL-2026-10-21-001).
+- No server, database, sign-in, port or deploy entry, so the workspace's Next.js, Drizzle, SSO and deploy rules do not apply here.
+- Not scaffolded yet: the Xcode project, test targets and CI come with the first implementation plan.
+
+## Rules
+- Build from the spec, never from Bartender: no Bartender code, decompiled pseudocode, interface text, images or names in this repo, and no source copied from Ice (GPL-3.0) unless the owner first chooses GPL-3.0 for Furl (ADR-FURL-2026-10-21-002).
+- Keep private macOS calls (window-server and private status bar selectors) behind one adapter with a public-API fallback, and list each one in the spec: any macOS release can change them.
