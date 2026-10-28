@@ -8,7 +8,7 @@ Generated index of workspace-wide (`FURL`) rules. Read it before changing code i
 
 | ID | Scope | Rule |
 | --- | --- | --- |
-| [ADR-FURL-2026-10-28-001](decisions/ADR-FURL-2026-10-28-001-ai-config-from-agent-kit.md) | `CLAUDE.md`, `.agent-kit/**`, `.claude/**`, `.agents/**` | Keep only NookBar's identity here: `CLAUDE.md`, `.agent-kit/project.json` and any NookBar-only skill. Shared policy, skills, roles, guard and tools come from the agent kit; never copy them in or add Codex, Copilot, Kiro or Gemini CLI files. |
+| [ADR-FURL-2026-10-28-002](decisions/ADR-FURL-2026-10-28-002-ai-config-from-agent-kit-with-codex.md) | `CLAUDE.md`, `.agent-kit/**`, `.claude/**`, `.agents/**`, `.codex/**` | Keep only NookBar's identity here: `CLAUDE.md`, `.agent-kit/project.json` and any NookBar-only skill. The agent kit serves Claude Code, Antigravity and Codex; never copy it in or add a project `.codex/`, Copilot, Kiro or Gemini CLI files. |
 
 ## Proposed (not binding)
 
@@ -16,6 +16,12 @@ Generated index of workspace-wide (`FURL`) rules. Read it before changing code i
 | --- | --- | --- |
 | [ADR-FURL-2026-10-21-001](decisions/ADR-FURL-2026-10-21-001-native-swift-app-outside-app-store.md) | `*` | Build NookBar in Swift: AppKit for status items, the secondary bar, events and Accessibility; SwiftUI for settings. Support macOS 14 and later. Sign with Developer ID, notarize, and ship outside the Mac App Store without the App Sandbox. |
 | [ADR-FURL-2026-10-21-002](decisions/ADR-FURL-2026-10-21-002-original-architecture-policy.md) | `*` | Write NookBar only from docs/specs and Apple's documentation. Never copy proprietary third-party code, reference logic, interface strings, artwork or identifiers, and never copy copyleft source into the repository. |
+
+## Not in force
+
+| ID | Status | Rule |
+| --- | --- | --- |
+| [ADR-FURL-2026-10-28-001](decisions/ADR-FURL-2026-10-28-001-ai-config-from-agent-kit.md) | superseded by [ADR-FURL-2026-10-28-002](decisions/ADR-FURL-2026-10-28-002-ai-config-from-agent-kit-with-codex.md) | Keep only NookBar's identity here: `CLAUDE.md`, `.agent-kit/project.json` and any NookBar-only skill. Shared policy, skills, roles, guard and tools come from the agent kit; never copy them in or add Codex, Copilot, Kiro or Gemini CLI files. |
 
 ## Repository indexes
 

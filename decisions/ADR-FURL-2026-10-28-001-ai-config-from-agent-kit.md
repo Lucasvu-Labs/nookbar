@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-10-28-001
-status: accepted
+status: superseded
 date: 2026-10-28
 decision-makers: [owner]
 scope: ["CLAUDE.md", ".agent-kit/**", ".claude/**", ".agents/**"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-10-28-002
 refs: ["plan v1 approved 2026-10-27: agent-kit for the whole machine, phase P5", SPEC-KIT-2026-10-28-003, "agent-kit decisions: kit constitution and project identity contract"]
 ---
 
