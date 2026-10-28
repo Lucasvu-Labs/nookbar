@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "project": {
+    "id": "furl",
+    "name": "Furl",
+    "title": "Furl: native macOS menu bar manager",
+    "layout": "single",
+    "family": "personal",
+    "identity": "CLAUDE.md",
+    "locale": "vi"
+  },
+  "commands": {
+    "test": "make test",
+    "lint": "make lint",
+    "format": "make format",
+    "build": "make release",
+    "dev": "make run"
+  },
+  "decisions": {
+    "enabled": true,
+    "rootCode": "FURL",
+    "dir": "decisions"
+  },
+  "search": {
+    "exclude": [".git", "build", "DerivedData", ".build", ".swiftpm", ".tmp", "docs/reference"]
+  },
+  "git": {
+    "integration": "develop",
+    "release": "main"
+  }
+}

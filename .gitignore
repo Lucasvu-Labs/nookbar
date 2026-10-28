@@ -21,3 +21,6 @@ xcuserdata/
 # Local scratch
 /.tmp/
 .DS_Store
+
+# Agent kit: task reports stay local
+/docs/task-report/
