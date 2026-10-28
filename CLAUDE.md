@@ -1,10 +1,10 @@
 # furl
 
-NookBar is a native macOS menu bar manager: it hides, shows and arranges other apps' menu bar icons, keeps the hidden ones in a secondary bar, and adds quick search, hotkeys, rules and menu bar styling. Root `../CLAUDE.md` is the workspace policy; this file adds what is specific here. Decisions: [DECISIONS.md](DECISIONS.md). Specs go in `docs/specs/` (none yet).
+NookBar is a native macOS menu bar manager: it hides, shows and arranges other apps' menu bar icons, keeps the hidden ones in a secondary bar, and adds quick search, hotkeys, rules and menu bar styling. This file is NookBar's identity on top of the owner's agent kit (shared policy, skills, roles, guard and tools); where it is stricter, it wins. Cloud and remote sessions have no kit: follow this file alone and say so. Decisions: [DECISIONS.md](DECISIONS.md). Specs go in `docs/specs/` (none yet).
 
 ## Stack
 - Swift, with AppKit for status items, the secondary bar, event handling and Accessibility, and SwiftUI for settings and onboarding. macOS 14 and later, signed with Developer ID, notarized and shipped outside the Mac App Store without the App Sandbox (ADR-FURL-2026-10-21-001).
-- No server, database, sign-in, port or deploy entry, so the workspace's Next.js, Drizzle, SSO and deploy rules do not apply here.
+- No server, database, sign-in, port or deploy entry.
 - Not scaffolded yet: the Xcode project, test targets and CI come with the first implementation plan.
 
 ## Rules
