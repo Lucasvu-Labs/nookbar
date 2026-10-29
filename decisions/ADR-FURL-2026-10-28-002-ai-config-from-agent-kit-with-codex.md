@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-10-28-002
-status: accepted
+status: superseded
 date: 2026-10-28
 decision-makers: [owner]
 scope: ["CLAUDE.md", ".agent-kit/**", ".claude/**", ".agents/**", ".codex/**"]
 supersedes: [ADR-FURL-2026-10-28-001]
-superseded-by:
+superseded-by: ADR-FURL-2026-10-29-001
 refs: ["owner request 2026-10-28: Codex as a third runtime", "owner option card 2026-10-28: Codex machine-wide, hlhv's text first, the other workspaces next", SPEC-KIT-2026-10-28-007, "agent kit 1.1.0: the kit's runtime record and its Codex host record", ADR-FURL-2026-10-28-001]
 ---
 
