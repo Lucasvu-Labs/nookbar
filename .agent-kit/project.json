@@ -6,7 +6,7 @@
     "title": "Furl: native macOS menu bar manager",
     "layout": "single",
     "family": "personal",
-    "identity": "CLAUDE.md",
+    "identity": "AGENTS.md",
     "locale": "vi"
   },
   "commands": {
@@ -19,7 +19,10 @@
   "decisions": {
     "enabled": true,
     "rootCode": "FURL",
-    "dir": "decisions"
+    "dir": "decisions",
+    "external": [
+      { "code": "WS", "dir": "../lucasvu-labs/decisions" }
+    ]
   },
   "search": {
     "exclude": [".git", "build", "DerivedData", ".build", ".swiftpm", ".tmp", "docs/reference"]
