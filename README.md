@@ -64,7 +64,7 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `NookBarScanner/` | XPC service that will run Accessibility scans outside the app |
 | `NookBarKit/` | Swift package: `NookBarCore`, `NookBarPlatform`, `NookBarUI`, `NookBarScannerInterface` and their tests |
 | `Config/` | Signing settings for local builds |
-| `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh` and the agent config check |
+| `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh`, and the agent config and decision checks |
 | `docs/architecture.md` | Modules, processes and the rules between them |
 | `docs/specs/` | The product spec, being rewritten |
 | `docs/reference/` | The first prototype and the earlier Xcode draft, kept for reading |
