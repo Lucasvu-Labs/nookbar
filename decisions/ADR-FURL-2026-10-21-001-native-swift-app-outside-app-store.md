@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-10-21-001
-status: proposed
+status: superseded
 date: 2026-10-21
 decision-makers: [owner]
 scope: ["*"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-03-002
 refs: ["owner request 2026-10-21: create a repo and name the project", "owner option-card answers 2026-10-21: whole-app spec detailed enough to build a new app, with a live observation run", docs/specs/nookbar-v1.md]
 ---
 
