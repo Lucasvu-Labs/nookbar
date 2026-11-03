@@ -1,0 +1,46 @@
+import Foundation
+import NookBarPlatform
+import Testing
+
+@Suite("Restart for a new language")
+struct AppRestarterTests {
+    @Test("a shell waits for this process for about 30 seconds at most, then opens a new copy of the bundle")
+    func command() throws {
+        let command = AppRestarter.command(
+            waitingFor: 4321,
+            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app")
+        )
+        #expect(command.executable.path == "/bin/sh")
+        #expect(command.arguments.first == "-c")
+        #expect(Array(command.arguments.suffix(2)) == ["4321", "/Applications/NookBar.app"])
+        let script = try #require(command.arguments.dropFirst().first)
+        #expect(script.contains("kill -0"))
+        #expect(script.contains("150"))
+        #expect(script.contains("/usr/bin/open -n"))
+    }
+
+    @Test("the shell opens the bundle only after the process has ended")
+    func waitsForTheProcess() throws {
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["1"]
+        try sleeper.run()
+        let start = ContinuousClock.now
+
+        // A bundle path that does not exist: `open` fails and starts nothing.
+        let command = AppRestarter.command(
+            waitingFor: sleeper.processIdentifier,
+            thenOpen: URL(fileURLWithPath: "/nonexistent/NookBar-\(UUID().uuidString).app")
+        )
+        let shell = Process()
+        shell.executableURL = command.executable
+        shell.arguments = command.arguments
+        shell.standardError = FileHandle.nullDevice
+        try shell.run()
+        shell.waitUntilExit()
+
+        #expect(ContinuousClock.now - start >= .milliseconds(800))
+        #expect(shell.terminationStatus != 0)
+        sleeper.waitUntilExit()
+    }
+}

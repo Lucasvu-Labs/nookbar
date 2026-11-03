@@ -1,0 +1,211 @@
+# Terminal and CI shortcuts around xcodebuild. NookBar.xcodeproj is the source of truth: open it in Xcode for day-to-day
+# work, and change targets, capabilities and signing there (ADR-FURL-2026-11-03-003).
+# macOS ships GNU Make 3.81, which has no .SHELLFLAGS: every recipe checks its own errors with && and exit.
+SHELL := /bin/bash
+
+# xcode-select may point at the Command Line Tools, which have no xcodebuild: use Xcode when it is installed.
+ifneq (,$(wildcard /Applications/Xcode.app/Contents/Developer))
+export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+endif
+
+PROJECT := NookBar.xcodeproj
+SCHEME := NookBar
+DERIVED_DATA := build/DerivedData
+# The arch keeps xcodebuild from picking a Rosetta destination on Apple silicon.
+DESTINATION := platform=macOS,arch=$(shell uname -m)
+XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA)
+BUILD_FLAGS ?=
+SOURCES := NookBar NookBarScanner NookBarKit
+INTERMEDIATES := $(DERIVED_DATA)/Build/Intermediates.noindex
+
+APP_ID := com.lucasvu-labs.nookbar
+CONFIG ?= Debug
+APP := $(DERIVED_DATA)/Build/Products/$(CONFIG)/NookBar.app
+SERVICE := $(APP)/Contents/XPCServices/NookBarScanner.xpc
+DEBUG_APP := $(DERIVED_DATA)/Build/Products/Debug/NookBar.app
+DATA_DIR := $(HOME)/Library/Application Support/$(APP_ID)
+LOG_PREDICATE := subsystem == "$(APP_ID)"
+LAST ?= 30m
+AGK ?= $(HOME)/.agent-kit/bin/agk
+
+.PHONY: help build release run run-fresh kill watch smoke snapshots test package-test test-one coverage lint format \
+	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
+	reset-permissions reset-data clean
+
+help:
+	@echo "Build and check"
+	@echo "  make build              Debug build of NookBar.app with NookBarScanner (Config/Signing.xcconfig signs it)"
+	@echo "  make release            Release build: universal, Hardened Runtime, ad hoc until a Developer ID team exists"
+	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
+	@echo "  make package-test       The same tests with SwiftPM alone, without building the app"
+	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
+	@echo "  make coverage           NookBarKit tests with a coverage report per file"
+	@echo "  make lint | format      swift-format: strict lint, or format in place"
+	@echo "  make strings            Add the interface strings of the last build to the String Catalogs"
+	@echo "  make strings-in-sync    Check that the String Catalogs hold every string in the code"
+	@echo "  make strings-check      strings-in-sync, then check that every entry has a reviewed Vietnamese translation"
+	@echo "  make ai-config-check    The agent configuration: .claude, .agents, .mcp.json, references, agk check"
+	@echo "  make check              lint, test, strings-check and ai-config-check: what to pass before a commit"
+	@echo "Run and debug"
+	@echo "  make run                Debug build, then open it"
+	@echo "  make run-fresh          Quit the Debug build and open it again; LANG=vi|en picks the language for this start,"
+	@echo "                          SECOND=1 starts it next to another copy (otherwise that copy opens its Settings)"
+	@echo "  make kill               Quit the Debug build (never another copy of NookBar)"
+	@echo "  make watch              Build and reopen the Debug build each time a source file is saved"
+	@echo "  make smoke              Open the Debug build and check its agent, single-copy, XPC, restart and quit behaviour"
+	@echo "  make snapshots          Draw the Settings window and list the menus in English and Vietnamese (build/snapshots)"
+	@echo "  make logs | logs-recent Stream NookBar's logs, or show the last 30 minutes (LAST=2h for more)"
+	@echo "  make sign-check         Who signed the app and NookBarScanner, and how (CONFIG=Release checks a release)"
+	@echo "  make bundle-tree        What the app bundle contains (CONFIG=Release)"
+	@echo "Reset (the owner runs these)"
+	@echo "  make reset-permissions  Forget NookBar's privacy permissions"
+	@echo "  make reset-data         Move NookBar's data folder and defaults to the Trash"
+	@echo "  make clean              Remove build/ and NookBarKit/.build"
+
+build:
+	$(XCODEBUILD) -destination '$(DESTINATION)' -configuration Debug build $(BUILD_FLAGS)
+
+# Universal (arm64 and x86_64), Hardened Runtime on, ad hoc until a Developer ID team exists.
+release:
+	$(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build
+
+test:
+	$(XCODEBUILD) -destination '$(DESTINATION)' test
+
+package-test:
+	swift test --package-path NookBarKit
+
+test-one:
+	@test -n "$(FILTER)" || { echo "usage: make test-one FILTER=CopyElection"; exit 2; }
+	swift test --package-path NookBarKit --filter "$(FILTER)"
+
+# SwiftPM builds one test bundle per test target; the report merges them.
+coverage:
+	swift test --package-path NookBarKit --enable-code-coverage
+	@bin="$$(swift build --package-path NookBarKit --show-bin-path)"; objects=""; \
+	for bundle in "$$bin"/*Tests.xctest; do objects="$$objects -object $$bundle/Contents/MacOS/$$(basename $$bundle .xctest)"; done; \
+	xcrun llvm-cov report $$objects -instr-profile "$$bin/codecov/default.profdata" \
+		-ignore-filename-regex '(/Tests/|/\.build/)' -show-region-summary=false -show-branch-summary=false
+
+lint:
+	xcrun swift-format lint --strict --recursive --parallel $(SOURCES)
+
+format:
+	xcrun swift-format format --in-place --recursive --parallel $(SOURCES)
+
+# Xcode adds new strings to the catalogs when you build in the IDE; a command line build only extracts them
+# (ADR-WS-2026-10-22-004). Translate the new keys after make strings; StringCatalogTests fails until they are reviewed.
+UI_CATALOG := NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings
+APP_CATALOG := NookBar/Localizable.xcstrings
+UI_STRINGS = $$(find $(INTERMEDIATES)/NookBarKit.build/Debug/NookBarUI-t.build -name '*.stringsdata')
+APP_STRINGS = $$(find $(INTERMEDIATES)/NookBar.build/Debug/NookBar.build -name '*.stringsdata')
+CATALOG_COPIES := build/strings-check
+
+strings: build
+	xcrun xcstringstool sync $(UI_CATALOG) --stringsdata $(UI_STRINGS)
+	xcrun xcstringstool sync $(APP_CATALOG) --stringsdata $(APP_STRINGS)
+
+# Syncing copies of the catalogs, named as the originals since the name is the table, changes nothing when every
+# string in the code is in a catalog. CI runs it after make test.
+strings-in-sync: build
+	@mkdir -p $(CATALOG_COPIES)/ui $(CATALOG_COPIES)/app
+	@cp $(UI_CATALOG) $(CATALOG_COPIES)/ui/ && cp $(APP_CATALOG) $(CATALOG_COPIES)/app/
+	@xcrun xcstringstool sync $(CATALOG_COPIES)/ui/Localizable.xcstrings --stringsdata $(UI_STRINGS)
+	@xcrun xcstringstool sync $(CATALOG_COPIES)/app/Localizable.xcstrings --stringsdata $(APP_STRINGS)
+	@cmp -s $(CATALOG_COPIES)/ui/Localizable.xcstrings $(UI_CATALOG) \
+		&& cmp -s $(CATALOG_COPIES)/app/Localizable.xcstrings $(APP_CATALOG) \
+		|| { echo "The String Catalogs do not match the code: run make strings, then translate the new keys."; exit 1; }
+	@echo "The String Catalogs match the code."
+
+strings-check: strings-in-sync
+	swift test --package-path NookBarKit --filter StringCatalogTests
+
+# The agent kit's own check runs where the kit is installed; CI has no kit and checks the repository's part only.
+ai-config-check:
+	@if [ -x "$(AGK)" ]; then "$(AGK)" check . && "$(AGK)" run decision-log check --strict; \
+	else echo "agent kit not installed: skipping agk check"; fi
+	python3 -I scripts/check_ai_config.py
+
+check: lint test strings-check ai-config-check
+
+run: build
+	open "$(DEBUG_APP)"
+
+# LANG is usually set by the shell (en_US.UTF-8), so only an explicit vi or en changes the language for this start.
+# One copy runs at a time (ADR-WS-2026-10-23-001): with another copy alive, the new one brings it forward and quits,
+# unless SECOND=1 starts it next to that copy.
+run-fresh: build kill
+	@running=""; for asn in $$(lsappinfo find bundleid=$(APP_ID)); do \
+		pid=$$(lsappinfo info -only pid "$$asn" | sed 's/.*=//'); kill -0 "$$pid" 2>/dev/null && running="$$running $$pid"; \
+	done; \
+	if [ -n "$$running" ] && [ -z "$(SECOND)" ]; then \
+		echo "NookBar already runs as process$$running: it opens its Settings and the new copy quits. Quit it first, or add SECOND=1."; \
+	fi
+	open -n "$(DEBUG_APP)" --args $(if $(filter vi en,$(LANG)),-AppleLanguages "($(LANG))") $(if $(SECOND),-NookBarSecondCopy YES)
+
+# Matches the Debug build however it was started, and waits for it to quit; NookBar quits cleanly on SIGTERM.
+kill:
+	@pkill -f "$(abspath $(DEBUG_APP))/Contents/MacOS/NookBar" && echo "Stopping the Debug build" || echo "The Debug build is not running"
+	@for attempt in 1 2 3 4 5 6 7 8 9 10; do \
+		pgrep -f "$(abspath $(DEBUG_APP))/Contents/MacOS/NookBar" >/dev/null || exit 0; sleep 0.5; \
+	done; echo "The Debug build is still running"; exit 1
+
+watch:
+	WATCH_APP="$(abspath $(DEBUG_APP))/Contents/MacOS/NookBar" scripts/watch.sh
+
+smoke: build
+	scripts/smoke.sh
+
+# Read build/snapshots/<lang>/*.png and *.txt to see the interface; the run checks that NookBar's defaults stay as they were.
+snapshots: build
+	scripts/snapshots.sh
+
+logs:
+	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'
+
+logs-recent:
+	log show --last $(LAST) --info --debug --style compact --predicate '$(LOG_PREDICATE)'
+
+# One line per value for the app and NookBarScanner: who signed it (Authority=<identity> or Signature=adhoc), its
+# signature flags and LSMinimumSystemVersion. CONFIG=Release also requires the Hardened Runtime and both architectures.
+sign-check:
+	@for part in "app=$(APP)" "service=$(SERVICE)"; do \
+		label="$${part%%=*}"; path="$${part#*=}"; \
+		info="$$(codesign --display --verbose=2 "$$path" 2>&1)"; \
+		authority="$$(sed -n 's/^Authority=//p' <<<"$$info" | head -n 1)"; \
+		if [ -n "$$authority" ]; then echo "$$label: Authority=$$authority"; \
+		elif grep -q '^Signature=adhoc' <<<"$$info"; then echo "$$label: Signature=adhoc"; \
+		else echo "$$label: not signed: $$path" >&2; exit 1; fi; \
+		echo "$$label: $$(grep -o 'flags=0x[0-9a-f]*([^)]*)' <<<"$$info" | head -n 1)"; \
+		echo "$$label: LSMinimumSystemVersion=$$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$$path/Contents/Info.plist")"; \
+	done
+	@codesign --verify --deep --strict "$(APP)"
+	@if [ "$(CONFIG)" = Release ]; then \
+		codesign --display --verbose=2 "$(APP)" 2>&1 | grep -q '^CodeDirectory.*flags=.*runtime' \
+			|| { echo "The Release app is not signed with the Hardened Runtime" >&2; exit 1; }; \
+		archs="$$(lipo -archs "$(APP)/Contents/MacOS/NookBar")"; \
+		for arch in arm64 x86_64; do \
+			grep -qw "$$arch" <<<"$$archs" || { echo "The Release app lacks $$arch ($$archs)" >&2; exit 1; }; \
+		done; \
+		echo "release: Hardened Runtime, $$archs"; \
+	fi
+
+bundle-tree:
+	@test -d "$(APP)" || { echo "No $(APP); run make build or make release first"; exit 2; }
+	@cd "$(dir $(APP))" && find NookBar.app -maxdepth 4 -not -path '*/_CodeSignature*' | sort
+
+reset-permissions:
+	tccutil reset All $(APP_ID)
+
+# Data goes to the Trash rather than being deleted, and the defaults are saved there before they are cleared.
+reset-data: kill
+	@if [ -d "$(DATA_DIR)" ]; then \
+		mv "$(DATA_DIR)" "$(HOME)/.Trash/$(APP_ID)-$$(date +%Y%m%d-%H%M%S)" && echo "Moved $(DATA_DIR) to the Trash"; \
+	else echo "No data folder at $(DATA_DIR)"; fi
+	@if defaults read $(APP_ID) >/dev/null 2>&1; then \
+		backup="$(HOME)/.Trash/$(APP_ID)-defaults-$$(date +%Y%m%d-%H%M%S).plist"; \
+		defaults export $(APP_ID) "$$backup" && defaults delete $(APP_ID) && echo "Saved the defaults to $$backup and cleared them"; \
+	else echo "No defaults for $(APP_ID)"; fi
+
+clean:
+	rm -rf build NookBarKit/.build
