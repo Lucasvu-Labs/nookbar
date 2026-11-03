@@ -4,4 +4,4 @@
 - CHANGELOG entries cite the records they follow, adding ", proposed" while a cited record is still proposed.
 - `ADR-WS-*` IDs are lucasvu-labs workspace rules in `../lucasvu-labs/decisions/`; they bind NookBar only as `AGENTS.md` "Workspace rules" restates them. Never copy them into `decisions/`.
 - `docs/reference/` is frozen and marked binary in `.gitattributes`, so the reference check skips the old draft's breadcrumbs; never update them.
-- Check and regenerate: `agk run decision-log check --strict` (`--update` rewrites `DECISIONS.md`); `make ai-config-check` runs the check where the kit is installed.
+- Check and regenerate: `agk run decision-log check --strict` (`--update` rewrites `DECISIONS.md`); `make ai-config-check` runs the check where the kit is installed, with `--strict` only when `../lucasvu-labs` and `../agent-kit` sit next to the repo (a clone or worktree elsewhere cannot read the WS and KIT records).
