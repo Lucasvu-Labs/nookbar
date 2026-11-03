@@ -1,0 +1,37 @@
+# nookbar
+
+NookBar is a native macOS menu bar manager: it hides, shows and arranges other apps' menu bar icons, keeps the hidden ones in a secondary bar, and adds quick search, hotkeys, rules and menu bar styling. This file is NookBar's identity on top of the owner's agent kit (shared policy, skills, roles, guard and tools); where it is stricter, it wins. Runtimes: Claude Code, Antigravity and Codex all load this file, Claude Code through `CLAUDE.md`, which imports it; never add `.codex/`, Copilot, Kiro or Gemini CLI files (ADR-FURL-2026-10-29-001). Cloud and remote sessions have no kit: follow this file alone and say so. Decisions: [DECISIONS.md](DECISIONS.md). Spec: [docs/specs/furl-v1.md](docs/specs/furl-v1.md).
+
+## Stack
+- Swift 6, with AppKit for status items, the secondary bar, event handling and Accessibility, and SwiftUI for settings and onboarding. macOS 14 and later, signed with Developer ID, notarized and shipped outside the Mac App Store without the App Sandbox (ADR-FURL-2026-10-21-001).
+- `NookBar.xcodeproj` is the source of truth: a thin app target, an XPC service and the local `NookBarKit` package (ADR-WS-2026-10-22-001). Bundle ID `com.lucasvu-labs.nookbar` (ADR-WS-2026-10-22-002).
+- No server, database, sign-in, port or deploy entry.
+
+## Layout
+- `NookBar/`: the app target. `AppDelegate.swift` is the entry point; `NookBarRuntime.swift` is the composition root and the only place that wires NookBarPlatform and NookBarStorage into NookBarUI; `NookBarScripting.swift` and `NookBar.sdef` hold the AppleScript commands and `NookBarIntents.swift` the Shortcuts actions and the Focus filter (ADR-FURL-2026-10-22-004). Info.plist keys are build settings (NookBar is an `LSUIElement` agent) plus `Info.plist` for the `nookbar` and `furl` URL schemes, AppleScript and the usage descriptions; the folder also holds `NookBar.entitlements`, `Assets.xcassets` (accent colour, the template `MenuBarIcon`), `Localizable.xcstrings` and `InfoPlist.xcstrings`.
+- `NookBarScanner/`: XPC service embedded in `Contents/XPCServices`, so Accessibility scans that hang cannot freeze the app (spec section 4.3).
+- `NookBarKit/`: local Swift package.
+  - `NookBarCore`: domain values, pure rules (zones, arrangement planning, rules and leases, profiles, styles, fuzzy search, `nookbar://` and `furl://` links) and the ports other modules implement. Foundation, plus CoreGraphics for geometry types.
+  - `NookBarStorage`: settings, profiles, rules, spacers and groups, the rule log and the crash marker as JSON in `~/Library/Application Support/com.lucasvu-labs.nookbar`.
+  - `NookBarPlatform`: macOS adapters behind those ports (window server and Accessibility reading, ⌘-drag moves, click delegation, ScreenCaptureKit pictures, pointer monitor, Carbon hotkeys, rule event sources, approvals for shell-command rules with their key in the keychain, spacing preferences, permissions, the scanner's XPC client) and logging (`FurlLog`).
+  - `NookBarUI`: the status items and zones (`MenuBarController`), `FurlModel`, rules, the secondary bar, Quick Search, the style overlay and Settings, built against NookBarCore only. Strings in `Resources/Localizable.xcstrings`.
+  - `NookBarScannerInterface`: the XPC contract shared by the app and NookBarScanner, and the Accessibility reader both use.
+- `docs/specs/` is the spec, `docs/reference/` the first prototype (reading only, see its README), `docs/brand/` the logo files.
+
+## Commands
+- Open `NookBar.xcodeproj` and run the NookBar scheme, or `make run`.
+- `make test` runs the NookBarKit tests through the scheme, as CI does; `make package-test`, `make test-one FILTER=…` and `make coverage` use SwiftPM alone. `make lint` and `make format` use the toolchain's swift-format with `.swift-format`. `make release` builds the universal Release app.
+- Debugging: `make logs` / `logs-recent`, `make url URL=nookbar://…` (for example `nookbar://settings?section=rules`), `make kill` (only the Debug build; NookBar quits cleanly on SIGTERM), `make run-fresh LANG=vi` (`SECOND=1` starts it next to another copy), `make sign-check`, `make bundle-tree`. `make reset-data` moves NookBar's data to the Trash and saves its defaults there first; `make reset-permissions` and `make reset-positions` reset its permissions and where its own items sit.
+- A command-line build only extracts strings; `make strings` adds them to both String Catalogs, then translate the new keys. `make strings-check` checks that the catalogs match the code and that every entry has a reviewed Vietnamese translation; CI runs both checks.
+- Targets, capabilities and signing change in Xcode; review the `project.pbxproj` diff that comes with them.
+
+## Rules
+- Build strictly from the specification and official Apple documentation: no third-party proprietary code, unauthorized reference logic, interface text, images or proprietary names in this repo, and no third-party copyleft source code (ADR-FURL-2026-10-21-002). The prototype in `docs/reference/` explains intent; new code does not copy from it.
+- Keep private macOS calls (window-server and private status bar selectors) behind one adapter in NookBarPlatform with a public-API fallback, and list each one in the spec: any macOS release can change them. On macOS 27 (`MenuBarAgent`), `SystemStatusItemConcealer` in `NookBarPlatform` loads `MenuBarClientCore` (`MBAssessmentModeConfiguration` and `MBAssessmentModeAssertion`) behind `StatusItemConcealing`, falling back to `NSStatusItem` divider expansion when `MenuBarClientCore` is absent.
+- Since macOS 26 Control Center owns every status item window: never tell items apart by process, and never save a layout while items are known only by position (ADR-FURL-2026-10-22-003, proposed). NookBar's synthetic events carry the tag `0x4655524C`; keep it on every event NookBar posts.
+- NookBar must never leave an item out of view: quitting removes its items, and after a crash it starts with every zone shown.
+- One copy runs at a time: `AppDelegate.main()` calls `FurlRuntime.handOverIfAnotherCopyRuns()` before anything else, and a copy that finds an earlier one alive brings it forward and quits; the running copy then sends itself the reopen Apple event, which opens Settings as a second open from Finder does (ADR-WS-2026-10-23-001). Keep that call first; only Debug builds skip it, with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`).
+- A shell-command rule runs only with an approval that `CommandApprovals` verifies for its exact command, and only through `ShellScriptRunner` as `zsh -f` with a fixed environment. Approve only a command the user typed in the editor (`RulesController.saveEdited`) or read whole in the Approve sheet (`approve`), never in `save` or the on/off toggle (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006).
+- Put code in the module of its layer. NookBarUI never imports NookBarPlatform; it gets adapters through NookBarCore protocols from the composition root.
+- Interface text is English in code with `bundle: .module`, and its Vietnamese translation, marked reviewed (`translated`), goes into the module's String Catalog in the same change. The user picks the language in Settings › General; NookBar keeps it as `AppleLanguages` in its own defaults and applies it on restart (ADR-WS-2026-10-22-004).
+- Local builds are signed to run locally. Set the Developer ID team in Xcode before archiving; notarize builds made through Archive and Export, which drop `get-task-allow`.

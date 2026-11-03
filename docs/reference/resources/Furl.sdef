@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary xmlns:xi="http://www.w3.org/2003/XInclude">
+    <suite name="Standard Suite" code="????" description="Common classes and commands for all applications.">
+        <command name="quit" code="aevtquit" description="Quit the application.">
+            <cocoa class="NSQuitCommand"/>
+        </command>
+    </suite>
+
+    <suite name="Furl Suite" code="FURL" description="Commands for scripting the Furl menu bar manager.">
+        <command name="toggle hidden zone" code="FURLtghz" description="Toggle between expanding and collapsing the primary hidden menu bar items.">
+            <cocoa class="Furl.ToggleHiddenZoneCommand"/>
+            <result type="boolean" description="True if operation succeeded."/>
+        </command>
+
+        <command name="open quick search" code="FURLopqs" description="Presents the Quick Search palette HUD in the center of the display.">
+            <cocoa class="Furl.OpenQuickSearchCommand"/>
+            <result type="boolean" description="True if operation succeeded."/>
+        </command>
+
+        <command name="list items" code="FURLlist" description="Returns a list of all detected menu bar items with their zone and identifier.">
+            <cocoa class="Furl.ListItemsCommand"/>
+            <result type="any" description="List of item dictionaries."/>
+        </command>
+
+        <command name="click item" code="FURLclck" description="Delegates a click to a specific menu bar item by title or bundle ID.">
+            <cocoa class="Furl.ClickItemCommand"/>
+            <parameter name="targetId" code="trgt" type="text" description="The identifier or title of the menu item to click.">
+                <cocoa key="targetId"/>
+            </parameter>
+            <result type="boolean" description="True if click was synthesized."/>
+        </command>
+
+        <command name="switch profile" code="FURLswpf" description="Switches the active layout profile to the specified profile name.">
+            <cocoa class="Furl.SwitchProfileCommand"/>
+            <parameter name="name" code="pfnm" type="text" description="Name of the profile to activate.">
+                <cocoa key="name"/>
+            </parameter>
+            <result type="boolean" description="True if profile was found and activated."/>
+        </command>
+    </suite>
+</dictionary>

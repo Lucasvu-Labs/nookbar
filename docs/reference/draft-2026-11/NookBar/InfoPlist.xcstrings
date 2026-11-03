@@ -1,0 +1,96 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Application display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar"
+          }
+        }
+      }
+    },
+    "NSBluetoothAlwaysUsageDescription" : {
+      "comment" : "Why NookBar asks for Bluetooth, shown in the permission prompt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar notices when a Bluetooth device connects, for rules that depend on it."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar nhận ra khi một thiết bị Bluetooth kết nối, để chạy các quy tắc dựa vào việc đó."
+          }
+        }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "comment" : "Copyright line in the About window",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "© 2026 Lucasvu Labs. All rights reserved."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Lucasvu Labs. Bảo lưu mọi quyền."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "comment" : "Why NookBar asks for Location Services, shown in the permission prompt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar reads the Wi-Fi network's name for rules that depend on it. macOS shares it only with apps allowed to use Location Services."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đọc tên mạng Wi‑Fi cho các quy tắc cần đến nó. macOS chỉ cho ứng dụng được dùng Dịch vụ định vị biết tên mạng này."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Why NookBar asks for Location Services, shown in the permission prompt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar reads the Wi-Fi network's name for rules that depend on it. macOS shares it only with apps allowed to use Location Services."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đọc tên mạng Wi‑Fi cho các quy tắc cần đến nó. macOS chỉ cho ứng dụng được dùng Dịch vụ định vị biết tên mạng này."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

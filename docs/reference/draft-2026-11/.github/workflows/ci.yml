@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  # develop collects finished work and main holds what is released; both run CI on every push and pull request
+  # (ADR-WS-2026-10-17-007). Signed and notarized builds are made on the owner's machine, never here.
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    # macOS minutes count ten times against the organization's free allowance, so the job is lint, one test run,
+    # which also builds the app and its embedded targets, and the String Catalog check on that build.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - run: make lint
+      - run: make test
+      - run: make strings-in-sync

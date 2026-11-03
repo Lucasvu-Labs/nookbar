@@ -1,0 +1,189 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@": {
+      "shouldTranslate": false
+    },
+    "Furl found no menu bar item named %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar found no menu bar item named %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar không tìm thấy biểu tượng nào tên %@ trên thanh menu."
+          }
+        }
+      }
+    },
+    "Furl has no profile named %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar has no profile named %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar không có hồ sơ nào tên %@."
+          }
+        }
+      }
+    },
+    "Moves menu bar items into a profile's layout.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đưa các biểu tượng trên thanh menu về bố cục của một hồ sơ."
+          }
+        }
+      }
+    },
+    "Open Quick Search": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Tìm nhanh"
+          }
+        }
+      }
+    },
+    "Opens Furl's search for menu bar items.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens NookBar's search for menu bar items."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở ô tìm biểu tượng trên thanh menu của NookBar."
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Quick Search": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm nhanh"
+          }
+        }
+      }
+    },
+    "Seconds": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Số giây"
+          }
+        }
+      }
+    },
+    "Set Menu Bar Profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt hồ sơ thanh menu"
+          }
+        }
+      }
+    },
+    "Show All Menu Bar Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện mọi biểu tượng trên thanh menu"
+          }
+        }
+      }
+    },
+    "Shows Furl's hidden menu bar items, or hides them again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows NookBar's hidden menu bar items, or hides them again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện các biểu tượng NookBar đang ẩn, hoặc ẩn chúng lại."
+          }
+        }
+      }
+    },
+    "Shows every menu bar item for a while, the always-hidden ones too.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện mọi biểu tượng trên thanh menu trong một lúc, kể cả vùng luôn ẩn."
+          }
+        }
+      }
+    },
+    "Switch Menu Bar Profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi hồ sơ thanh menu"
+          }
+        }
+      }
+    },
+    "Switches Furl to a profile while this Focus is on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switches NookBar to a profile while this Focus is on."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi NookBar sang một hồ sơ khi chế độ Tập trung này bật."
+          }
+        }
+      }
+    },
+    "Toggle Hidden Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện/ẩn các biểu tượng ẩn"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

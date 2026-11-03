@@ -1,0 +1,2908 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ comes to the front": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ được đưa lên trước"
+          }
+        }
+      }
+    },
+    "%@ is taken by another app.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang được một ứng dụng khác dùng."
+          }
+        }
+      }
+    },
+    "%@ opens": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mở"
+          }
+        }
+      }
+    },
+    "%@ quits": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ thoát"
+          }
+        }
+      }
+    },
+    "%lld items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld biểu tượng"
+          }
+        }
+      }
+    },
+    "%lld pt": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        }
+      }
+    },
+    "A Bluetooth device connects": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một thiết bị Bluetooth kết nối"
+          }
+        }
+      }
+    },
+    "A Bluetooth device named like %@ connects": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một thiết bị Bluetooth có tên giống %@ kết nối"
+          }
+        }
+      }
+    },
+    "A different style for each display": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi màn hình một kiểu riêng"
+          }
+        }
+      }
+    },
+    "A group is one button in the menu bar that opens its items in a small bar. Keep its items hidden.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm là một nút trên thanh menu, bấm vào sẽ mở các biểu tượng của nhóm trong một thanh nhỏ. Hãy để các biểu tượng đó ở vùng ẩn."
+          }
+        }
+      }
+    },
+    "A locked profile keeps its layout when you drag items by accident.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ đã khoá giữ nguyên bố cục khi bạn lỡ kéo nhầm biểu tượng."
+          }
+        }
+      }
+    },
+    "A pill behind each item instead of one bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nền bo tròn sau từng biểu tượng thay vì cả thanh"
+          }
+        }
+      }
+    },
+    "A profile in the file has no name or one longer than 64 characters.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có hồ sơ trong tệp không có tên hoặc tên dài quá 64 ký tự."
+          }
+        }
+      }
+    },
+    "A shell script succeeds": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một lệnh shell chạy thành công"
+          }
+        }
+      }
+    },
+    "A spacer appears next to the Furl icon. ⌘-drag it in the menu bar to where you want the gap.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A spacer appears next to the NookBar icon. ⌘-drag it in the menu bar to where you want the gap."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng trống xuất hiện cạnh biểu tượng NookBar. Giữ ⌘ và kéo nó trên thanh menu đến chỗ bạn muốn chừa trống."
+          }
+        }
+      }
+    },
+    "A time of day starts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đến một khung giờ trong ngày"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông tin"
+          }
+        }
+      }
+    },
+    "Accessibility": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trợ năng"
+          }
+        }
+      }
+    },
+    "Action": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hành động"
+          }
+        }
+      }
+    },
+    "Active": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng"
+          }
+        }
+      }
+    },
+    "Add Group": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm nhóm"
+          }
+        }
+      }
+    },
+    "Add Rule": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm quy tắc"
+          }
+        }
+      }
+    },
+    "Add Spacer": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm khoảng trống"
+          }
+        }
+      }
+    },
+    "Advanced": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nâng cao"
+          }
+        }
+      }
+    },
+    "After %lld s away from the menu bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau %lld giây khi chuột rời thanh menu"
+          }
+        }
+      }
+    },
+    "Allowed": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã cho phép"
+          }
+        }
+      }
+    },
+    "Allow…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho phép…"
+          }
+        }
+      }
+    },
+    "Always Hidden": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn ẩn"
+          }
+        }
+      }
+    },
+    "An app comes to the front": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một ứng dụng được đưa lên trước"
+          }
+        }
+      }
+    },
+    "An app opens": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một ứng dụng mở"
+          }
+        }
+      }
+    },
+    "An app quits": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một ứng dụng thoát"
+          }
+        }
+      }
+    },
+    "An item's icon changes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình biểu tượng thay đổi"
+          }
+        }
+      }
+    },
+    "Any device": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi thiết bị"
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ứng dụng"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giao diện"
+          }
+        }
+      }
+    },
+    "Apply": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Áp dụng"
+          }
+        }
+      }
+    },
+    "Apply Layout": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Áp dụng bố cục"
+          }
+        }
+      }
+    },
+    "Apply Spacing": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Áp dụng khoảng cách"
+          }
+        }
+      }
+    },
+    "Applying needs Accessibility access. You can also ⌘-drag items in the menu bar yourself: left of the divider hides them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để áp dụng, NookBar cần quyền Trợ năng. Bạn cũng có thể tự giữ ⌘ và kéo biểu tượng trên thanh menu: đặt bên trái vạch ngăn là ẩn."
+          }
+        }
+      }
+    },
+    "Approve": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duyệt"
+          }
+        }
+      }
+    },
+    "Approve…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duyệt…"
+          }
+        }
+      }
+    },
+    "Battery drops below %lld%%": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin xuống dưới %lld%%"
+          }
+        }
+      }
+    },
+    "Battery drops below a level": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin xuống dưới một mức"
+          }
+        }
+      }
+    },
+    "Below %lld%%": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới %lld%%"
+          }
+        }
+      }
+    },
+    "Between %@ and %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Between %1$@ and %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ %1$@ đến %2$@"
+          }
+        }
+      }
+    },
+    "Bluetooth": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth"
+          }
+        }
+      }
+    },
+    "Border color": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Màu viền"
+          }
+        }
+      }
+    },
+    "Border: %@ pt": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viền: %@ pt"
+          }
+        }
+      }
+    },
+    "Both need Screen Recording access. Without it the secondary bar shows app icons.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cả hai cần quyền Ghi màn hình. Không có quyền này, thanh phụ hiện biểu tượng của ứng dụng."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huỷ"
+          }
+        }
+      }
+    },
+    "Check items' icons for rules that watch them": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểm tra hình biểu tượng cho các quy tắc theo dõi chúng"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang kiểm tra…"
+          }
+        }
+      }
+    },
+    "Choose a profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn hồ sơ"
+          }
+        }
+      }
+    },
+    "Choose an app": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn ứng dụng"
+          }
+        }
+      }
+    },
+    "Choose an item": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn biểu tượng"
+          }
+        }
+      }
+    },
+    "Clean Setup": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bố cục gọn"
+          }
+        }
+      }
+    },
+    "Clear Log": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá nhật ký"
+          }
+        }
+      }
+    },
+    "Click": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm"
+          }
+        }
+      }
+    },
+    "Click %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm %@"
+          }
+        }
+      }
+    },
+    "Click a field, then press the keys. Delete clears a shortcut, Escape cancels.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm vào một ô rồi nhấn tổ hợp phím. Phím Delete xoá phím tắt, Esc để huỷ."
+          }
+        }
+      }
+    },
+    "Click the Furl icon or an empty part of the menu bar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the NookBar icon or an empty part of the menu bar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm biểu tượng NookBar hoặc chỗ trống trên thanh menu"
+          }
+        }
+      }
+    },
+    "Click to show or hide items. Option-click for always-hidden items. Right-click for the menu.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm để hiện hoặc ẩn biểu tượng. Giữ Option và bấm cho vùng luôn ẩn. Bấm chuột phải để mở menu."
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng"
+          }
+        }
+      }
+    },
+    "Color": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Màu"
+          }
+        }
+      }
+    },
+    "Command": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh"
+          }
+        }
+      }
+    },
+    "Commands run without your shell's startup files and find only the system's own tools; give any other tool its full path.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh chạy không qua các tệp khởi động của shell và chỉ tìm thấy công cụ của hệ thống; công cụ khác cần ghi đủ đường dẫn."
+          }
+        }
+      }
+    },
+    "Condition": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều kiện"
+          }
+        }
+      }
+    },
+    "Connects": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cắm vào"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép"
+          }
+        }
+      }
+    },
+    "Corner radius: %lld pt": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bo góc: %lld pt"
+          }
+        }
+      }
+    },
+    "Cut": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cắt"
+          }
+        }
+      }
+    },
+    "Delete profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá hồ sơ"
+          }
+        }
+      }
+    },
+    "Delete rule": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá quy tắc"
+          }
+        }
+      }
+    },
+    "Device name contains": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên thiết bị có chứa"
+          }
+        }
+      }
+    },
+    "Did not run the command: it was not approved in Furl's Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Did not run the command: it was not approved in NookBar's Settings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không chạy lệnh vì lệnh chưa được duyệt trong Cài đặt của NookBar"
+          }
+        }
+      }
+    },
+    "Disconnects": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rút ra"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng"
+          }
+        }
+      }
+    },
+    "Display": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Màn hình"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xong"
+          }
+        }
+      }
+    },
+    "Drag items between zones, then apply": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kéo biểu tượng giữa các vùng rồi bấm áp dụng"
+          }
+        }
+      }
+    },
+    "Drop items here": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thả biểu tượng vào đây"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sửa"
+          }
+        }
+      }
+    },
+    "Every %lld s": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi %lld giây"
+          }
+        }
+      }
+    },
+    "Everyday": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hằng ngày"
+          }
+        }
+      }
+    },
+    "Export…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xuất…"
+          }
+        }
+      }
+    },
+    "Fill": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nền"
+          }
+        }
+      }
+    },
+    "Focus Mode": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chế độ Tập trung"
+          }
+        }
+      }
+    },
+    "For %lld s": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong %lld giây"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ"
+          }
+        }
+      }
+    },
+    "Frosted glass": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kính mờ"
+          }
+        }
+      }
+    },
+    "Furl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar"
+          }
+        }
+      }
+    },
+    "Furl Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar Settings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt NookBar"
+          }
+        }
+      }
+    },
+    "Furl cannot see where its own items are yet, so every item shows as visible here. Read the menu bar again in a moment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar cannot see where its own items are yet, so every item shows as visible here. Read the menu bar again in a moment."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar chưa thấy được các biểu tượng của chính nó nên mọi biểu tượng ở đây đều hiện là luôn hiện. Hãy bấm Đọc lại sau giây lát."
+          }
+        }
+      }
+    },
+    "Furl cannot tell items apart yet: since macOS 26 it needs Accessibility access to name them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar cannot tell items apart yet: since macOS 26 it needs Accessibility access to name them."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar chưa phân biệt được các biểu tượng: từ macOS 26, NookBar cần quyền Trợ năng để biết tên của chúng."
+          }
+        }
+      }
+    },
+    "Furl changes its language the next time it opens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar changes its language the next time it opens."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar sẽ đổi ngôn ngữ từ lần mở sau."
+          }
+        }
+      }
+    },
+    "Furl could not read or save its approval key in the keychain, so the command will not run. Try again, and allow Furl if macOS asks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar could not read or save its approval key in the keychain, so the command will not run. Try again, and allow NookBar if macOS asks."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar không đọc hoặc lưu được khoá duyệt lệnh trong Chuỗi khoá, nên lệnh sẽ không chạy. Hãy thử lại và cho phép NookBar nếu macOS hỏi."
+          }
+        }
+      }
+    },
+    "Furl couldn't open itself again: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar couldn't open itself again: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar không tự mở lại được: %@"
+          }
+        }
+      }
+    },
+    "Furl did not move items: %@. Try again in a moment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar did not move items: %@. Try again in a moment."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar chưa di chuyển biểu tượng: %@. Hãy thử lại sau giây lát."
+          }
+        }
+      }
+    },
+    "Furl did not quit normally last time, so every item is shown. Click the Furl icon to hide them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar did not quit normally last time, so every item is shown. Click the NookBar icon to hide them."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lần trước NookBar không thoát bình thường nên mọi biểu tượng đang được hiện. Bấm biểu tượng NookBar để ẩn chúng."
+          }
+        }
+      }
+    },
+    "Furl divider: always-hidden items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar divider: always-hidden items"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vạch ngăn của NookBar: vùng luôn ẩn"
+          }
+        }
+      }
+    },
+    "Furl divider: hidden items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar divider: hidden items"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vạch ngăn của NookBar: vùng ẩn"
+          }
+        }
+      }
+    },
+    "Furl is still moving items. Try again when it has finished.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar is still moving items. Try again when it has finished."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar vẫn đang di chuyển biểu tượng. Hãy thử lại khi xong."
+          }
+        }
+      }
+    },
+    "Furl needs Accessibility access to move and click other apps' items. Allow it in Settings > Permissions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar needs Accessibility access to move and click other apps' items. Allow it in Settings > Permissions."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar cần quyền Trợ năng để di chuyển và bấm biểu tượng của ứng dụng khác. Hãy cho phép trong Cài đặt > Quyền truy cập."
+          }
+        }
+      }
+    },
+    "Furl paints under the menu bar, so app menus and items stay on top. When Furl quits, the menu bar looks as before.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar paints under the menu bar, so app menus and items stay on top. When NookBar quits, the menu bar looks as before."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar vẽ phía dưới thanh menu nên menu ứng dụng và biểu tượng vẫn nằm trên. Khi NookBar thoát, thanh menu trở lại như cũ."
+          }
+        }
+      }
+    },
+    "Furl quits and opens again in the language you chose.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar quits and opens again in the language you chose."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar sẽ thoát rồi mở lại bằng ngôn ngữ bạn đã chọn."
+          }
+        }
+      }
+    },
+    "Furl runs this command with its own Accessibility and Screen Recording access. Approve it only if you wrote it or trust where it came from.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar runs this command with its own Accessibility and Screen Recording access. Approve it only if you wrote it or trust where it came from."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar chạy lệnh này bằng chính quyền Trợ năng và Ghi màn hình của NookBar. Chỉ duyệt khi bạn tự viết lệnh này hoặc tin nguồn gốc của nó."
+          }
+        }
+      }
+    },
+    "Furl spacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar spacer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng trống của NookBar"
+          }
+        }
+      }
+    },
+    "Furl's dividers are out of order, so nothing is hidden. ⌘-drag them back: the always-hidden divider leftmost, then the hidden divider, then the Furl icon.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NookBar's dividers are out of order, so nothing is hidden. ⌘-drag them back: the always-hidden divider leftmost, then the hidden divider, then the NookBar icon."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các vạch ngăn của NookBar đang sai thứ tự nên chưa có gì bị ẩn. Hãy giữ ⌘ và kéo lại: vạch luôn ẩn ở ngoài cùng bên trái, rồi đến vạch ẩn, rồi đến biểu tượng NookBar."
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chung"
+          }
+        }
+      }
+    },
+    "Gradient": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển màu"
+          }
+        }
+      }
+    },
+    "Group": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm"
+          }
+        }
+      }
+    },
+    "Groups": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm"
+          }
+        }
+      }
+    },
+    "Hidden": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn"
+          }
+        }
+      }
+    },
+    "Hidden items hidden": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các biểu tượng ẩn đang ẩn"
+          }
+        }
+      }
+    },
+    "Hidden items shown": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các biểu tượng ẩn đang hiện"
+          }
+        }
+      }
+    },
+    "Hide Always-Hidden Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn vùng luôn ẩn"
+          }
+        }
+      }
+    },
+    "Hide Hidden Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn vùng ẩn"
+          }
+        }
+      }
+    },
+    "Hide the Furl icon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the NookBar icon"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn biểu tượng NookBar"
+          }
+        }
+      }
+    },
+    "Hide them again automatically": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự ẩn lại"
+          }
+        }
+      }
+    },
+    "Hiding": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn"
+          }
+        }
+      }
+    },
+    "Hover delay: %@ s": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chờ khi rê chuột: %@ giây"
+          }
+        }
+      }
+    },
+    "Hover over an empty part of the menu bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rê chuột lên chỗ trống trên thanh menu"
+          }
+        }
+      }
+    },
+    "Icons": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình biểu tượng"
+          }
+        }
+      }
+    },
+    "Icons may be hard to see on this color. Pick a lighter or darker one.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng có thể khó nhìn trên màu này. Hãy chọn màu sáng hơn hoặc tối hơn."
+          }
+        }
+      }
+    },
+    "Import…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập…"
+          }
+        }
+      }
+    },
+    "It stays until the time range ends.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ đến khi hết khung giờ."
+          }
+        }
+      }
+    },
+    "Item": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng"
+          }
+        }
+      }
+    },
+    "Item shortcuts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím tắt cho biểu tượng"
+          }
+        }
+      }
+    },
+    "Joins the Wi-Fi network %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết nối mạng Wi‑Fi %@"
+          }
+        }
+      }
+    },
+    "Keep Visible in Focus Mode": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn hiện trong Chế độ Tập trung"
+          }
+        }
+      }
+    },
+    "Keep everything shown on displays wider than 2560 points when it fits": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện tất cả trên màn hình rộng hơn 2560 điểm khi còn đủ chỗ"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ"
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để sau"
+          }
+        }
+      }
+    },
+    "Left": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trái"
+          }
+        }
+      }
+    },
+    "Location Services": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch vụ định vị"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã khoá"
+          }
+        }
+      }
+    },
+    "Mac joins a Wi-Fi network": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac kết nối một mạng Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Menu Bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thanh menu"
+          }
+        }
+      }
+    },
+    "Menu bar style": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểu thanh menu"
+          }
+        }
+      }
+    },
+    "Move items the notch would cover into the hidden zone": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển biểu tượng bị tai thỏ che vào vùng ẩn"
+          }
+        }
+      }
+    },
+    "Moves every item that can move out of sight, for recordings and presentations.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đưa mọi biểu tượng di chuyển được ra khỏi tầm mắt, để quay màn hình hay thuyết trình."
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên"
+          }
+        }
+      }
+    },
+    "Names items, moves them into their zones and clicks hidden items for you.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt tên biểu tượng, chuyển chúng vào đúng vùng và bấm các biểu tượng đang ẩn giúp bạn."
+          }
+        }
+      }
+    },
+    "Needs icon checks on in Advanced, and Screen Recording access.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cần bật kiểm tra hình biểu tượng trong Nâng cao và có quyền Ghi màn hình."
+          }
+        }
+      }
+    },
+    "Network name": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên mạng"
+          }
+        }
+      }
+    },
+    "New Rule": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quy tắc mới"
+          }
+        }
+      }
+    },
+    "New profile from the current layout": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ mới từ bố cục hiện tại"
+          }
+        }
+      }
+    },
+    "No hidden items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có biểu tượng ẩn"
+          }
+        }
+      }
+    },
+    "No items match.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có biểu tượng nào khớp."
+          }
+        }
+      }
+    },
+    "No rules yet. A rule shows an item or a zone, or switches profile, when something happens.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có quy tắc nào. Quy tắc hiện một biểu tượng, mở một vùng hoặc đổi hồ sơ khi có sự kiện xảy ra."
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không"
+          }
+        }
+      }
+    },
+    "Not answering; Furl reads items itself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answering; NookBar reads items itself"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không phản hồi; NookBar tự đọc biểu tượng"
+          }
+        }
+      }
+    },
+    "Not approved: Furl does not run this command until you approve it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not approved: NookBar does not run this command until you approve it."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa duyệt: NookBar sẽ không chạy lệnh này cho tới khi bạn duyệt."
+          }
+        }
+      }
+    },
+    "Nothing has happened yet.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có gì xảy ra."
+          }
+        }
+      }
+    },
+    "Open %@ for %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Open %1$@ for %2$lld s"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở vùng %1$@ trong %2$lld giây"
+          }
+        }
+      }
+    },
+    "Open Furl at login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open NookBar at login"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở NookBar khi đăng nhập"
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "Open a zone": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở một vùng"
+          }
+        }
+      }
+    },
+    "Open the secondary bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở thanh phụ"
+          }
+        }
+      }
+    },
+    "Opened %@ for %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Opened %1$@ for %2$lld s"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã mở vùng %1$@ trong %2$lld giây"
+          }
+        }
+      }
+    },
+    "Padding around items: %lld pt": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lề quanh biểu tượng: %lld pt"
+          }
+        }
+      }
+    },
+    "Paste": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dán"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quyền truy cập"
+          }
+        }
+      }
+    },
+    "Press a shortcut…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhấn phím tắt…"
+          }
+        }
+      }
+    },
+    "Pressing it clicks the item, even while it is hidden.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhấn phím tắt này sẽ bấm biểu tượng, kể cả khi nó đang ẩn."
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Profiles": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Put new items in": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt biểu tượng mới vào"
+          }
+        }
+      }
+    },
+    "Quick Search": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm nhanh"
+          }
+        }
+      }
+    },
+    "Quick Search…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm nhanh…"
+          }
+        }
+      }
+    },
+    "Quit Furl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit NookBar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát NookBar"
+          }
+        }
+      }
+    },
+    "Reach Furl with a shortcut, by clicking an empty part of the menu bar, or with the link furl://settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reach NookBar with a shortcut, by clicking an empty part of the menu bar, or with the link furl://settings."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở NookBar bằng phím tắt, bằng cách bấm chỗ trống trên thanh menu, hoặc qua liên kết furl://settings."
+          }
+        }
+      }
+    },
+    "Read Again": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc lại"
+          }
+        }
+      }
+    },
+    "Record Shortcut": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi phím tắt"
+          }
+        }
+      }
+    },
+    "Remove group": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ nhóm"
+          }
+        }
+      }
+    },
+    "Remove spacer": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ khoảng trống"
+          }
+        }
+      }
+    },
+    "Reset All Settings…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt lại mọi cài đặt…"
+          }
+        }
+      }
+    },
+    "Reset Settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt lại cài đặt"
+          }
+        }
+      }
+    },
+    "Reset all settings?": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt lại mọi cài đặt?"
+          }
+        }
+      }
+    },
+    "Restart Furl to change the language?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart NookBar to change the language?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở lại NookBar để đổi ngôn ngữ?"
+          }
+        }
+      }
+    },
+    "Restart Now": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở lại ngay"
+          }
+        }
+      }
+    },
+    "Restore": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khôi phục"
+          }
+        }
+      }
+    },
+    "Restore %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khôi phục %@"
+          }
+        }
+      }
+    },
+    "Restore Apple's Spacing": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng lại khoảng cách của Apple"
+          }
+        }
+      }
+    },
+    "Revert": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoàn tác"
+          }
+        }
+      }
+    },
+    "Right": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phải"
+          }
+        }
+      }
+    },
+    "Right-Click": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm chuột phải"
+          }
+        }
+      }
+    },
+    "Right-click an item under Menu Bar to give it a shortcut.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm chuột phải vào một biểu tượng trong mục Thanh menu để gán phím tắt."
+          }
+        }
+      }
+    },
+    "Rules": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quy tắc"
+          }
+        }
+      }
+    },
+    "Run every %lld min": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy mỗi %lld phút"
+          }
+        }
+      }
+    },
+    "Run this command with Furl's permissions?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run this command with NookBar's permissions?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy lệnh này với quyền của NookBar?"
+          }
+        }
+      }
+    },
+    "Running (%@)": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy (%@)"
+          }
+        }
+      }
+    },
+    "Same as macOS": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theo macOS"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu"
+          }
+        }
+      }
+    },
+    "Save Rule": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu quy tắc"
+          }
+        }
+      }
+    },
+    "Scanner service": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch vụ quét"
+          }
+        }
+      }
+    },
+    "Screen Recording": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi màn hình"
+          }
+        }
+      }
+    },
+    "Scroll in the menu bar: up shows, down hides": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộn trên thanh menu: cuộn lên để hiện, cuộn xuống để ẩn"
+          }
+        }
+      }
+    },
+    "Search menu bar items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm biểu tượng trên thanh menu"
+          }
+        }
+      }
+    },
+    "Secondary Bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thanh phụ"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn tất cả"
+          }
+        }
+      }
+    },
+    "Set Shortcut…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gán phím tắt…"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt…"
+          }
+        }
+      }
+    },
+    "Shadow under the menu bar": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bóng đổ dưới thanh menu"
+          }
+        }
+      }
+    },
+    "Shortcut for %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím tắt cho %@"
+          }
+        }
+      }
+    },
+    "Shortcuts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím tắt"
+          }
+        }
+      }
+    },
+    "Show %@ for %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Show %1$@ for %2$lld s"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện %1$@ trong %2$lld giây"
+          }
+        }
+      }
+    },
+    "Show Always-Hidden Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện vùng luôn ẩn"
+          }
+        }
+      }
+    },
+    "Show Hidden Items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện vùng ẩn"
+          }
+        }
+      }
+    },
+    "Show an item": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện một biểu tượng"
+          }
+        }
+      }
+    },
+    "Show divider lines while hidden items are shown": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện vạch ngăn khi đang hiện các biểu tượng ẩn"
+          }
+        }
+      }
+    },
+    "Show hidden items when you": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện các biểu tượng ẩn khi bạn"
+          }
+        }
+      }
+    },
+    "Show or hide always-hidden items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện hoặc ẩn vùng luôn ẩn"
+          }
+        }
+      }
+    },
+    "Show or hide hidden items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện hoặc ẩn vùng ẩn"
+          }
+        }
+      }
+    },
+    "Show or hide the Furl icon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the NookBar icon"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện hoặc ẩn biểu tượng NookBar"
+          }
+        }
+      }
+    },
+    "Show pictures of hidden items": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện hình của các biểu tượng ẩn"
+          }
+        }
+      }
+    },
+    "Showed %@ for %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Showed %1$@ for %2$lld s"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã hiện %1$@ trong %2$lld giây"
+          }
+        }
+      }
+    },
+    "Shows pictures of hidden items and notices when an item's icon changes. Furl never records your screen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows pictures of hidden items and notices when an item's icon changes. NookBar never records your screen."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện hình các biểu tượng ẩn và nhận ra khi hình biểu tượng thay đổi. NookBar không bao giờ ghi lại màn hình của bạn."
+          }
+        }
+      }
+    },
+    "Since macOS 26 Control Center shows every app's items, and Furl can tell them apart only with Accessibility access. Until then it does not save the layout.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since macOS 26 Control Center shows every app's items, and NookBar can tell them apart only with Accessibility access. Until then it does not save the layout."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ macOS 26, Trung tâm điều khiển hiển thị biểu tượng của mọi ứng dụng, và NookBar chỉ phân biệt được chúng khi có quyền Trợ năng. Trước lúc đó NookBar không lưu bố cục."
+          }
+        }
+      }
+    },
+    "Some items are not where the active profile has them after Furl moved them, so Furl will not save the layout until they are back. Restore the profile to put them back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some items are not where the active profile has them after NookBar moved them, so NookBar will not save the layout until they are back. Restore the profile to put them back."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau khi NookBar dời biểu tượng, một số biểu tượng chưa nằm đúng chỗ như trong hồ sơ đang dùng, nên NookBar sẽ không lưu bố cục cho tới khi chúng về đúng chỗ. Hãy khôi phục hồ sơ để đưa chúng về."
+          }
+        }
+      }
+    },
+    "Space between items: %lld pt": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng cách giữa các biểu tượng: %lld pt"
+          }
+        }
+      }
+    },
+    "Spacer": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng trống"
+          }
+        }
+      }
+    },
+    "Spacers": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng trống"
+          }
+        }
+      }
+    },
+    "Spacing": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoảng cách"
+          }
+        }
+      }
+    },
+    "Stays visible in Focus Mode.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn hiện trong Chế độ Tập trung."
+          }
+        }
+      }
+    },
+    "Switch profile": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi hồ sơ"
+          }
+        }
+      }
+    },
+    "Switch to %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi sang %@"
+          }
+        }
+      }
+    },
+    "Switched to the profile %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đổi sang hồ sơ %@"
+          }
+        }
+      }
+    },
+    "Switching a profile ⌘-drags items into place, which needs Accessibility access. To switch with a Focus, add Furl's filter in System Settings > Focus.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching a profile ⌘-drags items into place, which needs Accessibility access. To switch with a Focus, add NookBar's filter in System Settings > Focus."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi đổi hồ sơ, NookBar giữ ⌘ và kéo các biểu tượng về chỗ, việc này cần quyền Trợ năng. Để đổi theo chế độ Tập trung, hãy thêm bộ lọc của NookBar trong Cài đặt hệ thống > Tập trung."
+          }
+        }
+      }
+    },
+    "Tells Furl when a Bluetooth device connects. Needed for Bluetooth rules only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells NookBar when a Bluetooth device connects. Needed for Bluetooth rules only."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo cho NookBar khi một thiết bị Bluetooth kết nối. Chỉ cần cho các quy tắc Bluetooth."
+          }
+        }
+      }
+    },
+    "The adapter": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ sạc"
+          }
+        }
+      }
+    },
+    "The file holds no profiles.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp không chứa hồ sơ nào."
+          }
+        }
+      }
+    },
+    "The file is too large, or there would be more than 50 profiles.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp quá lớn, hoặc sẽ có hơn 50 hồ sơ."
+          }
+        }
+      }
+    },
+    "The icon of %@ changes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình biểu tượng của %@ thay đổi"
+          }
+        }
+      }
+    },
+    "The item did not move. Try again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng chưa di chuyển. Hãy thử lại."
+          }
+        }
+      }
+    },
+    "The item is no longer in the menu bar.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng không còn trên thanh menu."
+          }
+        }
+      }
+    },
+    "The language, profiles, rules, spacers and groups stay.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ, hồ sơ, quy tắc, khoảng trống và nhóm vẫn được giữ."
+          }
+        }
+      }
+    },
+    "The power adapter connects or disconnects": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ sạc được cắm vào hoặc rút ra"
+          }
+        }
+      }
+    },
+    "The power adapter is connected": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ sạc được cắm vào"
+          }
+        }
+      }
+    },
+    "The power adapter is disconnected": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ sạc được rút ra"
+          }
+        }
+      }
+    },
+    "The profile %@ is locked, so the change was not saved. Apply the profile to put the items back.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ %@ đã khoá nên thay đổi không được lưu. Hãy áp dụng lại hồ sơ để đưa các biểu tượng về chỗ cũ."
+          }
+        }
+      }
+    },
+    "The script succeeds: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh chạy thành công: %@"
+          }
+        }
+      }
+    },
+    "Then": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thì"
+          }
+        }
+      }
+    },
+    "There was no room to show %@. Close some apps' menus or use the secondary bar.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn chỗ để hiện %@. Hãy đóng bớt menu của ứng dụng hoặc dùng thanh phụ."
+          }
+        }
+      }
+    },
+    "This changes the spacing for every app. Apps pick it up when they restart; logging out applies it everywhere.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thay đổi này áp dụng cho mọi ứng dụng. Ứng dụng nhận khoảng cách mới khi khởi động lại; đăng xuất để áp dụng cho tất cả."
+          }
+        }
+      }
+    },
+    "This command contains invisible or control characters, or is too long to read in full, so Furl will not approve it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This command contains invisible or control characters, or is too long to read in full, so NookBar will not approve it."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh này chứa ký tự ẩn hoặc ký tự điều khiển, hoặc quá dài để đọc hết, nên NookBar sẽ không duyệt."
+          }
+        }
+      }
+    },
+    "This is not a file of Furl profiles.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a file of NookBar profiles."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đây không phải là tệp hồ sơ của NookBar."
+          }
+        }
+      }
+    },
+    "Until": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đến"
+          }
+        }
+      }
+    },
+    "Use the macOS Look": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng giao diện của macOS"
+          }
+        }
+      }
+    },
+    "Use the secondary bar when the menu bar is too crowded": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng thanh phụ khi thanh menu quá chật"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phiên bản"
+          }
+        }
+      }
+    },
+    "Visible": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn hiện"
+          }
+        }
+      }
+    },
+    "What rules did": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quy tắc đã làm gì"
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi"
+          }
+        }
+      }
+    },
+    "Window": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cửa sổ"
+          }
+        }
+      }
+    },
+    "Work, Presenting…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm việc, Thuyết trình…"
+          }
+        }
+      }
+    },
+    "Zone": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vùng"
+          }
+        }
+      }
+    },
+    "macOS adds new items at the far left. With Accessibility access Furl moves them to this zone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS adds new items at the far left. With Accessibility access NookBar moves them to this zone."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS thêm biểu tượng mới ở ngoài cùng bên trái. Khi có quyền Trợ năng, NookBar chuyển chúng vào vùng này."
+          }
+        }
+      }
+    },
+    "macOS keeps this item in place.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS giữ cố định biểu tượng này."
+          }
+        }
+      }
+    },
+    "macOS shares the Wi-Fi network's name only with apps allowed to use Location Services. Needed for Wi-Fi rules only.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS chỉ cho ứng dụng được dùng Dịch vụ định vị biết tên mạng Wi‑Fi. Chỉ cần cho các quy tắc Wi‑Fi."
+          }
+        }
+      }
+    },
+    "macOS shares the network's name only after you allow Location Services for Furl.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS shares the network's name only after you allow Location Services for NookBar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS chỉ cho biết tên mạng sau khi bạn cho phép NookBar dùng Dịch vụ định vị."
+          }
+        }
+      }
+    },
+    "↑↓ to choose · Return to click · ⌥Return to right-click · Esc to close": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ để chọn · Return để bấm · ⌥Return để bấm chuột phải · Esc để đóng"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

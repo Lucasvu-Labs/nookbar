@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "project": {
-    "id": "furl",
-    "name": "Furl",
-    "title": "Furl: native macOS menu bar manager",
+    "id": "nookbar",
+    "name": "NookBar",
+    "title": "NookBar: native macOS menu bar manager",
     "layout": "single",
     "family": "personal",
     "identity": "AGENTS.md",

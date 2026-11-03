@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>NookBar</string>
+	<key>CFBundleName</key>
+	<string>NookBar</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.lucasvu-labs.nookbar</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nookbar</string>
+				<string>furl</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
+	<key>OSAScriptingDefinition</key>
+	<string>NookBar.sdef</string>
+	<key>NSLocationUsageDescription</key>
+	<string>NookBar reads the Wi-Fi network's name for rules that depend on it. macOS shares it only with apps allowed to use Location Services.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>NookBar reads the Wi-Fi network's name for rules that depend on it. macOS shares it only with apps allowed to use Location Services.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>NookBar notices when a Bluetooth device connects, for rules that depend on it.</string>
+</dict>
+</plist>

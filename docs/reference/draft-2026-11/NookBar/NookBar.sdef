@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="NookBar Terminology">
+	<suite name="NookBar Suite" code="FURL" description="Show, hide and click menu bar items.">
+		<command name="toggle hidden zone" code="FURLtogl" description="Shows or hides the hidden items.">
+			<cocoa class="FurlToggleHiddenCommand"/>
+		</command>
+		<command name="open quick search" code="FURLsrch" description="Opens Quick Search.">
+			<cocoa class="FurlQuickSearchCommand"/>
+		</command>
+		<command name="list items" code="FURLlist" description="Names of the other apps' items in the menu bar, left to right.">
+			<cocoa class="FurlListItemsCommand"/>
+			<result type="text" list="yes" description="The items' names."/>
+		</command>
+		<command name="click item" code="FURLclik" description="Clicks a menu bar item, even a hidden one.">
+			<cocoa class="FurlClickItemCommand"/>
+			<direct-parameter type="text" description="The item's name, as NookBar shows it."/>
+			<parameter name="secondary" code="FURLsecn" type="boolean" optional="yes" description="Right-click instead.">
+				<cocoa key="secondary"/>
+			</parameter>
+		</command>
+		<command name="switch profile" code="FURLprof" description="Switches to a layout profile.">
+			<cocoa class="FurlSwitchProfileCommand"/>
+			<direct-parameter type="text" description="The profile's name."/>
+		</command>
+	</suite>
+</dictionary>

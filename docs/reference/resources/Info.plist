@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.lucasvulabs.furl</string>
+    <key>CFBundleName</key>
+    <string>Furl</string>
+    <key>CFBundleDisplayName</key>
+    <string>Furl</string>
+    <key>CFBundleExecutable</key>
+    <string>Furl</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>OSAScriptingDefinition</key>
+    <string>Furl.sdef</string>
+    <key>NSAppleScriptEnabled</key>
+    <true/>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>Furl requires Accessibility access to detect, arrange, and delegate click events to menu bar items.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Furl uses Screen Recording to calculate visual hashes of menu bar icons and detect state updates.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Furl uses Location Services to detect Wi-Fi network SSID changes for automated menu bar triggers.</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.lucasvulabs.furl.scheme</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>furl</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

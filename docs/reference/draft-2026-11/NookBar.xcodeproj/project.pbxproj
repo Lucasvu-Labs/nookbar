@@ -1,0 +1,576 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1B2C3D4E5F60718293A4B5C /* NookBarCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1C2D3E4F5A60718293A4B5D /* NookBarCore */; };
+		C1D2E3F4A5B60718293A4B5E /* NookBarStorage in Frameworks */ = {isa = PBXBuildFile; productRef = D1E2F3A4B5C60718293A4B5F /* NookBarStorage */; };
+		16FCB497165440A6A1A1EBA0 /* NookBarScanner.xpc in CopyFiles */ = {isa = PBXBuildFile; fileRef = 8C3048A2BC50AF46181CCD42 /* NookBarScanner.xpc */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		6BED1782920070B921AE495B /* NookBarUI in Frameworks */ = {isa = PBXBuildFile; productRef = 998DB7FE523B33FC946A310F /* NookBarUI */; };
+		9EE15933141A919610CFA715 /* NookBarScannerInterface in Frameworks */ = {isa = PBXBuildFile; productRef = FF7CA2EAF6F36D65C9810A04 /* NookBarScannerInterface */; };
+		C753148B8AEFB8266363C932 /* NookBarPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = EC20013B97DE167CADD178FB /* NookBarPlatform */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A9A74F5F076A96ADD292FF61 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B2DBE9F8F82AA322344AF6F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7FAA9C7F2425594E785454F6;
+			remoteInfo = NookBarScanner;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A833ABD22CAAF47A24B5CE8C /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices";
+			dstSubfolderSpec = 16;
+			files = (
+				16FCB497165440A6A1A1EBA0 /* NookBarScanner.xpc in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		8C3048A2BC50AF46181CCD42 /* NookBarScanner.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = NookBarScanner.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+		8D8A65197E6A04C595BAB9FF /* NookBarKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NookBarKit; path = NookBarKit; sourceTree = SOURCE_ROOT; };
+		E555953AACAF5A1ABF1C976B /* NookBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NookBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		D54134F46963FBBF7B699B13 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 7FAA9C7F2425594E785454F6 /* NookBarScanner */;
+		};
+		F1A2B3C4D5E6F70812345678 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = BD7BC6516EAF531FA8763BD8 /* NookBar */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		817802E3B0C00C8DD3F4F2B2 /* NookBarScanner */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				D54134F46963FBBF7B699B13 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = NookBarScanner;
+			sourceTree = "<group>";
+		};
+		E85343A7CE1366558CF4DF19 /* NookBar */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F1A2B3C4D5E6F70812345678 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = NookBar;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1F5B69D9D6C18D4B7CFAD768 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9EE15933141A919610CFA715 /* NookBarScannerInterface in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A8AACA7903C94B771111B308 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F60718293A4B5C /* NookBarCore in Frameworks */,
+				C1D2E3F4A5B60718293A4B5E /* NookBarStorage in Frameworks */,
+				6BED1782920070B921AE495B /* NookBarUI in Frameworks */,
+				C753148B8AEFB8266363C932 /* NookBarPlatform in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		43E78BD17278F017580F5F0D = {
+			isa = PBXGroup;
+			children = (
+				E85343A7CE1366558CF4DF19 /* NookBar */,
+				817802E3B0C00C8DD3F4F2B2 /* NookBarScanner */,
+				5C8ACB7681672963C87A5D3A /* Packages */,
+				EB6AC2923E566D9D0D32CBD9 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5C8ACB7681672963C87A5D3A /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				8D8A65197E6A04C595BAB9FF /* NookBarKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		EB6AC2923E566D9D0D32CBD9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E555953AACAF5A1ABF1C976B /* NookBar.app */,
+				8C3048A2BC50AF46181CCD42 /* NookBarScanner.xpc */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7FAA9C7F2425594E785454F6 /* NookBarScanner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0CA82665944CAE19578DABB3 /* Build configuration list for PBXNativeTarget "NookBarScanner" */;
+			buildPhases = (
+				5A7DC67DA4A4067728E84A65 /* Sources */,
+				99A9432C758B3CC3B432E930 /* Resources */,
+				1F5B69D9D6C18D4B7CFAD768 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				817802E3B0C00C8DD3F4F2B2 /* NookBarScanner */,
+			);
+			name = NookBarScanner;
+			packageProductDependencies = (
+				FF7CA2EAF6F36D65C9810A04 /* NookBarScannerInterface */,
+			);
+			productName = NookBarScanner;
+			productReference = 8C3048A2BC50AF46181CCD42 /* NookBarScanner.xpc */;
+			productType = "com.apple.product-type.xpc-service";
+		};
+		BD7BC6516EAF531FA8763BD8 /* NookBar */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 544F2CDEF63FBCCB9F19E50B /* Build configuration list for PBXNativeTarget "NookBar" */;
+			buildPhases = (
+				C41DC5AAEA30BA5B73861DDA /* Sources */,
+				0CFFBA58B02497468B8C16E7 /* Resources */,
+				A833ABD22CAAF47A24B5CE8C /* CopyFiles */,
+				A8AACA7903C94B771111B308 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0AD53BD78313FE2E706DE679 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E85343A7CE1366558CF4DF19 /* NookBar */,
+			);
+			name = NookBar;
+			packageProductDependencies = (
+				998DB7FE523B33FC946A310F /* NookBarUI */,
+				EC20013B97DE167CADD178FB /* NookBarPlatform */,
+				B1C2D3E4F5A60718293A4B5D /* NookBarCore */,
+				D1E2F3A4B5C60718293A4B5F /* NookBarStorage */,
+			);
+			productName = NookBar;
+			productReference = E555953AACAF5A1ABF1C976B /* NookBar.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B2DBE9F8F82AA322344AF6F6 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					7FAA9C7F2425594E785454F6 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					BD7BC6516EAF531FA8763BD8 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = F03459C4A0CCC800753DB273 /* Build configuration list for PBXProject "NookBar" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				vi,
+			);
+			mainGroup = 43E78BD17278F017580F5F0D;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				DC6AE674115A6BEFC8CFB09D /* XCLocalSwiftPackageReference "NookBarKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = EB6AC2923E566D9D0D32CBD9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BD7BC6516EAF531FA8763BD8 /* NookBar */,
+				7FAA9C7F2425594E785454F6 /* NookBarScanner */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0CFFBA58B02497468B8C16E7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99A9432C758B3CC3B432E930 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5A7DC67DA4A4067728E84A65 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C41DC5AAEA30BA5B73861DDA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0AD53BD78313FE2E706DE679 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7FAA9C7F2425594E785454F6 /* NookBarScanner */;
+			targetProxy = A9A74F5F076A96ADD292FF61 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		42933DA4D96FB5D224CC8916 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NookBarScanner/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lucasvu-labs.nookbar.NookBarScanner";
+				PRODUCT_NAME = NookBarScanner;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5D0B8435358A4757BFDFD0CC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = NookBar/NookBar.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_FILE = NookBar/Info.plist;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Lucasvu Labs. All rights reserved.";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lucasvu-labs.nookbar";
+				PRODUCT_NAME = NookBar;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Debug;
+		};
+		6BE6796099FCB8A4BCB1B961 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NookBarScanner/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lucasvu-labs.nookbar.NookBarScanner";
+				PRODUCT_NAME = NookBarScanner;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		9B54298C8FDC55EE66AC125D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B1A1A77F743DBEDA6E97DE43 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = NookBar/NookBar.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_FILE = NookBar/Info.plist;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Lucasvu Labs. All rights reserved.";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lucasvu-labs.nookbar";
+				PRODUCT_NAME = NookBar;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		DB2ED0C5749F23CED3BD3661 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0CA82665944CAE19578DABB3 /* Build configuration list for PBXNativeTarget "NookBarScanner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				42933DA4D96FB5D224CC8916 /* Debug */,
+				6BE6796099FCB8A4BCB1B961 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		544F2CDEF63FBCCB9F19E50B /* Build configuration list for PBXNativeTarget "NookBar" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5D0B8435358A4757BFDFD0CC /* Debug */,
+				B1A1A77F743DBEDA6E97DE43 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F03459C4A0CCC800753DB273 /* Build configuration list for PBXProject "NookBar" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9B54298C8FDC55EE66AC125D /* Debug */,
+				DB2ED0C5749F23CED3BD3661 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DC6AE674115A6BEFC8CFB09D /* XCLocalSwiftPackageReference "NookBarKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = NookBarKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		998DB7FE523B33FC946A310F /* NookBarUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarUI;
+		};
+		EC20013B97DE167CADD178FB /* NookBarPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarPlatform;
+		};
+		FF7CA2EAF6F36D65C9810A04 /* NookBarScannerInterface */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarScannerInterface;
+		};
+		B1C2D3E4F5A60718293A4B5D /* NookBarCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarCore;
+		};
+		D1E2F3A4B5C60718293A4B5F /* NookBarStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarStorage;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B2DBE9F8F82AA322344AF6F6 /* Project object */;
+}
