@@ -121,8 +121,18 @@ strings-check: strings-in-sync
 	swift test --package-path NookBarKit --filter StringCatalogTests
 
 # The agent kit's own check runs where the kit is installed; CI has no kit and checks the repository's part only.
+# References to WS and KIT records resolve only where those repos sit next to this one (decisions.external in
+# .agent-kit/project.json). A clone or worktree elsewhere checks the decisions without --strict, which would fail on
+# the unreadable externals alone.
+EXTERNALS_PRESENT := python3 -I -c 'import json, os, sys; d = json.load(open(".agent-kit/project.json"))["decisions"]; \
+	sys.exit(not all(os.path.isdir(e["dir"]) for e in d.get("external", [])))'
+
 ai-config-check:
-	@if [ -x "$(AGK)" ]; then "$(AGK)" check . && "$(AGK)" run decision-log check --strict; \
+	@if [ -x "$(AGK)" ]; then \
+		"$(AGK)" check . || exit 1; \
+		if $(EXTERNALS_PRESENT); then "$(AGK)" run decision-log check --strict; \
+		else echo "decision-log: the decisions.external repos are not next to this one; checking without --strict"; \
+			"$(AGK)" run decision-log check; fi; \
 	else echo "agent kit not installed: skipping agk check"; fi
 	python3 -I scripts/check_ai_config.py
 
