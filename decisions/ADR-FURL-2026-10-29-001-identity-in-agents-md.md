@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-10-29-001
-status: accepted
+status: superseded
 date: 2026-10-29
 decision-makers: [owner]
 scope: ["AGENTS.md", "CLAUDE.md", ".agent-kit/**", ".claude/**", ".agents/**", ".codex/**"]
 supersedes: [ADR-FURL-2026-10-28-002]
-superseded-by:
+superseded-by: ADR-FURL-2026-11-03-004
 refs: ["owner option card 2026-10-29: 'Chuyển sang AGENTS.md'", SPEC-KIT-2026-10-29-002, ADR-FURL-2026-10-28-002]
 ---
 

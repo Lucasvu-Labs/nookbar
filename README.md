@@ -1,5 +1,77 @@
-# Furl
+<p align="center"><img src="docs/brand/nookbar-icon-1024.png" width="128" alt="NookBar app icon"></p>
 
-A native macOS menu bar manager. Furl lets you choose which menu bar icons always show, which move into a secondary bar and which stay hidden, with quick search, hotkeys, automatic rules and menu bar styling.
+# NookBar
 
-Status: early planning. Specs will live in `docs/specs/`; decisions are in [DECISIONS.md](DECISIONS.md).
+A native macOS menu bar manager, for macOS 26 and later. NookBar will let you choose which menu bar items always show, which move into a secondary bar and which stay hidden, with quick search, hotkeys, automatic rules and menu bar styling.
+
+Status: a fresh skeleton, not released. It runs as a menu bar agent with one status item (Settings…, Quit NookBar), Settings › General › Language, one copy at a time, and the NookBarScanner XPC service. The features come back one spec at a time; the earlier Xcode draft and the first prototype are reading material in [docs/reference](docs/reference/README.md) ([ADR-FURL-2026-11-03-001](decisions/ADR-FURL-2026-11-03-001-fresh-skeleton-draft-as-reference.md)). [CHANGELOG.md](CHANGELOG.md) lists what is there, and [DECISIONS.md](DECISIONS.md) the decisions behind it.
+
+## Development
+
+You need Xcode 27.1 on macOS 26.6 or later. Open `NookBar.xcodeproj` and run the **NookBar** scheme, or run `make run`. The Makefile uses Xcode even when `xcode-select` points at the Command Line Tools.
+
+To try changes while you make them, run `make watch` in Terminal instead of running the scheme: each time you save a file the app is built from, it builds the app again and reopens it, and the terminal shows the errors macOS and SwiftUI report for it and the path of a crash report. Ctrl-C stops the app and the watch. `make smoke` opens the Debug build for a few seconds and checks that it runs as an agent, adds its status item, hands over to a running copy, gets an answer from NookBarScanner, quits on SIGTERM and comes back after Restart Now. `make snapshots` draws the Settings window and writes the menus as text, in English and in Vietnamese, into `build/snapshots/`, so a change to the interface can be checked without clicking through it.
+
+### Languages
+
+NookBar speaks English and Vietnamese (ADR-WS-2026-10-22-004). It follows the language macOS gives it, or the one picked in Settings › General › Language, which takes effect when NookBar starts again. `NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings` holds the interface strings with their Vietnamese; the app target has its own `Localizable.xcstrings` and `InfoPlist.xcstrings`.
+
+When you add or change interface text, run `make strings` to add the new strings to the catalogs, then give each one its Vietnamese and mark it reviewed; `make strings-check` (part of `make check`) fails until every string has one. `make run-fresh LANG=vi` opens the Debug build in Vietnamese for that start only.
+
+### Signing local builds
+
+`Config/Signing.xcconfig` signs the Debug builds (`make build`, `make run`, `make watch`, `make test` and ⌘R) ad hoc unless `Config/Local.xcconfig` names a code-signing identity of this Mac. That file is not committed, and holds one line:
+
+```
+CODE_SIGN_IDENTITY = <the identity's name>
+```
+
+`security find-identity -v -p codesigning` lists the identities; a self-signed certificate made in Keychain Access works, such as the one clarify and switchboard use. macOS ties the Accessibility and Screen Recording permissions to the app's signature, so a build signed this way keeps them, while an ad hoc build loses them at every rebuild. Debug builds turn the Hardened Runtime off, because with it on macOS refuses the Debug build's own `NookBar.debug.dylib` when a self-signed identity, which has no Team ID, signs it. Release builds keep the Hardened Runtime and stay ad hoc until a Developer ID team exists ([ADR-FURL-2026-11-03-003](decisions/ADR-FURL-2026-11-03-003-project-layout-signing-and-tooling.md)).
+
+### Commands
+
+| Command | What it does |
+| :--- | :--- |
+| `make build` | Builds the Debug app with NookBarScanner |
+| `make release` | Builds the universal Release app, with the Hardened Runtime |
+| `make run` | Builds the app and opens it |
+| `make run-fresh` | Quits the Debug build and opens it again; `LANG=vi` or `LANG=en` picks the language for that start, `SECOND=1` starts it next to another copy |
+| `make kill` | Quits the Debug build, never another copy of NookBar |
+| `make watch` | Builds and reopens the app each time you save, until Ctrl-C |
+| `make smoke` | Opens the Debug build and checks its agent, single-copy, XPC, restart and quit behavior |
+| `make snapshots` | Draws the Settings window (PNG with its text) and lists the menus, in English and Vietnamese, into `build/snapshots/` |
+| `make test` | Runs the NookBarKit tests through the NookBar scheme, as CI does |
+| `make package-test` | Runs the same tests with SwiftPM alone |
+| `make test-one FILTER=x` | Runs only the tests whose name matches `x` |
+| `make coverage` | Runs the tests with a coverage report per file |
+| `make lint` | `swift-format lint --strict` across `NookBar/`, `NookBarScanner/` and `NookBarKit/` |
+| `make format` | Formats the same sources in place |
+| `make strings` | Adds the interface strings of the last build to the String Catalogs |
+| `make strings-check` | Checks that the catalogs match the code and have a reviewed Vietnamese translation for every string |
+| `make ai-config-check` | Checks the agent configuration (`.claude/`, `.agents/`, `.agent-kit/`, `.mcp.json`) |
+| `make check` | Runs `lint`, `test`, `strings-check` and `ai-config-check` |
+| `make logs`, `make logs-recent` | Streams NookBar's logs, or shows the last 30 minutes (`LAST=2h` for more) |
+| `make sign-check` | Shows who signed the app and NookBarScanner, and how (`CONFIG=Release` checks a release) |
+| `make bundle-tree` | Lists what the app bundle contains |
+| `make reset-permissions`, `make reset-data` | Forget NookBar's permissions, or move its data and defaults to the Trash |
+| `make clean` | Removes the build output |
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `NookBar/` | App target: entry point, composition root, entitlements, assets and String Catalogs |
+| `NookBarScanner/` | XPC service that will run Accessibility scans outside the app |
+| `NookBarKit/` | Swift package: `NookBarCore`, `NookBarPlatform`, `NookBarUI`, `NookBarScannerInterface` and their tests |
+| `Config/` | Signing settings for local builds |
+| `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh` and the agent config check |
+| `docs/architecture.md` | Modules, processes and the rules between them |
+| `docs/specs/` | The product spec, being rewritten |
+| `docs/reference/` | The first prototype and the earlier Xcode draft, kept for reading |
+| `docs/brand/` | Logo and icon files |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Decisions](DECISIONS.md)
+- [Changelog](CHANGELOG.md)
