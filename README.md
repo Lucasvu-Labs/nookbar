@@ -66,7 +66,7 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `Config/` | Signing settings for local builds |
 | `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh`, and the agent config and decision checks |
 | `docs/architecture.md` | Modules, processes and the rules between them |
-| `docs/specs/` | The product spec, being rewritten |
+| `docs/specs/` | The product spec (`nookbar-v1.md`): requirements, feasibility gates and slice order |
 | `docs/reference/` | The first prototype and the earlier Xcode draft, kept for reading |
 | `docs/brand/` | Logo and icon files |
 
