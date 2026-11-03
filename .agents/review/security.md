@@ -1,0 +1,30 @@
+# Security review: NookBar
+
+Read this when a change touches anything below. Each item says what holds today or what the first change in that area must bring, and what counts as a finding.
+
+## Other apps' menu bar items
+- NookBar must never leave an item out of view: quitting, SIGTERM and a crash leave every item shown; after a crash NookBar starts with every zone shown. A path that can end with an item hidden and NookBar gone is a finding.
+- Items are told apart by what macOS reports for them, never by process alone: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-10-22-003, proposed). A layout saved while items are known only by position is a finding.
+- NookBar changes no other app's preferences or files.
+
+## Events and Accessibility
+- Every synthetic event NookBar posts carries its one tag, defined once in `NookBarCore`. An untagged event, or code that acts on events it did not post as if it had, is a finding.
+- Accessibility and Screen Recording are asked for only by the feature that needs them, with the reason shown first. A prompt at launch, or a probe that raises one, is a finding.
+
+## Private macOS APIs
+- Each private call (window server, private frameworks, private selectors) sits behind one adapter in `NookBarPlatform` with a public-API fallback, is loaded at run time and fails closed, and is listed in the spec. A private call outside that adapter, or without a fallback, is a finding.
+
+## Processes, XPC and scripts
+- NookBarScanner answers only the app that embeds it (launchd scopes the service to the bundle); the client times out and keeps the app running when the service hangs or dies.
+- A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID and bundle path as arguments, never interpolated into the script.
+
+## Settings, data and logs
+- Settings live in NookBar's own defaults domain and its Application Support folder; tests use their own suites. A test or script that writes the real domain is a finding.
+- Logs go through `NookBarLog`; item names may be logged, personal data and file contents never.
+
+## Project, entitlements and signing
+- App Sandbox stays off; any new entitlement, Info.plist usage description or Hardened Runtime exception needs the owner's word and a record.
+- `Config/Local.xcconfig` is never committed; Release keeps the Hardened Runtime.
+
+## Agent config
+- `.claude/settings.json` keeps attribution off and denies `tccutil`, `killall`, `pkill`, `make reset-permissions` and `make reset-data`; every MCP server has a rule. `make ai-config-check` enforces both.
