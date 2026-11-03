@@ -8,6 +8,10 @@ Generated index of workspace-wide (`FURL`) rules. Read it before changing code i
 
 | ID | Scope | Rule |
 | --- | --- | --- |
+| [ADR-FURL-2026-10-21-002](decisions/ADR-FURL-2026-10-21-002-original-architecture-policy.md) | `*` | Write the app exclusively from its own specification (`docs/specs/`) and official Apple documentation. Never copy proprietary third-party code, reference logic, interface strings, artwork or third-party proprietary identifiers, and never copy third-party copyleft code into the repository. |
+| [ADR-FURL-2026-10-22-004](decisions/ADR-FURL-2026-10-22-004-automation-in-app-target.md) | `NookBar/FurlScripting.swift`, `NookBar/FurlIntents.swift`, `NookBar/NookBar.sdef`, `FurlKit/Sources/FurlCore/FurlCommand.swift` | Keep NookBar's AppleScript commands, `NookBar.sdef` and App Intents in the app target next to the composition root, and keep `nookbar://` parsing and name matching in tested package code. Do not add a FurlAutomation module unless this record is superseded. |
+| [ADR-FURL-2026-10-22-005](decisions/ADR-FURL-2026-10-22-005-script-rule-approval.md) | `FurlKit/Sources/FurlPlatform/CommandApprovals.swift`, `FurlKit/Sources/FurlUI/RulesController.swift`, `FurlKit/Sources/FurlUI/SettingsPanes.swift`, `FurlKit/Sources/FurlCore/Rules.swift`, `FurlKit/Sources/FurlCore/Ports.swift` | Run a rule's shell command only when its approval is NookBar's HMAC-SHA256 over that exact command under the key in NookBar's keychain item. Approve only where the user sees the command (the editor's Save, the Approve prompt), never on the on/off toggle. |
+| [ADR-FURL-2026-10-22-006](decisions/ADR-FURL-2026-10-22-006-approved-commands-run-isolated.md) | `FurlKit/Sources/FurlPlatform/SystemServices.swift`, `FurlKit/Sources/FurlUI/RulesController.swift`, `FurlKit/Sources/FurlUI/SettingsPanes.swift`, `FurlKit/Sources/FurlCore/Rules.swift` | Approve a command only when the user typed it in the editor or read it whole in the Approve sheet, never one with control, format or separator characters. Run approved commands as zsh -f with a fixed PATH, HOME, USER, LOGNAME and LANG, never NookBar's environment. |
 | [ADR-FURL-2026-10-29-001](decisions/ADR-FURL-2026-10-29-001-identity-in-agents-md.md) | `AGENTS.md`, `CLAUDE.md`, `.agent-kit/**`, `.claude/**`, `.agents/**`, `.codex/**` | Keep only NookBar's identity here: `AGENTS.md` (which `CLAUDE.md` imports), `.agent-kit/project.json` and any NookBar-only skill. The agent kit serves Claude Code, Antigravity and Codex; never copy it in or add a project `.codex/`, Copilot, Kiro or Gemini CLI files. |
 
 ## Proposed (not binding)
@@ -15,7 +19,7 @@ Generated index of workspace-wide (`FURL`) rules. Read it before changing code i
 | ID | Scope | Rule |
 | --- | --- | --- |
 | [ADR-FURL-2026-10-21-001](decisions/ADR-FURL-2026-10-21-001-native-swift-app-outside-app-store.md) | `*` | Build NookBar in Swift: AppKit for status items, the secondary bar, events and Accessibility; SwiftUI for settings. Support macOS 14 and later. Sign with Developer ID, notarize, and ship outside the Mac App Store without the App Sandbox. |
-| [ADR-FURL-2026-10-21-002](decisions/ADR-FURL-2026-10-21-002-original-architecture-policy.md) | `*` | Write NookBar only from docs/specs and Apple's documentation. Never copy proprietary third-party code, reference logic, interface strings, artwork or identifiers, and never copy copyleft source into the repository. |
+| [ADR-FURL-2026-10-22-003](decisions/ADR-FURL-2026-10-22-003-item-identity-on-macos-26.md) | `FurlKit/Sources/FurlPlatform/MenuBarReader.swift`, `FurlKit/Sources/FurlUI/FurlModel.swift`, `FurlKit/Sources/FurlCore/MenuBarItem.swift` | Find NookBar's own status items by window name, accessibility identifier or AppKit's position once it is real, never by process. Name other items through Accessibility, and save a layout only when no item is known by its position alone. |
 
 ## Not in force
 

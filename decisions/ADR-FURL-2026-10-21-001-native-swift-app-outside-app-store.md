@@ -17,7 +17,7 @@ Build NookBar in Swift: AppKit for status items, the secondary bar, events and A
 
 ## Context
 
-Managing other apps' menu bar icons needs the Accessibility permission, synthesized mouse events and window-server queries, and the reference app also calls private status bar and window-server functions. The App Sandbox blocks most of this, and App Review rejects private calls. Existing native menu bar managers on macOS 14+ run outside the App Sandbox, require macOS 14, has no App Sandbox entitlement, is notarized with Developer ID and updates itself with Sparkle.
+Managing other apps' menu bar icons needs the Accessibility permission, synthesized mouse events and window-server queries, and requires calling dedicated status bar and window-server APIs. The App Sandbox blocks most of this, and App Review rejects low-level system calls. Advanced native menu bar management on macOS 14+ necessitates running without App Sandbox entitlements, notarized with Developer ID, and updating through Sparkle.
 
 ## Decision
 

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": {
-    "id": "furl",
+    "id": "nookbar",
     "name": "NookBar",
     "title": "NookBar: native macOS menu bar manager",
     "layout": "single",
