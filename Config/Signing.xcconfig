@@ -1,0 +1,10 @@
+// How Xcode signs NookBar's Debug builds (make build, make run, make test and ⌘R), for the app and NookBarScanner:
+// ad hoc, unless Config/Local.xcconfig (not committed) names a code-signing identity of this Mac. macOS keys the
+// Accessibility and Screen Recording permissions to the code signature's designated requirement, so a stable identity
+// keeps them across builds, while an ad hoc signature changes with every build and loses them (TN3127). Release builds
+// set their signing in the targets and stay ad hoc until a Developer ID team exists (ADR-FURL-2026-11-03-003).
+CODE_SIGN_IDENTITY = -
+// Debug builds turn the Hardened Runtime off, as clarify and switchboard do: with it on, macOS refuses the Debug
+// build's own NookBar.debug.dylib when a self-signed identity, which has no Team ID, signs it. Release builds keep it.
+ENABLE_HARDENED_RUNTIME = NO
+#include? "Local.xcconfig"

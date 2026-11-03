@@ -1,0 +1,3 @@
+# docs/reference is frozen reading material (ADR-FURL-2026-11-03-001): never diffed, merged or normalized. As binary
+# files, git grep -I skips them, so the kit's decision-log does not ask to update breadcrumbs inside the old draft.
+docs/reference/** binary

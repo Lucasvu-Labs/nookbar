@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Draws NookBar's Settings window (light, dark, asking to restart, and with the restart note) and lists its menus, in
+# English and in Vietnamese, into build/snapshots/<lang>/: read the PNGs to see the interface without clicking through
+# it, and each PNG's .txt for the labels a PNG leaves out (Liquid Glass controls such as the tab bar). Each language
+# opens the Settings window near the bottom-left corner of the screen for about four seconds, then that copy quits. It
+# adds no status item, runs next to another NookBar and writes none of NookBar's defaults, which this script checks
+# afterwards.
+#   make snapshots
+set -euo pipefail
+cd -P "$(dirname "$0")/.."
+
+APP_ID="com.lucasvu-labs.nookbar"
+EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
+EXPECTED=(status-menu.txt main-menu.txt)
+for picture in settings-general-light settings-general-dark settings-restart-question settings-general-restart; do
+  EXPECTED+=("$picture.png" "$picture.txt")
+done
+
+[[ -x "$EXECUTABLE" ]] || {
+  echo "snapshots: no Debug build at $EXECUTABLE; run make build" >&2
+  exit 2
+}
+
+defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum | cut -d ' ' -f 1; }
+before="$(defaults_hash)"
+
+for lang in en vi; do
+  out="build/snapshots/$lang"
+  mkdir -p "$out"
+  rm -f "$out"/*.png "$out"/*.txt
+  "$EXECUTABLE" -NookBarSnapshots "$PWD/$out" -AppleLanguages "($lang)" &
+  pid=$!
+  for ((i = 0; i < 300; i++)); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid"
+    echo "snapshots: the $lang run did not finish within 30 s" >&2
+    exit 1
+  fi
+  wait "$pid" || {
+    echo "snapshots: the $lang run failed" >&2
+    exit 1
+  }
+  for name in "${EXPECTED[@]}"; do
+    [[ -s "$out/$name" ]] || {
+      echo "snapshots: $out/$name is missing" >&2
+      exit 1
+    }
+  done
+  echo "snapshots: $lang in $out"
+done
+
+[[ "$(defaults_hash)" == "$before" ]] || {
+  echo "snapshots: NookBar's defaults changed during the run" >&2
+  exit 1
+}
+echo "snapshots: PASS"
