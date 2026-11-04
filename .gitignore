@@ -23,6 +23,7 @@ Config/Local.xcconfig
 
 # Local scratch
 /.tmp/
+/.codegraph/
 .DS_Store
 
 # Coverage data from instrumented test runs
