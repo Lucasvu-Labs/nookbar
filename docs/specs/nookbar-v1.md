@@ -42,17 +42,19 @@ Draft of 2026-11-03. This spec says what NookBar does. Each feature is built fro
 
 The owner grants Accessibility and Screen Recording to the Debug build and quits conflicting menu bar managers while S0 runs (owner, 2026-11-03). The Debug build is signed with this Mac's own identity, so the grants survive rebuilds. S0 adds no product feature: it measures on this Mac, writes the results into its spec, and updates the gated requirements. A slice whose requirements carry a gate starts after S0 reports on that gate.
 
-| Gate | Question | Requirements that wait for it |
-|---|---|---|
-| G1 | What is the longest NSStatusItem length macOS 27.2 accepts, and does a divider at that length still push the items on its left off screen? | HIDE-01, HIDE-02, HIDE-04 to HIDE-07, HIDE-31, BAR-06, PROF-02, RULE-09 |
-| G2 | Does a tagged synthetic ⌘-drag move another app's item? Which permission does posting need? | HIDE-01, HIDE-07, HIDE-08, HIDE-14, HIDE-15, BAR-06, PROF-02, PROF-07, RULE-09 |
-| G3 | What does the accessibility extras menu bar list on macOS 27.2: one element per item, with frames, titles, identifiers and an owning bundle? | HIDE-18, HIDE-19, SCAN-01 to SCAN-03, SEARCH-02, PROF-01 |
-| G4 | Which signal says that a menu is open: a window at the pop-up menu level, or an accessibility notification? | HIDE-04, BAR-03, BAR-13 |
-| G5 | After `kill -9`, do NookBar's dividers disappear and every item show again? | HIDE-16, HIDE-17 |
-| G6 | Does MenuBarAgent accept NookBar's MenuBarClientCore assertion from an ad hoc build, and later from a Developer ID build? | HIDE-20, HIDE-21, PROF-10 |
-| G7 | Can ScreenCaptureKit capture a display's menu bar (`includeMenuBar`, `captureImage(in:)`) at pixel scale? | BAR-02, RULE-08, STYLE-06 |
-| G8 | Do Carbon hotkeys register and fire on macOS 27.2 without a permission? | SEARCH-01, SEARCH-05, SEARCH-06, SEARCH-08, HIDE-11 |
-| G9 | Do global mouse and scroll monitors work without Input Monitoring? Where can an overlay window sit relative to the Window Server's Menubar window? | HIDE-03, STYLE-01 |
+S0 measured on 2026-11-04 with `make probes`, on macOS 27.2 (26B123), with a 2560 pt main display and the 1512 pt built-in display with its notch. The Debug build was signed with this Mac's own identity. S0 dragged, clicked and killed only its own items and those of a helper process, which runs the same executable and has NookBar's bundle; it read other apps' items and posted no event at them. G8's two tagged key presses reached the frontmost app as plain keys. The result files stay in `build/probes/`.
+
+| Gate | Question | Result | Requirements that wait for it |
+|---|---|---|---|
+| G1 | What is the longest NSStatusItem length macOS 27.2 accepts, and does a divider at that length still push the items on its left off screen? | Partly. One divider moves the items on its left by its own length up to 1200 pt on the 2560 pt display (1264 pt in one run); macOS drops a longer divider, and the items come back. AppKit reads back any length and only warns above 10 000 pt. Two 1200 pt dividers push an item off the 2560 pt display, while the 1512 pt display still shows the item: a length hides items per display. | HIDE-01, HIDE-02, HIDE-04 to HIDE-07, HIDE-31, BAR-06, PROF-02, RULE-09 |
+| G2 | Does a tagged synthetic ⌘-drag move another app's item? Which permission does posting need? | Yes, for the helper's item: a tagged ⌘-drag of 20 moves in 120 ms moved it across another item and back, and Accessibility showed the new order 0.07 to 2.2 s after the release over six runs; in the one run where the tap also saw untagged mouse events, not S0's, only a drag held 300 ms moved it. Posting worked with Accessibility granted: `CGPreflightPostEventAccess` was false before the grants and true after them, and no post was tried without them. The dragged item belonged to the helper, which has NookBar's bundle; no other app's item was dragged. | HIDE-01, HIDE-07, HIDE-08, HIDE-14, HIDE-15, BAR-06, PROF-02, PROF-07, RULE-09 |
+| G3 | What does the accessibility extras menu bar list on macOS 27.2: one element per item, with frames, titles, identifiers and an owning bundle? | Yes: one element per item, with its frame, under the pid of the app that owns it (8 apps, 10 items, 11 while the microphone indicator showed). Only 2 have a name, 1 a title and 1 a description; 6 have an empty title, and none has an identifier. MenuBarAgent's items (the clock, Control Center, Now Playing, the privacy indicators) are unnamed `AXGroup` elements. NookBar's own items carry the identifiers it set, under its own pids. | HIDE-18, HIDE-19, SCAN-01 to SCAN-03, SEARCH-02, PROF-01 |
+| G4 | Which signal says that a menu is open: a window at the pop-up menu level, or an accessibility notification? | Both, on the helper's item. AXPress (which returns in 78 to 120 ms) and a tagged click each opened its menu. `kAXMenuOpenedNotification`, from an observer on the helper's pid, came 46 to 147 ms after the action, and a window at level 101 (`kCGPopUpMenuWindowLevel`) showed 67 to 173 ms after it, over four recorded runs. `kAXCancelAction` closed the menu. | HIDE-04, BAR-03, BAR-13 |
+| G5 | After `kill -9`, do NookBar's dividers disappear and every item show again? | Yes. Two 1200 pt dividers of the helper pushed an item off the main display; 0.22 to 0.55 s after `kill -9` of the helper, over six runs, the item was back and none of the helper's items was left. | HIDE-16, HIDE-17 |
+| G6 | Does MenuBarAgent accept NookBar's MenuBarClientCore assertion from an ad hoc build, and later from a Developer ID build? | Partly. MenuBarClientCore loads; the configuration takes two `NSArray`s, and also has `initWithUnrestrictedMenuBarItems`. MenuBarAgent took an assertion from the Debug build signed with this Mac's own identity, as far as S0 can tell: the completion ran with a zero first argument (its block type is unknown), and 0.14 s and 0.17 s after activation, in two runs, Accessibility listed fewer of MenuBarAgent's items on the menu bar (which ones was not recorded), so S0 invalidated the assertion at once. An allow-list of bundle identifiers did not keep MenuBarAgent's items, and Accessibility names none of them. Ad hoc and Developer ID builds were not measured. | HIDE-20, HIDE-21, PROF-10 |
+| G7 | Can ScreenCaptureKit capture a display's menu bar (`includeMenuBar`, `captureImage(in:)`) at pixel scale? | Yes. `captureImage(in:)` captured each menu bar at scale 2 (2560 × 30 pt as 5120 × 60 px, 1512 × 33 pt as 3024 × 66 px), and the probe's red item was in the picture. Right after another item moved, the picture can show an item away from the frame Accessibility last gave, and a display that is not the active one draws its menu bar dimmed, so its pictures show items paler. | BAR-02, RULE-08, STYLE-06 |
+| G8 | Do Carbon hotkeys register and fire on macOS 27.2 without a permission? | Yes, for a real press: `RegisterEventHotKey` (exclusive) and `InstallEventHandler` return `noErr`, with no prompt, and the owner's one press of ⌃⌥⇧⌘K ran the handler once. The build held Accessibility, Screen Recording and listen access, so a run with no permission at all is not measured. A synthetic press never fires it, whether the modifiers come as flags or as key events of their own: the keys pass as plain keys. | SEARCH-01, SEARCH-05, SEARCH-06, SEARCH-08, HIDE-11 |
+| G9 | Do global mouse and scroll monitors work without Input Monitoring? Where can an overlay window sit relative to the Window Server's Menubar window? | Yes for the overlay, and yes for the monitors with listen access, which `CGPreflightListenEventAccess` and `IOHIDCheckAccess` reported while the owner had turned on only Accessibility and Screen Recording; without listen access is not measured. A global and a local monitor together got all 15 tagged moves and scrolls on NookBar's item in four of six runs, 14 in one and 16 in another, the global one 9 to 12 of them. A mouse-transparent window at level 24 sits right behind its display's Menubar window, and the menu bar draws its titles and items over it. | HIDE-03, STYLE-01 |
 
 ## 5. Requirements
 
@@ -359,15 +361,19 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given Control Center hosts every item (macOS 26) or the Window Server draws the bar (macOS 27), When items are scanned, Then they are named from Accessibility, never from the owning process
   - Given AppKit reports NookBar's own items at one placeholder x, When matching, Then those positions are refused and NookBar's own identifiers are used
   - Given an item titled 'Wi-Fi' that macOS reports for com.apple.controlcenter, Then its identity is com.apple.controlcenter/Wi-Fi
+  - Given an unnamed MenuBarAgent item, such as the microphone indicator that S0 saw come and go, Then it gets a temporary key
   - (neg) Given an item known only by position, When a layout, profile, rule or shortcut would save it, Then the temporary key is refused
   - Draft: implemented, partly untested. Check: owner, unit. Gate: G3.
 - **HIDE-19** [MUST] NookBar saves a layout only when every item has a stable identity and the layout is settled; otherwise it keeps the saved layout and says why.
   - Given one item known only by position, When a scan completes, Then the active profile is not updated and new items are not moved
   - Given all items are named and not unsettled, Then the arrangement is saved
   - (neg) Given recordingPaused is true, Then nothing is saved even when names are stable
+  - (neg) Given a full-screen video that takes the main display's Menubar window off screen, When a scan runs, Then nothing is saved and no item counts as moved, added or removed
   - Draft: implemented. Check: unit. Gate: G3.
 - **HIDE-20** [SHOULD] WHERE the macOS 27 concealer is available and accepted by the system, NookBar conceals Hidden and Always hidden items by bundle identifier through it instead of lengthening dividers.
   - Given macOS 27 and a successful probe, When zones are collapsed, Then one assertion holds the allow-list of everything not hidden
+  - Given MenuBarAgent's own items (the clock, Control Center), When the allow-list is built, Then they are named as system items, since S0 found that bundle identifiers do not keep them
+  - (neg) Given an allowed item hides while another item of the same app appears, When NookBar checks the assertion, Then it still sees the item go, because it matches each allowed item by its frame rather than counting an app's items, and its check never pauses for a picture
   - Given an assertion already active, When the set changes, Then a new assertion is activated before the old one is invalidated
   - (neg) Given the completion handler returns an error, Then NookBar falls back to dividers and logs the error
   - Draft: implemented (unverified on hardware). Check: measure, unit. Gate: G6.
@@ -424,10 +430,11 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given the grant arrives, Then the notice clears and a rescan runs
   - (neg) Given no Accessibility, Then no CGEvent is created
   - Draft: implemented. Check: owner, snapshot, unit.
-- **HIDE-31** [MUST] NookBar never sets a divider's length above the maximum AppKit accepts on the running macOS, as S0 measures it; WHEN hiding needs more room than that length gives, NookBar uses the next route: the concealer where it is accepted (HIDE-20), else the Secondary bar (HIDE-06).
-  - Given the measured maximum M, When the planner asks for M + 1 pt, Then the divider gets M and the items that do not fit go to the Secondary bar
+- **HIDE-31** [MUST] NookBar never sets a divider's length above the longest length that still moves the items on its left on the running macOS, as S0 measures it: on macOS 27.2, 1200 pt on a 2560 pt display, where macOS drops a longer divider and shows the items again, far below the 10 000 pt above which AppKit only warns. A length hides items per display, so NookBar checks each display that shows its icon. WHEN hiding needs more room than that length gives, NookBar uses the next route: the concealer where it is accepted (HIDE-20), else the Secondary bar (HIDE-06).
+  - Given the measured maximum M of 1200 pt, When the planner asks for M + 1 pt, Then the divider gets M and the items that do not fit go to the Secondary bar
+  - Given two displays, 2560 pt and 1512 pt wide, When the dividers hide items on the wider one, Then NookBar finds the items still shown on the narrower one and uses the next route there
   - (neg) Given any length request, When smoke reads NookBar's log, Then AppKit's 'attempt to set length of status bar item' warning never appears
-  - Draft: new (the adversarial check found AppKit's length limit in the dyld cache). Gate: G1.
+  - Draft: new (the adversarial check found AppKit's length limit in the dyld cache; S0 measured the real limit). Gate: G1.
 
 ### Secondary bar, groups and spacing (BAR)
 
@@ -951,11 +958,11 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 
 ## 7. Findings that changed the design
 
-These are checked against the macOS 27 SDK and this Mac on 2026-11-03.
+These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04.
 
-1. **AppKit caps a status item's length.** AppKit's text in the dyld cache reads "attempt to set length of status bar item to %.2f (maximum is %ld)". The draft's divider of the widest screen plus 500 pt may be clamped or removed. Hence HIDE-31 and gate G1.
+1. **AppKit caps a status item's length, and macOS drops long dividers well before that.** AppKit's text in the dyld cache reads "attempt to set length of status bar item to %.2f (maximum is %ld)", and S0 saw "maximum is 10000". The real limit is lower: on macOS 27.2 a divider longer than about 1200 pt on a 2560 pt display is dropped, and the items it pushed come back, while `length` still reads back the value set. The draft's divider of the widest screen plus 500 pt would be dropped. Hence HIDE-31 and gate G1.
 2. **macOS 27.2 draws the bar in the Window Server.** The visible menu bars are Window Server windows named "Menubar" at layer 24: 30 pt on the external display and 33 pt on the notch display. MenuBarAgent's windows are off screen, and no item has a window of its own. Accessibility is therefore the only per-item source. This is why HIDE-18 and BAR-02 were rewritten, and why gates G3 and G7 exist.
-3. **The concealer is probably closed to other apps.** The macOS 27 concealer is in MenuBarClientCore, and its selectors appear in the dyld cache. MenuBarAgent, however, checks `com.apple.private.menubar.*` entitlements per connection, so it probably refuses NookBar. Its `disable-user-hiding` entitlement hints that assessment mode could also block the user's own hiding. Hence gate G6, off by default.
+3. **The concealer is open to a locally signed build, but hides system items.** The macOS 27 concealer is in MenuBarClientCore, and its selectors appear in the dyld cache. MenuBarAgent checks `com.apple.private.menubar.*` entitlements per connection, yet S0's Debug build, signed with this Mac's own identity, apparently got an assertion: the completion ran with a zero first argument, and 0.14 s and 0.17 s after activation, in two runs, fewer of MenuBarAgent's own items were on the menu bar. An allow-list of bundle identifiers does not keep MenuBarAgent's items, the system items need entries of their own, and Accessibility names none of them. Its `disable-user-hiding` entitlement hints that assessment mode could also block the user's own hiding. Ad hoc and Developer ID builds are not measured. Hence gate G6, off by default.
 4. **Bar height on the built-in display is 32 pt.** Both `frame.maxY - visibleFrame.maxY` and `safeAreaInsets.top` give 32 pt; the Menubar window is 33 pt; the external display gives 30 pt. One geometry function in NookBarCore serves HIDE-08, BAR-10 and STYLE-11, and S0 fixes its rule.
 5. **The draft's dictionary is invalid.** The draft's sdef fails `/System/Library/DTDs/sdef.dtd`, because the list flag belongs on a `<type>` child (AUTO-01).
 6. **Unverified so far:**
@@ -965,6 +972,10 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03.
 7. **Release needs entitlements that Debug hides.** With the Hardened Runtime, Release builds need entitlements for Apple Events (RULE-14) and Location (RULE-04) that Debug builds do not show. Each such slice checks a Release build.
 8. **The draft left data in the owner's folder.** The data folder already holds the draft's `settings.json` and `profiles.json`, with no schema version. The new store versions every file and sets the old ones aside instead of migrating them (DATA).
 9. **Other software skews measurements on this Mac.** Running another menu bar manager adds its own menu bar windows, and the owner's Switchboard, whose HUD is a layer-27 window. Both distort window-list and drag measurements, so S0 runs without other menu bar managers and ignores Switchboard's window.
+10. **A full-screen video hides the main display's menu bar, and Accessibility does not say so.** With a YouTube video in full screen in Chrome, the Window Server takes the main display's Menubar window off screen and pictures show the video, while Accessibility kept listing the items with stale frames in one case and dropped most of them in another, listed no item added meanwhile, and `NSApp.currentSystemPresentationOptions` read 0. A window in full screen keeps the bar when macOS is set not to hide it. The Menubar window is therefore the signal (S0's sixth condition reads it), and HIDE-19 saves nothing while it is off screen.
+11. **System items come and go without names.** The privacy indicators (the microphone's, for one) and Now Playing are unnamed MenuBarAgent items that appear while something uses them. They shift the items beside them, and only their position tells them apart (HIDE-18).
+12. **The menu bar keeps moving for about 20 s after an item is added or removed.** On macOS 27.2 the clock moved 3 pt and came back about 21 s after S0 removed an item, in each of five runs. Accessibility frames read in that time can be off, so HIDE-19 treats the layout as unsettled then.
+13. **Synthetic presses do not fire Carbon hotkeys; real ones do.** On macOS 27.2 a tagged press posted at the HID level passes as a plain key, even with the modifier keys posted as events of their own, and a registered hotkey's handler never runs, while the owner's real press ran it. The hotkey checks of SEARCH-01, SEARCH-05, SEARCH-06, SEARCH-08 and HIDE-11 therefore call the handler path in unit tests, and a slice that adds a hotkey asks for one real press.
 
 ## 8. Decisions
 
@@ -1045,7 +1056,7 @@ The adversarial check left these to the slice that builds each requirement:
   - SEARCH-05's reserved combinations;
   - RULE-01's CPU threshold.
 - **Examples to replace.** Some examples only the owner can run, and some negatives are not real negatives (HIDE-02, HIDE-09, HIDE-17). Replace them with checks a command can run once S0 reports.
-- **MUSTs that wait for S0.** HIDE-16, HIDE-17, HIDE-25, PROF-07 and BAR-03 cannot be seen failing before S0, because their failing check needs hardware behaviour S0 has not proven yet.
+- **MUSTs that waited for S0.** HIDE-16, HIDE-17, HIDE-25, PROF-07 and BAR-03 could not be seen failing before S0, because their failing check needed hardware behaviour that S0 has since shown (G2, G4, G5); their slices now write those checks first.
 - **Conditional requirements.** BAR-15 and AUTO-07 hold only under a condition. Each slice decides them as a requirement or a decision record.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". On macOS 27 a status item has no window, so S0 must say how to find that display.
 
@@ -1076,7 +1087,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 12. **Automation** (AUTO-01 to AUTO-07).
 13. **System-wide spacing** (BAR-08, BAR-09; ADR-FURL-2026-11-03-005).
 14. **Last:**
-    - the concealer, if G6 passes (HIDE-20, HIDE-21, PROF-10);
+    - the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10);
     - the AppleScript trigger, with its decision record (RULE-14);
     - icon-change rules and exact capture (RULE-08, STYLE-16);
     - item pills (STYLE-09);
