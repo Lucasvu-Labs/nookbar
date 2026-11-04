@@ -27,7 +27,8 @@
     ]
   },
   "search": {
-    "exclude": [".git", "build", "DerivedData", ".build", ".swiftpm", "dist", ".tmp", ".claude/worktrees", "docs/reference"]
+    "exclude": [".git", "build", "DerivedData", ".build", ".swiftpm", "dist", ".tmp", ".claude/worktrees", "docs/reference"],
+    "codegraph": true
   },
   "git": {
     "integration": "develop",
