@@ -26,7 +26,7 @@ When you add or change interface text, run `make strings` to add the new strings
 CODE_SIGN_IDENTITY = <the identity's name>
 ```
 
-`security find-identity -v -p codesigning` lists the identities; a self-signed certificate made in Keychain Access works, such as the one clarify and switchboard use. macOS ties the Accessibility and Screen Recording permissions to the app's signature, so a build signed this way keeps them, while an ad hoc build loses them at every rebuild. Debug builds turn the Hardened Runtime off, because with it on macOS refuses the Debug build's own `NookBar.debug.dylib` when a self-signed identity, which has no Team ID, signs it. Release builds keep the Hardened Runtime and stay ad hoc until a Developer ID team exists ([ADR-FURL-2026-11-03-003](decisions/ADR-FURL-2026-11-03-003-project-layout-signing-and-tooling.md)).
+`security find-identity -v -p codesigning` lists the identities; a self-signed certificate made in Keychain Access works, such as the one clarify and switchboard use. macOS ties the Accessibility and Screen Recording permissions to the app's signature, so a build signed this way keeps them, while an ad hoc build loses them at every rebuild. If you granted them to an ad hoc build before, macOS keeps that build's code hash and turning NookBar on in System Settings does nothing (tccd logs "Failed to match existing code requirement"): run `make reset-permissions` once, then grant them again. Debug builds turn the Hardened Runtime off, because with it on macOS refuses the Debug build's own `NookBar.debug.dylib` when a self-signed identity, which has no Team ID, signs it. Release builds keep the Hardened Runtime and stay ad hoc until a Developer ID team exists ([ADR-FURL-2026-11-03-003](decisions/ADR-FURL-2026-11-03-003-project-layout-signing-and-tooling.md)).
 
 ### Commands
 
@@ -53,6 +53,8 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `make logs`, `make logs-recent` | Streams NookBar's logs, or shows the last 30 minutes (`LAST=2h` for more) |
 | `make sign-check` | Shows who signed the app and NookBarScanner, and how (`CONFIG=Release` checks a release) |
 | `make bundle-tree` | Lists what the app bundle contains |
+| `make probes` | Measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac into `build/probes/` (`PROBE=G1,G2` picks gates); it drags and clicks NookBar's own items and presses keys that reach the frontmost app, so keep the mouse and keyboard free while it runs |
+| `make probe-grants` | Asks macOS once for Accessibility and Screen Recording for the Debug build, which `make probes` needs |
 | `make reset-permissions`, `make reset-data` | Forget NookBar's permissions, or move its data and defaults to the Trash |
 | `make clean` | Removes the build output |
 

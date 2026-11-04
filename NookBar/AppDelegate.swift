@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
+            if NookBarProbes.isRequested {
+                Task { await NookBarProbes.run() }
+                return
+            }
             if let folder = NookBarSnapshots.folder {
                 Task { await NookBarSnapshots.run(in: folder) }
                 return

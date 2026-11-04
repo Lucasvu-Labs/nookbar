@@ -28,7 +28,7 @@ LOG_PREDICATE := subsystem == "$(APP_ID)"
 LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
 
-.PHONY: help build release run run-fresh kill watch smoke snapshots test package-test test-one coverage lint format \
+.PHONY: help build release run run-fresh kill watch smoke snapshots probes probe-grants test package-test test-one coverage lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
 
@@ -54,6 +54,8 @@ help:
 	@echo "  make watch              Build and reopen the Debug build each time a source file is saved"
 	@echo "  make smoke              Open the Debug build and check its agent, single-copy, XPC, restart and quit behaviour"
 	@echo "  make snapshots          Draw the Settings window and list the menus in English and Vietnamese (build/snapshots)"
+	@echo "  make probes             Measure the S0 gates on this Mac (PROBE=G1,G2; needs the grants and conflicting menu bar managers quit)"
+	@echo "  make probe-grants       The owner's: ask macOS for Accessibility and Screen Recording for the Debug build"
 	@echo "  make logs | logs-recent Stream NookBar's logs, or show the last 30 minutes (LAST=2h for more)"
 	@echo "  make sign-check         Who signed the app and NookBarScanner, and how (CONFIG=Release checks a release)"
 	@echo "  make bundle-tree        What the app bundle contains (CONFIG=Release)"
@@ -75,9 +77,13 @@ test:
 package-test:
 	swift test --package-path NookBarKit
 
+# SwiftPM exits 0 when FILTER matches no test, so a typo would pass: the target fails on SwiftPM's warning.
 test-one:
 	@test -n "$(FILTER)" || { echo "usage: make test-one FILTER=CopyElection"; exit 2; }
-	swift test --package-path NookBarKit --filter "$(FILTER)"
+	@log="$$(mktemp)"; swift test --package-path NookBarKit --filter "$(FILTER)" 2>&1 | tee "$$log"; \
+		status=$${PIPESTATUS[0]}; \
+		if grep -q 'No matching test cases were run' "$$log"; then status=1; echo "test-one: no test matches $(FILTER)" >&2; fi; \
+		rm -f "$$log"; exit $$status
 
 # SwiftPM builds one test bundle per test target; the report merges them.
 coverage:
@@ -162,6 +168,13 @@ smoke: build
 # Read build/snapshots/<lang>/*.png and *.txt to see the interface; the run checks that NookBar's defaults stay as they were.
 snapshots: build
 	scripts/snapshots.sh
+
+# SPEC-FURL-2026-11-03-003: results in build/probes/<gate>.json; the run checks that NookBar's defaults stay as they were.
+probes: build
+	PROBE="$(PROBE)" scripts/probes.sh
+
+probe-grants: build
+	scripts/probes.sh --grants
 
 logs:
 	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'
