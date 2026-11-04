@@ -8,11 +8,15 @@ import os
 final class NookBarRuntime {
     private static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.lucasvu-labs.nookbar"
 
-    /// Debug builds started with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`) or for `make snapshots` skip the
-    /// check; Release builds never read either argument (ADR-WS-2026-10-23-001).
+    /// Debug builds started with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`), for `make snapshots` or for
+    /// `make probes` skip the check; Release builds never read these arguments (ADR-WS-2026-10-23-001).
     static func handOverIfAnotherCopyRuns() {
         #if DEBUG
-            if UserDefaults.standard.bool(forKey: "NookBarSecondCopy") || NookBarSnapshots.folder != nil { return }
+            if UserDefaults.standard.bool(forKey: "NookBarSecondCopy") || NookBarSnapshots.folder != nil
+                || NookBarProbes.isRequested
+            {
+                return
+            }
         #endif
         SingleCopyLaunch.handOverIfAnotherCopyRuns(bundleIdentifier: bundleIdentifier)
     }

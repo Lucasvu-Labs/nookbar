@@ -14,7 +14,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - Layout (ADR-WS-2026-10-22-001, restated by ADR-FURL-2026-11-03-003): a committed Xcode project with synchronized folders and a shared scheme, a thin app target, a local package with one module per layer. NookBar differs in three points: macOS 26.0 instead of 14.0, the Hardened Runtime in Release only, and the PNG app icon until an Icon Composer icon exists.
 - Bundle IDs (ADR-WS-2026-10-22-002): `com.lucasvu-labs.<app>`, extended by its services; never changed once a build has shipped.
 - Languages (ADR-WS-2026-10-22-004): English in the code with its reviewed Vietnamese translation in the same change. Settings › General › Language offers Same as macOS, English and Tiếng Việt, writes `AppleLanguages` to NookBar's own defaults and applies it on restart.
-- One copy (ADR-WS-2026-10-23-001): `AppDelegate.main()` calls `NookBarRuntime.handOverIfAnotherCopyRuns()` before anything else. A later copy brings the earlier one forward, posts the distributed notification `com.lucasvu-labs.nookbar.reopen` with the earlier copy's process ID as its object and exits with status 0; the earlier copy opens Settings. `CopyElection` in NookBarCore decides. Only Debug builds started with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`) skip the check.
+- One copy (ADR-WS-2026-10-23-001): `AppDelegate.main()` calls `NookBarRuntime.handOverIfAnotherCopyRuns()` before anything else. A later copy brings the earlier one forward, posts the distributed notification `com.lucasvu-labs.nookbar.reopen` with the earlier copy's process ID as its object and exits with status 0; the earlier copy opens Settings. `CopyElection` in NookBarCore decides. Only Debug builds skip the check: with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`), or in snapshot or probe mode.
 - Branches and CI (ADR-WS-2026-10-17-007): `develop` collects work through pull requests, `main` holds releases; CI runs on every push and pull request to both.
 
 ## Architecture and layers
@@ -26,12 +26,13 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 
 ## Safety
 - NookBar must never leave an item out of view: quitting removes its own items, and once hiding arrives, quitting, SIGTERM or a crash leaves every item shown.
-- Every synthetic event NookBar posts carries one fixed tag defined in NookBarCore; the first spec that posts events picks it.
+- Every synthetic event NookBar posts carries `SyntheticEvent.tag` from NookBarCore (0x4E4F4F4B, "NOOK"; HIDE-29).
 - A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006).
 - Agents never run `tccutil`, `killall` or `pkill`, `make reset-permissions` or `make reset-data`: they are the owner's, and `.claude/settings.json` denies them. `make kill` stops only the Debug build.
 - Granting Accessibility or Screen Recording is the owner's. Grants follow the code signature: an ad hoc Debug build loses them at every rebuild, one signed through `Config/Local.xcconfig` keeps them.
 - No Keychain or credential reads (the kit guard denies them). Never change other apps' preferences or items outside a check the owner asked for.
 - Tests use fakes and a defaults suite of their own, never NookBar's real defaults or data folder. `make smoke` opens the Debug build for a few seconds, then quits it; `make snapshots` shows its Settings window near the bottom-left corner for a few seconds per language and writes none of its defaults.
+- `make probes` (Debug only) drags and clicks NookBar's own items and posts G8's key presses, which reach the frontmost app: run it only once the owner has said to keep the mouse and keyboard free, with no full-screen app on the main display. `PROBE=G6-activate` hides menu bar items for up to 3 s: ask the owner first, every time.
 - When a guard denies a call, never work around it: give the owner the command in a fenced `bash` block.
 
 ## Toolchain
@@ -49,7 +50,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 ## Make targets
 - Build and run: `make build`, `make release`, `make run`, `make run-fresh` (`LANG=vi|en`, `SECOND=1`), `make kill`, `make watch`, `make clean`.
 - Checks: `make test`, `make package-test`, `make test-one FILTER=x`, `make coverage`, `make lint`, `make format`, `make strings`, `make strings-in-sync`, `make strings-check`, `make ai-config-check`, `make smoke`, `make snapshots`. `make check` = `lint` + `test` + `strings-check` + `ai-config-check`.
-- Debugging: `make logs`, `make logs-recent` (`LAST=2h`), `make sign-check` (`CONFIG=Release`), `make bundle-tree`. The owner's only: `make reset-permissions`, `make reset-data`.
+- Debugging: `make logs`, `make logs-recent` (`LAST=2h`), `make sign-check` (`CONFIG=Release`), `make bundle-tree`, `make probes` (`PROBE=G1,G2`). The owner's only: `make probe-grants`, `make reset-permissions`, `make reset-data`.
 
 ## Verification
 
