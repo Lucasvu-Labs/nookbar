@@ -38,6 +38,19 @@
             }
         }
 
+        /// The welcome window at `step` (ONB-01, ONB-04), with the step's number after its title in the text.
+        public static func welcomeWindow(
+            model: WelcomeModel, icon: NSImage?, step: WelcomeStep, appearance: NSAppearance.Name
+        ) async -> Picture {
+            model.show(step)
+            let controller = WelcomeWindowController(model: model, icon: icon, present: { _ in })
+            return await showing(controller.makeWindow(), appearance: appearance) { window in
+                var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                lines.insert("step: \(step.number) of \(WelcomeStep.allCases.count)", at: min(1, lines.count))
+                return await picture(of: window, text: lines.joined(separator: "\n"), capture: capture)
+            }
+        }
+
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
         public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
             model.open(at: .general)

@@ -6,7 +6,8 @@ public enum ScannerHealth: Equatable, Sendable {
 }
 
 /// What Copy Diagnostics reports (DIAG-01): versions, counts, booleans and enum cases, never a name, title, path or
-/// another app's bundle ID. Each later slice adds its facts, such as permission states and item counts per zone.
+/// another app's bundle ID. Each slice adds its facts: slice 2 the permission states, Open at login and the welcome;
+/// later ones such as item counts per zone.
 public struct DiagnosticsFacts: Equatable, Sendable {
     public var appVersion: String
     public var appBuild: String
@@ -24,12 +25,17 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var settings: NookBarSettings
     public var previousSession: PreviousSession
     public var setAsideFiles: Int
+    public var permissions: [Permission: PermissionState]
+    public var loginItem: LoginItemStatus
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
-        previousSession: PreviousSession, setAsideFiles: Int
+        previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
+        loginItem: LoginItemStatus
     ) {
+        self.permissions = permissions
+        self.loginItem = loginItem
         self.appVersion = appVersion
         self.appBuild = appBuild
         self.macOSVersion = macOSVersion
@@ -61,6 +67,14 @@ public enum DiagnosticsReport {
             case .endedAbnormally: "after an abnormal end"
             case .ownedByAnotherCopy: "next to another copy"
             }
+        let loginItem =
+            switch facts.loginItem {
+            case .enabled: "enabled"
+            case .notRegistered: "not registered"
+            case .requiresApproval: "needs approval"
+            case .notFound: "not found"
+            }
+        let welcome = facts.settings.welcome
         return [
             "NookBar \(facts.appVersion) (\(facts.appBuild))",
             "macOS \(facts.macOSVersion), \(facts.architecture)",
@@ -69,8 +83,24 @@ public enum DiagnosticsReport {
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",
+            "Accessibility: \(describe(facts.permissions[.accessibility]))",
+            "Screen Recording: \(describe(facts.permissions[.screenRecording]))",
+            "Open at login: \(loginItem)",
+            welcome.done
+                ? "Welcome: done" : "Welcome: at step \(welcome.step.number) of \(WelcomeStep.allCases.count)",
             "Settings window section: \(facts.settings.settingsWindow.section.rawValue)",
         ]
         .joined(separator: "\n")
+    }
+
+    /// A permission's state in words; nil before NookBar read it.
+    private static func describe(_ state: PermissionState?) -> String {
+        switch state {
+        case .granted: "granted"
+        case .notDetermined: "not determined"
+        case .denied: "denied"
+        case .revoked: "revoked"
+        case nil: "not read"
+        }
     }
 }

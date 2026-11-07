@@ -18,6 +18,9 @@ public final class AboutModel {
     /// How many entries the last Export Logs… wrote.
     public private(set) var exported: Int?
 
+    /// Opens the welcome window; the composition root sets it (ONB-03).
+    @ObservationIgnored public var onShowWelcome: (() -> Void)?
+
     @ObservationIgnored private let diagnostics: () -> String
     @ObservationIgnored private let copier: any TextCopying
     @ObservationIgnored private let dataFolder: any DataFolderShowing
@@ -61,6 +64,11 @@ public final class AboutModel {
             problem = String(localized: "Could not open the data folder (\(Self.code(of: error))).", bundle: .module)
         }
         refresh()
+    }
+
+    /// Show Welcome (ONB-03).
+    public func showWelcome() {
+        onShowWelcome?()
     }
 
     public func revealSetAside() {

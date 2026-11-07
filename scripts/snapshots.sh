@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Draws NookBar's Settings window (General and About in light and dark, asking to reset, asking to restart, with the
-# restart note, and About naming a set-aside data file) and lists its menus, in
-# English and in Vietnamese, into build/snapshots/<lang>/: read the PNGs to see the interface without clicking through
-# it, and each PNG's .txt for the labels a PNG leaves out (Liquid Glass controls such as the tab bar). Each language
-# opens the Settings window near the bottom-left corner of the screen for about four seconds, then that copy quits. It
-# adds no status item, runs next to another NookBar and writes none of NookBar's defaults, which this script checks
-# afterwards.
+# Draws NookBar's windows and lists its menus, in English and in Vietnamese, into build/snapshots/<lang>/: Settings'
+# General, Permissions and About in light and dark, asking to reset, asking to restart, the restart note, About naming
+# a set-aside data file, Permissions with one permission granted and one turned off, Open at login on, waiting for
+# approval and failing, and the welcome window's four steps. Read the PNGs to see the interface without clicking
+# through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
+# windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
+# window itself, which leaves out Liquid Glass. Each language shows the windows near the bottom-left corner of the
+# screen for about twenty seconds, then that copy quits. It adds no status item, runs next to another NookBar and
+# writes none of NookBar's defaults, which this script checks afterwards.
 #   make snapshots
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -14,7 +16,10 @@ APP_ID="com.lucasvu-labs.nookbar"
 EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
 EXPECTED=(status-menu.txt main-menu.txt)
 for picture in settings-general-light settings-general-dark settings-about-light settings-about-dark \
-  settings-reset-question settings-restart-question settings-general-restart settings-about-notice; do
+  settings-reset-question settings-restart-question settings-general-restart settings-about-notice \
+  settings-permissions-light settings-permissions-dark settings-permissions-states settings-general-login-on \
+  settings-general-login-approval settings-general-login-error welcome-1-about welcome-2-permissions \
+  welcome-3-open-at-login welcome-4-settings welcome-2-permissions-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 
@@ -32,13 +37,13 @@ for lang in en vi; do
   rm -f "$out"/*.png "$out"/*.txt
   "$EXECUTABLE" -NookBarSnapshots "$PWD/$out" -AppleLanguages "($lang)" &
   pid=$!
-  for ((i = 0; i < 300; i++)); do
+  for ((i = 0; i < 900; i++)); do
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.1
   done
   if kill -0 "$pid" 2>/dev/null; then
     kill -TERM "$pid"
-    echo "snapshots: the $lang run did not finish within 30 s" >&2
+    echo "snapshots: the $lang run did not finish within 90 s" >&2
     exit 1
   fi
   wait "$pid" || {

@@ -38,6 +38,15 @@ final class NookBarRuntime {
         return URL.applicationSupportDirectory.appending(path: bundleIdentifier, directoryHint: .isDirectory)
     }
 
+    #if DEBUG || NOOKBAR_MEASURE
+        /// `-NookBarOnboarding show` or `skip` (ONB-04): the welcome window for this launch only, as `make smoke` and
+        /// `make measure` ask for it, without writing anything. The shipped Release build has no such argument.
+        private static let welcomeOverride = UserDefaults.standard.string(forKey: "NookBarOnboarding").flatMap(
+            WelcomeState.Override.init(rawValue:))
+    #else
+        private static let welcomeOverride: WelcomeState.Override? = nil
+    #endif
+
     /// The arguments a restarted copy gets: the data folder a Debug build was given, so that Restart Now in `make smoke`
     /// stays in its folder. Only a Debug build passes it on (ADR-FURL-2026-11-06-002); `make measure` never restarts.
     private static var restartArguments: [String] {
@@ -55,8 +64,10 @@ final class NookBarRuntime {
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
+    private let welcome: WelcomeWindowController
     private var reopenRequests: ReopenRequests?
     private var termination: TerminationSignal?
+    private var activation: AppActivation?
 
     init() {
         let launch = NookBarLog.signposter.beginInterval("Launch")
@@ -73,8 +84,22 @@ final class NookBarRuntime {
             restarter: AppRestarter(arguments: Self.restartArguments),
             shipped: Bundle.main.localizations.filter { $0 != "Base" }
         )
+        // Permissions are read with checks that never prompt, and asked for only on Allow… (ADR-FURL-2026-11-07-001).
+        let permissionsAccess = SystemPermissions()
+        let permissions = PermissionsModel(
+            checker: permissionsAccess, requester: permissionsAccess, systemSettings: SystemSettingsPanes(),
+            store: settingsFile)
+        permissions.onChange = { permission, state in
+            NookBarLog.app.notice(
+                "Permission \(permission.rawValue, privacy: .public) is \(state.rawValue, privacy: .public)")
+        }
+        let loginItem = LoginItemModel(item: MainAppLoginItem())
+        loginItem.onRead = { status in
+            NookBarLog.app.notice("Open at login status: \(status.rawValue, privacy: .public)")
+        }
         let diagnostics = DiagnosticsSource(
-            store: store, settingsFile: settingsFile, language: language, previousSession: previousSession)
+            store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
+            permissions: permissions, loginItem: loginItem)
         self.diagnostics = diagnostics
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
         if notice != nil {
@@ -93,8 +118,14 @@ final class NookBarRuntime {
             logs: LogExporter()
         )
         let settings = SettingsWindowController(
-            model: SettingsModel(store: settingsFile, language: language, about: about))
+            model: SettingsModel(
+                store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem))
         self.settings = settings
+        let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
+        welcomeModel.onOpenSettings = { settings.show(section: .general) }
+        let welcome = WelcomeWindowController(model: welcomeModel, icon: NSImage(named: "MenuBarIcon"))
+        self.welcome = welcome
+        about.onShowWelcome = { welcome.show(at: .about) }
         NSApplication.shared.mainMenu = MainMenu.make { settings.show() }
         statusItem = StatusItemController(
             image: NSImage(named: "MenuBarIcon"),
@@ -105,9 +136,27 @@ final class NookBarRuntime {
         // `make measure` reads the time from process start to here (PERF-04).
         let launched = SingleCopyLaunch.startTime(of: getpid()).map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
         NookBarLog.app.notice("Added the status item \(launched) ms after the process started")
+        permissions.refresh()
+        // ONB-01: until the welcome is done, it opens at its step once the status item is there.
+        if let step = settingsFile.settings.welcome.stepToShow(override: Self.welcomeOverride) {
+            welcome.show(at: step)
+            NookBarLog.app.notice("Showed the welcome window at step \(step.number) of \(WelcomeStep.allCases.count)")
+        }
         reopenRequests = ReopenRequests(bundleIdentifier: Self.bundleIdentifier) {
-            NookBarLog.app.notice("Another copy asked for Settings; opened Settings")
             settings.show()
+            // ONB-02: the welcome window stays as it was.
+            if welcome.isShowing {
+                NookBarLog.app.notice(
+                    "Another copy asked for Settings; opened Settings; the welcome window stays open at step \(welcome.step.number)"
+                )
+            } else {
+                NookBarLog.app.notice("Another copy asked for Settings; opened Settings")
+            }
+        }
+        // PERM-03, PERM-08, LOGIN-01: read again when the user comes back to NookBar, as from System Settings.
+        activation = AppActivation {
+            permissions.refresh()
+            loginItem.refresh()
         }
         termination = TerminationSignal {
             NookBarLog.app.notice("Received SIGTERM; quitting")
@@ -215,13 +264,20 @@ private final class DiagnosticsSource {
     private let settingsFile: SettingsFile
     private let language: LanguageModel
     private let previousSession: PreviousSession
+    private let permissions: PermissionsModel
+    private let loginItem: LoginItemModel
     var scanner: ScannerHealth = .notAsked
 
-    init(store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession) {
+    init(
+        store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
+        permissions: PermissionsModel, loginItem: LoginItemModel
+    ) {
         self.store = store
         self.settingsFile = settingsFile
         self.language = language
         self.previousSession = previousSession
+        self.permissions = permissions
+        self.loginItem = loginItem
     }
 
     func facts() -> DiagnosticsFacts {
@@ -244,7 +300,9 @@ private final class DiagnosticsSource {
             notch: displays.notch,
             settings: settingsFile.settings,
             previousSession: previousSession,
-            setAsideFiles: store.setAsideCopies().count
+            setAsideFiles: store.setAsideCopies().count,
+            permissions: permissions.states,
+            loginItem: loginItem.status
         )
     }
 }

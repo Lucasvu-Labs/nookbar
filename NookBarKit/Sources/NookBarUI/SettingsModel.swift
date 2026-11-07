@@ -7,21 +7,28 @@ import Observation
 @Observable
 public final class SettingsModel {
     /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01).
-    public let sections: [SettingsSection] = [.general, .about]
+    public let sections: [SettingsSection] = [.general, .permissions, .about]
     public private(set) var selection: SettingsSection = .general
     /// The "reset all settings?" question is showing.
     public var isAskingToReset = false
     public let language: LanguageModel
     public let about: AboutModel
+    public let permissions: PermissionsModel
+    public let loginItem: LoginItemModel
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
     @ObservationIgnored private let store: any SettingsStoring
 
-    public init(store: any SettingsStoring, language: LanguageModel, about: AboutModel) {
+    public init(
+        store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
+        loginItem: LoginItemModel
+    ) {
         self.store = store
         self.language = language
         self.about = about
+        self.permissions = permissions
+        self.loginItem = loginItem
         selection = store.settings.settingsWindow.section
         if !sections.contains(selection) {
             selection = .general
@@ -61,11 +68,14 @@ public final class SettingsModel {
         isAskingToReset = false
     }
 
-    /// Puts `settings.json` back to its defaults. The language lives in NookBar's defaults, not in the file, and stays
-    /// (SETT-04).
+    /// Puts `settings.json` back to its defaults. The language lives in NookBar's defaults, not in the file, and stays;
+    /// so do the welcome and what NookBar knows of permissions, which are not settings (SETT-04).
     public func confirmReset() {
         isAskingToReset = false
-        store.update(.defaults)
+        var reset = NookBarSettings.defaults
+        reset.welcome = store.settings.welcome
+        reset.permissions = store.settings.permissions
+        store.update(reset)
         selection = .general
         onReset?()
     }

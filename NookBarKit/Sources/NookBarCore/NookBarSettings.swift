@@ -32,12 +32,21 @@ public struct NookBarSettings: Equatable, Sendable {
     public static let defaults = NookBarSettings()
 
     public var settingsWindow: SettingsWindowState
+    /// Where the welcome window stands (ONB-01). Reset All Settings keeps it (SETT-04).
+    public var welcome: WelcomeState
+    /// Which permissions NookBar asked for and saw granted (PERM-02). Reset All Settings keeps it (SETT-04).
+    public var permissions: PermissionHistory
     /// The fields of `settings.json` this build does not know, such as those a newer build added, written back as
     /// they were (DATA-02).
     public var otherFields: [String: JSONValue]
 
-    public init(settingsWindow: SettingsWindowState = SettingsWindowState(), otherFields: [String: JSONValue] = [:]) {
+    public init(
+        settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
+        permissions: PermissionHistory = PermissionHistory(), otherFields: [String: JSONValue] = [:]
+    ) {
         self.settingsWindow = settingsWindow
+        self.welcome = welcome
+        self.permissions = permissions
         self.otherFields = otherFields
     }
 }
@@ -70,21 +79,27 @@ extension SettingsWindowState: Codable {
 
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow
+        case settingsWindow, welcome, permissions
     }
 
     /// A missing or unreadable value reads as its default.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let window = try? container.decodeIfPresent(SettingsWindowState.self, forKey: .settingsWindow)
+        let welcome = try? container.decodeIfPresent(WelcomeState.self, forKey: .welcome)
+        let permissions = try? container.decodeIfPresent(PermissionHistory.self, forKey: .permissions)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
-            otherFields: JSONValue.otherFields(in: decoder, besides: ["settingsWindow"]))
+            welcome: welcome ?? WelcomeState(),
+            permissions: permissions ?? PermissionHistory(),
+            otherFields: JSONValue.otherFields(in: decoder, besides: ["settingsWindow", "welcome", "permissions"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
         try JSONValue.encode(otherFields, to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(settingsWindow, forKey: .settingsWindow)
+        try container.encode(welcome, forKey: .welcome)
+        try container.encode(permissions, forKey: .permissions)
     }
 }

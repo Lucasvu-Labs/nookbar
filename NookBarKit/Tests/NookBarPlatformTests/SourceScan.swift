@@ -51,6 +51,28 @@ enum SourceScan {
         }
     }
 
+    /// S0's probes (SPEC-FURL-2026-11-03-003): Debug only, never in a Release build. They ask for Accessibility and
+    /// Screen Recording only through the owner's `make probe-grants`, and G8 and G9 measured with an event tap.
+    static let debugProbes = "NookBar/Probes/"
+
+    /// The Swift files whose code can ship: `files()` without S0's Debug-only probes.
+    static func shippedFiles() throws -> [(path: String, text: String)] {
+        try files().filter { !$0.path.hasPrefix(debugProbes) }
+    }
+
+    /// What would need Input Monitoring (PERM-06): an event tap, a HID manager, or a global monitor whose mask names a
+    /// key event, which macOS gives only to a trusted process (NSEvent.h). A mask held in a variable is not seen.
+    static func inputMonitoring(in text: String) -> [String] {
+        var found = ["CGEventTapCreate", "CGEvent.tapCreate", "IOHIDManager"].filter(text.contains)
+        let keyMonitors = text.matches(of: /addGlobalMonitorForEvents\(\s*matching:([^)]*)\)/).filter { match in
+            [".keyDown", ".keyUp", ".flagsChanged"].contains(where: match.1.contains)
+        }
+        if !keyMonitors.isEmpty {
+            found.append("a global monitor for key events")
+        }
+        return found
+    }
+
     /// What names a network API: a connection, a socket, a URL loading system or a web view.
     static let networkTokens = [
         "URLSession", "NSURLConnection", "URLRequest", "import Network", "NWConnection", "NWListener", "NWBrowser",
