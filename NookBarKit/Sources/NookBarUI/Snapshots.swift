@@ -11,6 +11,22 @@
             public let text: String
         }
 
+        /// Draws a window as the window server shows it, Liquid Glass included; `NookBarSnapshots` sets it to its
+        /// ScreenCaptureKit capture. Without it, or when it gives nothing, `cacheDisplay` draws the window.
+        public static var capture: (@MainActor (NSWindow) async -> Data?)?
+
+        /// `window` as a picture with `text`, whose first line says what drew it (R12 of the slice 2 spec): the window
+        /// server, through `capture`, or `cacheDisplay`, which leaves out what only the window server draws, such as
+        /// the Liquid Glass of a sidebar's selected row.
+        static func picture(
+            of window: NSWindow, text: String, capture: (@MainActor (NSWindow) async -> Data?)?
+        ) async -> Picture {
+            if let capture, let png = await capture(window) {
+                return Picture(png: png, text: "picture: window server\n" + text)
+            }
+            return Picture(png: png(of: window), text: "picture: cacheDisplay\n" + text)
+        }
+
         /// The Settings window at `section`.
         public static func settingsWindow(
             model: SettingsModel, section: SettingsSection, appearance: NSAppearance.Name
@@ -18,7 +34,7 @@
             model.open(at: section)
             return await showing(SettingsWindowController(model: model).makeWindow(), appearance: appearance) {
                 window in
-                Picture(png: png(of: window), text: describe(window, sidebar: model))
+                await picture(of: window, text: describe(window, sidebar: model), capture: capture)
             }
         }
 
@@ -28,7 +44,7 @@
             return await showing(SettingsWindowController(model: model).makeWindow(), appearance: .aqua) { window in
                 model.language.choose(choice)
                 try? await Task.sleep(for: .milliseconds(900))
-                return Picture(png: window.attachedSheet.flatMap(png(of:)), text: describe(window))
+                return await sheetPicture(of: window)
             }
         }
 
@@ -39,8 +55,18 @@
                 model.askToReset()
                 try? await Task.sleep(for: .milliseconds(900))
                 defer { model.cancelReset() }
-                return Picture(png: window.attachedSheet.flatMap(png(of:)), text: describe(window))
+                return await sheetPicture(of: window)
             }
+        }
+
+        /// The sheet `window` shows, with the window's text; no PNG when no sheet shows. The window server draws a sheet
+        /// with its window, so its picture is the window with the sheet over it; `cacheDisplay` draws the sheet alone.
+        private static func sheetPicture(of window: NSWindow) async -> Picture {
+            guard let sheet = window.attachedSheet else { return Picture(png: nil, text: describe(window)) }
+            if let capture, let png = await capture(window) {
+                return Picture(png: png, text: "picture: window server\n" + describe(window))
+            }
+            return Picture(png: png(of: sheet), text: "picture: cacheDisplay\n" + describe(window))
         }
 
         /// A menu's items, one per line with their key equivalents, submenus indented and separators as `---`.
@@ -58,8 +84,8 @@
         }
 
         /// `describe(_:depth:)` of the Settings window with its sidebar's rows after the title. SwiftUI draws the rows
-        /// itself, and the PNG shows the selected one as a dark block, since only the window server draws its Liquid
-        /// Glass highlight; the rows come from the model the sidebar's `List` shows.
+        /// itself, out of AppKit's reach, so they come from the model the sidebar's `List` shows; a `cacheDisplay` PNG
+        /// draws the selected one as a dark block, since only the window server draws its Liquid Glass highlight.
         public static func describe(_ window: NSWindow, sidebar model: SettingsModel) -> String {
             var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let rows = model.sections.map { section in
@@ -70,8 +96,8 @@
         }
 
         /// A window's title, then the tabs, buttons and text fields that AppKit draws in it, in order, then its sheet,
-        /// indented. The PNG leaves out what only the window server draws, such as the labels of a Liquid Glass tab
-        /// bar; what SwiftUI draws itself, such as a Form's pickers, shows in the PNG and is not listed.
+        /// indented. What SwiftUI draws itself, such as a Form's pickers, shows in the PNG and is not listed; a
+        /// `cacheDisplay` PNG also leaves out what only the window server draws, such as Liquid Glass.
         public static func describe(_ window: NSWindow, depth: Int = 0) -> String {
             let indent = String(repeating: "  ", count: depth)
             var lines = [indent + "window: " + (window.title.isEmpty ? "(untitled)" : window.title)]
