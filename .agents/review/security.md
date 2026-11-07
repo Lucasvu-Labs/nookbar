@@ -4,7 +4,7 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Other apps' menu bar items
 - NookBar must never leave an item out of view: quitting, SIGTERM and a crash leave every item shown; after a crash NookBar starts with every zone shown. A path that can end with an item hidden and NookBar gone is a finding.
-- Items are told apart by what macOS reports for them, never by process alone: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-10-22-003, proposed). A layout saved while items are known only by position is a finding.
+- Items are told apart by what Accessibility reports for them, never by process or window owner: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-11-06-001). A layout saved while items are known only by position is a finding.
 - NookBar changes no other app's preferences or files.
 
 ## Events and Accessibility

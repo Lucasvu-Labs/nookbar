@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-10-22-003
-status: proposed
+status: superseded
 date: 2026-10-22
 decision-makers: [owner]
 scope: ["FurlKit/Sources/FurlPlatform/MenuBarReader.swift", "FurlKit/Sources/FurlUI/FurlModel.swift", "FurlKit/Sources/FurlCore/MenuBarItem.swift"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-06-001
 refs: [docs/plans/2026-10-22-purgr-furl-port.md]
 ---
 
