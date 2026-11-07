@@ -74,6 +74,17 @@
                ReferencedContainer = "container:NookBarKit">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "NookBarStorageTests"
+               BuildableName = "NookBarStorageTests"
+               BlueprintName = "NookBarStorageTests"
+               ReferencedContainer = "container:NookBarKit">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

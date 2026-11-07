@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "NookBarPlatform", targets: ["NookBarPlatform"]),
         .library(name: "NookBarUI", targets: ["NookBarUI"]),
         .library(name: "NookBarScannerInterface", targets: ["NookBarScannerInterface"]),
+        .library(name: "NookBarStorage", targets: ["NookBarStorage"]),
     ],
     targets: [
         // Domain values, pure rules and the ports the other modules implement. Foundation only.
@@ -39,6 +40,8 @@ let package = Package(
         ),
         // The XPC contract shared by the app and the NookBarScanner service.
         .target(name: "NookBarScannerInterface", swiftSettings: common),
+        // NookBar's data files in the folder it is given: versions, atomic writes, set-aside copies, session.lock.
+        .target(name: "NookBarStorage", dependencies: ["NookBarCore"], swiftSettings: common),
         .testTarget(name: "NookBarCoreTests", dependencies: ["NookBarCore"], swiftSettings: common),
         .testTarget(
             name: "NookBarPlatformTests",
@@ -47,5 +50,7 @@ let package = Package(
         ),
         .testTarget(
             name: "NookBarUITests", dependencies: ["NookBarUI", "NookBarCore"], swiftSettings: mainActorByDefault),
+        .testTarget(
+            name: "NookBarStorageTests", dependencies: ["NookBarStorage", "NookBarCore"], swiftSettings: common),
     ]
 )
