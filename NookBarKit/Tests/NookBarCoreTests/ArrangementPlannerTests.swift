@@ -1,0 +1,141 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@Suite("Arrangement planner")
+struct ArrangementPlannerTests {
+    private let ah = ItemIdentity.own(ControlItem.alwaysHiddenDivider.identifier)
+    private let hd = ItemIdentity.own(ControlItem.hiddenDivider.identifier)
+    private let icon = ItemIdentity.own(ControlItem.icon.identifier)
+
+    private func key(_ name: String) -> ItemKey {
+        ItemKey(text: "com.example." + name)!
+    }
+
+    private func item(_ name: String) -> ItemIdentity {
+        .stable(key(name))
+    }
+
+    private func moves(_ current: [ItemIdentity], _ target: Arrangement) -> [ItemMove]? {
+        try? ArrangementPlanner.moves(from: current, to: target).get()
+    }
+
+    /// The bar after `moves`, made as ⌘-drags would make them.
+    private func applying(_ moves: [ItemMove], to current: [ItemIdentity]) -> [ItemIdentity] {
+        var bar = current
+        for move in moves {
+            guard let from = bar.firstIndex(of: .stable(move.item)) else { continue }
+            let moved = bar.remove(at: from)
+            let anchor: Int? =
+                switch move.after {
+                case .item(let key): bar.firstIndex(of: .stable(key))
+                case .control(let control): bar.firstIndex(of: .own(control.identifier))
+                case nil: nil
+                }
+            bar.insert(moved, at: anchor.map { $0 + 1 } ?? 0)
+        }
+        return bar
+    }
+
+    @Test("a b c d to a c b d is one move")
+    func oneSwap() throws {
+        let current = [ah, hd, icon, item("a"), item("b"), item("c"), item("d")]
+        let target = Arrangement(visible: ["a", "c", "b", "d"].map(key))
+        let planned = try #require(moves(current, target))
+        #expect(planned.count == 1)
+        let result = try ArrangementPlanner.read(applying(planned, to: current)).get()
+        #expect(result.visible == target.visible)
+    }
+
+    @Test("a visible item dropped into an empty Hidden goes right of the always-hidden divider")
+    func intoEmptyHidden() {
+        let current = [ah, hd, icon, item("a")]
+        let target = Arrangement(hidden: [key("a")])
+        #expect(moves(current, target) == [ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider))])
+    }
+
+    @Test("a bar that matches its target, Hidden's order aside, needs no move")
+    func matchingBar() {
+        let current = [item("x"), ah, item("h2"), item("h1"), hd, icon, item("v1")]
+        let target = Arrangement(visible: [key("v1")], hidden: [key("h1"), key("h2")], alwaysHidden: [key("x")])
+        #expect(moves(current, target) == [])
+    }
+
+    @Test("an item the saved arrangement lacks goes first in the new-item zone")
+    func newItem() {
+        let saved = Arrangement(visible: [key("v1")])
+        let target = saved.target(present: [key("n"), key("v1")], newItemZone: .hidden)
+        #expect(target.hidden == [key("n")])
+        let current = [item("n"), ah, hd, icon, item("v1")]
+        #expect(moves(current, target) == [ItemMove(item: key("n"), after: .control(.alwaysHiddenDivider))])
+        #expect(saved.target(present: [key("n")], newItemZone: .visible).visible == [key("n"), key("v1")])
+    }
+
+    @Test("an item known only by position stops the plan", .tags(.negative))
+    func temporaryItemRefused() {
+        let current = [ah, hd, icon, item("a"), .temporary(TemporaryItemKey(bundleIdentifier: "com.x", position: 4))]
+        #expect(ArrangementPlanner.moves(from: current, to: Arrangement()) == .failure(.temporaryItems))
+    }
+
+    @Test("dividers out of order or missing stop the plan", .tags(.negative))
+    func controlsRefused() {
+        #expect(ArrangementPlanner.moves(from: [hd, ah, icon], to: Arrangement()) == .failure(.controlsOutOfOrder))
+        #expect(ArrangementPlanner.moves(from: [ah, icon, hd], to: Arrangement()) == .failure(.controlsOutOfOrder))
+        #expect(ArrangementPlanner.moves(from: [ah, icon], to: Arrangement()) == .failure(.controlsMissing))
+        #expect(ArrangementPlanner.read([icon, item("a")]) == .failure(.controlsMissing))
+    }
+
+    @Test("an app moving between one and several items keeps its zone", .tags(.negative))
+    func keyFormChangeKeepsTheZone() throws {
+        let app = try #require(ItemKey(text: "com.example.app"))
+        let first = try #require(ItemKey(text: "com.example.app/A"))
+        let second = try #require(ItemKey(text: "com.example.app/B"))
+        let grown = Arrangement(visible: [app]).target(present: [first, second], newItemZone: .hidden)
+        #expect(grown.zone(of: first) == .visible)
+        #expect(grown.zone(of: second) == .visible)
+        #expect(grown.visible == [app, first, second])
+        let shrunk = Arrangement(visible: [first], hidden: [second]).target(present: [app], newItemZone: .hidden)
+        #expect(shrunk.zone(of: app) == .visible)
+        let other = try #require(ItemKey(text: "com.example.app/C"))
+        #expect(Arrangement(visible: [first]).target(present: [other], newItemZone: .hidden).zone(of: other) == .hidden)
+    }
+
+    @Test("two unnamed items of one app make reading the bar fail", .tags(.negative))
+    func readingRefusesTemporaryItems() {
+        let readings = [
+            ItemReading(
+                bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: ControlItem.alwaysHiddenDivider.identifier),
+            ItemReading(bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: ControlItem.hiddenDivider.identifier),
+            ItemReading(bundleIdentifier: "com.example.stats"),
+            ItemReading(bundleIdentifier: "com.example.stats"),
+        ]
+        #expect(ArrangementPlanner.read(ItemIdentity.identities(of: readings)) == .failure(.temporaryItems))
+    }
+
+    @Test("system items and NookBar's other items stay out of the plan")
+    func systemItemsNeverMove() throws {
+        let spacer = ItemIdentity.own(ItemIdentity.ownIdentifierPrefix + "spacer.1")
+        let current = [ah, hd, icon, .system(position: 3), item("v1"), spacer, .system(position: 6)]
+        #expect(moves(current, Arrangement(visible: [key("v1")])) == [])
+        #expect(try ArrangementPlanner.read(current).get() == Arrangement(visible: [key("v1")]))
+    }
+
+    @Test("zones change and Visible reorders with one move per item off the common subsequence")
+    func mixedChanges() throws {
+        let current = [item("a"), ah, item("b"), hd, icon, item("c"), item("d")]
+        let target = Arrangement(visible: [key("d"), key("b")], hidden: [key("a")], alwaysHidden: [key("c")])
+        let planned = try #require(moves(current, target))
+        #expect(planned.count == 3)
+        #expect(try ArrangementPlanner.read(applying(planned, to: current)).get() == target)
+    }
+
+    @Test("a key listed in two zones keeps its first place, and an arrangement is saved as key text")
+    func arrangementValues() throws {
+        let arrangement = Arrangement(visible: [key("a")], hidden: [key("a"), key("b")])
+        #expect(arrangement.hidden == [key("b")])
+        #expect(arrangement.zone(of: key("a")) == .visible)
+        let data = try JSONEncoder().encode(arrangement)
+        #expect(try JSONDecoder().decode(Arrangement.self, from: data) == arrangement)
+        #expect(String(decoding: data, as: UTF8.self).contains("com.example.b"))
+    }
+}

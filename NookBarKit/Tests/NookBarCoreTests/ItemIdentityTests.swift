@@ -1,0 +1,141 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@Suite("Item identity")
+struct ItemIdentityTests {
+    private func keys(_ identities: [ItemIdentity]) -> [String?] {
+        identities.map { $0.stableKey?.text }
+    }
+
+    @Test("an app with several items names each by identifier, then description, then title")
+    func severalItemsByName() {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.apple.controlcenter", title: "Wi-Fi"),
+            ItemReading(bundleIdentifier: "com.apple.controlcenter", title: "85%", description: "Battery"),
+            ItemReading(
+                bundleIdentifier: "com.apple.controlcenter", identifier: "sound", title: "Sound", description: "Volume"),
+        ])
+        #expect(
+            keys(identities) == [
+                "com.apple.controlcenter/Wi-Fi", "com.apple.controlcenter/Battery", "com.apple.controlcenter/sound",
+            ])
+    }
+
+    /// S0's reading of this Mac on 2026-11-04 (G3): seven apps with one item each, five of them unnamed, one with a
+    /// description and one with a title, and three unnamed MenuBarAgent groups.
+    @Test("S0's reading: every app's only item takes the bundle alone, and MenuBarAgent's items are system items")
+    func s0Reading() {
+        let agent = "com.apple.MenuBarAgent"
+        let readings = [
+            ItemReading(bundleIdentifier: agent), ItemReading(bundleIdentifier: agent),
+            ItemReading(bundleIdentifier: agent),
+            ItemReading(bundleIdentifier: "pl.maketheweb.cleanshotx"),
+            ItemReading(bundleIdentifier: "com.codetay.XKey"),
+            ItemReading(bundleIdentifier: "com.tunabellysoftware.tgpro"),
+            ItemReading(bundleIdentifier: "com.apphousekitchen.aldente-pro"),
+            ItemReading(bundleIdentifier: "com.apple.dt.mcp-server", description: "Xcode MCP"),
+            ItemReading(bundleIdentifier: "vn.io.lucasvu.switchboard", title: "SB"),
+            ItemReading(bundleIdentifier: "com.adguard.mac.adguard"),
+        ]
+        let identities = ItemIdentity.identities(of: readings)
+        #expect(identities.prefix(3) == [.system(position: 0), .system(position: 1), .system(position: 2)])
+        #expect(
+            keys(Array(identities.dropFirst(3))) == [
+                "pl.maketheweb.cleanshotx", "com.codetay.XKey", "com.tunabellysoftware.tgpro",
+                "com.apphousekitchen.aldente-pro", "com.apple.dt.mcp-server", "vn.io.lucasvu.switchboard",
+                "com.adguard.mac.adguard",
+            ])
+    }
+
+    @Test("an app's only item takes its identifier when it has one")
+    func onlyItemWithIdentifier() {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.example.app", identifier: "status", title: "12:04")
+        ])
+        #expect(keys(identities) == ["com.example.app/status"])
+    }
+
+    @Test("two unnamed items of one app are known only by position", .tags(.negative))
+    func twoUnnamedItems() {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.example.stats"),
+            ItemReading(bundleIdentifier: "com.example.stats"),
+        ])
+        #expect(
+            identities == [
+                .temporary(TemporaryItemKey(bundleIdentifier: "com.example.stats", position: 0)),
+                .temporary(TemporaryItemKey(bundleIdentifier: "com.example.stats", position: 1)),
+            ])
+    }
+
+    @Test("two items of one app with the same title are known only by position", .tags(.negative))
+    func sharedTitle() {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.example.app", title: "Status"),
+            ItemReading(bundleIdentifier: "com.example.app", title: "Status"),
+            ItemReading(bundleIdentifier: "com.example.app", title: "Other"),
+        ])
+        #expect(keys(identities) == [nil, nil, "com.example.app/Other"])
+        #expect(identities[0] == .temporary(TemporaryItemKey(bundleIdentifier: "com.example.app", position: 0)))
+    }
+
+    @Test("an item without a bundle is known only by position", .tags(.negative))
+    func noBundle() {
+        let identities = ItemIdentity.identities(of: [ItemReading(bundleIdentifier: nil, title: "Clock")])
+        #expect(identities == [.temporary(TemporaryItemKey(bundleIdentifier: nil, position: 0))])
+    }
+
+    @Test("NookBar's own items go by the identifier NookBar set, never by their app")
+    func ownItems() {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: "com.lucasvu-labs.nookbar.icon"),
+            ItemReading(bundleIdentifier: "com.lucasvu-labs.nookbar", title: "NookBar"),
+        ])
+        #expect(identities[0] == .own("com.lucasvu-labs.nookbar.icon"))
+        #expect(identities[1].stableKey?.text == "com.lucasvu-labs.nookbar")
+        #expect(identities[0].stableKey == nil)
+    }
+
+    @Test("a name loses control and invisible characters and extra spaces, and is cut to fit 256 characters")
+    func namesAreCleaned() throws {
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.example.app", title: "  Now\u{200B}  Playing\n "),
+            ItemReading(bundleIdentifier: "com.example.app", title: String(repeating: "x", count: 10_000)),
+        ])
+        #expect(identities[0].stableKey?.text == "com.example.app/Now Playing")
+        let long = try #require(identities[1].stableKey)
+        #expect(long.text.count == ItemKey.maximumLength)
+        #expect(long.text.hasPrefix("com.example.app/xxx"))
+    }
+
+    @Test("a key reads back from its text, and refuses an empty bundle, a control character or 257 characters")
+    func keyText() throws {
+        let key = try #require(ItemKey(text: "com.apple.controlcenter/Wi-Fi/5G"))
+        #expect(key.bundleIdentifier == "com.apple.controlcenter")
+        #expect(key.name == "Wi-Fi/5G")
+        #expect(ItemKey(text: "com.example.app")?.name == nil)
+        #expect(ItemKey(text: "/Wi-Fi") == nil)
+        #expect(ItemKey(text: "com.example.app/a\u{7}b") == nil)
+        #expect(ItemKey(text: "com.example.app/") == nil)
+        #expect(ItemKey(text: "com.example.app/" + String(repeating: "x", count: 241)) == nil)
+        #expect(ItemKey(text: "com.example.app/" + String(repeating: "x", count: 240)) != nil)
+        #expect(ItemKey(bundleIdentifier: "com/example", name: "A") == nil)
+    }
+
+    @Test("a key is saved as its text")
+    func keyCoding() throws {
+        let key = try #require(ItemKey(bundleIdentifier: "com.apple.controlcenter", name: "Wi-Fi"))
+        let data = try JSONEncoder().encode([key])
+        #expect(String(decoding: data, as: UTF8.self) == #"["com.apple.controlcenter\/Wi-Fi"]"#)
+        #expect(try JSONDecoder().decode([ItemKey].self, from: data) == [key])
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([ItemKey].self, from: Data(#"["/x"]"#.utf8)) }
+    }
+
+    @Test("a key known only by position has no saved form", .tags(.negative))
+    func temporaryKeysCannotBeSaved() {
+        #expect(!(TemporaryItemKey.self is any Encodable.Type))
+        #expect(ItemIdentity.temporary(TemporaryItemKey(bundleIdentifier: "com.x", position: 1)).stableKey == nil)
+        #expect(ItemIdentity.system(position: 0).stableKey == nil)
+    }
+}
