@@ -28,7 +28,8 @@ LOG_PREDICATE := subsystem == "$(APP_ID)"
 LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
 
-.PHONY: help build release run run-fresh kill watch smoke snapshots probes probe-grants test package-test test-one coverage lint format \
+.PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants test package-test test-one \
+	coverage lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
 
@@ -54,6 +55,7 @@ help:
 	@echo "  make watch              Build and reopen the Debug build each time a source file is saved"
 	@echo "  make smoke              Open the Debug build and check its agent, single-copy, XPC, restart and quit behaviour"
 	@echo "  make snapshots          Draw the Settings window and list the menus in English and Vietnamese (build/snapshots)"
+	@echo "  make measure            Measure a Release build's memory, CPU, wakeups and launch time against the budgets"
 	@echo "  make probes             Measure the S0 gates on this Mac (PROBE=G1,G2; needs the grants and Bartender quit)"
 	@echo "  make probe-grants       The owner's: ask macOS for Accessibility and Screen Recording for the Debug build"
 	@echo "  make logs | logs-recent Stream NookBar's logs, or show the last 30 minutes (LAST=2h for more)"
@@ -168,6 +170,10 @@ smoke: build
 # Read build/snapshots/<lang>/*.png and *.txt to see the interface; the run checks that NookBar's defaults stay as they were.
 snapshots: build
 	scripts/snapshots.sh
+
+# PERF-09: a Release build for this Mac's chip with a test data folder; results in build/measure/summary.txt. Not in CI.
+measure:
+	scripts/measure.sh
 
 # SPEC-FURL-2026-11-03-003: results in build/probes/<gate>.json; the run checks that NookBar's defaults stay as they were.
 probes: build
