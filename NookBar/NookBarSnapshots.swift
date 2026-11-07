@@ -28,6 +28,7 @@
             }
 
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            Snapshots.capture = { await SnapshotCapture.png(of: $0) }
             let shown = Bundle.main.preferredLocalizations.first ?? "en"
             let language = LanguageModel(
                 store: MemoryLanguageStore([shown]),
