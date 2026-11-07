@@ -6,6 +6,11 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- Settings › About: NookBar's version, Copy Diagnostics (a plain-text summary of versions, the scanner, displays and the last start, with no names), Open Data Folder, Reveal for a data file NookBar could not read, and Export Logs… for NookBar's own log entries of the last hour, private values hidden. (SPEC-FURL-2026-11-06-001)
+- Settings › General › Reset All Settings…: after a confirmation, NookBar's settings go back to their defaults; the language stays. (SPEC-FURL-2026-11-06-001)
+- NookBar keeps its data in versioned files in `~/Library/Application Support/com.lucasvu-labs.nookbar`, which only you can read. A file it cannot read is kept aside and named in Settings, and the earlier draft's `settings.json` and `profiles.json` move unread into `Draft-2026-11/` the first time this version runs. After a crash, the next launch logs that the session ended abnormally. Settings a later version adds are kept when an earlier version runs. (ADR-FURL-2026-11-06-002)
+- `make measure`: memory, idle CPU and wakeups, and launch time of a Release build against stored budgets, on a test data folder; CI does not run it. (ADR-FURL-2026-11-06-002)
+- The models later features build on: item identity, zones and the arrangement planner, `nookbar://` links and rules. Nothing in the menu bar is hidden or moved yet. (ADR-FURL-2026-11-06-001, ADR-FURL-2026-11-06-003)
 - NookBar's skeleton for macOS 26 and later: a menu bar agent with no Dock icon and one status item, whose menu has Settings… (⌘,) and Quit NookBar (⌘Q). Quitting, also with SIGTERM, removes the item. (ADR-FURL-2026-11-03-002, ADR-FURL-2026-11-03-003)
 - Settings › General › Language: Same as macOS, English or Tiếng Việt, applied when NookBar starts again, with Restart Now or Later. Every interface string is in English and Vietnamese. (ADR-WS-2026-10-22-004)
 - One copy of NookBar runs at a time: a copy opened while NookBar runs brings the running copy forward, which opens Settings, and quits. Debug builds started with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`) run anyway. (ADR-WS-2026-10-23-001)
@@ -14,6 +19,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- Settings is one resizable window with a sidebar (General, About) instead of a tab, and opens at the section and size used last. (SPEC-FURL-2026-11-06-001)
+- Logs show an error by its domain and code only, never its message, which can hold a path. (SPEC-FURL-2026-11-06-001)
 - NookBar starts again from a fresh skeleton. The earlier Xcode draft, the product idea spec and the first prototype are kept in `docs/reference/` as reading material, and their features return one at a time. (ADR-FURL-2026-11-03-001)
 - The minimum macOS is 26 instead of 14. (ADR-FURL-2026-11-03-002 supersedes ADR-FURL-2026-10-21-001)
 - The agent configuration follows clarify's: kit references, a project skill and review notes, Claude Code settings and Xcode's MCP server, checked by `make ai-config-check`; Claude Code, Antigravity and Codex load the same `AGENTS.md`. (ADR-FURL-2026-11-03-004 supersedes ADR-FURL-2026-10-29-001)
