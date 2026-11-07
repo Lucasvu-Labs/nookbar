@@ -1,0 +1,8 @@
+# The budgets `make measure` compares with (PERF-01, PERF-02, PERF-04 in docs/specs/nookbar-v1.md).
+# footprint_mb: the first baseline, 15.0 MB on 2026-11-07 (macOS 27.2, arm64), plus 10 percent, rounded up.
+footprint_mb 17
+# cpu_percent: 0.3 by the owner's choice of 2026-11-07: at idle AppKit handles the menu bar updates the window server
+# and FrontBoard send to the status item, which cost 0.13 to 0.18 percent with no NookBar code on the stack.
+cpu_percent 0.3
+idle_wakeups_per_second 1
+launch_ms 500
