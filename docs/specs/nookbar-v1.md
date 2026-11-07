@@ -83,7 +83,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the service crashes on every call, When 3 scans fail, Then the next automatic scan is skipped and the log shows one 'scanner unreachable' line, not one per attempt.
   - (neg) Given one failure, When the next event arrives, Then NookBar tries again (no permanent give-up).
   - Draft: missing.
-- **SCAN-06** [MUST] NookBarScanner reports whether it is itself trusted for Accessibility, and the Permissions pane shows the state of the process that makes the AX calls.
+- **SCAN-06** [MUST] NookBarScanner reports whether it is itself trusted for Accessibility, and the Permissions pane shows the state of the process that makes the AX calls. Slice 2, which makes no AX call yet, shows the app's own state; the scanner's replaces it with slice 3.
   - Given the app is trusted but the service is not, When Settings opens Permissions, Then Accessibility shows Not allowed with the service named as the missing part.
   - (neg) Given the service answers notTrusted, When the app's own AXIsProcessTrusted is true, Then the pane does not show Allowed.
   - Draft: missing (draft assumed 'Accessibility granted to the app' suffices).
@@ -123,43 +123,43 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given make test, When it ends, Then the real folder's listing and modes are as before.
   - (neg) Given a test that omits the folder argument, When it builds, Then it fails to compile (no default folder in the testable initializer).
   - Draft: implemented in part (defaults suites; store default was the real folder).
-- **PERM-01** [MUST] NookBar asks for Accessibility or Screen Recording only when the user presses Allow… on the feature that needs it, with the reason shown first, and never at launch or by a probe that raises a prompt.
+- **PERM-01** [MUST] NookBar asks for Accessibility or Screen Recording only when the user presses Allow… on the feature that needs it, with the reason shown first, and never at launch or by a probe that raises a prompt. The first press asks macOS; once NookBar asked, or the permission was granted and then turned off, Allow… opens System Settings at its pane, since macOS does not ask again (ADR-FURL-2026-11-07-001).
   - Given a first launch with no grants, When NookBar runs for a minute, Then no permission request call was made.
-  - (neg) Given the code, When the boundary test scans sources, Then AXIsProcessTrustedWithOptions with the prompt option and CGRequestScreenCaptureAccess appear in one adapter file only.
+  - (neg) Given the code, When the boundary test scans sources, Then AXIsProcessTrustedWithOptions with the prompt option and CGRequestScreenCaptureAccess appear in one adapter file of the shipped code only; S0's Debug-only probes, which ask only through the owner's `make probe-grants`, stay apart.
   - Draft: implemented (SystemPermissions.request).
-- **PERM-02** [MUST] NookBar reads permission status only with calls that never prompt: AXIsProcessTrusted, CGPreflightScreenCaptureAccess, CLLocationManager.authorizationStatus and CBManager.authorization, and reports granted, denied, notDetermined or restricted.
+- **PERM-02** [MUST] NookBar reads permission status only with calls that never prompt: AXIsProcessTrusted, CGPreflightScreenCaptureAccess, CLLocationManager.authorizationStatus and CBManager.authorization. For Accessibility and Screen Recording it reports granted, notDetermined (never asked, never seen granted), denied (asked, not granted) or revoked (granted once, off now), from the check and what `settings.json` remembers (slice 2, ADR-FURL-2026-11-07-001); Location and Bluetooth, with their restricted state, join with slice 9.
   - Given Location is restricted by a profile, When Permissions opens, Then it shows Restricted, not Not allowed.
   - (neg) Given status is read 100 times, When counted, Then no prompt call ran.
   - Draft: implemented without restricted.
-- **PERM-03** [MUST] WHEN an Accessibility call fails with kAXErrorAPIDisabled, NookBar treats Accessibility as denied at once, whatever AXIsProcessTrusted last returned, and rechecks on app activation and after a request returns.
+- **PERM-03** [MUST] WHEN an Accessibility call fails with kAXErrorAPIDisabled, NookBar treats Accessibility as denied at once, whatever AXIsProcessTrusted last returned, and rechecks on app activation and after a request returns. The rechecks arrive with slice 2; the kAXErrorAPIDisabled rule with slice 3, which makes the first Accessibility calls.
   - Given the user removes NookBar in System Settings while it runs, When the next AX call fails, Then the pane shows Not allowed and moving items stops.
   - (neg) Given a stale true from AXIsProcessTrusted, When an AX call returns apiDisabled, Then NookBar does not keep the stale true.
   - Draft: missing (draft refreshed on didBecomeActive only).
-- **PERM-04** [MUST] NookBar works before any grant: hiding and showing by dividers, the status menu and Settings run without Accessibility or Screen Recording, and each feature that needs a permission says what it lacks.
+- **PERM-04** [MUST] NookBar works before any grant: hiding and showing by dividers, the status menu and Settings run without Accessibility or Screen Recording, and each feature that needs a permission says what it lacks. Each part arrives with its feature: the Permissions pane's purposes with slice 2, the dividers with slice 4, the arrangement's drags with slice 5.
   - Given no permission, When the user opens the hidden zone, Then the divider expands and the Settings Permissions pane lists what moving, clicking and pictures would add.
   - (neg) Given no Accessibility, When the user drags an item in the arrangement, Then no synthetic event is posted and the pane offers Allow….
   - Draft: implemented (draft spec section 7: hiding runs with no permission).
-- **PERM-05** [MUST] NookBar asks for Location only when a Wi-Fi rule exists or is being saved, and for Bluetooth only when a Bluetooth rule exists, and shows both as Not needed otherwise.
+- **PERM-05** [MUST] NookBar asks for Location only when a Wi-Fi rule exists or is being saved, and for Bluetooth only when a Bluetooth rule exists, and shows both as Not needed otherwise. It arrives with slice 9's Wi-Fi and Bluetooth rules.
   - Given no Wi-Fi rule, When Permissions opens, Then Location reads Not needed and no prompt appears.
   - (neg) Given a Wi-Fi rule is saved without Location, When the rule is shown, Then it says the network name is unavailable and the rule does not fire on a nil name.
   - Draft: implemented (needs Location) with no gate before use.
 - **PERM-06** [MUST] NookBar creates no CGEventTap and no IOHID manager, registers shortcuts with Carbon RegisterEventHotKey and watches the pointer with NSEvent global monitors for mouse events only, so Input Monitoring is not needed.
-  - Given the code, When the boundary test scans it, Then CGEventTapCreate and IOHIDManager appear nowhere.
+  - Given the code, When the boundary test scans it, Then CGEventTapCreate and IOHIDManager appear nowhere in the shipped code; S0's Debug-only probes, which measured G8 and G9 with an event tap, stay apart.
   - (neg) Given a build that adds a key-event global monitor, When the test runs, Then it fails (NSEvent.h:545 says key events are monitored only when trusted for Accessibility).
   - Draft: implemented in practice (draft spec named GlobalEventTapMonitor; the code uses NSEvent monitors).
-- **PERM-07** [MUST] NookBar needs the Automation permission only if the AppleScript rule trigger is built and a script sends events to another app, and a build that adds it also adds NSAppleEventsUsageDescription and the Apple Events entitlement.
+- **PERM-07** [MUST] NookBar needs the Automation permission only if the AppleScript rule trigger is built and a script sends events to another app, and a build that adds it also adds NSAppleEventsUsageDescription and the Apple Events entitlement. Slice 2 checks that the entitlements and Info.plist hold no Apple Events key; the AppleScript part arrives with slice 14 (RULE-14).
   - Given no AppleScript rule, When the app runs, Then no Automation prompt appears and the entitlements file has no Apple Events key.
   - (neg) Given an AppleScript rule without the entitlement in a Hardened Runtime build, When it targets another app, Then it fails closed with a visible rule-log entry.
   - Draft: missing (draft spec section 3 claimed the entitlement; the entitlements file holds only sandbox off and location: contradiction D9).
-- **PERM-08** [MUST] The Permissions pane lists Accessibility, Screen Recording, Location and Bluetooth, each with state, purpose, Allow… and Open System Settings, refreshes when NookBar becomes active, and also shows when Screen Recording was granted but is now denied.
-  - Given Screen Recording was granted earlier and is now off, When Settings opens, Then a note says pictures and window names stopped and Allow… is offered.
+- **PERM-08** [MUST] The Permissions pane lists Accessibility, Screen Recording, Location and Bluetooth, each with state, purpose, Allow… and Open System Settings, refreshes when NookBar becomes active, and also shows when a permission was granted but is now turned off. Accessibility and Screen Recording arrive with slice 2, Location and Bluetooth with slice 9.
+  - Given Screen Recording was granted earlier and is now off, When Settings opens, Then a note says it is no longer allowed for this copy of NookBar, what NookBar cannot do without it, and to turn it off and on again when System Settings still shows it on, as after NookBar was signed again; Allow… is offered.
   - (neg) Given a granted permission, When the pane is drawn, Then no Allow… button shows.
   - Draft: implemented (PermissionsPane, PermissionsQuickSection; untested).
-- **PERM-09** [SHOULD] NookBar opens System Settings at the pane of a permission through the x-apple.systempreferences privacy anchors and, when the anchor does not open the pane, opens the Privacy & Security page and shows the path as text.
+- **PERM-09** [SHOULD] NookBar opens System Settings at the pane of a permission through the x-apple.systempreferences privacy anchors and, when the anchor does not open the pane, opens the Privacy & Security page and shows the path as text. NookBar cannot tell whether System Settings understood the anchor, so it shows the path after every press, with the pane's name on the running macOS: on macOS 27.2 `Privacy_Accessibility` opens a pane named Device Control and Data Access (slice 2, T11).
   - Given Open System Settings is pressed for Screen Recording, When System Settings opens, Then it shows Privacy & Security, ideally the Screen & System Audio Recording pane.
   - (neg) Given an anchor that no longer exists, When pressed, Then the text path 'System Settings > Privacy & Security > ...' is shown, not nothing.
   - Draft: implemented (anchors Privacy_Accessibility, Privacy_ScreenCapture, Privacy_LocationServices, Privacy_Bluetooth).
-- **PERM-10** [SHOULD] WHEN hiding or moving is on and Accessibility is missing, the status item's menu shows Allow Accessibility…, which opens Settings at the Permissions pane.
+- **PERM-10** [SHOULD] WHEN hiding or moving is on and Accessibility is missing, the status item's menu shows Allow Accessibility…, which opens Settings at the Permissions pane. It arrives with slice 5, which moves items.
   - Given Accessibility is missing, When the user opens the status menu, Then the first item is Allow Accessibility….
   - (neg) Given Accessibility is granted, When the menu opens, Then the item is absent.
   - Draft: missing.
@@ -175,7 +175,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the auto-hide delay slider moves to 10 s, When 300 ms pass, Then settings.json holds 10 and the timer uses 10.
   - (neg) Given a hand-edited settings.json whose Settings section is `bogus`, When NookBar starts, Then Settings opens at General and the file is rewritten with `general` (the auto-hide delay's clamp is HIDE-04's).
   - Draft: implemented.
-- **SETT-04** [MUST] Reset All Settings restores the settings file to defaults after a confirmation, leaves system spacing alone (BAR-09, section 8), and keeps the language, profiles, rules, spacers, groups and widgets.
+- **SETT-04** [MUST] Reset All Settings restores the settings file to defaults after a confirmation, leaves system spacing alone (BAR-09, section 8), and keeps the language, profiles, rules, spacers, groups and widgets, and the welcome's progress and what NookBar remembers of permissions, which are not settings (slice 2).
   - Given changed settings and two profiles, When the user confirms reset, Then settings are default and both profiles remain.
   - (neg) Given the user cancels the confirmation, When it closes, Then nothing changes.
   - Draft: implemented (resetAllSettings).
@@ -192,7 +192,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given a first launch, When onboarding is skipped, Then SMAppService status is notRegistered.
   - (neg) Given onboarding step 3, When the user presses Skip, Then register is not called.
   - Draft: implemented (off by default).
-- **ONB-01** [MUST] WHEN NookBar runs for the first time, it shows one onboarding window of at most 4 steps: what NookBar is and where its icon is, permissions (Accessibility for moving and clicking items, Screen Recording as optional for pictures and names) with Allow… and Not Now, Open at login (off), and where Settings are.
+- **ONB-01** [MUST] WHEN NookBar runs for the first time, it shows one onboarding window of at most 4 steps: what NookBar is and where its icon is, permissions (Accessibility for moving and clicking items, Screen Recording as optional for pictures and names) with Allow… and Not Now, Open at login (off), and where Settings are. It shows at each launch, at the step it showed last, until the user presses Done, Skip or Open Settings or closes it, so that a quit midway, such as macOS's Quit & Reopen after Screen Recording is turned on, brings it back (owner, 2026-11-07).
   - Given no onboarding flag, When NookBar starts, Then the window opens once, in the system language.
   - (neg) Given the user presses Not Now on permissions, When onboarding ends, Then NookBar runs in the no-permission mode of PERM-04 and does not ask again at launch.
   - Draft: missing (B10, never built).
@@ -204,11 +204,11 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given onboarding done, When the user presses Show Welcome, Then it opens again.
   - (neg) Given an update adds Wi-Fi rules, When it first runs, Then onboarding does not reopen.
   - Draft: new.
-- **ONB-04** [MAY] A Debug-only launch argument shows or skips onboarding so snapshots and smoke runs are repeatable.
-  - Given -NookBarOnboarding show, When make snapshots runs, Then each step is drawn in en and vi.
+- **ONB-04** [MAY] A launch argument of Debug and measure builds, `-NookBarOnboarding show` or `skip`, shows or skips onboarding for that launch so smoke and measure runs are repeatable; `make snapshots` draws each step in its own mode.
+  - Given make snapshots, When it runs, Then each step is drawn in en and vi; Given -NookBarOnboarding skip, When make measure runs, Then no window opens.
   - (neg) Given a Release build, When the argument is passed, Then it is ignored.
   - Draft: new.
-- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names. Each line arrives with the slice that has its fact: slice 1 gives the versions, architecture, language, the scanner's answer and its time, displays and notch, the last start and the set-aside files.
+- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names. Each line arrives with the slice that has its fact: slice 1 gives the versions, architecture, language, the scanner's answer and its time, displays and notch, the last start and the set-aside files; slice 2 the permission states, the Open at login status and the welcome's progress.
   - Given a rule named 'Work VPN', an item titled 'Slack' and the SSID 'Home', When diagnostics are copied, Then the text contains none of those strings.
   - (neg) Given the summary text, When searched for the user's account name, the host name or any bundle ID of another app, Then there is no match.
   - Draft: implemented (summary line with counts and accessibility; 'Debug Diagnostics' and 'Copy Diagnostics' are one action).
@@ -1012,6 +1012,13 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 - **Measuring.** `make measure` runs a Release build compiled with `NOOKBAR_MEASURE` on a test data folder, never the shipped build on the real folder (ADR-FURL-2026-11-06-002).
 - **Idle CPU (2026-11-07).** PERF-02's budget is 0.3 percent, since AppKit's handling of the system's menu bar updates costs 0.13 to 0.18 percent at idle.
 
+### Owner, 2026-11-07
+
+- **Permissions.** NookBar reads them with checks that never prompt and asks macOS only on Allow…, through one NookBarPlatform adapter; once it asked, Allow… opens System Settings. Each permission joins with its first feature: Location and Bluetooth with slice 9 (ADR-FURL-2026-11-07-001).
+- **Parts that wait for their features.** PERM-03's kAXErrorAPIDisabled rule comes with slice 3, PERM-04's dividers and drags with slices 4 and 5, PERM-10 with slice 5, PERM-07's AppleScript part with slice 14.
+- **Onboarding.** The welcome window comes back at its step until the user finishes, skips or closes it (ONB-01).
+- **Snapshots.** `make snapshots` draws each window as the window server shows it, through ScreenCaptureKit's content of the current process, which needs no permission; a picture it cannot take falls back to `cacheDisplay` and says so.
+
 ### From the research
 
 The owner may change any of these. Each slice spec restates the ones it relies on.
@@ -1084,6 +1091,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **MUSTs that waited for S0.** HIDE-16, HIDE-17, HIDE-25, PROF-07 and BAR-03 could not be seen failing before S0, because their failing check needed hardware behaviour that S0 has since shown (G2, G4, G5); their slices now write those checks first.
 - **Conditional requirements.** BAR-15 and AUTO-07 hold only under a condition. Each slice decides them as a requirement or a decision record.
 - **Done in slice 1 (2026-11-06).** Split: HIDE-01 (HIDE-32), HIDE-18 (HIDE-33), RULE-17 (RULE-18), and AUTO-04 with AUTO-06 (AUTO-08). Fixed: RULE-17's limit at 200 rules, HIDE-19's settle time at 25 s, PERF-01's allowance at 10 percent.
+- **Done in slice 2 (2026-11-07).** PERM-02's states for Accessibility and Screen Recording (revoked added, restricted with Location); PERM-03, PERM-04, PERM-05, PERM-07, PERM-08 and PERM-10 marked with the slice of each part; SCAN-06's slice 2 state; ONB-01's return at its step; ONB-04's measure builds; SETT-04 keeping the welcome and the permission history.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". On macOS 27 a status item has no window, so S0 must say how to find that display.
 
 ## 10. Slices
@@ -1097,24 +1105,24 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
    - logging and diagnostics (DIAG);
    - the Settings sidebar (SETT);
    - `make measure` (PERF-01, PERF-02, PERF-04, PERF-09); PERF-03, PERF-05, PERF-07 and PERF-08 join it with their features, and PERF-06's count with slice 3.
-2. **Permissions, onboarding and launch at login** (PERM, ONB, LOGIN).
-3. **Reading items in NookBarScanner, read-only** (SCAN, HIDE-19's saving, HIDE-30, HIDE-33, PERF-06).
+2. **Permissions, onboarding and launch at login** (SPEC-FURL-2026-11-07-001): PERM-01, PERM-02, PERM-06, PERM-08 and PERM-09 for Accessibility and Screen Recording, PERM-03's rechecks, PERM-04's pane, PERM-07's check, ONB-01 to ONB-04, LOGIN-01, LOGIN-02, and DIAG-01's lines for them.
+3. **Reading items in NookBarScanner, read-only** (SCAN, HIDE-19's saving, HIDE-30, HIDE-33, PERF-06, PERM-03's kAXErrorAPIDisabled rule).
 4. **Zones with crash safety:**
-   - dividers, clicks and the icon (HIDE-32's zones on dividers, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31);
+   - dividers, clicks and the icon (HIDE-32's zones on dividers, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31, PERM-04's dividers);
    - auto-collapse (HIDE-04);
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23).
-5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-22, HIDE-24, HIDE-25, HIDE-29).
+5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-22, HIDE-24, HIDE-25, HIDE-29, PERM-04's drags, PERM-10).
 6. **Secondary bar and click delegation** (BAR-01 to BAR-07, BAR-10 to BAR-17, HIDE-05, HIDE-06).
 7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
-9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18).
+9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08).
 10. **Notch and displays** (HIDE-08, HIDE-09).
 11. **Menu bar styling** (STYLE-01 to STYLE-08, STYLE-10 to STYLE-15).
 12. **Automation** (AUTO-01 to AUTO-07).
 13. **System-wide spacing** (BAR-08, BAR-09; ADR-FURL-2026-11-03-005).
 14. **Last:**
     - the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10);
-    - the AppleScript trigger, with its decision record (RULE-14);
+    - the AppleScript trigger, with its decision record (RULE-14, PERM-07's AppleScript part);
     - icon-change rules and exact capture (RULE-08, STYLE-16);
     - item pills (STYLE-09);
     - keyboard navigation (SEARCH-07);
