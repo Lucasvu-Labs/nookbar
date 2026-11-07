@@ -28,7 +28,7 @@ Draft of 2026-11-03. This spec says what NookBar does. Each feature is built fro
 ## 3. Product rules
 
 1. **No item is left out of view.** NookBar never leaves an item out of view: quitting, SIGTERM or a crash leaves every item shown, and every launch starts with every zone shown (HIDE-16, HIDE-17).
-2. **Identity, not process.** Items are told apart by identity, never by process. Since macOS 26 Control Center hosts every status item, and on macOS 27 the Window Server draws the bar. No layout, profile, rule or shortcut is saved while it names an item known only by position (HIDE-18, HIDE-19, ADR-FURL-2026-10-22-003, proposed).
+2. **Identity, not process.** Items are told apart by identity, never by process. Since macOS 26 Control Center hosts every status item, and on macOS 27 the Window Server draws the bar. No layout, profile, rule or shortcut is saved while it names an item known only by position (HIDE-18, HIDE-19, ADR-FURL-2026-11-06-001).
 3. **Tagged events.** Every synthetic event NookBar posts carries one fixed tag defined in NookBarCore (HIDE-29), and NookBar ignores events that carry it.
 4. **Private calls behind an adapter.** Private macOS calls stay behind one NookBarPlatform adapter with a public fallback, and are listed in section 6. Nothing in NookBarUI names them (HIDE-21).
 5. **Permissions on demand.** NookBar asks for a permission only when the user turns on the feature that needs it, after saying why. Everything that does not need it keeps working (PERM-01 to PERM-03, HIDE-30).
@@ -73,7 +73,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Draft: implemented with 500 ms server budget, 250 ms messaging timeout, 600 ms client timeout (ScannerServiceClient.swift, NookBarScannerProtocol.swift). Gate: G3.
 - **SCAN-03** [MUST] WHEN NookBarScanner times out, is interrupted, crashes or is missing, NookBar keeps running, shows the scanner as not answering, keeps the last complete snapshot marked stale, saves no layout from stale or partial data and hides nothing new because of it.
   - Given the service is killed mid-scan, When the connection is interrupted, Then the app logs scanner unreachable, marks the snapshot stale and the next Read Again launches the service anew.
-  - (neg) Given the last scan was partial because two apps timed out, When the user rearranges, Then no layout file is written (ADR-FURL-2026-10-22-003: no saving while items are known only by position).
+  - (neg) Given the last scan was partial because two apps timed out, When the user rearranges, Then no layout file is written (ADR-FURL-2026-11-06-001: no saving while items are known only by position).
   - Draft: partial (health shown in About and Advanced; draft text said 'the app reads items itself', contradicting SCAN-01). Gate: G3.
 - **SCAN-04** [MUST] NookBarScanner's reply lists every requested app with an outcome (read, timedOut, notTrusted, noExtrasBar) and its elements (process ID, frame, title, description, identifier), as NSSecureCoding classes with an allow-list, at most 512 elements and 256 characters per string.
   - Given Accessibility is not granted to the service, When a scan runs, Then every app comes back notTrusted and the Permissions pane says so.
@@ -167,15 +167,15 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the permissions slice is built, When Settings opens, Then the sidebar lists General, Permissions and About and no empty panes.
   - (neg) Given a section's feature is not built, When Settings opens, Then the section is not listed.
   - Draft: implemented (11 sections in NavigationSplitView, partly read).
-- **SETT-02** [MUST] Settings opens at a requested section from the status menu, Command-comma, a second copy's reopen request, onboarding, a rule's link and nookbar://settings?section=, and remembers the window frame and last section.
-  - Given nookbar://settings?section=permissions, When opened, Then Settings shows Permissions.
+- **SETT-02** [MUST] Settings opens at a requested section from the status menu, Command-comma, a second copy's reopen request, onboarding, a rule's link and nookbar://settings?section=, and remembers the window frame and last section. Each entrance arrives with its slice: the first three with slice 1, onboarding with slice 2, a rule's link with slice 9, the link with slice 12.
+  - Given About was shown last, When Settings… is chosen in the status menu, Then Settings shows About at the frame it had.
   - (neg) Given an unknown section name, When opened, Then Settings opens at General and logs nothing personal.
   - Draft: implemented (SettingsNavigation, present(section:)).
 - **SETT-03** [MUST] A setting takes effect and is saved when changed, with no Apply button, except system spacing (Apply Spacing) and the interface language (restart).
   - Given the auto-hide delay slider moves to 10 s, When 300 ms pass, Then settings.json holds 10 and the timer uses 10.
-  - (neg) Given a hand-edited settings.json with delay 999, When NookBar starts, Then the value is clamped to 60 and the file is rewritten.
+  - (neg) Given a hand-edited settings.json whose Settings section is `bogus`, When NookBar starts, Then Settings opens at General and the file is rewritten with `general` (the auto-hide delay's clamp is HIDE-04's).
   - Draft: implemented.
-- **SETT-04** [MUST] Reset All Settings restores the settings file and system spacing to defaults after a confirmation, and keeps the language, profiles, rules, spacers, groups and widgets.
+- **SETT-04** [MUST] Reset All Settings restores the settings file to defaults after a confirmation, leaves system spacing alone (BAR-09, section 8), and keeps the language, profiles, rules, spacers, groups and widgets.
   - Given changed settings and two profiles, When the user confirms reset, Then settings are default and both profiles remain.
   - (neg) Given the user cancels the confirmation, When it closes, Then nothing changes.
   - Draft: implemented (resetAllSettings).
@@ -208,7 +208,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given -NookBarOnboarding show, When make snapshots runs, Then each step is drawn in en and vi.
   - (neg) Given a Release build, When the argument is passed, Then it is ignored.
   - Draft: new.
-- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names.
+- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names. Each line arrives with the slice that has its fact: slice 1 gives the versions, architecture, language, the scanner's answer and its time, displays and notch, the last start and the set-aside files.
   - Given a rule named 'Work VPN', an item titled 'Slack' and the SSID 'Home', When diagnostics are copied, Then the text contains none of those strings.
   - (neg) Given the summary text, When searched for the user's account name, the host name or any bundle ID of another app, Then there is no match.
   - Draft: implemented (summary line with counts and accessibility; 'Debug Diagnostics' and 'Copy Diagnostics' are one action).
@@ -225,19 +225,19 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - (neg) Given a canary logged public by mistake, When smoke runs, Then smoke fails.
   - Draft: new.
 - **DIAG-05** [MUST] NookBar makes no network connection of its own: no analytics, no crash upload, no update check.
-  - Given a 5 minute run, When network activity of the process is listed, Then there is none.
+  - Given `make measure`'s 60 s idle run, When the process's sockets are listed, Then it has no network socket.
   - (neg) Given a code change that imports a networking or analytics API, When the boundary test runs, Then it fails.
   - Draft: implemented (Sparkle and iCloud sync deferred by the owner, draft spec section 7).
 - **DIAG-06** [MAY] NookBar can export its own log entries of the last hour to a file the user picks, through OSLogStore for the current process, with the same redaction.
   - Given Export Logs and a chosen file, When saved, Then the file holds only NookBar's subsystem entries.
   - (neg) Given the user cancels the panel, When it closes, Then no file is written.
   - Draft: missing.
-- **PERF-01** [MUST] At idle after 60 s, with no window open, NookBar's memory footprint (as footprint reports it) stays at or under the budget set from the first measured baseline plus an agreed allowance.
+- **PERF-01** [MUST] At idle after 60 s, with no window open, NookBar's memory footprint (as footprint reports it) stays at or under the budget set from the first measured baseline plus 10 percent, rounded up to a whole MB (`scripts/measure-budgets.txt`).
   - Given the Release build idles 60 s, When make measure runs, Then footprint is recorded and compared with the stored budget.
   - (neg) Given a slice raises idle footprint by more than 10 percent over its budget, When make measure runs, Then it reports over budget.
   - Draft: unmeasured (spec: 38.5 MB, marked passed with no measurement).
-- **PERF-02** [MUST] At idle for 60 s NookBar uses at most 0.1 percent average CPU and at most 1 idle wakeup per second, with timers only for features that need them.
-  - Given no rule, no style and no pointer reveal on, When measured over 60 s with top, Then CPU is at most 0.1 percent.
+- **PERF-02** [MUST] At idle for 60 s NookBar uses at most 0.3 percent average CPU and at most 1 idle wakeup per second, with timers only for features that need them. The owner raised the CPU budget from 0.1 percent on 2026-11-07: at idle AppKit handles the menu bar updates that the window server and FrontBoard send to the status item, which cost 0.13 to 0.18 percent on this Mac with no NookBar code on the stack (slice 1); a slice that finds a way to cut that cost lowers the budget again.
+  - Given no rule, no style and no pointer reveal on, When measured over 60 s, Then CPU is at most 0.3 percent.
   - (neg) Given a rule with a 60 s script check, When measured, Then the wakeups are attributed to that rule and the budget is raised only for that case.
   - Draft: unmeasured (spec: 0.0 percent; RULE-01 admits timers for script, icon and time-window checks: D6).
 - **PERF-03** [MUST] A registered hotkey brings up its target in at most 40 ms at the 95th percentile, from the key event's system timestamp to the first window ordered front.
@@ -252,7 +252,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given a 120 Hz display, When the bar slides, Then the largest gap is at most 16.7 ms and the log shows the rate.
   - (neg) Given a 60 Hz display, When it slides, Then the same rule uses 33 ms and the budget does not claim 120 FPS.
   - Draft: unmeasured (spec: 60 FPS, 120 on ProMotion; STYLE-07).
-- **PERF-06** [MUST] Every status item NookBar reads is either named by a stable identity (AX identifier or description) or flagged unnamed, and layout saving stays off while any item is unnamed; the share of stably named items on this Mac is reported.
+- **PERF-06** [MUST] Every status item NookBar reads is either named by a stable identity (HIDE-18: an app's only item by its identifier or bundle, several by identifier, description or title), a system item of MenuBarAgent, or flagged unnamed, and layout saving stays off while any item is unnamed; the share of stably named items on this Mac is reported.
   - Given 25 items of which 24 have a stable name, When the Debug dump runs, Then it reports 24 of 25 by count and no names, and layout saving is off.
   - (neg) Given all items named, When saving, Then layout saving is allowed.
   - Draft: unmeasured (spec: 98.5 percent on a 50-app set; the test does not exist: D7).
@@ -273,8 +273,8 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
 
 Three zones, read right to left from NookBar's icon: Visible, Hidden and Always hidden. A divider status item hides the items on its left by growing (HIDE-31 caps it); NookBar moves other apps' items with tagged ⌘-drags, which need Accessibility; every launch, quit, SIGTERM and crash ends with every item shown.
 
-- **HIDE-01** [MUST] NookBar keeps every movable status item of other apps in one of three zones (Visible, Hidden, Always hidden), read right to left from NookBar's icon, and WHEN the user changes the arrangement in Settings, NookBar moves items with the fewest Command-drags until the menu bar matches.
-  - Given Accessibility is granted and item A is Visible, When the user drops A in Hidden, Then the planner returns exactly one move for A, anchored right of the hidden divider, and the next scan matches within two passes
+- **HIDE-01** [MUST] NookBar keeps every movable status item of other apps in one of three zones (Visible, Hidden, Always hidden), read right to left from NookBar's icon, and WHEN the user changes the arrangement in Settings, NookBar moves items with the fewest Command-drags, as HIDE-32 plans them, until the menu bar matches.
+  - Given Accessibility is granted, item A is Visible and Hidden is empty, When the user drops A in Hidden, Then the planner returns exactly one move for A, dropped right of the always-hidden divider, and the next scan matches within two passes
   - Given the target order equals the current order, When the user applies it, Then zero events are posted
   - (neg) Given Accessibility is not granted, When the user edits the arrangement, Then no event is posted, the saved arrangement is unchanged and a notice names Accessibility
   - Draft: implemented in draft (Settings drag UI unread). Check: owner, smoke, unit. Gate: G1, G2.
@@ -295,6 +295,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given a rule pinned Hidden, When the delay ends, Then it stays shown
   - (neg) Given the pointer is inside the bar at 5 s, When decided, Then the policy answers wait 2 s and nothing collapses
   - (neg) Given a menu is open, When decided, Then wait 2 s
+  - (neg) Given a hand-edited settings.json with delay 999, When NookBar starts, Then the delay is 60 and the file is rewritten (SETT-03)
   - Draft: implemented. Check: unit. Gate: G1, G4.
 - **HIDE-05** [SHOULD] WHEN the display that shows NookBar's icon is wider than 2560 pt and every Visible and Hidden item fits, NookBar keeps all zones shown.
   - Given a 3440 pt display and items needing 900 pt, When the bar is evaluated, Then the dividers stay shown
@@ -357,14 +358,14 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - (neg) Given a normal start with no marker, Then no notice appears
   - (neg) Given the marker cannot be written, Then NookBar still starts all shown and logs the error
   - Draft: implemented (kill -9 untested). Check: measure, smoke. Gate: G5.
-- **HIDE-18** [MUST] NookBar gives every item one identity, defined once in NookBarCore and used by layouts, profiles, rules, shortcuts and search: for its own items the identifiers it set on them, for other apps' items their Accessibility identifier, title or description, qualified by the bundle identifier macOS reports for the item where G3 shows one exists. It never derives an identity from the owning process, and an item known only by position gets a temporary key that nothing saves.
-  - Given Control Center hosts every item (macOS 26) or the Window Server draws the bar (macOS 27), When items are scanned, Then they are named from Accessibility, never from the owning process
-  - Given AppKit reports NookBar's own items at one placeholder x, When matching, Then those positions are refused and NookBar's own identifiers are used
-  - Given an item titled 'Wi-Fi' that macOS reports for com.apple.controlcenter, Then its identity is com.apple.controlcenter/Wi-Fi
-  - Given an unnamed MenuBarAgent item, such as the microphone indicator that S0 saw come and go, Then it gets a temporary key
+- **HIDE-18** [MUST] NookBar gives every item one identity, defined once in NookBarCore and used by layouts, profiles, rules, shortcuts and search (ADR-FURL-2026-11-06-001): for its own items the identifiers it set on them; for another app's item the bundle of the app whose Accessibility lists it, with the item's identifier when that app lists one item (else the bundle alone), or its identifier, description or title, in that order, when it lists several, the whole key at most 256 characters; MenuBarAgent's items are system items that no arrangement holds. It never derives an identity from the owning process or window, and any other item, such as two unnamed items of one app or two with the same name, gets a temporary key that nothing saves.
+  - Given com.apple.controlcenter lists several items and one is titled 'Wi-Fi', Then its identity is com.apple.controlcenter/Wi-Fi
+  - Given S0's reading of this Mac (seven apps with one item each, five of them unnamed, and three unnamed MenuBarAgent items), Then the seven are named by their bundles and the three are system items
+  - Given an app that lists two unnamed items, Then both get temporary keys
   - (neg) Given an item known only by position, When a layout, profile, rule or shortcut would save it, Then the temporary key is refused
-  - Draft: implemented, partly untested. Check: owner, unit. Gate: G3.
-- **HIDE-19** [MUST] NookBar saves a layout only when every item has a stable identity and the layout is settled; otherwise it keeps the saved layout and says why.
+  - Draft: implemented, partly untested. Slice 1 split the reading off into HIDE-33 (2026-11-06). Check: unit. Gate: G3.
+- **HIDE-19** [MUST] NookBar saves a layout only when every item that is not a system item has a stable identity and the layout is settled: the set of items, system items included, has not changed for 25 s, since macOS 27.2 kept laying the bar out for about 21 s (finding 12). Otherwise it keeps the saved layout and says why. The decision is NookBarCore's (slice 1); saving and saying why come with scanning (slice 3).
+  - (neg) Given a system item appeared 24 s ago, When a scan completes, Then nothing is saved until 25 s have passed
   - Given one item known only by position, When a scan completes, Then the active profile is not updated and new items are not moved
   - Given all items are named and not unsettled, Then the arrangement is saved
   - (neg) Given recordingPaused is true, Then nothing is saved even when names are stable
@@ -436,6 +437,17 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - (neg) Given any length request, When smoke reads NookBar's log, Then AppKit's 'attempt to set length of status bar item' warning never appears
   - Draft: new (the adversarial check found AppKit's length limit in the dyld cache; S0 measured the real limit). Gate: G1.
 
+- **HIDE-32** [MUST] NookBarCore lays the bar out, left to right, as always-hidden items, the always-hidden divider, hidden items, the hidden divider, NookBar's icon and visible items, and plans the fewest Command-drags from the bar as it is to an arrangement: items on a longest common subsequence stay, order counts only inside Visible, an item entering Hidden or Always hidden goes first in it, an item the arrangement does not know goes to the new-item zone unless the arrangement knows its app by a key of the other form (HIDE-18), and NookBar's own items and system items never move. It refuses when an item is known only by position or NookBar's dividers are missing or out of order.
+  - Given Visible a b c d and the target a c b d, When planned, Then exactly one move
+  - Given A Visible and Hidden empty, When the target puts A in Hidden, Then one move drops A right of the always-hidden divider
+  - (neg) Given the always-hidden divider right of the hidden divider, When planned, Then it is refused
+  - Draft: split from HIDE-01 (slice 1, 2026-11-06). Check: unit.
+- **HIDE-33** [MUST] NookBarScanner reads each item's identity from Accessibility (the bundle of the app that lists it, its identifier, description and title, and its frame), never from the owning process or window, and NookBar finds its own items by the identifiers it set, refusing the placeholder positions AppKit reports for them.
+  - Given Control Center hosts every item (macOS 26) or the Window Server draws the bar (macOS 27), When items are scanned, Then they are named from Accessibility, never from the owning process
+  - Given AppKit reports NookBar's own items at one placeholder x, When matching, Then those positions are refused and NookBar's own identifiers are used
+  - (neg) Given an unnamed MenuBarAgent item, such as the microphone indicator that S0 saw come and go, When it is read, Then it is a system item and no profile names it
+  - Draft: split from HIDE-18 (slice 1, 2026-11-06). Check: unit. Gate: G3.
+
 ### Secondary bar, groups and spacing (BAR)
 
 A floating, non-activating panel below the menu bar holds what does not fit or stays hidden; clicking an item there reveals the item and clicks it in the real menu bar. Spacers, group buttons and widgets are NookBar's own status items.
@@ -469,7 +481,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Draft: implemented (presets 8/16/24/32; feature tracking said 8-80, a contradiction). Check: unit.
 - **BAR-06** [MUST] WHEN the user adds an item to a group and the item has a stable identity, NookBar records it as a member and moves it to the hidden zone, remembering its previous zone; WHEN the user removes it from the group, NookBar moves it back to that zone.
   - Given a visible item with a stable name and Accessibility granted, When it is added to group 'Work', Then it is in the hidden zone and listed in the group
-  - Given an item known only by position, When the user tries to add it, Then it is refused and the pane says why (neg, ADR-FURL-2026-10-22-003)
+  - Given an item known only by position, When the user tries to add it, Then it is refused and the pane says why (neg, ADR-FURL-2026-11-06-001)
   - Given Accessibility is not granted, When the user adds an item, Then membership is not saved and the pane offers Open Settings (neg)
   - Given a member leaves the group, When it is moved back, Then it returns to its previous zone
   - Draft: partial (the group button only lists members; nothing moves them). Check: unit. Gate: G1, G2.
@@ -557,7 +569,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
 - **SEARCH-04** [MUST] NookBar shows each Quick Search row with the item's icon, name, current zone and own shortcut (if any), using the app icon when Screen Recording is not granted, and shows no zone and no shortcut control when it cannot know them.
   - Given an item in the hidden zone with the shortcut ⌃⌥M, Then its row shows the icon, name, "Hidden" and ⌃⌥M.
   - Given Screen Recording is not granted, Then the icon is the owning app's icon (NSRunningApplication.icon).
-  - (neg) Given the layout is unsettled or the item is known only by position (ADR-FURL-2026-10-22-003), Then the row shows no zone and offers no shortcut.
+  - (neg) Given the layout is unsettled or the item is known only by position (ADR-FURL-2026-11-06-001), Then the row shows no zone and offers no shortcut.
   - (neg) Given Accessibility is not granted, Then Quick Search shows a notice with a button that opens the Accessibility prompt, and Return clicks nothing.
   - Draft: implemented (untested UI). Check: owner, snapshot.
 - **SEARCH-05** [MUST] WHEN the user records a shortcut in Settings › Shortcuts for toggling the hidden zone, the secondary bar, Quick Search, NookBar's own icon or Focus Mode, NookBar stores the key code and modifiers, suspends all global shortcuts while recording, and refuses combinations that cannot work.
@@ -612,7 +624,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
 A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, Bluetooth, time, shell and icon events, merges reveal requests through leases, and logs what fired without item titles.
 
 - **RULE-01** [MUST] NookBar learns of app, power, Wi-Fi, Bluetooth and clock changes from system notifications and one-shot timers, never from a repeating poll, and starts a repeating check (script, icon) only while an enabled rule of that kind exists and its permission and approval hold.
-  - Given only app, power, Wi-Fi, Bluetooth and time-window rules, When the Mac is idle for 60 s, Then NookBar's average CPU is below 0.1% and it owns no repeating timer.
+  - Given only app, power, Wi-Fi, Bluetooth and time-window rules, When the Mac is idle for 60 s, Then NookBar's average CPU stays within PERF-02's budget and it owns no repeating timer.
   - Given no enabled script rule, When Settings is closed, Then no script runner is scheduled.
   - (neg) Given an enabled script rule whose command is not approved, When the sources start, Then no timer for it is armed and no process starts.
   - (neg) Given a time-window rule is turned off, When its boundary passes, Then no timer fires for it.
@@ -658,7 +670,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - Given a watched item and the check on, When its icon gains a red badge (more than 12 bits), Then the rule fires once.
   - Given the menu bar tint flips between light and dark, When the glyph is unchanged, Then the rule does not fire (the hash is compared with its complement too).
   - (neg) Given Screen Recording is not granted, When the interval elapses, Then no capture is attempted, no prompt appears and the rule shows 'Needs Screen Recording'.
-  - (neg) Given the item is known only by position (ADR-FURL-2026-10-22-003), When the rule is evaluated, Then it waits and no picture is compared.
+  - (neg) Given the item is known only by position (ADR-FURL-2026-11-06-001), When the rule is evaluated, Then it waits and no picture is compared.
   - Draft: implemented as an 8x8 average hash, polled every 10 to 600 s, off by default. Check: measure, owner, snapshot, unit. Gate: G7.
 - **RULE-09** [MUST] WHEN several rules ask to show the same item or zone, NookBar merges the requests into one lease that ends at the latest end time, and returns the item or zone to its place only when that last lease ends.
   - Given rule A shows Item X for 10 s at t=0 and rule B shows it for 30 s at t=5, When t=10, Then X stays shown; When t=35, Then X goes back.
@@ -714,12 +726,14 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given Screen Recording is off, When an icon rule is saved, Then no capture starts and no prompt appears.
   - (neg) Given Accessibility is not granted, When rules need no Accessibility, Then rules behave normally.
   - Draft: partial (permissions UI exists; no per-rule state). Check: owner, snapshot.
-- **RULE-17** [MUST] NookBar stores rules in rules.json written atomically with owner-only permissions, clamps every value read from the file to the editor's limits, moves an unreadable file aside as <name>.unreadable-<stamp>.json, and starts with no rule running when the file is unreadable.
-  - Given a rules.json with an interval of 5 s, When read, Then the interval is 60 s.
+- **RULE-17** [MUST] NookBarCore reads a rules document, in the shape `rules.json` keeps, with every value clamped to the editor's limits, loads at most the first 200 readable rules, and reports the rules it did not load: unknown or incomplete ones, and those past the limit.
+  - Given a rules document with an interval of 5 s, When read, Then the interval is 60 s.
+  - (neg) Given a document with 10,000 rules, When read, Then only the first 200 load and the rest are reported.
+  - Draft: partial (JSONFile, quarantine, clamps). Slice 1 split the file into RULE-18 (2026-11-06). Check: unit.
+- **RULE-18** [MUST] NookBar stores rules in rules.json through the store (written atomically with owner-only permissions; an unreadable file is moved aside as <name>.unreadable-<stamp>.json), starts with no rule running when the file is unreadable, and treats an approval that does not match its command as Not approved.
   - Given a corrupt rules.json, When NookBar starts, Then it is renamed aside and the Rules pane is empty with a note.
   - (neg) Given rules.json holds an approval for a command it does not match, When read, Then the rule is Not approved.
-  - (neg) Given a rules.json with 10,000 rules, When read, Then only the first 200 load (limit proposed) and the rest are reported.
-  - Draft: partial (JSONFile, quarantine, clamps); 0600 permissions claimed in tracking but not written. Check: unit.
+  - Draft: split from RULE-17 (slice 1, 2026-11-06); 0600 permissions claimed in tracking but not written. Check: unit.
 
 ### Profiles, Focus Mode and Clean Setup (PROF, HIDE-14, HIDE-15)
 
@@ -737,7 +751,7 @@ A profile is a named arrangement of item identities across the three zones, neve
   - (neg) Given no Accessibility or unstable identities, When Clean Setup runs, Then the PROF-09 notice appears and nothing moves.
   - (neg) Given a user drag during Clean Setup, When scanned, Then it is not recorded.
   - Draft: implemented (Profiles.cleanSetup; tests); it replaces any profile with the same name and is then recorded like any profile. Check: snapshot, unit. Gate: G2.
-- **PROF-01** [MUST] NookBar stores up to 50 named profiles, each holding an id, a name of 1 to 64 characters, an SF Symbol from an allow-list, a lock flag, a schema version, and the arrangement as three ordered lists (visible, hidden, alwaysHidden) of ItemKey values, where an ItemKey is the owning bundle ID plus the item's AX identifier or, failing that, its AX title, and is never a position. WHEN the menu bar is first read with stable identities and no profile exists, NookBar creates the profile "Everyday" from it.
+- **PROF-01** [MUST] NookBar stores up to 50 named profiles, each holding an id, a name of 1 to 64 characters, an SF Symbol from an allow-list, a lock flag, a schema version, and the arrangement as three ordered lists (visible, hidden, alwaysHidden) of ItemKey values, where an ItemKey is HIDE-18's stable key (the bundle of the app that lists the item, with its identifier, description or title as HIDE-18 orders them), and is never a position. WHEN the menu bar is first read with stable identities and no profile exists, NookBar creates the profile "Everyday" from it.
   - Given three items with stable keys, When the first scan completes, Then profiles.json holds one profile "Everyday" whose lists contain exactly those keys in left-to-right order.
   - Given a profile saved while Mail was not running, When it is read back, Then Mail's key is still in its zone list (absent items are kept at the end of their zone).
   - (neg) Given one item known only by position, When the first scan completes, Then no profile is written and the Profiles pane explains why.
@@ -783,7 +797,7 @@ A profile is a named arrangement of item identities across the three zones, neve
   - Draft: implemented (ArrangementPlanner.moves, apply; tests with fakes). Check: unit. Gate: G2.
 - **PROF-09** [MUST] WHILE any item has only a positional identity, or Accessibility is not granted, or NookBar's own items are not found, NookBar neither saves into a profile, nor creates one from the current layout, nor starts a switch, and tells the user which condition applies.
   - Given Accessibility is not granted, When the user applies a profile, Then the notice says Accessibility is needed, the active profile is unchanged and no drag is posted.
-  - (neg) Given Control Center items that could not be named, When a scan arrives, Then nothing is saved (ADR-FURL-2026-10-22-003).
+  - (neg) Given Control Center items that could not be named, When a scan arrives, Then nothing is saved (ADR-FURL-2026-11-06-001).
   - Draft: implemented in the model (arrangeRefusal), but the Settings Apply path changed in-app state without Accessibility. Check: smoke, snapshot, unit.
 - **PROF-10** [MAY] WHEN the macOS 27 status-item concealer is available and verified, NookBar switches profiles by changing the concealer's allow-list instead of dragging, so the switch completes within 100 ms.
   - Given a working concealer on macOS 27.2, When a profile is requested, Then no drag is posted and the visible set matches the profile within 100 ms.
@@ -852,7 +866,7 @@ NookBar paints its own mouse-transparent window per display behind the menu bar'
   - Given pills on, three visible items with known frames and the Accessibility grant, When the overlay draws, Then three pill layers sit at those frames padded by a fixed margin, each with the style's radius, border and shadow.
   - Given a frame that falls outside the display's bar rectangle, When pills are laid out, Then that item gets no pill.
   - (neg) Given pills on and no Accessibility grant, When the overlay draws, Then no pill is drawn, the bar is painted as one bar or not at all, and Settings shows the reason.
-  - (neg) Given an item known only by position (ADR-FURL-2026-10-22-003), When pills lay out, Then it is skipped, never guessed.
+  - (neg) Given an item known only by position (ADR-FURL-2026-11-06-001), When pills lay out, Then it is skipped, never guessed.
   - Draft: implemented (MenuBarStyle.separatePills; MenuBarStyleView draws pills from model.items frames); not in the matrix, mentioned in spec section 7; untested. Check: snapshot.
 - **STYLE-10** [MUST] NookBar offers Settings > Appearance with the fill, colour pickers, corner radius, border width and colour, shadow, pills, a per-display switch with a display picker, a contrast warning and Use the macOS Look; changes apply live and persist across launches; every string has a reviewed Vietnamese translation.
   - Given the Appearance pane, When the user picks Gradient, Then two colour wells appear and the overlay changes within one run-loop turn.
@@ -937,11 +951,15 @@ AppleScript, App Intents and nookbar:// links are three entrances onto one comma
   - Given a click item command for a name, When it is logged, Then the log line holds the command kind and result but not the name. (neg)
   - Given Accessibility is not granted, When `toggle` or `show` arrives, Then it still works through the dividers; click, switch profile and list items fail with a localized message naming Accessibility.
   - Draft: partial (no queue, no tests of the glue). Check: smoke, unit.
-- **AUTO-07** [SHOULD] NookBar provides a Click Menu Bar Item intent (parameters: an item entity and a secondary-click flag) whose ItemEntity and EntityQuery offer items only while every item's name is known (ADR-FURL-2026-10-22-003).
+- **AUTO-07** [SHOULD] NookBar provides a Click Menu Bar Item intent (parameters: an item entity and a secondary-click flag) whose ItemEntity and EntityQuery offer items only while every item's name is known (ADR-FURL-2026-11-06-001).
   - Given Accessibility is granted and item names are known, When Shortcuts asks ItemQuery.suggestedEntities, Then the named third-party items come back.
   - Given item names are unknown, When Shortcuts asks for suggestions, Then the list is empty and the intent fails with a localized message if run. (neg)
   - Given an entity whose item has since disappeared, When the intent runs, Then it throws and clicks nothing. (neg)
   - Draft: missing (new). Check: smoke, unit.
+- **AUTO-08** [MUST] NookBarCore reads every `nookbar://` link of AUTO-03 and AUTO-04 into exactly one command of a closed set, or none: `toggle` and `show` take Hidden without `zone`, `show` lasts 10 s without `seconds` and clamps it to 1 to 3600, an unknown `section` opens General, any other wrong value or unknown host makes the link invalid, and no command removes items, touches rules or shell commands, or exports data (AUTO-06).
+  - Given `nookbar://show?zone=hidden&seconds=99999`, When read, Then it is show Hidden for 3600 s.
+  - (neg) Given `nookbar://approve?command=x` or `nookbar://show?seconds=abc`, When read, Then there is no command.
+  - Draft: split from AUTO-04 and AUTO-06 (slice 1, 2026-11-06); their handling stays in slice 12. Check: unit.
 ## 6. Private and undocumented calls
 
 | Call | Adapter | For | Fallback |
@@ -986,6 +1004,13 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 - **S0 setup.** S0 runs with Accessibility and Screen Recording granted to the Debug build and Bartender quit.
 - **Spacing and Compatibility mode.** ADR-FURL-2026-11-03-005 allows BAR-08 and BAR-09 (the spacing keys). HIDE-13 waits for S0.
 - **The macOS 27 concealer.** It is tried in S0, is off by default, and is used only if macOS accepts NookBar.
+
+### Owner, 2026-11-06
+
+- **Item identity.** An app's only item is named by its identifier or bundle, several by identifier, description and title, and MenuBarAgent's items are system items (ADR-FURL-2026-11-06-001).
+- **Ports.** NookBarCore gets each port in the slice that adds its adapter; values come first (ADR-FURL-2026-11-06-003).
+- **Measuring.** `make measure` runs a Release build compiled with `NOOKBAR_MEASURE` on a test data folder, never the shipped build on the real folder (ADR-FURL-2026-11-06-002).
+- **Idle CPU (2026-11-07).** PERF-02's budget is 0.3 percent, since AppKit's handling of the system's menu bar updates costs 0.13 to 0.18 percent at idle.
 
 ### From the research
 
@@ -1058,6 +1083,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Examples to replace.** Some examples only the owner can run, and some negatives are not real negatives (HIDE-02, HIDE-09, HIDE-17). Replace them with checks a command can run once S0 reports.
 - **MUSTs that waited for S0.** HIDE-16, HIDE-17, HIDE-25, PROF-07 and BAR-03 could not be seen failing before S0, because their failing check needed hardware behaviour that S0 has since shown (G2, G4, G5); their slices now write those checks first.
 - **Conditional requirements.** BAR-15 and AUTO-07 hold only under a condition. Each slice decides them as a requirement or a decision record.
+- **Done in slice 1 (2026-11-06).** Split: HIDE-01 (HIDE-32), HIDE-18 (HIDE-33), RULE-17 (RULE-18), and AUTO-04 with AUTO-06 (AUTO-08). Fixed: RULE-17's limit at 200 rules, HIDE-19's settle time at 25 s, PERF-01's allowance at 10 percent.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". On macOS 27 a status item has no window, so S0 must say how to find that display.
 
 ## 10. Slices
@@ -1065,23 +1091,23 @@ The adversarial check left these to the slice that builds each requirement:
 Each slice is one spec in the plans folder, with tests written first, `make check`, and `make smoke` and `make snapshots` where the slice touches them. The order follows the dependencies:
 
 0. **S0, feasibility spike** (G1 to G9; the owner's grants, Bartender quit).
-1. **Foundations.**
-   - NookBarCore values and ports for every area: the identity (HIDE-18), geometry, the zone model, the arrangement planner, the event tag (HIDE-29), the command and rule models;
+1. **Foundations** (SPEC-FURL-2026-11-06-001).
+   - NookBarCore values for every area and the ports this slice implements (ADR-FURL-2026-11-06-003): the identity and the save decision (HIDE-18, HIDE-19's decision), geometry, the zones and the planner (HIDE-32), the event tag (HIDE-29), the commands (AUTO-05, AUTO-08) and the rule model (RULE-17);
    - the store (DATA);
    - logging and diagnostics (DIAG);
    - the Settings sidebar (SETT);
-   - `make measure` (PERF).
+   - `make measure` (PERF-01, PERF-02, PERF-04, PERF-09); PERF-03, PERF-05, PERF-07 and PERF-08 join it with their features, and PERF-06's count with slice 3.
 2. **Permissions, onboarding and launch at login** (PERM, ONB, LOGIN).
-3. **Reading items in NookBarScanner, read-only** (SCAN, HIDE-18, HIDE-19, HIDE-30).
+3. **Reading items in NookBarScanner, read-only** (SCAN, HIDE-19's saving, HIDE-30, HIDE-33, PERF-06).
 4. **Zones with crash safety:**
-   - dividers, clicks and the icon (HIDE-01's zone model, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31);
+   - dividers, clicks and the icon (HIDE-32's zones on dividers, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31);
    - auto-collapse (HIDE-04);
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23).
 5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-22, HIDE-24, HIDE-25, HIDE-29).
 6. **Secondary bar and click delegation** (BAR-01 to BAR-07, BAR-10 to BAR-17, HIDE-05, HIDE-06).
 7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
-9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15 to RULE-17).
+9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18).
 10. **Notch and displays** (HIDE-08, HIDE-09).
 11. **Menu bar styling** (STYLE-01 to STYLE-08, STYLE-10 to STYLE-15).
 12. **Automation** (AUTO-01 to AUTO-07).
