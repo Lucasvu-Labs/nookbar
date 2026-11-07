@@ -1,0 +1,101 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@Suite("Rule model")
+struct RuleModelTests {
+    private func ruleJSON(
+        _ id: Int, trigger: String, action: String = #"{"kind": "showZone", "zone": "hidden", "seconds": 10}"#
+    )
+        -> String
+    {
+        let uuid = String(format: "00000000-0000-0000-0000-%012d", id)
+        return
+            #"{"id": "\#(uuid)", "name": "Rule \#(id)", "isEnabled": true, "trigger": \#(trigger), "action": \#(action)}"#
+    }
+
+    private func decode(_ rules: [String]) throws -> RuleSet {
+        try JSONDecoder().decode(RuleSet.self, from: Data(#"{"rules": [\#(rules.joined(separator: ","))]}"#.utf8))
+    }
+
+    @Test("values from a document are clamped to the editor's limits")
+    func clampsValues() throws {
+        let set = try decode([
+            ruleJSON(1, trigger: #"{"kind": "shellCommand", "command": "pgrep -x Slack", "intervalSeconds": 5}"#),
+            ruleJSON(2, trigger: #"{"kind": "batteryBelow", "percent": 99}"#),
+            ruleJSON(
+                3, trigger: #"{"kind": "iconChanged", "item": "com.example.app", "intervalSeconds": 1}"#,
+                action: #"{"kind": "showItem", "item": "com.example.app", "seconds": 99999}"#),
+            ruleJSON(
+                4, trigger: #"{"kind": "timeWindow", "startMinute": -5, "endMinute": 5000, "weekdays": [0, 2, 9]}"#),
+        ])
+        try #require(set.rules.count == 4)
+        #expect(set.notLoaded == 0)
+        #expect(set.rules[0].trigger == .shellCommand(ShellCheck(command: "pgrep -x Slack", intervalSeconds: 60)))
+        #expect(set.rules[1].trigger == .batteryBelow(percent: 95))
+        let key = try #require(ItemKey(text: "com.example.app"))
+        #expect(set.rules[2].trigger == .iconChanged(item: key, intervalSeconds: 10))
+        #expect(set.rules[2].action == .showItem(key, seconds: 3600))
+        #expect(set.rules[3].trigger == .timeWindow(TimeWindow(startMinute: 0, endMinute: 1439, weekdays: [2])))
+    }
+
+    @Test("past 200 rules, and rules with an unknown kind, are counted and not loaded", .tags(.negative))
+    func limitAndUnknownKinds() throws {
+        var rules = (1...250).map { ruleJSON($0, trigger: #"{"kind": "powerAdapter", "connected": true}"#) }
+        rules[2] = ruleJSON(3, trigger: #"{"kind": "lunarPhase", "phase": "full"}"#)
+        let set = try decode(rules)
+        #expect(set.rules.count == 200)
+        #expect(set.notLoaded == 50)
+        #expect(!set.rules.contains { $0.name == "Rule 3" })
+        #expect(set.rules.last?.name == "Rule 201")
+    }
+
+    @Test("a rule with a missing field, a bad item key or a bad profile ID is not loaded", .tags(.negative))
+    func incompleteRules() throws {
+        let set = try decode([
+            ruleJSON(1, trigger: #"{"kind": "batteryBelow"}"#),
+            ruleJSON(2, trigger: #"{"kind": "iconChanged", "item": "/nameless", "intervalSeconds": 60}"#),
+            ruleJSON(
+                3, trigger: #"{"kind": "appQuit", "bundleIdentifier": "com.apple.finder"}"#,
+                action: #"{"kind": "switchProfile", "profile": "not-a-uuid"}"#),
+            ruleJSON(4, trigger: #"{"kind": "appQuit", "bundleIdentifier": "com.apple.finder"}"#),
+        ])
+        #expect(set.rules.map(\.name) == ["Rule 4"])
+        #expect(set.notLoaded == 3)
+    }
+
+    @Test("every trigger and action survives a round trip, in the shape D4 gives")
+    func roundTrip() throws {
+        let key = try #require(ItemKey(text: "com.apple.controlcenter/Wi-Fi"))
+        let profile = UUID()
+        let triggers: [RuleTrigger] = [
+            .appLaunched(bundleIdentifier: "com.apple.finder"), .appQuit(bundleIdentifier: "com.apple.finder"),
+            .appActivated(bundleIdentifier: "com.apple.finder"), .batteryBelow(percent: 20),
+            .powerAdapter(connected: false), .wifiJoined(networkName: "Office"),
+            .bluetoothConnected(nameContains: nil), .bluetoothConnected(nameContains: "AirPods"),
+            .timeWindow(TimeWindow(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4, 5, 6])),
+            .shellCommand(ShellCheck(command: "test -d \"$HOME\"", intervalSeconds: 300, approval: Data([1, 2, 3]))),
+            .iconChanged(item: key, intervalSeconds: 60),
+        ]
+        let actions: [RuleAction] = [
+            .showItem(key, seconds: 10), .showZone(.alwaysHidden, seconds: nil), .switchProfile(profile),
+        ]
+        let rules = triggers.enumerated().map { index, trigger in
+            Rule(name: "Rule \(index)", trigger: trigger, action: actions[index % actions.count])
+        }
+        let data = try JSONEncoder().encode(RuleSet(rules: rules))
+        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == RuleSet(rules: rules))
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains(#""kind":"wifiJoined""#))
+        #expect(text.contains(#""approval":"AQID""#))
+        #expect(text.contains(#""nameContains":null"#))
+    }
+
+    @Test("a long name is cut to 64 characters")
+    func longName() {
+        let rule = Rule(
+            name: String(repeating: "n", count: 100), trigger: .powerAdapter(connected: true),
+            action: .showZone(.hidden, seconds: 5))
+        #expect(rule.clamped().name.count == 64)
+    }
+}
