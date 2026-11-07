@@ -43,4 +43,37 @@ struct AppRestarterTests {
         #expect(shell.terminationStatus != 0)
         sleeper.waitUntilExit()
     }
+
+    @Test("the arguments to pass reach the new copy after --args, as separate words")
+    func passesArguments() throws {
+        let command = AppRestarter.command(
+            waitingFor: 4321,
+            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app"),
+            passing: ["-NookBarDataFolder", "/tmp/a folder"]
+        )
+        #expect(
+            Array(command.arguments.suffix(4)) == [
+                "4321", "/Applications/NookBar.app", "-NookBarDataFolder", "/tmp/a folder",
+            ])
+        let script = try #require(command.arguments.dropFirst().first)
+        #expect(script.contains("--args"))
+        #expect(!script.contains("NookBarDataFolder"))
+    }
+
+    @Test("an argument is never run as shell code", .tags(.negative))
+    func argumentsAreNotInterpolated() throws {
+        let canary = FileManager.default.temporaryDirectory.appending(path: "nookbar-restart-\(UUID().uuidString)")
+        let command = AppRestarter.command(
+            waitingFor: 999_999,
+            thenOpen: URL(fileURLWithPath: "/nonexistent/NookBar-\(UUID().uuidString).app"),
+            passing: ["$(touch \(canary.path))", "; touch \(canary.path)"]
+        )
+        let shell = Process()
+        shell.executableURL = command.executable
+        shell.arguments = command.arguments
+        shell.standardError = FileHandle.nullDevice
+        try shell.run()
+        shell.waitUntilExit()
+        #expect(!FileManager.default.fileExists(atPath: canary.path))
+    }
 }

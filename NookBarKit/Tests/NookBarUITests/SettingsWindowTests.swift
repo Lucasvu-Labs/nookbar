@@ -4,28 +4,98 @@ import Testing
 
 @testable import NookBarUI
 
-@Suite("Settings window")
-struct SettingsWindowTests {
-    /// A grouped Form scrolls and has no height of its own: a window sized to it showed only the tab bar.
-    @Test("the window opens tall enough to show the General pane")
-    func showsTheGeneralPane() {
-        _ = NSApplication.shared
-        let model = LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"])
-        let window = SettingsWindowController(language: model).makeWindow()
-        #expect(window.contentLayoutRect.height >= 200)
-        #expect(window.contentLayoutRect.width >= 400)
+/// The displays a test attaches and unplugs.
+private final class FakeDisplays {
+    var all: [ScreenRect]
+    let main: ScreenRect
+
+    init(_ all: [ScreenRect], main: ScreenRect) {
+        self.all = all
+        self.main = main
     }
 
-    /// The PNG of `make snapshots` shows the tab bar without its label: only the window server draws the labels of
-    /// Liquid Glass controls. The window's text lists them.
-    @Test("the window's text names its General tab")
-    func describesTheGeneralTab() {
+    var frames: DisplayFrames {
+        DisplayFrames(all: all, main: main)
+    }
+}
+
+@Suite("Settings window")
+struct SettingsWindowTests {
+    private func controller(
+        _ store: FakeSettingsStore = FakeSettingsStore(), displays: (@MainActor () -> DisplayFrames)? = nil
+    ) -> (SettingsWindowController, SettingsModel) {
         _ = NSApplication.shared
-        let model = LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"])
-        let window = SettingsWindowController(language: model).makeWindow()
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake()
+        )
+        let controller = displays.map { SettingsWindowController(model: model, displays: $0) }
+        return (controller ?? SettingsWindowController(model: model), model)
+    }
+
+    @Test("the window can be resized and opens at its default size, 680 by 460, no smaller than 600 by 400")
+    func resizable() {
+        let window = controller().0.makeWindow()
+        #expect(window.styleMask.contains(.resizable))
+        #expect(window.contentLayoutRect.width >= 680)
+        #expect(window.contentLayoutRect.height >= 400)
+        #expect(window.contentMinSize.width >= 600)
+    }
+
+    @Test("the window opens at the remembered frame")
+    func remembersItsFrame() throws {
+        let screen = try #require(NSScreen.main?.visibleFrame)
+        let frame = ScreenRect(x: screen.minX + 40, y: screen.minY + 40, width: 720, height: 480)
+        let store = FakeSettingsStore(
+            NookBarSettings(settingsWindow: SettingsWindowState(section: .about, frame: frame)))
+        let window = controller(store).0.makeWindow()
+        #expect(window.frame == NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+    }
+
+    @Test("a window made earlier opens on the main display once the display it was on is gone", .tags(.negative))
+    func leavesAGoneDisplay() throws {
+        let main = ScreenRect(try #require(NSScreen.main?.visibleFrame))
+        let side = ScreenRect(x: main.maxX, y: main.minY, width: 1920, height: 1080)
+        let saved = ScreenRect(x: main.maxX + 100, y: main.minY + 100, width: 700, height: 500)
+        let store = FakeSettingsStore(
+            NookBarSettings(settingsWindow: SettingsWindowState(section: .general, frame: saved)))
+        let displays = FakeDisplays([main, side], main: main)
+        let (controller, _) = controller(store, displays: { displays.frames })
+        let first = controller.placedWindow()
+        #expect(first.frame == NSRect(saved))
+        displays.all = [main]
+        let again = controller.placedWindow()
+        #expect(again === first)
+        #expect(again.frame == NSRect(x: main.midX - 350, y: main.midY - 250, width: 700, height: 500))
+    }
+
+    @Test("the window's sidebar has a row for General and About, General selected, and follows the selection")
+    func sidebar() throws {
+        let (controller, model) = controller()
+        model.open(at: nil)
+        let window = controller.makeWindow()
         window.contentView?.layoutSubtreeIfNeeded()
-        let lines = Snapshots.describe(window).split(separator: "\n")
+        // SwiftUI draws the rows' labels itself; the table it draws them in shows how many there are and which is
+        // selected.
+        let rows = try #require(Self.table(in: window.contentView))
+        #expect(rows.numberOfRows == 2)
+        #expect(rows.selectedRow == 0)
+        model.select(.about)
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(rows.selectedRow == 1)
+        let lines = Snapshots.describe(window, sidebar: model).split(separator: "\n").map(String.init)
         #expect(lines.first == "window: NookBar Settings")
-        #expect(lines.contains("tab: General (selected)"))
+        #expect(lines.contains("sidebar: General"))
+        #expect(lines.contains("sidebar: About (selected)"))
+    }
+
+    /// The first table view under `view`: the one SwiftUI's sidebar `List` draws its rows in.
+    private static func table(in view: NSView?) -> NSTableView? {
+        guard let view else { return nil }
+        if let table = view as? NSTableView {
+            return table
+        }
+        return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 }

@@ -1,8 +1,20 @@
+import Foundation
 import os
 
-/// NookBar's loggers, under the subsystem that `make logs` follows.
+/// NookBar's loggers, under the subsystem that `make logs` follows. Logs show only counts, durations, enum cases,
+/// versions and error domains with codes in public; text from other apps, rules, networks, devices, commands, URLs or
+/// paths is logged private or not at all (DIAG-03). Numbers need no privacy argument: the log shows them by default.
 public enum NookBarLog {
     public static let subsystem = "com.lucasvu-labs.nookbar"
     public static let app = Logger(subsystem: subsystem, category: "app")
     public static let scanner = Logger(subsystem: subsystem, category: "scanner")
+    /// Intervals `make measure` reads back with `log show --signpost`, such as the launch.
+    public static let signposter = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
+
+    /// An error as a log may show it in public: its domain and code, never its message, which can hold a path or a
+    /// name.
+    public static func describe(_ error: any Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
+    }
 }

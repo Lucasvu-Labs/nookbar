@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Draws NookBar's Settings window (light, dark, asking to restart, and with the restart note) and lists its menus, in
+# Draws NookBar's Settings window (General and About in light and dark, asking to reset, asking to restart, with the
+# restart note, and About naming a set-aside data file) and lists its menus, in
 # English and in Vietnamese, into build/snapshots/<lang>/: read the PNGs to see the interface without clicking through
 # it, and each PNG's .txt for the labels a PNG leaves out (Liquid Glass controls such as the tab bar). Each language
 # opens the Settings window near the bottom-left corner of the screen for about four seconds, then that copy quits. It
@@ -12,7 +13,8 @@ cd -P "$(dirname "$0")/.."
 APP_ID="com.lucasvu-labs.nookbar"
 EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
 EXPECTED=(status-menu.txt main-menu.txt)
-for picture in settings-general-light settings-general-dark settings-restart-question settings-general-restart; do
+for picture in settings-general-light settings-general-dark settings-about-light settings-about-dark \
+  settings-reset-question settings-restart-question settings-general-restart settings-about-notice; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

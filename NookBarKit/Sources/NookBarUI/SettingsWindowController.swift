@@ -1,75 +1,287 @@
 import AppKit
+import NookBarCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The Settings window: SwiftUI inside an AppKit window, because NookBar starts from `AppDelegate.main()` rather than a
-/// SwiftUI `App`, so that the single-copy check runs before anything else (ADR-WS-2026-10-23-001).
-public final class SettingsWindowController {
-    /// A grouped Form scrolls and has no height of its own, so the window gets its size here, not from the content.
-    static let contentSize = NSSize(width: 460, height: 260)
+/// The Settings window (SETT-01, SETT-02): one resizable window with a sidebar, SwiftUI inside an AppKit window,
+/// because NookBar starts from `AppDelegate.main()` rather than a SwiftUI `App`, so that the single-copy check runs
+/// before anything else (ADR-WS-2026-10-23-001).
+public final class SettingsWindowController: NSObject, NSWindowDelegate {
+    static let defaultSize = NSSize(width: 680, height: 460)
+    static let minimumSize = NSSize(
+        width: SettingsWindowState.minimumWidth, height: SettingsWindowState.minimumHeight)
 
-    private let language: LanguageModel
+    private let model: SettingsModel
+    private let displays: @MainActor () -> DisplayFrames
     private var window: NSWindow?
+    /// True while NookBar itself moves the window, so that the move is not remembered as the user's.
+    private var placing = false
 
-    public init(language: LanguageModel) {
-        self.language = language
+    public convenience init(model: SettingsModel) {
+        self.init(model: model, displays: DisplayFrames.current)
     }
 
-    public func show() {
-        let window = self.window ?? makeWindow()
-        self.window = window
+    /// `displays` reads the attached displays; tests pass their own.
+    init(model: SettingsModel, displays: @escaping @MainActor () -> DisplayFrames) {
+        self.model = model
+        self.displays = displays
+        super.init()
+        model.onReset = { [weak self] in self?.placeAtDefault() }
+    }
+
+    /// Shows Settings at `section`, or at the section shown last (SETT-02).
+    public func show(section: SettingsSection? = nil) {
+        model.open(at: section)
+        model.about.refresh()
+        let window = placedWindow()
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
-    func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(language: language)))
-        window.title = String(localized: "NookBar Settings", bundle: .module)
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.setContentSize(Self.contentSize)
-        window.center()
+    /// The window, made the first time Settings opens. A window made earlier whose display has been unplugged since
+    /// moves to the main display, as a new one would (R8.f of the slice spec).
+    func placedWindow() -> NSWindow {
+        guard let window else { return makeWindow() }
+        let displays = displays()
+        let current = ScreenRect(window.frame)
+        if let frame = SettingsWindowPlacement.frame(saved: current, screens: displays.all, main: displays.main),
+            frame != current
+        {
+            placing = true
+            defer { placing = false }
+            window.setFrame(NSRect(frame), display: false)
+        }
         return window
+    }
+
+    func makeWindow() -> NSWindow {
+        let content = NSHostingController(rootView: SettingsView(model: model))
+        content.sizingOptions = []
+        let window = NSWindow(contentViewController: content)
+        window.title = String(localized: "NookBar Settings", bundle: .module)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = Self.minimumSize
+        placing = true
+        defer { placing = false }
+        window.setContentSize(Self.defaultSize)
+        let displays = displays()
+        if let frame = SettingsWindowPlacement.frame(saved: model.frame, screens: displays.all, main: displays.main) {
+            window.setFrame(NSRect(frame), display: false)
+        } else {
+            window.center()
+        }
+        window.delegate = self
+        self.window = window
+        return window
+    }
+
+    /// After Reset All Settings: the default size, centered.
+    private func placeAtDefault() {
+        guard let window else { return }
+        placing = true
+        defer { placing = false }
+        window.setContentSize(Self.defaultSize)
+        window.center()
+    }
+
+    public func windowDidMove(_ notification: Notification) {
+        remember()
+    }
+
+    public func windowDidResize(_ notification: Notification) {
+        remember()
+    }
+
+    private func remember() {
+        guard !placing, let window else { return }
+        model.windowChanged(to: ScreenRect(window.frame))
+    }
+}
+
+/// The visible frames of the attached displays and of the main one, which the window's placement reads.
+struct DisplayFrames {
+    var all: [ScreenRect]
+    var main: ScreenRect?
+
+    static func current() -> DisplayFrames {
+        DisplayFrames(
+            all: NSScreen.screens.map { ScreenRect($0.visibleFrame) },
+            main: NSScreen.main.map { ScreenRect($0.visibleFrame) })
+    }
+}
+
+/// Where the Settings window opens (R8.f of the slice spec).
+enum SettingsWindowPlacement {
+    /// The remembered frame when it still lies on an attached display; its size, centered on the main display, when
+    /// the display it was on is gone; nil when no frame is remembered.
+    static func frame(saved: ScreenRect?, screens: [ScreenRect], main: ScreenRect?) -> ScreenRect? {
+        guard let saved else { return nil }
+        if screens.contains(where: { $0.intersects(saved) }) {
+            return saved
+        }
+        guard let main else { return nil }
+        let width = min(saved.width, main.width)
+        let height = min(saved.height, main.height)
+        return ScreenRect(x: main.midX - width / 2, y: main.midY - height / 2, width: width, height: height)
+    }
+}
+
+extension ScreenRect {
+    init(_ rect: NSRect) {
+        self.init(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height)
+    }
+}
+
+extension NSRect {
+    init(_ rect: ScreenRect) {
+        self.init(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    }
+}
+
+extension SettingsSection {
+    /// The sidebar's name for the section; only sections that are built show.
+    var title: String {
+        switch self {
+        case .general: String(localized: "General", bundle: .module)
+        case .about: String(localized: "About", bundle: .module)
+        default: rawValue
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .about: "info.circle"
+        default: "square.dashed"
+        }
     }
 }
 
 struct SettingsView: View {
-    let language: LanguageModel
+    @Bindable var model: SettingsModel
 
     var body: some View {
-        TabView {
-            GeneralPane(language: language)
-                .tabItem { Label(String(localized: "General", bundle: .module), systemImage: "gearshape") }
+        NavigationSplitView {
+            List(
+                selection: Binding(
+                    get: { model.selection },
+                    set: { section in
+                        if let section {
+                            model.select(section)
+                        }
+                    })
+            ) {
+                ForEach(model.sections, id: \.self) { section in
+                    Label(section.title, systemImage: section.symbol).tag(section)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
+        } detail: {
+            switch model.selection {
+            case .about: AboutPane(model: model.about)
+            default: GeneralPane(model: model)
+            }
         }
-        .frame(width: SettingsWindowController.contentSize.width, height: SettingsWindowController.contentSize.height)
+        .frame(
+            minWidth: SettingsWindowController.minimumSize.width, minHeight: SettingsWindowController.minimumSize.height
+        )
     }
 }
 
 struct GeneralPane: View {
-    @Bindable var language: LanguageModel
+    @Bindable var model: SettingsModel
 
     var body: some View {
         Form {
-            Picker(
-                String(localized: "Language", bundle: .module),
-                selection: Binding(get: { language.selection }, set: { language.choose($0) })
-            ) {
-                ForEach(language.options, id: \.self) { option in
-                    Text(language.name(of: option)).tag(option)
+            Section {
+                Picker(
+                    String(localized: "Language", bundle: .module),
+                    selection: Binding(get: { model.language.selection }, set: { model.language.choose($0) })
+                ) {
+                    ForEach(model.language.options, id: \.self) { option in
+                        Text(model.language.name(of: option)).tag(option)
+                    }
+                }
+                if model.language.restartIsPending {
+                    Text("The language changes the next time NookBar starts.", bundle: .module)
+                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Restart Now", bundle: .module)) { model.language.restartNow() }
                 }
             }
-            if language.restartIsPending {
-                Text("The language changes the next time NookBar starts.", bundle: .module)
-                    .foregroundStyle(.secondary)
-                Button(String(localized: "Restart Now", bundle: .module)) { language.restartNow() }
+            Section {
+                Button(String(localized: "Reset All Settings…", bundle: .module)) { model.askToReset() }
             }
         }
         .formStyle(.grouped)
         .alert(
             String(localized: "Restart NookBar to use the new language?", bundle: .module),
-            isPresented: $language.isAskingToRestart
+            isPresented: Binding(
+                get: { model.language.isAskingToRestart }, set: { model.language.isAskingToRestart = $0 })
         ) {
-            Button(String(localized: "Restart Now", bundle: .module)) { language.restartNow() }
-            Button(String(localized: "Later", bundle: .module), role: .cancel) { language.restartLater() }
+            Button(String(localized: "Restart Now", bundle: .module)) { model.language.restartNow() }
+            Button(String(localized: "Later", bundle: .module), role: .cancel) { model.language.restartLater() }
         }
+        .alert(String(localized: "Reset all settings?", bundle: .module), isPresented: $model.isAskingToReset) {
+            Button(String(localized: "Reset", bundle: .module), role: .destructive) { model.confirmReset() }
+            Button(String(localized: "Cancel", bundle: .module), role: .cancel) { model.cancelReset() }
+        } message: {
+            Text("NookBar's settings go back to their defaults. The language stays as it is.", bundle: .module)
+        }
+    }
+}
+
+struct AboutPane: View {
+    @Bindable var model: AboutModel
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSApplication.shared.applicationIconImage)
+                        .resizable()
+                        .frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "NookBar").font(.title2.bold())
+                        Text(String(localized: "Version \(model.version)", bundle: .module))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let message = model.setAsideMessage {
+                Section {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                }
+            }
+            Section {
+                Button(
+                    model.copied
+                        ? String(localized: "Copied", bundle: .module)
+                        : String(localized: "Copy Diagnostics", bundle: .module)
+                ) { model.copyDiagnostics() }
+                Button(String(localized: "Open Data Folder", bundle: .module)) { model.openDataFolder() }
+                if let copy = model.revealable {
+                    Button(String(localized: "Reveal \(copy) in Finder", bundle: .module)) { model.revealSetAside() }
+                }
+                Button(String(localized: "Export Logs…", bundle: .module)) { exportLogs() }
+            }
+            if let problem = model.problem {
+                Text(problem).foregroundStyle(.red)
+            }
+            if let exported = model.exported {
+                Text(String(localized: "Exported \(exported) log entries.", bundle: .module))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { model.refresh() }
+    }
+
+    /// The save panel is the one part of Export Logs… that stays in the view; the model writes nothing without a file.
+    private func exportLogs() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "NookBar.log"
+        panel.allowedContentTypes = [.log]
+        model.exportLogs(to: panel.runModal() == .OK ? panel.url : nil)
     }
 }

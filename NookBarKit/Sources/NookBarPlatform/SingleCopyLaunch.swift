@@ -56,7 +56,7 @@ public enum SingleCopyLaunch {
         }
         ReopenRequests.post(bundleIdentifier: bundleIdentifier, to: earlier.processIdentifier)
         NookBarLog.app.notice(
-            "Another copy runs as process \(earlier.processIdentifier, privacy: .public); handed over")
+            "Another copy runs as process \(earlier.processIdentifier); handed over")
         exit(0)
     }
 }

@@ -11,20 +11,34 @@
             public let text: String
         }
 
-        /// The Settings window.
-        public static func settingsWindow(language: LanguageModel, appearance: NSAppearance.Name) async -> Picture {
-            await showing(SettingsWindowController(language: language).makeWindow(), appearance: appearance) { window in
-                Picture(png: png(of: window), text: describe(window))
+        /// The Settings window at `section`.
+        public static func settingsWindow(
+            model: SettingsModel, section: SettingsSection, appearance: NSAppearance.Name
+        ) async -> Picture {
+            model.open(at: section)
+            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: appearance) {
+                window in
+                Picture(png: png(of: window), text: describe(window, sidebar: model))
             }
         }
 
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
-        public static func restartQuestion(language: LanguageModel, choosing choice: InterfaceLanguage) async
-            -> Picture
-        {
-            await showing(SettingsWindowController(language: language).makeWindow(), appearance: .aqua) { window in
-                language.choose(choice)
+        public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
+            model.open(at: .general)
+            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: .aqua) { window in
+                model.language.choose(choice)
                 try? await Task.sleep(for: .milliseconds(900))
+                return Picture(png: window.attachedSheet.flatMap(png(of:)), text: describe(window))
+            }
+        }
+
+        /// The "reset all settings?" question of General's Reset All Settings…; the PNG is the question's sheet.
+        public static func resetQuestion(model: SettingsModel) async -> Picture {
+            model.open(at: .general)
+            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: .aqua) { window in
+                model.askToReset()
+                try? await Task.sleep(for: .milliseconds(900))
+                defer { model.cancelReset() }
                 return Picture(png: window.attachedSheet.flatMap(png(of:)), text: describe(window))
             }
         }
@@ -41,6 +55,18 @@
                 return indent + item.title + key + submenu
             }
             .joined(separator: "\n")
+        }
+
+        /// `describe(_:depth:)` of the Settings window with its sidebar's rows after the title. SwiftUI draws the rows
+        /// itself, and the PNG shows the selected one as a dark block, since only the window server draws its Liquid
+        /// Glass highlight; the rows come from the model the sidebar's `List` shows.
+        public static func describe(_ window: NSWindow, sidebar model: SettingsModel) -> String {
+            var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let rows = model.sections.map { section in
+                "sidebar: " + section.title + (section == model.selection ? " (selected)" : "")
+            }
+            lines.insert(contentsOf: rows, at: min(1, lines.count))
+            return lines.joined(separator: "\n")
         }
 
         /// A window's title, then the tabs, buttons and text fields that AppKit draws in it, in order, then its sheet,
