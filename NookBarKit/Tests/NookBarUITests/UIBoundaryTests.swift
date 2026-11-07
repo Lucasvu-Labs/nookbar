@@ -12,7 +12,8 @@ nonisolated struct UIBoundaryTests {
         .appending(path: "Sources/NookBarUI")
 
     static let forbidden = [
-        "import NookBarPlatform", "import ApplicationServices", "import IOKit", "import ScreenCaptureKit",
+        "import NookBarPlatform", "import NookBarStorage", "import ApplicationServices", "import IOKit",
+        "import ScreenCaptureKit",
         "AXUIElement", "AXIsProcessTrusted", "CGEvent", "CGWindowList", "SCShareableContent",
         "Process(", "NSAppleScript", "dlopen", "dlsym", "sysctl",
         "NSXPCConnection", "DistributedNotificationCenter", "UserDefaults.standard",
