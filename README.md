@@ -4,13 +4,17 @@
 
 A native macOS menu bar manager, for macOS 26 and later. NookBar will let you choose which menu bar items always show, which move into a secondary bar and which stay hidden, with quick search, hotkeys, automatic rules and menu bar styling.
 
-Status: a fresh skeleton, not released. It runs as a menu bar agent with one status item (Settings…, Quit NookBar), Settings › General › Language, one copy at a time, and the NookBarScanner XPC service. The features come back one spec at a time; the earlier Xcode draft and the first prototype are reading material in [docs/reference](docs/reference/README.md) ([ADR-FURL-2026-11-03-001](decisions/ADR-FURL-2026-11-03-001-fresh-skeleton-draft-as-reference.md)). [CHANGELOG.md](CHANGELOG.md) lists what is there, and [DECISIONS.md](DECISIONS.md) the decisions behind it.
+Status: slice 1 of the [product spec](docs/specs/nookbar-v1.md) (foundations), not released. It runs as a menu bar agent with one status item (Settings…, Quit NookBar), one copy at a time, and the NookBarScanner XPC service. Settings is a resizable window with a sidebar: General (Language, Reset All Settings…) and About (version, Copy Diagnostics, Open Data Folder, Export Logs…). NookBar keeps versioned data files in its data folder, and the next launch after a crash logs that the session ended abnormally. NookBarCore holds what later features build on (item identity, zones, the arrangement planner, `nookbar://` links, rules), but nothing in the menu bar is hidden or moved yet. The features come back one spec at a time; the earlier Xcode draft and the first prototype are reading material in [docs/reference](docs/reference/README.md) ([ADR-FURL-2026-11-03-001](decisions/ADR-FURL-2026-11-03-001-fresh-skeleton-draft-as-reference.md)). [CHANGELOG.md](CHANGELOG.md) lists what is there, and [DECISIONS.md](DECISIONS.md) the decisions behind it.
 
 ## Development
 
 You need Xcode 27.1 on macOS 26.6 or later. Open `NookBar.xcodeproj` and run the **NookBar** scheme, or run `make run`. The Makefile uses Xcode even when `xcode-select` points at the Command Line Tools.
 
-To try changes while you make them, run `make watch` in Terminal instead of running the scheme: each time you save a file the app is built from, it builds the app again and reopens it, and the terminal shows the errors macOS and SwiftUI report for it and the path of a crash report. Ctrl-C stops the app and the watch. `make smoke` opens the Debug build for a few seconds and checks that it runs as an agent, adds its status item, hands over to a running copy, gets an answer from NookBarScanner, quits on SIGTERM and comes back after Restart Now. `make snapshots` draws the Settings window and writes the menus as text, in English and in Vietnamese, into `build/snapshots/`, so a change to the interface can be checked without clicking through it.
+To try changes while you make them, run `make watch` in Terminal instead of running the scheme: each time you save a file the app is built from, it builds the app again and reopens it, and the terminal shows the errors macOS and SwiftUI report for it and the path of a crash report. Ctrl-C stops the app and the watch. `make smoke` opens the Debug build on a temporary data folder for about a minute and checks that it runs as an agent, adds its status item, keeps `session.lock`, hands over to a running copy, gets an answer from NookBarScanner, redacts private values in its log, quits on SIGTERM, reports a session that ended with `kill -9`, and comes back after Restart Now, without touching the real data folder. `make snapshots` draws each Settings section and question and writes the menus as text, in English and in Vietnamese, into `build/snapshots/`, so a change to the interface can be checked without clicking through it. `make measure` measures a Release build's memory, idle CPU and wakeups and its launch time against `scripts/measure-budgets.txt`.
+
+### Data
+
+NookBar keeps its data in `~/Library/Application Support/com.lucasvu-labs.nookbar`, a folder only you can read (mode 0700, files 0600): `settings.json` today, and later profiles, rules and layouts, each with a `schemaVersion`. A file NookBar cannot read is kept as `<name>.unreadable-<date>.json`, five per name, and Settings › About names it and can reveal it. The earlier draft's `settings.json` and `profiles.json` move unread into `Draft-2026-11/` there the first time this version runs. `session.lock` exists while NookBar runs. Debug builds and the measure build take another folder with `-NookBarDataFolder <path>`; tests, `make smoke` and `make measure` always do ([ADR-FURL-2026-11-06-002](decisions/ADR-FURL-2026-11-06-002-versioned-data-files-and-test-folders.md)).
 
 ### Languages
 
@@ -40,6 +44,7 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `make watch` | Builds and reopens the app each time you save, until Ctrl-C |
 | `make smoke` | Opens the Debug build and checks its agent, single-copy, XPC, restart and quit behavior |
 | `make snapshots` | Draws the Settings window (PNG with its text) and lists the menus, in English and Vietnamese, into `build/snapshots/` |
+| `make measure` | Builds a Release build for this Mac with a test data folder and measures memory, idle CPU and wakeups, and launch time against `scripts/measure-budgets.txt` (`build/measure/summary.txt`); not in CI |
 | `make test` | Runs the NookBarKit tests through the NookBar scheme, as CI does |
 | `make package-test` | Runs the same tests with SwiftPM alone |
 | `make test-one FILTER=x` | Runs only the tests whose name matches `x` |
@@ -64,9 +69,9 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | --- | --- |
 | `NookBar/` | App target: entry point, composition root, entitlements, assets and String Catalogs |
 | `NookBarScanner/` | XPC service that will run Accessibility scans outside the app |
-| `NookBarKit/` | Swift package: `NookBarCore`, `NookBarPlatform`, `NookBarUI`, `NookBarScannerInterface` and their tests |
+| `NookBarKit/` | Swift package: `NookBarCore`, `NookBarPlatform`, `NookBarUI`, `NookBarScannerInterface`, `NookBarStorage` and their tests |
 | `Config/` | Signing settings for local builds |
-| `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh`, and the agent config and decision checks |
+| `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh`, `measure.sh` with its budgets, and the agent config and decision checks |
 | `docs/architecture.md` | Modules, processes and the rules between them |
 | `docs/specs/` | The product spec (`nookbar-v1.md`): requirements, feasibility gates and slice order |
 | `docs/reference/` | The first prototype and the earlier Xcode draft, kept for reading |

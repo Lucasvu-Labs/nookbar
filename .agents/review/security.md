@@ -16,11 +16,12 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Processes, XPC and scripts
 - NookBarScanner answers only the app that embeds it (launchd scopes the service to the bundle); the client times out and keeps the app running when the service hangs or dies.
-- A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID and bundle path as arguments, never interpolated into the script.
+- A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID, the bundle path and the new copy's arguments (only a Debug build's data folder) as positional parameters, never interpolated into the script.
 
 ## Settings, data and logs
 - Settings live in NookBar's own defaults domain and its Application Support folder; tests use their own suites. A test or script that writes the real domain is a finding.
-- Logs go through `NookBarLog`; item names may be logged, personal data and file contents never.
+- Data files live in NookBar's Application Support folder, written whole with mode 0600 in a 0700 folder; only Debug and measure builds take `-NookBarDataFolder` (ADR-FURL-2026-11-06-002). A script or test that writes the real folder is a finding.
+- Logs go through `NookBarLog` and show in public only counts, durations, enum cases, versions and error domains with codes; item titles, names, paths, URLs, commands and other apps' text are logged private or not at all (DIAG-03, `LogPrivacyTests`). NookBar opens no network connection (DIAG-05, `NetworkBoundaryTests`).
 
 ## Project, entitlements and signing
 - App Sandbox stays off; any new entitlement, Info.plist usage description or Hardened Runtime exception needs the owner's word and a record.

@@ -1,6 +1,6 @@
 ---
 name: swift-feature
-description: Implement or fix NookBar behavior in NookBarKit (Core, Platform, UI, ScannerInterface and their tests), the NookBar app target or the NookBarScanner service, keeping the layer rules, the safety rules, the String Catalogs, the tests and the docs in step. Use for any change in NookBarKit/, NookBar/ or NookBarScanner/.
+description: Implement or fix NookBar behavior in NookBarKit (Core, Platform, UI, ScannerInterface, Storage and their tests), the NookBar app target or the NookBarScanner service, keeping the layer rules, the safety rules, the String Catalogs, the tests and the docs in step. Use for any change in NookBarKit/, NookBar/ or NookBarScanner/.
 ---
 
 # Swift feature
@@ -9,10 +9,11 @@ description: Implement or fix NookBar behavior in NookBarKit (Core, Platform, UI
 
 ## Steps
 1. Read the records in `DECISIONS.md` that apply, the workspace rules `AGENTS.md` restates, and `docs/architecture.md` for the owning module, port and wiring. A plan-first request, or a broad or unclear change, goes through `planning-workflow`; a bug starts with `root-cause-debugging`.
-2. Start from the closest existing piece and name it in your reuse decision: a port in `NookBarCore/Ports.swift` and its adapter in `NookBarPlatform` for system access, `NookBarRuntime` for wiring, `MenuAction` for menu items, `LanguageModel` and `SettingsWindowController` for Settings, the fakes in the test targets for tests. `docs/reference/` explains intent only: never build, import or copy from it (ADR-FURL-2026-11-03-001).
+2. Start from the closest existing piece and name it in your reuse decision: a port in `NookBarCore/Ports.swift` and its adapter in `NookBarPlatform` for system access, `NookBarRuntime` for wiring, `MenuAction` for menu items, `SettingsModel`, `AboutModel` and `SettingsWindowController` for Settings, `DataStore` and `SettingsFile` for data, the fakes in the test targets for tests. `docs/reference/` explains intent only: never build, import or copy from it (ADR-FURL-2026-11-03-001).
 3. Before writing code, check the change against `AGENTS.md` "Safety": anything that hides or moves other apps' items, posts events, calls a private macOS API, runs a shell command, asks for a permission or touches the owner's defaults or data goes to the plan, and the owner decides it.
 4. Put each piece in its layer:
    - Core: values, pure rules and ports; Foundation only, `Sendable` values.
+   - Storage: data files through `DataStore` in the folder it is given, behind Core ports such as `SettingsStoring`; it logs nothing itself.
    - Platform: the macOS adapter behind a port. Accessibility, the window server, events, processes, XPC, defaults and private APIs live only here, private ones behind one adapter with a public-API fallback.
    - UI: views, menus and state objects, on the main actor by default. They take adapters as `any <Port>` from the composition root and never call what Platform owns; `UIBoundaryTests` scans for it.
    - App target: `NookBarRuntime` wires a new adapter into the UI; `AppDelegate.main()` keeps the single-copy check first.
@@ -24,7 +25,7 @@ description: Implement or fix NookBar behavior in NookBarKit (Core, Platform, UI
    - Test through the smallest public piece and assert outcomes; write expected values as literals.
    - For each safety check the change touches, ask whether a test would fail if the check were removed. If none would, add one.
    - Wait for a condition with a bounded poll, not a fixed sleep. Never weaken an assertion or delete a test to make it pass.
-7. Verify by tier: `make test-one FILTER=<Suite>` while iterating, then `make format` and `make check`; `make build` with zero warnings and `make smoke` when the app target or its wiring changed; `make snapshots` when a window, pane or menu changed, then read the PNGs and their `.txt` in `build/snapshots/en` and `vi` (a new window or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`); `make release` and `make sign-check CONFIG=Release` for V3. `make run` opens the Debug build for the owner; quit it with `make kill`.
+7. Verify by tier: `make test-one FILTER=<Suite>` while iterating, then `make format` and `make check`; `make build` with zero warnings and `make smoke` when the app target or its wiring changed; `make snapshots` when a window, pane or menu changed, then read the PNGs and their `.txt` in `build/snapshots/en` and `vi` (a new window or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`); `make release` and `make sign-check CONFIG=Release` for V3; `make measure` when a change can cost memory, CPU, wakeups or launch time. `make run` opens the Debug build for the owner; quit it with `make kill`.
 8. Update `README.md` and `docs/architecture.md` where behavior or structure changed, add a line under `## [Unreleased]` in `CHANGELOG.md` for every change a user can see, and record a new owner decision in `decisions/` (`agk run decision-log check --update`).
 9. Review with the kit's review contract and `.agents/review/contract.md`, adding `.agents/review/security.md` when it lists what the change touches. For V3, send the Review Packet to `code-reviewer` once; send it only the delta afterwards.
 10. Report in chat, in Vietnamese: what changed, the commands and their results, the review result, what was skipped and the remaining risk. Commit, push or release only on the owner's word.
