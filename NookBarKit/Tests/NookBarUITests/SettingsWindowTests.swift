@@ -28,7 +28,9 @@ struct SettingsWindowTests {
         let model = SettingsModel(
             store: store,
             language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
-            about: .fake()
+            about: .fake(),
+            permissions: .fake(store: store),
+            loginItem: .fake()
         )
         let controller = displays.map { SettingsWindowController(model: model, displays: $0) }
         return (controller ?? SettingsWindowController(model: model), model)
@@ -70,7 +72,9 @@ struct SettingsWindowTests {
         #expect(again.frame == NSRect(x: main.midX - 350, y: main.midY - 250, width: 700, height: 500))
     }
 
-    @Test("the window's sidebar has a row for General and About, General selected, and follows the selection")
+    @Test(
+        "the window's sidebar has a row for General, Permissions and About, General selected, and follows the selection"
+    )
     func sidebar() throws {
         let (controller, model) = controller()
         model.open(at: nil)
@@ -79,14 +83,15 @@ struct SettingsWindowTests {
         // SwiftUI draws the rows' labels itself; the table it draws them in shows how many there are and which is
         // selected.
         let rows = try #require(Self.table(in: window.contentView))
-        #expect(rows.numberOfRows == 2)
+        #expect(rows.numberOfRows == 3)
         #expect(rows.selectedRow == 0)
         model.select(.about)
         window.contentView?.layoutSubtreeIfNeeded()
-        #expect(rows.selectedRow == 1)
+        #expect(rows.selectedRow == 2)
         let lines = Snapshots.describe(window, sidebar: model).split(separator: "\n").map(String.init)
         #expect(lines.first == "window: NookBar Settings")
         #expect(lines.contains("sidebar: General"))
+        #expect(lines.contains("sidebar: Permissions"))
         #expect(lines.contains("sidebar: About (selected)"))
     }
 

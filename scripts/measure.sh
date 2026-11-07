@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # make measure (PERF-09): builds the measure build, the Release configuration for this Mac's chip compiled with
-# NOOKBAR_MEASURE so that -NookBarDataFolder works (the shipped Release build has no such argument,
-# ADR-FURL-2026-11-06-002), runs it with a data folder under build/measure, and compares with the budgets in
+# NOOKBAR_MEASURE so that -NookBarDataFolder and -NookBarOnboarding work (the shipped Release build has neither,
+# ADR-FURL-2026-11-06-002), runs it with a data folder under build/measure and the welcome window skipped, so that no
+# window opens, and compares with the budgets in
 # scripts/measure-budgets.txt (MEASURE_BUDGETS names another file):
 #   - footprint after 60 s at idle with no window open, counted from 10 s after the status item appears (PERF-01);
 #   - average CPU and idle wakeups per second over those 60 s (PERF-02);
@@ -65,6 +66,8 @@ xcodebuild -project NookBar.xcodeproj -scheme NookBar -derivedDataPath "$DERIVED
   || stop "the measure build failed; see $OUT/build.log"
 # Without the hook the build would use the real data folder: stop before it runs.
 grep -qa NookBarDataFolder "$EXECUTABLE" || stop "the measure build does not take -NookBarDataFolder; NOOKBAR_MEASURE did not reach it"
+# Without it the welcome window would open in every launch of the empty data folder.
+grep -qa NookBarOnboarding "$EXECUTABLE" || stop "the measure build does not take -NookBarOnboarding; NOOKBAR_MEASURE did not reach it"
 
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
 
@@ -83,7 +86,7 @@ log_line() {
 # Opens the measure build and prints its pid once it runs.
 launch() {
   local pid i
-  open -g -n "$APP" --args -NookBarDataFolder "$DATA"
+  open -g -n "$APP" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip
   for ((i = 0; i < 100; i++)); do
     pid="$(copies | head -n 1)"
     [[ -n "$pid" ]] && { echo "$pid"; return 0; }

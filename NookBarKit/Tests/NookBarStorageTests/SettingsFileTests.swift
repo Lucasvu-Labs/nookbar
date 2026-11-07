@@ -124,8 +124,14 @@ struct SettingsFileTests {
     func keepsNewerFields() throws {
         let folder = try TemporaryFolder()
         let store = try store(folder)
+        // A newer build writes every field this one knows, and one it does not: `hotkeys`.
         try folder.write(
-            #"{"schemaVersion": 1, "hotkeys": {"toggle": "ctrl-opt-h"}, "settingsWindow": {"section": "about"}}"#,
+            #"""
+            {"schemaVersion": 1, "hotkeys": {"toggle": "ctrl-opt-h"}, "settingsWindow": {"section": "about"},
+             "welcome": {"done": true, "step": "about"},
+             "permissions": {"accessibility": {"asked": false, "seenGranted": false},
+                             "screen-recording": {"asked": false, "seenGranted": false}}}
+            """#,
             to: "settings.json")
         let before = inode(folder)
         let file = SettingsFile(store: store)

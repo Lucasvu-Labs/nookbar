@@ -50,3 +50,35 @@ public protocol LogExporting: Sendable {
     /// how many it wrote.
     func exportLastHour(to url: URL) throws -> Int
 }
+
+/// Reads whether macOS grants a permission, with checks that never show a prompt (PERM-02, ADR-FURL-2026-11-07-001).
+@MainActor
+public protocol PermissionChecking {
+    func isGranted(_ permission: Permission) -> Bool
+}
+
+/// Asks macOS for a permission (PERM-01, ADR-FURL-2026-11-07-001): the only call that may show macOS's prompt, which
+/// NookBar makes only when the user presses Allow….
+@MainActor
+public protocol PermissionRequesting {
+    /// Asks macOS for `permission`, and returns whether it is granted now; macOS answers the prompt later.
+    @discardableResult
+    func request(_ permission: Permission) -> Bool
+}
+
+/// System Settings at a permission's pane (PERM-09).
+@MainActor
+public protocol SystemSettingsOpening {
+    /// Opens Privacy & Security at `permission`'s pane, or at its top when that pane's link does not open.
+    func openPane(for permission: Permission)
+}
+
+/// NookBar as a login item, which opens it when the user logs in (LOGIN-01, LOGIN-02).
+@MainActor
+public protocol LoginItemManaging {
+    var status: LoginItemStatus { get }
+    func register() throws
+    func unregister() throws
+    /// Login Items in System Settings, where the user approves a login item.
+    func openSystemSettings()
+}

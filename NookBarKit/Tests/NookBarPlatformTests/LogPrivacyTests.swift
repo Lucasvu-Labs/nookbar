@@ -11,6 +11,9 @@ struct LogPrivacyTests {
         "NookBarLog.describe(error)": "an error's domain and code, never its message",
         "marker": "Debug only: the random letters `make smoke` passes to find the redaction check (DIAG-04)",
         "canary": "Debug only: logged in public only with -NookBarLogCanaryPublic YES, to see smoke fail (DIAG-04)",
+        "permission.rawValue": "a Permission case's name, such as screen-recording",
+        "state.rawValue": "a PermissionState case's name, such as revoked",
+        "status.rawValue": "a LoginItemStatus case's name, such as requires-approval",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

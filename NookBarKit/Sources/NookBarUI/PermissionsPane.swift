@@ -1,0 +1,131 @@
+import NookBarCore
+import SwiftUI
+
+/// Settings › Permissions (PERM-04, PERM-08): one row per permission. NookBar's menu and Settings need none of them.
+struct PermissionsPane: View {
+    @Bindable var model: PermissionsModel
+
+    var body: some View {
+        Form {
+            ForEach(model.permissions, id: \.self) { permission in
+                Section {
+                    PermissionRow(model: model, permission: permission)
+                }
+            }
+            Section {
+                Text(
+                    "NookBar asks only when you press Allow…, and its menu and Settings work without these permissions.",
+                    bundle: .module
+                )
+                .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// A permission's row, in Settings and in the welcome window: its state, what it is for, Allow… while it is not
+/// granted, Open System Settings with the pane's path, and a note once it was turned off (PERM-08, PERM-09).
+struct PermissionRow: View {
+    @Bindable var model: PermissionsModel
+    let permission: Permission
+
+    var body: some View {
+        let state = model.state(of: permission)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(permission.title).font(.headline)
+                Spacer()
+                Label(
+                    state == .granted
+                        ? String(localized: "Allowed", bundle: .module)
+                        : String(localized: "Not allowed", bundle: .module),
+                    systemImage: state == .granted ? "checkmark.circle.fill" : "circle"
+                )
+                .foregroundStyle(state == .granted ? Color.green : Color.secondary)
+            }
+            Text(permission.purpose)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.isTurnedOff(permission) {
+                Label(permission.turnedOffNote, systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if model.offersAllow(permission) {
+                    Button(String(localized: "Allow…", bundle: .module)) { model.allow(permission) }
+                }
+                Button(String(localized: "Open System Settings", bundle: .module)) {
+                    model.openSystemSettings(permission)
+                }
+            }
+            if model.pathsShown.contains(permission) {
+                Text(permission.systemSettingsPath)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+extension Permission {
+    var title: String {
+        switch self {
+        case .accessibility: String(localized: "Accessibility", bundle: .module)
+        case .screenRecording: String(localized: "Screen Recording", bundle: .module)
+        }
+    }
+
+    /// What the permission is for; the features that use it arrive in later slices (PERM-04).
+    var purpose: String {
+        switch self {
+        case .accessibility:
+            String(
+                localized:
+                    "Lets NookBar read, move and click menu bar items. Hiding and showing items work without it.",
+                bundle: .module)
+        case .screenRecording:
+            String(
+                localized:
+                    "Optional. Lets NookBar show pictures of menu bar items. macOS applies it the next time NookBar starts.",
+                bundle: .module)
+        }
+    }
+
+    /// The note of a permission granted once and not now: what NookBar cannot do without it, and the way back when
+    /// System Settings still shows it on, as it does when NookBar was signed again (PERM-08).
+    var turnedOffNote: String {
+        switch self {
+        case .accessibility:
+            String(
+                localized:
+                    "Accessibility is no longer allowed for this copy of NookBar. NookBar can't read, move or click menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again.",
+                bundle: .module)
+        case .screenRecording:
+            String(
+                localized:
+                    "Screen Recording is no longer allowed for this copy of NookBar. NookBar can't show pictures of menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again.",
+                bundle: .module)
+        }
+    }
+
+    /// Where the permission's pane is, as System Settings names it on the running macOS (PERM-09).
+    var systemSettingsPath: String {
+        systemSettingsPath(macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+
+    /// The path on macOS `major`: macOS 27 calls the Accessibility pane of Privacy & Security "Device Control and Data
+    /// Access", as its anchor `Privacy_Accessibility` showed on 27.2.
+    func systemSettingsPath(macOS major: Int) -> String {
+        switch self {
+        case .accessibility where major >= 27:
+            String(localized: "System Settings › Privacy & Security › Device Control and Data Access", bundle: .module)
+        case .accessibility:
+            String(localized: "System Settings › Privacy & Security › Accessibility", bundle: .module)
+        case .screenRecording:
+            String(
+                localized: "System Settings › Privacy & Security › Screen & System Audio Recording", bundle: .module)
+        }
+    }
+}

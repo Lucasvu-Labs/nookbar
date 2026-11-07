@@ -27,6 +27,56 @@
         }
       }
     },
+    "Accessibility" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trợ năng"
+          }
+        }
+      }
+    },
+    "Accessibility is no longer allowed for this copy of NookBar. NookBar can't read, move or click menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trợ năng không còn được cho phép với bản NookBar này. NookBar không đọc, di chuyển hay bấm được các mục trên thanh menu cho tới khi được cho phép lại; nếu Cài đặt hệ thống vẫn hiện NookBar đang bật, hãy tắt rồi bật lại."
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã cho phép"
+          }
+        }
+      }
+    },
+    "Allow…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép…"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quay lại"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "vi" : {
@@ -37,12 +87,42 @@
         }
       }
     },
+    "Click NookBar's icon in the menu bar and choose Settings…, or press ⌘, while NookBar is in front. Settings › About › Show Welcome brings this window back." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm biểu tượng của NookBar trên thanh menu rồi chọn Cài đặt…, hoặc nhấn ⌘, khi NookBar đang ở phía trước. Cài đặt › Giới thiệu › Hiện lời chào mừng mở lại cửa sổ này."
+          }
+        }
+      }
+    },
+    "Click it for Settings… and Quit NookBar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm vào đó để mở Cài đặt… hoặc Thoát NookBar."
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đóng"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiếp tục"
           }
         }
       }
@@ -67,6 +147,16 @@
         }
       }
     },
+    "Could not change Open at login (%@)." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không đổi được Mở khi đăng nhập (%@)."
+          }
+        }
+      }
+    },
     "Could not export the logs (%@)." : {
       "localizations" : {
         "vi" : {
@@ -83,6 +173,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không mở được thư mục dữ liệu (%@)."
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xong"
           }
         }
       }
@@ -155,12 +255,72 @@
         }
       }
     },
+    "Lets NookBar read, move and click menu bar items. Hiding and showing items work without it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để NookBar đọc, di chuyển và bấm các mục trên thanh menu. Ẩn và hiện các mục không cần quyền này."
+          }
+        }
+      }
+    },
+    "Needs approval in System Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần duyệt trong Cài đặt hệ thống"
+          }
+        }
+      }
+    },
     "NookBar Settings" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cài đặt NookBar"
+          }
+        }
+      }
+    },
+    "NookBar asks only when you press Allow…, and its menu and Settings work without these permissions." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chỉ xin quyền khi bấm Cho phép…, và menu cùng Cài đặt của NookBar vẫn chạy khi không có các quyền này."
+          }
+        }
+      }
+    },
+    "NookBar can open each time you log in. You can change this later in Settings › General." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar có thể tự mở mỗi khi đăng nhập. Có thể đổi lại sau trong Cài đặt › Chung."
+          }
+        }
+      }
+    },
+    "NookBar keeps your menu bar tidy." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar giữ thanh menu gọn gàng."
+          }
+        }
+      }
+    },
+    "NookBar lives in the menu bar, near its right end. Look for this icon:" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar nằm trên thanh menu, gần đầu bên phải. Hãy tìm biểu tượng này:"
           }
         }
       }
@@ -175,12 +335,82 @@
         }
       }
     },
+    "Not Now" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để sau"
+          }
+        }
+      }
+    },
+    "Not allowed" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa cho phép"
+          }
+        }
+      }
+    },
     "Open Data Folder" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mở thư mục dữ liệu"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Cài đặt"
+          }
+        }
+      }
+    },
+    "Open System Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "Open at login" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở khi đăng nhập"
+          }
+        }
+      }
+    },
+    "Optional. Lets NookBar show pictures of menu bar items. macOS applies it the next time NookBar starts." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không bắt buộc. Để NookBar hiện hình các mục trên thanh menu. macOS áp dụng quyền này vào lần mở NookBar tiếp theo."
+          }
+        }
+      }
+    },
+    "Permissions" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quyền"
           }
         }
       }
@@ -265,12 +495,108 @@
         }
       }
     },
+    "Screen Recording" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi màn hình"
+          }
+        }
+      }
+    },
+    "Screen Recording is no longer allowed for this copy of NookBar. NookBar can't show pictures of menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi màn hình không còn được cho phép với bản NookBar này. NookBar không hiện được hình các mục trên thanh menu cho tới khi được cho phép lại; nếu Cài đặt hệ thống vẫn hiện NookBar đang bật, hãy tắt rồi bật lại."
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cài đặt…"
+          }
+        }
+      }
+    },
+    "Show Welcome" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện lời chào mừng"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bỏ qua"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bước %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "System Settings › Privacy & Security › Accessibility" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng"
+          }
+        }
+      }
+    },
+    "System Settings › Privacy & Security › Device Control and Data Access" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Điều khiển thiết bị và truy cập dữ liệu"
+          }
+        }
+      }
+    },
+    "System Settings › Privacy & Security › Screen & System Audio Recording" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Bản ghi âm thanh hệ thống & màn hình"
           }
         }
       }
@@ -291,6 +617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Phiên bản %@"
+          }
+        }
+      }
+    },
+    "Welcome to NookBar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chào mừng đến với NookBar"
           }
         }
       }

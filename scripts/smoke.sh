@@ -2,9 +2,11 @@
 # Opens the Debug app the way Finder does and checks, on this Mac, what NookBar must do:
 #   1. after 5 s one process runs as a UIElement (no Dock icon), has logged that it added its status item and that
 #      NookBarScanner answered over XPC, and its session.lock names it (DATA-06); its log shows a public marker and
-#      hides a private canary (DIAG-04), unless this Mac logs private data, which a private control string shows;
+#      hides a private canary (DIAG-04), unless this Mac logs private data, which a private control string shows; on
+#      this first launch it opened the welcome window at step 1 and logged its permission states (ONB-01, PERM-02);
 #   2. a second copy opened with `open -n` hands over: after 5 s only the first process runs, it has logged that it
-#      opened Settings, and the copy that handed over wrote nothing to the data folder (ADR-WS-2026-10-23-001);
+#      opened Settings, read the Open at login status and kept its welcome window at step 1, no other copy opened a
+#      welcome window, and the copy that handed over wrote nothing to the data folder (ADR-WS-2026-10-23-001, ONB-02);
 #   3. a copy opened with -NookBarSecondCopy YES runs next to it, as Debug builds allow, and leaves the first copy's
 #      session.lock alone;
 #   4. SIGTERM ends each copy within 2 s; the first one has logged that it removed its status item, and its
@@ -12,7 +14,10 @@
 #   5. after kill -9, the next start logs that the previous session ended abnormally; after a normal quit it does not;
 #   6. a copy started with -NookBarRestartAfterLaunch YES presses Restart Now as Settings offers it: its process ends,
 #      and within 30 s the restart helper has opened a new copy of this build, in the same data folder, that added its
-#      status item (ADR-WS-2026-10-22-004).
+#      status item (ADR-WS-2026-10-22-004) and opened the welcome window at step 1 again, since quitting never finishes
+#      the welcome (ONB-01);
+#   7. no copy asked macOS for a permission or registered NookBar as a login item (PERM-01, LOGIN-02).
+# Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
 # real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
 # its real defaults, which must not change. It opens nothing while another NookBar runs, because that copy would take
@@ -59,6 +64,13 @@ DEFAULTS_BEFORE="$(defaults_hash)"
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
 count() { copies | grep -c . || true; }
 
+# How many lines of any copy's log since the smoke test began contain $1; grep counts, so `log show` never ends on a
+# closed pipe.
+log_count() {
+  /usr/bin/log show --start "$START" --style compact --predicate "subsystem == \"$APP_ID\"" 2>/dev/null |
+    grep -cF "$1" || true
+}
+
 # Waits up to $2 tenths of a second until $1 copies run.
 wait_for_count() {
   local i
@@ -104,7 +116,7 @@ lock_pid() {
 start_copy() {
   local before pid
   before="$(copies | tr '\n' ' ')"
-  open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" "$@"
+  open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip "$@"
   for ((i = 0; i < 100; i++)); do
     pid="$(copies | grep -vxF -f <(tr ' ' '\n' <<<"$before" | grep .) || true)"
     [[ -n "$pid" ]] && break
@@ -134,6 +146,11 @@ logged "$first" "Added the status item" || fail "process $first did not log that
 logged "$first" "answered" || fail "NookBarScanner did not answer process $first"
 [[ "$(lock_pid)" == "$first" ]] || fail "session.lock does not name process $first: '$(lock_pid)'"
 ok "one UIElement process ($first) added its status item, NookBarScanner answered, and session.lock names it"
+logged "$first" "Showed the welcome window at step 1 of 4" ||
+  fail "process $first did not open the welcome window at step 1 on a first launch"
+logged "$first" "Permission accessibility is" || fail "process $first did not log the state of Accessibility"
+logged "$first" "Permission screen-recording is" || fail "process $first did not log the state of Screen Recording"
+ok "on its first launch $first opened the welcome window at step 1 and logged its permission states"
 
 logged "$first" "$MARKER" || fail "process $first did not log the public marker of the redaction check"
 check="$(/usr/bin/log show --start "$START" --style compact \
@@ -146,15 +163,21 @@ else
   ok "the log shows the public marker and redacts the private canary"
 fi
 
+names_before="$(ls -A "$DATA")"
 open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA"
 sleep 5
 [[ "$(copies)" == "$first" ]] || fail "after a second open, expected only $first, found: $(copies | tr '\n' ' ')"
 logged "$first" "opened Settings" || fail "process $first did not log that it opened Settings"
-[[ "$(ls -A "$DATA")" == "session.lock" && "$(lock_pid)" == "$first" ]] \
+logged "$first" "the welcome window stays open at step 1" ||
+  fail "process $first did not keep its welcome window at step 1 when another copy asked for Settings"
+logged "$first" "Open at login status:" || fail "process $first did not read the Open at login status for Settings"
+[[ "$(log_count "Showed the welcome window")" == 1 ]] ||
+  fail "a copy other than $first opened a welcome window: $(log_count "Showed the welcome window") in all"
+[[ "$(ls -A "$DATA")" == "$names_before" && "$(lock_pid)" == "$first" ]] \
   || fail "the copy that handed over wrote to the data folder: $(ls -A "$DATA" | tr '\n' ' ')"
-ok "a second copy handed over to $first, which opened Settings, and wrote nothing"
+ok "a second copy handed over to $first, which opened Settings and kept its welcome window at step 1, and wrote nothing"
 
-open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA"
+open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip
 wait_for_count 2 50 || fail "a copy started with -NookBarSecondCopy YES did not run next to $first"
 second="$(copies | grep -vx "$first")"
 logged "$second" "Added the status item" || fail "process $second did not log that it added its status item"
@@ -185,7 +208,7 @@ wait_for_count 0 20 || fail "process $clean did not quit within 2 s of SIGTERM"
 ok "after kill -9 of $crashed, $after logged an unclean session; after its normal quit, $clean did not"
 
 # Started directly, so that its process ID is known; the restart helper opens the new copy the way Finder does.
-"$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" >/dev/null 2>&1 &
+"$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip >/dev/null 2>&1 &
 restarting=$!
 restarted=""
 for ((i = 0; i < 300; i++)); do
@@ -200,9 +223,16 @@ kill -0 "$restarting" 2>/dev/null && fail "process $restarting did not quit with
 logged "$restarting" "Restarting for a new interface language" || fail "process $restarting did not log its restart"
 logged "$restarted" "Added the status item" || fail "the restarted copy $restarted did not log that it added its status item"
 [[ "$(lock_pid)" == "$restarted" ]] || fail "the restarted copy $restarted did not use the smoke test's data folder"
-ok "Restart Now quit $restarting, and the new copy $restarted added its status item in the same data folder"
+logged "$restarted" "Showed the welcome window at step 1 of 4" ||
+  fail "the restarted copy $restarted did not open the welcome window again, as if quitting had finished it"
+ok "Restart Now quit $restarting, and the new copy $restarted added its status item in the same data folder and opened the welcome window at step 1 again"
 kill -TERM "$restarted"
 wait_for_count 0 20 || fail "process $restarted did not quit within 2 s of SIGTERM"
+
+[[ "$(log_count "Asked macOS for")" == 0 ]] || fail "a copy asked macOS for a permission without a press of Allow…"
+[[ "$(log_count "Registered NookBar as a login item")" == 0 && "$(log_count "register NookBar as a login item")" == 0 ]] ||
+  fail "a copy registered NookBar as a login item, or tried to, without the user's action"
+ok "no copy asked macOS for a permission or registered NookBar as a login item"
 
 [[ "$(real_listing)" == "$REAL_BEFORE" ]] || fail "the real data folder changed during the smoke test"
 [[ "$(defaults_hash)" == "$DEFAULTS_BEFORE" ]] || fail "NookBar's real defaults changed during the smoke test"

@@ -33,6 +33,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     public func show(section: SettingsSection? = nil) {
         model.open(at: section)
         model.about.refresh()
+        model.permissions.refresh()
+        model.loginItem.refresh()
         let window = placedWindow()
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
@@ -144,6 +146,7 @@ extension SettingsSection {
     var title: String {
         switch self {
         case .general: String(localized: "General", bundle: .module)
+        case .permissions: String(localized: "Permissions", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
         default: rawValue
         }
@@ -152,6 +155,7 @@ extension SettingsSection {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .permissions: "hand.raised"
         case .about: "info.circle"
         default: "square.dashed"
         }
@@ -179,6 +183,7 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
             switch model.selection {
+            case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)
             default: GeneralPane(model: model)
             }
@@ -194,6 +199,9 @@ struct GeneralPane: View {
 
     var body: some View {
         Form {
+            Section {
+                LoginItemControls(model: model.loginItem)
+            }
             Section {
                 Picker(
                     String(localized: "Language", bundle: .module),
@@ -231,6 +239,31 @@ struct GeneralPane: View {
     }
 }
 
+/// Open at login, with its note while macOS waits for approval and the last error (LOGIN-01); General and the welcome
+/// window's third step show it.
+struct LoginItemControls: View {
+    @Bindable var model: LoginItemModel
+
+    var body: some View {
+        Toggle(
+            String(localized: "Open at login", bundle: .module),
+            isOn: Binding(get: { model.isOn }, set: { model.set($0) })
+        )
+        .toggleStyle(.switch)
+        if model.needsApproval {
+            HStack {
+                Text("Needs approval in System Settings", bundle: .module)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(String(localized: "Open System Settings", bundle: .module)) { model.openSystemSettings() }
+            }
+        }
+        if let problem = model.problem {
+            Text(problem).foregroundStyle(.red)
+        }
+    }
+}
+
 struct AboutPane: View {
     @Bindable var model: AboutModel
 
@@ -264,6 +297,7 @@ struct AboutPane: View {
                     Button(String(localized: "Reveal \(copy) in Finder", bundle: .module)) { model.revealSetAside() }
                 }
                 Button(String(localized: "Export Logs…", bundle: .module)) { exportLogs() }
+                Button(String(localized: "Show Welcome", bundle: .module)) { model.showWelcome() }
             }
             if let problem = model.problem {
                 Text(problem).foregroundStyle(.red)
