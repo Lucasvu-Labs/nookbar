@@ -1,0 +1,159 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@testable import NookBarUI
+
+@Suite("Settings model")
+struct SettingsModelTests {
+    private func model(_ store: FakeSettingsStore, language: FakeLanguageStore = FakeLanguageStore()) -> SettingsModel {
+        SettingsModel(
+            store: store,
+            language: LanguageModel(store: language, restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake()
+        )
+    }
+
+    @Test("the sidebar lists General and About, and a first open shows General")
+    func firstOpen() {
+        let model = model(FakeSettingsStore())
+        model.open(at: nil)
+        #expect(model.sections == [.general, .about])
+        #expect(model.selection == .general)
+    }
+
+    @Test("the section and frame chosen last come back after a restart")
+    func remembers() {
+        let store = FakeSettingsStore()
+        let first = model(store)
+        first.select(.about)
+        let frame = ScreenRect(x: 300, y: 200, width: 900, height: 600)
+        first.windowChanged(to: frame)
+        let restarted = model(store)
+        restarted.open(at: nil)
+        #expect(restarted.selection == .about)
+        #expect(restarted.frame == frame)
+        #expect(store.settings.settingsWindow == SettingsWindowState(section: .about, frame: frame))
+    }
+
+    @Test("a requested section opens, and one Settings does not have opens General", .tags(.negative))
+    func requestedSection() {
+        let model = model(FakeSettingsStore())
+        model.open(at: .about)
+        #expect(model.selection == .about)
+        model.open(at: .permissions)
+        #expect(model.selection == .general)
+    }
+
+    @Test("a frame too small to restore is not remembered", .tags(.negative))
+    func smallFrame() {
+        let store = FakeSettingsStore()
+        model(store).windowChanged(to: ScreenRect(x: 0, y: 0, width: 200, height: 100))
+        #expect(store.settings.settingsWindow.frame == nil)
+    }
+
+    @Test("Reset All Settings asks first, Cancel changes nothing, and Reset restores defaults but keeps the language")
+    func reset() {
+        let store = FakeSettingsStore(
+            NookBarSettings(
+                settingsWindow: SettingsWindowState(
+                    section: .about, frame: ScreenRect(x: 0, y: 0, width: 800, height: 500))))
+        let language = FakeLanguageStore(["vi"])
+        let model = model(store, language: language)
+        var resets = 0
+        model.onReset = { resets += 1 }
+        model.askToReset()
+        #expect(model.isAskingToReset)
+        let updates = store.updates
+        model.cancelReset()
+        #expect(!model.isAskingToReset)
+        #expect(store.updates == updates)
+        #expect(store.settings.settingsWindow.section == .about)
+        model.askToReset()
+        model.confirmReset()
+        #expect(store.settings == .defaults)
+        #expect(model.selection == .general)
+        #expect(language.appleLanguages == ["vi"])
+        #expect(resets == 1)
+    }
+}
+
+@Suite("Settings › About")
+struct AboutModelTests {
+    @Test("Copy Diagnostics puts the summary on the pasteboard and says Copied")
+    func copiesDiagnostics() {
+        let copier = FakeCopier()
+        let about = AboutModel.fake(copier: copier)
+        about.copyDiagnostics()
+        #expect(copier.copied == ["NookBar 0.1 (7)"])
+        #expect(about.copied)
+    }
+
+    @Test("Open Data Folder opens it, or shows the error's domain and code when it cannot")
+    func opensTheDataFolder() {
+        let folder = FakeDataFolder()
+        let about = AboutModel.fake(dataFolder: folder)
+        about.openDataFolder()
+        #expect(folder.opened == 1)
+        #expect(about.problem == nil)
+        folder.failure = CocoaError(.fileWriteNoPermission)
+        about.openDataFolder()
+        #expect(about.problem?.contains("NSCocoaErrorDomain 513") == true)
+    }
+
+    @Test("Reveal shows only while a set-aside copy exists", .tags(.negative))
+    func reveal() {
+        let folder = FakeDataFolder()
+        let about = AboutModel.fake(dataFolder: folder)
+        about.refresh()
+        #expect(about.revealable == nil)
+        folder.newestSetAside = "settings.unreadable-20261107-101500.json"
+        about.refresh()
+        #expect(about.revealable == "settings.unreadable-20261107-101500.json")
+        about.revealSetAside()
+        #expect(folder.revealed == 1)
+    }
+
+    @Test("Export Logs… writes to the chosen file, and a cancelled panel writes nothing", .tags(.negative))
+    func exportsLogs() {
+        let logs = FakeLogs()
+        let about = AboutModel.fake(logs: logs)
+        about.exportLogs(to: nil)
+        #expect(logs.exports.isEmpty)
+        let file = URL(fileURLWithPath: "/tmp/nookbar.log")
+        about.exportLogs(to: file)
+        #expect(logs.exports == [file])
+        #expect(about.exported == 12)
+    }
+
+    @Test("a data file set aside at launch is named once in About")
+    func setAsideNotice() {
+        let notice = SetAsideNotice(file: "settings.json", copy: "settings.unreadable-20261107-101500.json")
+        let about = AboutModel.fake(setAside: notice)
+        #expect(about.setAside == notice)
+        #expect(
+            about.setAsideMessage
+                == "settings.json could not be read; kept as settings.unreadable-20261107-101500.json")
+    }
+}
+
+@Suite("Settings window placement")
+struct SettingsWindowPlacementTests {
+    private let main = ScreenRect(x: 0, y: 0, width: 2560, height: 1410)
+    private let builtIn = ScreenRect(x: 2560, y: 0, width: 1512, height: 950)
+
+    @Test("a remembered frame on an attached display comes back as it was")
+    func onScreen() {
+        let frame = ScreenRect(x: 2700, y: 100, width: 700, height: 500)
+        #expect(SettingsWindowPlacement.frame(saved: frame, screens: [main, builtIn], main: main) == frame)
+    }
+
+    @Test("a frame on a display that is gone opens centered on the main display at its size", .tags(.negative))
+    func offScreen() {
+        let frame = ScreenRect(x: 5000, y: 100, width: 700, height: 500)
+        #expect(
+            SettingsWindowPlacement.frame(saved: frame, screens: [main], main: main)
+                == ScreenRect(x: 930, y: 455, width: 700, height: 500))
+        #expect(SettingsWindowPlacement.frame(saved: nil, screens: [main], main: main) == nil)
+    }
+}

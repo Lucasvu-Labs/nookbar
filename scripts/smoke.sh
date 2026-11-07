@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# Opens the Debug app the way Finder does and checks, on this Mac, what NookBar's skeleton must do:
-#   1. after 5 s one process runs as a UIElement (no Dock icon) and has logged that it added its status item and that
-#      NookBarScanner answered over XPC;
-#   2. a second copy opened with `open -n` hands over: after 5 s only the first process runs, and it has logged that it
-#      opened Settings (ADR-WS-2026-10-23-001);
-#   3. a copy opened with -NookBarSecondCopy YES runs next to it, as Debug builds allow;
-#   4. SIGTERM ends each copy within 2 s, and the first one has logged that it removed its status item;
-#   5. a copy started with -NookBarRestartAfterLaunch YES presses Restart Now as Settings offers it: its process ends,
-#      and within 30 s the restart helper has opened a new copy of this build that added its status item
-#      (ADR-WS-2026-10-22-004).
-# It opens nothing while another NookBar runs, because that copy would take the handover.
+# Opens the Debug app the way Finder does and checks, on this Mac, what NookBar must do:
+#   1. after 5 s one process runs as a UIElement (no Dock icon), has logged that it added its status item and that
+#      NookBarScanner answered over XPC, and its session.lock names it (DATA-06); its log shows a public marker and
+#      hides a private canary (DIAG-04), unless this Mac logs private data, which a private control string shows;
+#   2. a second copy opened with `open -n` hands over: after 5 s only the first process runs, it has logged that it
+#      opened Settings, and the copy that handed over wrote nothing to the data folder (ADR-WS-2026-10-23-001);
+#   3. a copy opened with -NookBarSecondCopy YES runs next to it, as Debug builds allow, and leaves the first copy's
+#      session.lock alone;
+#   4. SIGTERM ends each copy within 2 s; the first one has logged that it removed its status item, and its
+#      session.lock is gone;
+#   5. after kill -9, the next start logs that the previous session ended abnormally; after a normal quit it does not;
+#   6. a copy started with -NookBarRestartAfterLaunch YES presses Restart Now as Settings offers it: its process ends,
+#      and within 30 s the restart helper has opened a new copy of this build, in the same data folder, that added its
+#      status item (ADR-WS-2026-10-22-004).
+# Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
+# real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
+# its real defaults, which must not change. It opens nothing while another NookBar runs, because that copy would take
+# the handover. NOOKBAR_SMOKE_CANARY=public makes the first copy log its canary in public, as a
+# mistake would, to see the redaction check fail.
 #   make smoke
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -17,6 +25,7 @@ cd -P "$(dirname "$0")/.."
 APP_ID="com.lucasvu-labs.nookbar"
 BUNDLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app"
 EXECUTABLE="$BUNDLE/Contents/MacOS/NookBar"
+REAL_DATA="$HOME/Library/Application Support/$APP_ID"
 
 fail() {
   echo "smoke: FAIL: $*" >&2
@@ -30,6 +39,21 @@ ok() { echo "smoke: ok: $*"; }
 }
 others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
 [[ -z "$others" ]] || fail "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
+
+DATA_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/nookbar-smoke.XXXXXX")"
+DATA="$DATA_ROOT/data"
+MARKER="marker$RANDOM$RANDOM"
+CANARY="canary$RANDOM$RANDOM"
+CONTROL="control$RANDOM$RANDOM"
+CANARY_ARGS=(-NookBarLogMarker "$MARKER" -NookBarLogCanary "$CANARY" -NookBarLogControl "$CONTROL")
+if [[ "${NOOKBAR_SMOKE_CANARY:-}" == public ]]; then CANARY_ARGS+=(-NookBarLogCanaryPublic YES); fi
+
+# The real data folder's listing, names, modes and times, or "absent".
+real_listing() { ls -laT "$REAL_DATA" 2>/dev/null || echo absent; }
+REAL_BEFORE="$(real_listing)"
+# A hash of NookBar's real defaults, as scripts/snapshots.sh takes it.
+defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum | cut -d ' ' -f 1; }
+DEFAULTS_BEFORE="$(defaults_hash)"
 
 # The running copies of this build, one pid per line, with or without launch arguments.
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
@@ -46,12 +70,14 @@ wait_for_count() {
 }
 
 # Whether process $1 has logged a message containing $2 since the smoke test began. The unified log can lag behind
-# the app, so this looks for up to 5 s.
+# the app, so this looks for up to 5 s. grep counts instead of stopping at the first match, so that `log show` never
+# ends on a closed pipe, which pipefail would turn into "not logged".
 logged() {
-  local attempt
+  local attempt found
   for attempt in {1..10}; do
-    /usr/bin/log show --start "$START" --style compact \
-      --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | grep -qF "$2" && return 0
+    found="$(/usr/bin/log show --start "$START" --style compact \
+      --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | grep -cF "$2" || true)"
+    ((found > 0)) && return 0
     sleep 0.5
   done
   return 1
@@ -67,44 +93,99 @@ app_type() {
   done
 }
 
-# Whatever happens, no copy this test opened keeps running.
+# The process ID session.lock names, or nothing.
+lock_pid() {
+  python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["processIdentifier"])' \
+    "$DATA/session.lock" 2>/dev/null || true
+}
+
+# Opens a copy of the Debug build with the smoke test's data folder and waits until it has added its status item;
+# prints its pid. Extra arguments go to the app.
+start_copy() {
+  local before pid
+  before="$(copies | tr '\n' ' ')"
+  open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" "$@"
+  for ((i = 0; i < 100; i++)); do
+    pid="$(copies | grep -vxF -f <(tr ' ' '\n' <<<"$before" | grep .) || true)"
+    [[ -n "$pid" ]] && break
+    sleep 0.1
+  done
+  [[ -n "$pid" ]] || fail "no new copy started within 10 s"
+  logged "$pid" "Added the status item" || fail "process $pid did not log that it added its status item"
+  echo "$pid"
+}
+
+# Whatever happens, no copy this test opened keeps running, and its data folder goes.
 cleanup() {
   local pid
   for pid in $(copies); do kill -TERM "$pid" 2>/dev/null || true; done
+  rm -rf "$DATA_ROOT"
 }
 trap cleanup EXIT
 
 START="$(date '+%Y-%m-%d %H:%M:%S')"
 
-open -g -n "$BUNDLE"
+open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" "${CANARY_ARGS[@]}"
 sleep 5
 [[ "$(count)" == 1 ]] || fail "expected one NookBar process after 5 s, found: $(copies | tr '\n' ' ')"
 first="$(copies)"
 [[ "$(app_type "$first")" == 'type="UIElement"' ]] || fail "process $first is not a UIElement: $(app_type "$first")"
 logged "$first" "Added the status item" || fail "process $first did not log that it added its status item"
 logged "$first" "answered" || fail "NookBarScanner did not answer process $first"
-ok "one UIElement process ($first) added its status item, and NookBarScanner answered"
+[[ "$(lock_pid)" == "$first" ]] || fail "session.lock does not name process $first: '$(lock_pid)'"
+ok "one UIElement process ($first) added its status item, NookBarScanner answered, and session.lock names it"
 
-open -g -n "$BUNDLE"
+logged "$first" "$MARKER" || fail "process $first did not log the public marker of the redaction check"
+check="$(/usr/bin/log show --start "$START" --style compact \
+  --predicate "subsystem == \"$APP_ID\" AND processID == $first" 2>/dev/null | grep -F "$MARKER" || true)"
+if grep -qF "$CONTROL" <<<"$check"; then
+  echo "smoke: skip: this Mac logs private data, so the log shows every private value and redaction cannot be checked"
+elif grep -qF "$CANARY" <<<"$check"; then
+  fail "the log of process $first shows its private canary"
+else
+  ok "the log shows the public marker and redacts the private canary"
+fi
+
+open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA"
 sleep 5
 [[ "$(copies)" == "$first" ]] || fail "after a second open, expected only $first, found: $(copies | tr '\n' ' ')"
 logged "$first" "opened Settings" || fail "process $first did not log that it opened Settings"
-ok "a second copy handed over to $first, which opened Settings"
+[[ "$(ls -A "$DATA")" == "session.lock" && "$(lock_pid)" == "$first" ]] \
+  || fail "the copy that handed over wrote to the data folder: $(ls -A "$DATA" | tr '\n' ' ')"
+ok "a second copy handed over to $first, which opened Settings, and wrote nothing"
 
-open -g -n "$BUNDLE" --args -NookBarSecondCopy YES
+open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA"
 wait_for_count 2 50 || fail "a copy started with -NookBarSecondCopy YES did not run next to $first"
 second="$(copies | grep -vx "$first")"
-ok "a copy started with -NookBarSecondCopy YES ($second) runs next to $first"
+logged "$second" "Added the status item" || fail "process $second did not log that it added its status item"
+logged "$second" "ended abnormally" && fail "process $second took the session.lock of $first for an unclean end"
 kill -TERM "$second"
 wait_for_count 1 20 || fail "process $second did not quit within 2 s of SIGTERM"
+[[ "$(lock_pid)" == "$first" ]] || fail "process $second removed or replaced the session.lock of $first"
+ok "a copy started with -NookBarSecondCopy YES ($second) ran next to $first and left its session.lock alone"
 
 kill -TERM "$first"
 wait_for_count 0 20 || fail "process $first did not quit within 2 s of SIGTERM"
 logged "$first" "Removed the status item" || fail "process $first did not log that it removed its status item"
-ok "SIGTERM quit $first within 2 s, after it removed its status item"
+[[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after process $first quit"
+ok "SIGTERM quit $first within 2 s, after it removed its status item and session.lock"
+
+crashed="$(start_copy)"
+kill -KILL "$crashed"
+wait_for_count 0 20 || fail "process $crashed did not end after kill -9"
+[[ -e "$DATA/session.lock" ]] || fail "kill -9 of process $crashed left no session.lock"
+after="$(start_copy)"
+logged "$after" "ended abnormally" || fail "process $after did not log that the previous session ended abnormally"
+kill -TERM "$after"
+wait_for_count 0 20 || fail "process $after did not quit within 2 s of SIGTERM"
+clean="$(start_copy)"
+logged "$clean" "ended abnormally" && fail "process $clean logged an unclean session after a normal quit"
+kill -TERM "$clean"
+wait_for_count 0 20 || fail "process $clean did not quit within 2 s of SIGTERM"
+ok "after kill -9 of $crashed, $after logged an unclean session; after its normal quit, $clean did not"
 
 # Started directly, so that its process ID is known; the restart helper opens the new copy the way Finder does.
-"$EXECUTABLE" -NookBarRestartAfterLaunch YES >/dev/null 2>&1 &
+"$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" >/dev/null 2>&1 &
 restarting=$!
 restarted=""
 for ((i = 0; i < 300; i++)); do
@@ -118,7 +199,12 @@ kill -0 "$restarting" 2>/dev/null && fail "process $restarting did not quit with
 [[ -n "$restarted" ]] || fail "no new copy started within 30 s of process $restarting restarting"
 logged "$restarting" "Restarting for a new interface language" || fail "process $restarting did not log its restart"
 logged "$restarted" "Added the status item" || fail "the restarted copy $restarted did not log that it added its status item"
-ok "Restart Now quit $restarting, and the new copy $restarted added its status item"
+[[ "$(lock_pid)" == "$restarted" ]] || fail "the restarted copy $restarted did not use the smoke test's data folder"
+ok "Restart Now quit $restarting, and the new copy $restarted added its status item in the same data folder"
 kill -TERM "$restarted"
 wait_for_count 0 20 || fail "process $restarted did not quit within 2 s of SIGTERM"
+
+[[ "$(real_listing)" == "$REAL_BEFORE" ]] || fail "the real data folder changed during the smoke test"
+[[ "$(defaults_hash)" == "$DEFAULTS_BEFORE" ]] || fail "NookBar's real defaults changed during the smoke test"
+ok "the real data folder and NookBar's defaults are as they were"
 echo "smoke: PASS"

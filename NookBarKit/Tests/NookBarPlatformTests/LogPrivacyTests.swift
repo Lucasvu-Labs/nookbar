@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+/// Logs show only counts, durations, enum cases, versions and error domains with codes in public (DIAG-03). Numbers
+/// and booleans need no privacy argument: the unified log shows them by default and redacts strings.
+@Suite("Log privacy")
+struct LogPrivacyTests {
+    /// The string expressions code may log in public, each with why it holds nothing personal.
+    static let allowed: [String: String] = [
+        "version": "NookBarScanner's version, which NookBar's own build sets",
+        "NookBarLog.describe(error)": "an error's domain and code, never its message",
+        "marker": "Debug only: the random letters `make smoke` passes to find the redaction check (DIAG-04)",
+        "canary": "Debug only: logged in public only with -NookBarLogCanaryPublic YES, to see smoke fail (DIAG-04)",
+    ]
+
+    @Test("the scanner finds what a line logs in public, nested calls included")
+    func scannerFindsExpressions() {
+        let found = SourceScan.publicInterpolations(
+            in: """
+                log.notice("a \\(count) b \\(title, privacy: .public)")
+                log.error("c \\(String(describing: error), privacy: .public) d \\(name, privacy: .private)")
+                log.notice("e \\(f(g(x)), privacy: .public(mask: .hash))")
+                """)
+        #expect(found.map(\.expression) == ["title", "String(describing: error)", "f(g(x))"])
+        #expect(found.map(\.line) == [1, 2, 3])
+    }
+
+    @Test("no code logs a string in public unless the allow-list says why it is safe", .tags(.negative))
+    func onlyAllowedExpressions() throws {
+        var problems: [String] = []
+        for file in try SourceScan.files() {
+            for found in SourceScan.publicInterpolations(in: file.text) where Self.allowed[found.expression] == nil {
+                problems.append("\(file.path):\(found.line): \(found.expression)")
+            }
+        }
+        #expect(
+            problems.isEmpty,
+            "Log these private, or as NookBarLog.describe(error):\n\(problems.joined(separator: "\n"))")
+    }
+}
+
+/// NookBar makes no network connection of its own: no analytics, crash upload or update check (DIAG-05).
+@Suite("No network")
+struct NetworkBoundaryTests {
+    @Test("the scanner finds network APIs", .tags(.negative))
+    func scannerFindsNetworkCode() {
+        #expect(SourceScan.networkAPIs(in: "let session = URLSession.shared") == ["URLSession"])
+        #expect(
+            SourceScan.networkAPIs(in: "import Network\nlet c = NWConnection(host: h, port: p, using: .tcp)") == [
+                "import Network", "NWConnection",
+            ])
+        #expect(SourceScan.networkAPIs(in: "let url = URL(fileURLWithPath: path)").isEmpty)
+    }
+
+    @Test("no source file names a network API")
+    func noNetworkCode() throws {
+        var problems: [String] = []
+        for file in try SourceScan.files() {
+            problems += SourceScan.networkAPIs(in: file.text).map { "\(file.path): \($0)" }
+        }
+        #expect(try SourceScan.files().count >= 30)
+        #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+    }
+}

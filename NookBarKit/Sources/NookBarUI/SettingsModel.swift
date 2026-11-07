@@ -1,0 +1,81 @@
+import Foundation
+import NookBarCore
+import Observation
+
+/// What the Settings window shows and remembers (SETT-01 to SETT-04): its sections, the one selected, its frame, and
+/// General's Reset All Settings.
+@Observable
+public final class SettingsModel {
+    /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01).
+    public let sections: [SettingsSection] = [.general, .about]
+    public private(set) var selection: SettingsSection = .general
+    /// The "reset all settings?" question is showing.
+    public var isAskingToReset = false
+    public let language: LanguageModel
+    public let about: AboutModel
+    /// Called after a reset, so that the window takes its default size and place again.
+    @ObservationIgnored public var onReset: (() -> Void)?
+
+    @ObservationIgnored private let store: any SettingsStoring
+
+    public init(store: any SettingsStoring, language: LanguageModel, about: AboutModel) {
+        self.store = store
+        self.language = language
+        self.about = about
+        selection = store.settings.settingsWindow.section
+        if !sections.contains(selection) {
+            selection = .general
+        }
+    }
+
+    /// The frame the window had when it last moved, if it is one to restore.
+    public var frame: ScreenRect? {
+        store.settings.settingsWindow.frame
+    }
+
+    /// Opens at `requested` when Settings has that section, at General when it does not, and at the section shown
+    /// last when no section is requested (SETT-02).
+    public func open(at requested: SettingsSection?) {
+        if let requested {
+            select(requested)
+        }
+    }
+
+    /// Shows `section` and remembers it.
+    public func select(_ section: SettingsSection) {
+        selection = sections.contains(section) ? section : .general
+        update { $0.settingsWindow.section = selection }
+    }
+
+    /// Remembers where the window is, as the user moves or resizes it.
+    public func windowChanged(to frame: ScreenRect) {
+        guard SettingsWindowState.isUsable(frame) else { return }
+        update { $0.settingsWindow.frame = frame }
+    }
+
+    public func askToReset() {
+        isAskingToReset = true
+    }
+
+    public func cancelReset() {
+        isAskingToReset = false
+    }
+
+    /// Puts `settings.json` back to its defaults. The language lives in NookBar's defaults, not in the file, and stays
+    /// (SETT-04).
+    public func confirmReset() {
+        isAskingToReset = false
+        store.update(.defaults)
+        selection = .general
+        onReset?()
+    }
+
+    /// Hands the store a change, and nothing when nothing changed.
+    private func update(_ change: (inout NookBarSettings) -> Void) {
+        var settings = store.settings
+        change(&settings)
+        if settings != store.settings {
+            store.update(settings)
+        }
+    }
+}
