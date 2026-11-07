@@ -9,7 +9,8 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Events and Accessibility
 - Every synthetic event NookBar posts carries its one tag, defined once in `NookBarCore`. An untagged event, or code that acts on events it did not post as if it had, is a finding.
-- Accessibility and Screen Recording are asked for only by the feature that needs them, with the reason shown first. A prompt at launch, or a probe that raises one, is a finding.
+- Accessibility and Screen Recording are asked for only by the feature that needs them, with the reason shown first, through `SystemPermissions` alone and only on a press of Allow… (ADR-FURL-2026-11-07-001, `PermissionBoundaryTests`). A prompt at launch, a status read that can prompt, or a probe that raises one, is a finding.
+- NookBar registers as a login item only when the user turns Open at login on (LOGIN-02). A registration at launch, in a test or in `make smoke`, is a finding.
 
 ## Private macOS APIs
 - Each private call (window server, private frameworks, private selectors) sits behind one adapter in `NookBarPlatform` with a public-API fallback, is loaded at run time and fails closed, and is listed in the spec. A private call outside that adapter, or without a fallback, is a finding.

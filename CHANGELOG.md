@@ -6,6 +6,11 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- The first time NookBar runs, a welcome window shows what it is and where its icon is, offers Accessibility and Screen Recording (Allow… or Not Now) and Open at login (off), and shows where Settings are. Each step can be skipped; if NookBar quits midway, the window comes back at that step. Settings › About › Show Welcome opens it again. (SPEC-FURL-2026-11-07-001)
+- Settings › Permissions: Accessibility and Screen Recording, each with its state, what it is for, Allow… and Open System Settings with the pane's path, and a note when one is no longer allowed after it was granted, with what to do when System Settings still shows it on. NookBar asks macOS only when Allow… is pressed; after that, Allow… opens System Settings. Granting a permission enables nothing yet. (ADR-FURL-2026-11-07-001)
+- Settings › General › Open at login, with a note and Open System Settings while macOS waits for approval; NookBar never turns it on by itself. (SPEC-FURL-2026-11-07-001)
+- Copy Diagnostics also gives the permission states, the Open at login status and how far the welcome window got. (SPEC-FURL-2026-11-07-001)
+
 - Settings › About: NookBar's version, Copy Diagnostics (a plain-text summary of versions, the scanner, displays and the last start, with no names), Open Data Folder, Reveal for a data file NookBar could not read, and Export Logs… for NookBar's own log entries of the last hour, private values hidden. (SPEC-FURL-2026-11-06-001)
 - Settings › General › Reset All Settings…: after a confirmation, NookBar's settings go back to their defaults; the language stays. (SPEC-FURL-2026-11-06-001)
 - NookBar keeps its data in versioned files in `~/Library/Application Support/com.lucasvu-labs.nookbar`, which only you can read. A file it cannot read is kept aside and named in Settings, and the earlier draft's `settings.json` and `profiles.json` move unread into `Draft-2026-11/` the first time this version runs. After a crash, the next launch logs that the session ended abnormally. Settings a later version adds are kept when an earlier version runs. (ADR-FURL-2026-11-06-002)
@@ -18,6 +23,9 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - The development setup of the owner's other Mac apps: `NookBar.xcodeproj` with the local NookBarKit package; Debug builds signed with this Mac's own identity when `Config/Local.xcconfig` names one, so that permissions survive rebuilds; `make check`, `make smoke`, `make snapshots` (the Settings window and the menus in English and Vietnamese, drawn without clicking through them), `make watch` and the debugging targets; CI on every push and pull request to develop and main. (ADR-FURL-2026-11-03-003)
 
 ### Changed
+
+- Settings' sidebar lists General, Permissions and About. Reset All Settings keeps the welcome window's progress and what NookBar remembers of permissions. (SPEC-FURL-2026-11-07-001)
+- `make snapshots` draws each window as the window server shows it, Liquid Glass included, without any permission, and adds the welcome window's steps and the new Settings states. (SPEC-FURL-2026-11-07-001)
 
 - Settings is one resizable window with a sidebar (General, About) instead of a tab, and opens at the section and size used last. (SPEC-FURL-2026-11-06-001)
 - Logs show an error by its domain and code only, never its message, which can hold a path. (SPEC-FURL-2026-11-06-001)
