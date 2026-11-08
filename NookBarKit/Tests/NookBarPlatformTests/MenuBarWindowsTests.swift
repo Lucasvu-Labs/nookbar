@@ -27,6 +27,20 @@ struct MenuBarWindowsTests {
         #expect(!MenuBarWindows.mainMenuBarShown(in: video, mainDisplay: main, menuLevel: 24))
     }
 
+    @Test("an open menu is a window at the pop-up menu level, 101 on macOS 27.2")
+    func menuOpen() {
+        let menu = WindowFacts(
+            owner: "Example", layer: 101, bounds: ScreenRect(x: 1900, y: 30, width: 220, height: 180))
+        #expect(MenuBarWindows.menuOpen(in: thisMac + [menu], popUpLevel: 101))
+    }
+
+    @Test("this Mac's windows with no menu open, and an empty window at 101, mean no menu", .tags(.negative))
+    func noMenu() {
+        #expect(!MenuBarWindows.menuOpen(in: thisMac, popUpLevel: 101))
+        let empty = WindowFacts(owner: "Example", layer: 101, bounds: ScreenRect(x: 0, y: 0, width: 0, height: 0))
+        #expect(!MenuBarWindows.menuOpen(in: thisMac + [empty], popUpLevel: 101))
+    }
+
     @Test("another app's window across the top, or a short window, is not the menu bar", .tags(.negative))
     func notTheMenuBar() {
         let others = [

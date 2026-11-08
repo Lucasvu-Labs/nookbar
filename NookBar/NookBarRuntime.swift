@@ -47,6 +47,44 @@ final class NookBarRuntime {
         private static let welcomeOverride: WelcomeState.Override? = nil
     #endif
 
+    /// The suffix of the status items' autosave names; the shipped Release build has none. A Debug or measure build on a
+    /// data folder it was given, as `make smoke`, `make measure` and `make run-fresh` start it, adds `Test` and a hash of
+    /// that folder, so that its items never take a place macOS remembers for NookBar's (INV5), and each test folder
+    /// starts from no remembered place: macOS keeps a name's place for the login session, and once two copies with the
+    /// same names had split the pairs, every later copy made them split (finding 19). The copy `-NookBarSecondCopy YES`
+    /// starts next to another adds `Second` as well, so that two copies never share names.
+    private static var nameSuffix: String {
+        #if DEBUG || NOOKBAR_MEASURE
+            var suffix = ""
+            if let dataFolderArgument {
+                // FNV-1a: the same folder gives the same names in every copy, which `hashValue` would not.
+                var hash: UInt32 = 2_166_136_261
+                for byte in dataFolderArgument.utf8 {
+                    hash = (hash ^ UInt32(byte)) &* 16_777_619
+                }
+                suffix = "Test" + String(hash, radix: 16)
+            }
+            #if DEBUG
+                if UserDefaults.standard.bool(forKey: "NookBarSecondCopy") {
+                    suffix += "Second"
+                }
+            #endif
+            return suffix
+        #else
+            return ""
+        #endif
+    }
+
+    /// `make smoke` (Debug only): `-NookBarCollapseAfterLaunch YES` collapses both zones once NookBar's items are placed
+    /// and the launch scan ended, as a click would, so that SIGINT and `kill -9` meet collapsed zones.
+    private static var collapseAfterLaunch: Bool {
+        #if DEBUG
+            UserDefaults.standard.bool(forKey: "NookBarCollapseAfterLaunch")
+        #else
+            false
+        #endif
+    }
+
     /// The arguments a restarted copy gets: the data folder a Debug build was given, so that Restart Now in `make smoke`
     /// stays in its folder. Only a Debug build passes it on (ADR-FURL-2026-11-06-002); `make measure` never restarts.
     private static var restartArguments: [String] {
@@ -60,6 +98,7 @@ final class NookBarRuntime {
 
     private let settings: SettingsWindowController
     private let statusItem: StatusItemController
+    private let zones: ZonesController
     private let scanner: ScannerClient
     private let runningApps: RunningApps
     private let menuBar: MenuBarModel
@@ -105,15 +144,67 @@ final class NookBarRuntime {
         self.scanner = scanner
         let runningApps = RunningApps()
         self.runningApps = runningApps
+        let windows = MenuBarWindows()
+        // The zones are made further down; until then every zone shows, as every launch starts (HIDE-17).
+        var zonesForReadings: ZonesController?
         let menuBar = MenuBarModel(
-            scanner: scanner, apps: runningApps, windows: MenuBarWindows(), permissions: permissions)
+            scanner: scanner, apps: runningApps, windows: windows, permissions: permissions,
+            recordingPaused: { [settingsFile] in settingsFile.settings.layoutUnsettled },
+            zonesShown: { zonesForReadings?.everyZoneShown ?? true })
         self.menuBar = menuBar
         runningApps.onChange = { launched in menuBar.note(.appsChanged(launched: launched)) }
         permissions.onAccessibilityGranted = { menuBar.note(.accessibilityGranted) }
+
+        // The icon first, then the zones it closes (R1): Settings… on the icon's menu opens the window made below.
+        var showSettings: (() -> Void)?
+        let statusItem = StatusItemController(
+            image: NSImage(named: "MenuBarIcon"),
+            style: settingsFile.settings.menuBar.iconStyle,
+            nameSuffix: Self.nameSuffix,
+            openSettings: { showSettings?() },
+            quit: { NSApplication.shared.terminate(nil) }
+        )
+        self.statusItem = statusItem
+        NookBarLog.signposter.endInterval("Launch", launch)
+        // `make measure` reads the time from process start to here (PERF-04).
+        let launched = SingleCopyLaunch.startTime(of: getpid()).map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
+        NookBarLog.app.notice("Added the status item \(launched) ms after the process started")
+        let nameSuffix = Self.nameSuffix
+        let zones = ZonesController(
+            icon: statusItem.host,
+            makeItem: { control in
+                StatusBarItem(control, length: control.isExtension ? 0 : DividerLength.shown, nameSuffix: nameSuffix)
+            },
+            store: settingsFile,
+            windows: windows,
+            pointerInMenuBar: { Self.pointerInMenuBar() },
+            otherDisplayWidths: { NSScreen.screens.map { Double($0.frame.width) } },
+            reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+            ticker: DisplayLinkTicker(),
+            uncleanStart: previousSession == .endedAbnormally,
+            collapseAfterLaunch: Self.collapseAfterLaunch)
+        self.zones = zones
+        zonesForReadings = zones
+        statusItem.onClick = { action in zones.click(action) }
+        zones.onIconStyleChange = { style in statusItem.setStyle(style) }
+        zones.onVisibilityChange = { visibility in
+            statusItem.turn(
+                expanded: visibility.isShown(.hidden),
+                reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
+        zones.onEvent = { event in
+            let zoneLine = event.logLine
+            NookBarLog.zones.notice("\(zoneLine, privacy: .public)")
+        }
+
         menuBar.onScan = { trigger, reading, onScreen, decision in
             let scanLine = reading.logLine(trigger: trigger, mainMenuBarOnScreen: onScreen, decision: decision)
             NookBarLog.scanner.notice("\(scanLine, privacy: .public)")
+            zones.noteReading(reading)
         }
+        // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
+        // (R8), whatever trigger carried it.
+        menuBar.onLaunchScanEnded = { zones.noteLaunchScanEnded() }
         menuBar.onNotAnswering = { trigger, error in
             NookBarLog.scanner.error(
                 "NookBarScanner is not answering a scan (\(trigger.rawValue, privacy: .public)): \(NookBarLog.describe(error), privacy: .public)"
@@ -126,7 +217,7 @@ final class NookBarRuntime {
         }
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
-            permissions: permissions, loginItem: loginItem, menuBar: menuBar)
+            permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones)
         self.diagnostics = diagnostics
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
         if notice != nil {
@@ -147,23 +238,15 @@ final class NookBarRuntime {
         let settings = SettingsWindowController(
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
-                menuBar: menuBar))
+                menuBar: menuBar, zones: zones))
         self.settings = settings
+        showSettings = { settings.show() }
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
         welcomeModel.onOpenSettings = { settings.show(section: .general) }
         let welcome = WelcomeWindowController(model: welcomeModel, icon: NSImage(named: "MenuBarIcon"))
         self.welcome = welcome
         about.onShowWelcome = { welcome.show(at: .about) }
         NSApplication.shared.mainMenu = MainMenu.make { settings.show() }
-        statusItem = StatusItemController(
-            image: NSImage(named: "MenuBarIcon"),
-            openSettings: { settings.show() },
-            quit: { NSApplication.shared.terminate(nil) }
-        )
-        NookBarLog.signposter.endInterval("Launch", launch)
-        // `make measure` reads the time from process start to here (PERF-04).
-        let launched = SingleCopyLaunch.startTime(of: getpid()).map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
-        NookBarLog.app.notice("Added the status item \(launched) ms after the process started")
         permissions.refresh()
         // ONB-01: until the welcome is done, it opens at its step once the status item is there.
         if let step = settingsFile.settings.welcome.stepToShow(override: Self.welcomeOverride) {
@@ -187,17 +270,27 @@ final class NookBarRuntime {
             permissions.refreshAfterActivation()
             loginItem.refresh()
         }
-        termination = TerminationSignal {
-            NookBarLog.app.notice("Received SIGTERM; quitting")
+        // HIDE-16: SIGTERM (`make kill`), SIGHUP and SIGINT quit the normal way, which removes NookBar's items.
+        termination = TerminationSignal { signal in
+            let signalName = TerminationSignal.name(of: signal)
+            NookBarLog.app.notice("Received \(signalName, privacy: .public); quitting")
             NSApplication.shared.terminate(nil)
         }
         displayChanges = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { menuBar.note(.displaysChanged) }
+            MainActor.assumeIsolated {
+                menuBar.note(.displaysChanged)
+                zones.displaysChanged()
+            }
         }
-        // The first scan follows the version handshake, off the launch path (PERF-04).
-        Task {
+        // NookBar's items are placed one after another, then the version handshake, then the first scan, which so reads
+        // the bar with every zone shown; all of it off the launch path (PERF-04). The zones wait through `pause`, so that
+        // they come back to the main actor after each wait (2026-11-08: an injected sleep returned off it and AppKit
+        // crashed).
+        Task { @MainActor in
+            await zones.start()
+            NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
             await logScannerVersion()
             menuBar.note(.launch)
         }
@@ -205,7 +298,7 @@ final class NookBarRuntime {
             Self.logRedactionCheck()
             // `make smoke`: Restart Now, as Settings › General › Language offers it, once launching has finished.
             if UserDefaults.standard.bool(forKey: "NookBarRestartAfterLaunch") {
-                Task { language.restartNow() }
+                Task { @MainActor in language.restartNow() }
             }
         #endif
     }
@@ -214,11 +307,30 @@ final class NookBarRuntime {
         settings.show()
     }
 
+    /// Quitting (HIDE-16): the zones the user chose are kept, `session.lock` goes, and NookBar's five items leave the
+    /// menu bar, so no item stays out of view because of NookBar.
     func stop() {
+        zones.saveState()
         settingsFile.flush()
         session.end()
+        zones.removeAll()
         statusItem.remove()
-        NookBarLog.app.notice("Removed the status item; quitting")
+        NookBarLog.app.notice("Removed NookBar's 5 status items; quitting")
+    }
+
+    /// Whether the pointer is on the menu bar of the display it is on (HIDE-04).
+    private static func pointerInMenuBar() -> Bool {
+        let pointer = NSEvent.mouseLocation
+        let displays = NSScreen.screens.map { screen in
+            DisplayMetrics(
+                frame: ScreenRect(
+                    x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: screen.frame.height),
+                visibleFrame: ScreenRect(
+                    x: screen.visibleFrame.minX, y: screen.visibleFrame.minY, width: screen.visibleFrame.width,
+                    height: screen.visibleFrame.height),
+                safeAreaTop: screen.safeAreaInsets.top)
+        }
+        return MenuBarGeometry.menuBarContains(x: pointer.x, y: pointer.y, displays: displays)
     }
 
     #if DEBUG
@@ -305,12 +417,14 @@ private final class DiagnosticsSource {
     private let permissions: PermissionsModel
     private let loginItem: LoginItemModel
     private let menuBar: MenuBarModel
+    private let zones: ZonesController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
-        permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel
+        permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController
     ) {
+        self.zones = zones
         self.store = store
         self.settingsFile = settingsFile
         self.language = language
@@ -345,7 +459,8 @@ private final class DiagnosticsSource {
             loginItem: loginItem.status,
             menuBar: MenuBarDiagnostics(
                 reading: menuBar.reading, decision: menuBar.decision,
-                scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust)
+                scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust),
+            zones: zones.diagnostics
         )
     }
 }

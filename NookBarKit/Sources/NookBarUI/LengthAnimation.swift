@@ -1,0 +1,150 @@
+import AppKit
+import NookBarCore
+import QuartzCore
+
+/// Calls back once per refresh of the main display, with the time in seconds, until stopped (HIDE-27).
+@MainActor
+public protocol FrameTicker: AnyObject {
+    func start(_ frame: @escaping @MainActor (Double) -> Void)
+    func stop()
+}
+
+/// The main display's display link: 60 to 120 frames per second on this Mac's displays. A display link ticks only
+/// while its display refreshes, and an idle display may not refresh again after a first step that changed nothing on
+/// it, so a 30 Hz timer on the main queue steps in whenever the link has been quiet for that long (R11.d).
+public final class DisplayLinkTicker: NSObject, FrameTicker {
+    private static let fallbackInterval = 1.0 / 30
+    private var link: CADisplayLink?
+    private var timer: (any DispatchSourceTimer)?
+    private var frame: (@MainActor (Double) -> Void)?
+    /// The last time handed on, so that the times only grow, whichever source gives them.
+    private var lastTime = 0.0
+    /// When a time was last handed on, on the same clock.
+    private var lastDelivery = 0.0
+    private let screen: () -> NSScreen?
+
+    /// `screen` gives the display whose refreshes pace the steps: the main one, unless a test has none.
+    public init(screen: @escaping () -> NSScreen? = { NSScreen.main }) {
+        self.screen = screen
+    }
+
+    public func start(_ frame: @escaping @MainActor (Double) -> Void) {
+        stop()
+        self.frame = frame
+        lastTime = 0
+        lastDelivery = CACurrentMediaTime()
+        if let screen = screen() {
+            let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(
+            deadline: .now() + Self.fallbackInterval, repeating: Self.fallbackInterval, leeway: .milliseconds(5))
+        timer.setEventHandler { [weak self] in
+            // The handler runs on the main queue, which the timer was made with.
+            MainActor.assumeIsolated {
+                self?.fallback()
+            }
+        }
+        timer.resume()
+        self.timer = timer
+    }
+
+    public func stop() {
+        link?.invalidate()
+        link = nil
+        timer?.cancel()
+        timer = nil
+        frame = nil
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        deliver(link.timestamp)
+    }
+
+    private func fallback() {
+        let now = CACurrentMediaTime()
+        guard now - lastDelivery >= Self.fallbackInterval * 0.9 else { return }
+        deliver(now)
+    }
+
+    private func deliver(_ time: Double) {
+        guard time > lastTime else { return }
+        lastTime = time
+        lastDelivery = CACurrentMediaTime()
+        frame?(time)
+    }
+}
+
+/// Moves items' lengths along the dividers' spring, one step per display frame (HIDE-27, R11): from where each length
+/// is to its target in `SpringCurve.dividerDuration`, then exactly to the target. A second change replaces the first,
+/// starting from the lengths it reached; with Reduce Motion on, the lengths are set in one step.
+public final class LengthAnimation {
+    private let ticker: any FrameTicker
+    private let reduceMotion: () -> Bool
+
+    public init(ticker: any FrameTicker, reduceMotion: @escaping () -> Bool) {
+        self.ticker = ticker
+        self.reduceMotion = reduceMotion
+    }
+
+    /// Whether a change is under way.
+    public private(set) var isRunning = false
+
+    private var changes: [(item: any StatusItemHosting, from: Double, to: Double)] = []
+    private var start: Double?
+    private var completion: (() -> Void)?
+
+    /// Moves each item to its length, then calls `completion` once; a change it replaces never calls its own.
+    public func run(_ changes: [(item: any StatusItemHosting, length: Double)], completion: @escaping () -> Void) {
+        ticker.stop()
+        self.completion = nil
+        if reduceMotion() {
+            isRunning = false
+            self.changes = []
+            for change in changes where change.item.length != change.length {
+                change.item.length = change.length
+            }
+            completion()
+            return
+        }
+        self.changes = changes.map { (item: $0.item, from: $0.item.length, to: $0.length) }
+        start = nil
+        self.completion = completion
+        isRunning = true
+        ticker.start { [weak self] time in
+            self?.frame(at: time)
+        }
+    }
+
+    /// The first frame marks the start; each later one sets the lengths along the curve, and the frame at or after
+    /// `SpringCurve.dividerDuration` sets them exactly.
+    private func frame(at time: Double) {
+        guard let start else {
+            start = time
+            return
+        }
+        let elapsed = time - start
+        guard elapsed < SpringCurve.dividerDuration else {
+            for change in changes {
+                change.item.length = change.to
+            }
+            finish()
+            return
+        }
+        let progress = SpringCurve.dividers.progress(at: elapsed)
+        for change in changes {
+            change.item.length = change.from + (change.to - change.from) * progress
+        }
+    }
+
+    private func finish() {
+        ticker.stop()
+        isRunning = false
+        changes = []
+        let completion = completion
+        self.completion = nil
+        completion?()
+    }
+}

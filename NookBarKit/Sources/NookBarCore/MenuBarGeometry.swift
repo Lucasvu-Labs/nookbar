@@ -49,6 +49,20 @@ public enum MenuBarGeometry {
         display.frame.maxY - barHeight(of: display) - panelGap
     }
 
+    /// The least height NookBar counts as the menu bar, so that a bar macOS hides until the pointer comes still counts.
+    public static let leastBarHeight = 24.0
+
+    /// Whether the point at `x`, `y` (screen points, y growing upwards) is on the menu bar of the display it is on: in
+    /// the top `barHeight` of that display, at least `leastBarHeight` (HIDE-04).
+    public static func menuBarContains(x: Double, y: Double, displays: [DisplayMetrics]) -> Bool {
+        guard
+            let display = displays.first(where: {
+                x >= $0.frame.minX && x < $0.frame.maxX && y >= $0.frame.minY && y <= $0.frame.maxY
+            })
+        else { return false }
+        return y >= display.frame.maxY - max(barHeight(of: display), leastBarHeight)
+    }
+
     /// `panel` moved and narrowed as little as needed to stay `panelMargin` inside `display`.
     public static func place(_ panel: ScreenRect, in display: ScreenRect) -> ScreenRect {
         func clamp(_ value: Double, from low: Double, to high: Double) -> Double {
@@ -70,12 +84,79 @@ public enum DividerLength {
     /// The longest divider that still pushed the items on its left on macOS 27.2: macOS drops a longer one and the
     /// items come back (S0, G1, on a 2560 pt display).
     public static let maximum = 1200.0
+    /// The width of the display S0 measured `maximum` on.
+    public static let measuredWidth = 2560.0
     /// A divider's length while its zone shows.
     public static let shown = 1.0
+    /// A divider's length while its zone shows with its line (HIDE-10).
+    public static let lined = 9.0
+    /// The share of the ceiling a collapsed zone starts at, and the share each lowering keeps (R3).
+    public static let share = 0.9
+    /// How many times a session lowers the length for one width of main display before it stops collapsing (R3).
+    public static let maximumLowerings = 5
 
     /// `requested`, but never longer than `maximum`; a length that is not a positive number becomes `shown`.
     public static func limited(_ requested: Double) -> Double {
         guard requested.isFinite, requested > 0 else { return requested == .infinity ? maximum : shown }
         return min(requested, maximum)
+    }
+
+    /// The longest length NookBar sets on a main display `width` points wide: `maximum` scaled to the width, and never
+    /// more than `maximum`. A width that is not a positive number counts as `measuredWidth`.
+    public static func ceiling(forWidth width: Double) -> Double {
+        let width = width.isFinite && width > 0 ? width : measuredWidth
+        return min(maximum, maximum * width / measuredWidth)
+    }
+
+    /// The length a collapsed zone starts at on a main display `width` points wide: `share` of the ceiling, rounded
+    /// down.
+    public static func starting(forWidth width: Double) -> Double {
+        (ceiling(forWidth: width) * share).rounded(.down)
+    }
+
+    /// `length` after one lowering: `share` of it, rounded down.
+    public static func lowered(_ length: Double) -> Double {
+        (length * share).rounded(.down)
+    }
+}
+
+/// The length NookBar collapses its zones with on each width of main display, this session only (R3): it starts at
+/// `DividerLength.starting(forWidth:)` and drops to `DividerLength.lowered(_:)` each time AppKit shows a long item
+/// dropped, at most `DividerLength.maximumLowerings` times.
+public struct CollapsedLength: Equatable, Sendable {
+    private var lowerings: [Double: Int] = [:]
+    private var exhausted: Set<Double> = []
+
+    public init() {}
+
+    /// The length to collapse with on a main display `width` points wide.
+    public func length(forWidth width: Double) -> Double {
+        var length = DividerLength.starting(forWidth: width)
+        for _ in 0..<(lowerings[Self.key(width)] ?? 0) {
+            length = DividerLength.lowered(length)
+        }
+        return length
+    }
+
+    /// Whether the lowerings for `width` have run out, so that NookBar stops collapsing on it.
+    public func isExhausted(forWidth width: Double) -> Bool {
+        exhausted.contains(Self.key(width))
+    }
+
+    /// Lowers the length for `width` after AppKit showed an item dropped; false when the lowerings had run out.
+    public mutating func noteDropped(forWidth width: Double) -> Bool {
+        let key = Self.key(width)
+        let done = lowerings[key] ?? 0
+        guard done < DividerLength.maximumLowerings else {
+            exhausted.insert(key)
+            return false
+        }
+        lowerings[key] = done + 1
+        return true
+    }
+
+    /// Widths keyed to whole points, a width that is not a positive number as `measuredWidth`.
+    private static func key(_ width: Double) -> Double {
+        width.isFinite && width > 0 ? width.rounded() : DividerLength.measuredWidth
     }
 }

@@ -28,6 +28,9 @@ struct DiagnosticsReportTests {
                 "NookBarScanner Accessibility: no answer yet",
                 "Menu bar: not read yet",
                 "Layout: not decided yet",
+                "Zones: not set up yet",
+                "Hiding: icon nookbar, divider lines on, collapse automatically on after 5 s",
+                "Layout unsettled: no",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -78,7 +81,7 @@ struct DiagnosticsReportTests {
         #expect(lines.contains("NookBarScanner Accessibility: trusted"))
         #expect(
             lines.contains(
-                "Menu bar: 11 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 1 NookBar's; outcomes: read 9, no-extras-bar 2; scanner trusted"
+                "Menu bar: 13 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 3 NookBar's; zones: 0 always hidden, 0 hidden, 10 visible; outcomes: read 9, no-extras-bar 2; scanner trusted"
             ))
         #expect(lines.contains("Layout: hold: unsettled"))
         reading.menuBar.scannerAnswering = false
@@ -89,6 +92,24 @@ struct DiagnosticsReportTests {
         #expect(stale.contains("; stale: NookBarScanner is not answering"))
         #expect(stale.contains("Layout: not decided while NookBarScanner is not answering"))
         #expect(!stale.contains("Layout: record"))
+    }
+
+    @Test(
+        "the zones, their collapsed length, the hiding settings and an unsettled layout read as case names and numbers")
+    func zones() {
+        var zoned = facts
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        zoned.zones = ZoneDiagnostics(visibility: hiddenShown, collapsedLength: 1080, mainDisplayWidth: 2560)
+        zoned.settings.menuBar = MenuBarSettings(
+            iconStyle: .chevron, dividerLines: false, autoCollapse: false, autoCollapseDelay: 12)
+        zoned.settings.layoutUnsettled = true
+        let lines = DiagnosticsReport.text(zoned).split(separator: "\n").map(String.init)
+        #expect(
+            lines.contains(
+                "Zones: hidden shown, always hidden collapsed; collapsed length 1080 pt on a 2560 pt main display"))
+        #expect(lines.contains("Hiding: icon chevron, divider lines off, collapse automatically off after 12 s"))
+        #expect(lines.contains("Layout unsettled: yes"))
     }
 
     @Test("the menu bar lines hold no title or bundle of another app", .tags(.negative))

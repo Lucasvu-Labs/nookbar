@@ -5,8 +5,8 @@ import Observation
 /// One row of Settings › Menu Bar: an item of the last reading, left to right (R8).
 public struct MenuBarRow: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        /// NookBar's own icon.
-        case nookBar
+        /// One of NookBar's own items: its icon, a divider or an extension; nil for another of its items.
+        case nookBar(ControlItem?)
         /// Named by its app's bundle, and its identifier, description or title when the app has several items.
         case named
         /// One of macOS's own items, which MenuBarAgent hosts.
@@ -19,11 +19,14 @@ public struct MenuBarRow: Equatable, Sendable {
     /// The item's own name, when its app lists several.
     public var itemName: String?
     public var kind: Kind
+    /// macOS does not let the item move (HIDE-12).
+    public var locked: Bool
 
-    public init(appName: String, itemName: String?, kind: Kind) {
+    public init(appName: String, itemName: String?, kind: Kind, locked: Bool = false) {
         self.appName = appName
         self.itemName = itemName
         self.kind = kind
+        self.locked = locked
     }
 }
 
@@ -57,6 +60,15 @@ public final class MenuBarModel {
     @ObservationIgnored public var onNotAnswering: ((ScanTrigger, any Error) -> Void)?
     /// Called once when NookBar stops scanning on its own after 3 failed scans (SCAN-05).
     @ObservationIgnored public var onPause: (() -> Void)?
+    /// Called once after the launch is noted, when the first scan that began after it ends, with a reply or a
+    /// failure, whatever trigger it carries, or when scanning pauses first: the launch's scan can wait behind another
+    /// and be replaced by Read Again, a display change or an app opening (HIDE-17, R8).
+    @ObservationIgnored public var onLaunchScanEnded: (() -> Void)?
+    /// Where the launch's scan is: not noted yet, waiting, read by a scan that began after it, or ended.
+    private enum LaunchScan {
+        case notNoted, noted, running, ended
+    }
+    @ObservationIgnored private var launchScan = LaunchScan.notNoted
 
     @ObservationIgnored private let scanner: any ScannerConnecting
     @ObservationIgnored private let apps: any RunningAppsListing
@@ -65,6 +77,10 @@ public final class MenuBarModel {
     @ObservationIgnored private let now: () -> ContinuousClock.Instant
     @ObservationIgnored private let date: () -> Date
     @ObservationIgnored private let sleep: (Duration) async throws -> Void
+    /// Whether recording layouts is paused: after an unclean session, until slice 5 sees the bar match (HIDE-22).
+    @ObservationIgnored private let recordingPaused: () -> Bool
+    /// Whether every zone shows and none is changing, as `ZonesController` knows it (HIDE-31).
+    @ObservationIgnored private let zonesShown: () -> Bool
     @ObservationIgnored private var schedule = ScanSchedule()
     /// The wait for the next due scan: the end of an app window, or a settle scan.
     @ObservationIgnored private var wake: Task<Void, Never>?
@@ -76,8 +92,12 @@ public final class MenuBarModel {
         permissions: PermissionsModel,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         date: @escaping () -> Date = { Date() },
-        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        recordingPaused: @escaping () -> Bool = { false },
+        zonesShown: @escaping () -> Bool = { true }
     ) {
+        self.recordingPaused = recordingPaused
+        self.zonesShown = zonesShown
         self.scanner = scanner
         self.apps = apps
         self.windows = windows
@@ -102,9 +122,12 @@ public final class MenuBarModel {
         guard let shown else { return [] }
         return zip(shown.items, shown.identities).map { item, identity in
             switch identity {
-            case .own: MenuBarRow(appName: item.appName, itemName: nil, kind: .nookBar)
-            case .stable(let key): MenuBarRow(appName: item.appName, itemName: key.name, kind: .named)
-            case .system: MenuBarRow(appName: item.appName, itemName: nil, kind: .system)
+            case .own:
+                MenuBarRow(appName: item.appName, itemName: nil, kind: .nookBar(ControlItem(identity)))
+            case .stable(let key):
+                MenuBarRow(
+                    appName: item.appName, itemName: key.name, kind: .named, locked: LockedItems.isLocked(identity))
+            case .system: MenuBarRow(appName: item.appName, itemName: nil, kind: .system, locked: true)
             case .temporary: MenuBarRow(appName: item.appName, itemName: nil, kind: .unnamed)
             }
         }
@@ -112,6 +135,9 @@ public final class MenuBarModel {
 
     /// Takes an event; a scan starts now, after the 500 ms app window, or after the scan in flight.
     public func note(_ event: ScanSchedule.Event) {
+        if event == .launch, launchScan == .notNoted {
+            launchScan = .noted
+        }
         if let trigger = schedule.note(event, at: now()) {
             start(trigger)
         }
@@ -121,11 +147,16 @@ public final class MenuBarModel {
     /// Asks NookBarScanner to read the apps that run now, without waiting on the main actor, so that NookBar's own
     /// Accessibility answers the scanner meanwhile.
     private func start(_ trigger: ScanTrigger) {
+        if launchScan == .noted {
+            launchScan = .running
+        }
         if scannerState == .notAsked {
             scannerState = .reading
         }
         let targets = apps.scanTargets()
         let scanner = scanner
+        // A reading holds every item only if every zone showed both when it began and when it ended (HIDE-31).
+        let shownAtStart = zonesShown()
         Task { [weak self] in
             let result: Result<MenuBarScan, any Error>
             do {
@@ -135,20 +166,22 @@ public final class MenuBarModel {
             }
             // A task closure that only captures `self` weakly can come back from an await off the main actor (slice 3,
             // T7), so the result goes to the main actor explicitly.
-            await MainActor.run { self?.finish(trigger, result) }
+            await MainActor.run { self?.finish(trigger, result, zonesShownAtStart: shownAtStart) }
         }
     }
 
-    private func finish(_ trigger: ScanTrigger, _ result: Result<MenuBarScan, any Error>) {
+    private func finish(_ trigger: ScanTrigger, _ result: Result<MenuBarScan, any Error>, zonesShownAtStart: Bool) {
         let finish: ScanSchedule.Finish
         switch result {
         case .success(let scan):
-            let reading = MenuBarReading(scan: scan, readAt: now(), readDate: date())
+            let reading = MenuBarReading(
+                scan: scan, readAt: now(), readDate: date(), zonesShown: zonesShownAtStart && zonesShown())
             permissions.noteScanner(trusted: scan.trusted)
             finish = schedule.finished(.reply(reading), at: reading.readAt)
             let onScreen = windows.mainMenuBarOnScreen
             let decision = reading.decision(
-                itemSetChangedAt: schedule.itemSetChangedAt ?? reading.readAt, mainMenuBarOnScreen: onScreen)
+                itemSetChangedAt: schedule.itemSetChangedAt ?? reading.readAt, mainMenuBarOnScreen: onScreen,
+                recordingPaused: recordingPaused())
             self.reading = reading
             if reading.isComplete {
                 lastComplete = reading
@@ -169,6 +202,11 @@ public final class MenuBarModel {
             if finish.beganPause {
                 onPause?()
             }
+        }
+        // The scan that ended began after the launch was noted, or a pause dropped the launch's scan that waited.
+        if launchScan == .running || (launchScan == .noted && finish.beganPause) {
+            launchScan = .ended
+            onLaunchScanEnded?()
         }
         if let next = finish.next {
             start(next)

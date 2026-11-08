@@ -109,14 +109,18 @@ public enum PlanRefusal: Error, Equatable, Sendable {
     case controlsMissing
     /// The always-hidden divider is right of the hidden divider, or the icon is left of the hidden divider.
     case controlsOutOfOrder
+    /// The reading was taken while a zone was collapsed or changing, so that zone's items are out of it (HIDE-31).
+    case zonesCollapsed
 }
 
 /// The fewest drags from the bar as it is to an arrangement (HIDE-32, PROF-07).
 public enum ArrangementPlanner {
     /// The arrangement the bar shows now, from its identities left to right: items left of the always-hidden divider
-    /// are always hidden, items between the dividers hidden, the rest visible. System items are left out.
-    public static func read(_ current: [ItemIdentity]) -> Result<Arrangement, PlanRefusal> {
-        bar(from: current).map { bar in
+    /// are always hidden, items between the dividers hidden, the rest visible. System items are left out. `zonesShown`
+    /// is the reading's own (`MenuBarReading.zonesShown`), with no default, so that no caller forgets it: a reading
+    /// taken while a zone was collapsed is refused with `zonesCollapsed`.
+    public static func read(_ current: [ItemIdentity], zonesShown: Bool) -> Result<Arrangement, PlanRefusal> {
+        bar(from: current, zonesShown: zonesShown).map { bar in
             var lists: [Zone: [ItemKey]] = [:]
             for case .item(let key) in bar.slots {
                 if let zone = bar.zones[key] {
@@ -132,8 +136,10 @@ public enum ArrangementPlanner {
     /// dropped right of its new left neighbour, in target order. Order counts only inside Visible: an item entering
     /// Hidden or Always hidden goes first in it, and items already there keep their order. NookBar's own items and
     /// system items never move.
-    public static func moves(from current: [ItemIdentity], to target: Arrangement) -> Result<[ItemMove], PlanRefusal> {
-        bar(from: current).map { bar in
+    public static func moves(
+        from current: [ItemIdentity], to target: Arrangement, zonesShown: Bool
+    ) -> Result<[ItemMove], PlanRefusal> {
+        bar(from: current, zonesShown: zonesShown).map { bar in
             // Items the target does not name stay where they are, out of the plan.
             let slots = bar.slots.filter { slot in
                 guard case .item(let key) = slot else { return true }
@@ -182,13 +188,21 @@ public enum ArrangementPlanner {
         var hasIcon: Bool
     }
 
-    private static func bar(from current: [ItemIdentity]) -> Result<Bar, PlanRefusal> {
+    private static func bar(from current: [ItemIdentity], zonesShown: Bool) -> Result<Bar, PlanRefusal> {
+        guard zonesShown else { return .failure(.zonesCollapsed) }
         var slots: [Slot] = []
         for identity in current {
             switch identity {
             case .temporary: return .failure(.temporaryItems)
-            case .stable(let key): slots.append(.item(key))
-            case .own: ControlItem(identity).map { slots.append(.control($0)) }
+            case .stable(let key):
+                // macOS does not let a locked item move, so the plan leaves it where it is (HIDE-12).
+                if !LockedItems.isLocked(identity) {
+                    slots.append(.item(key))
+                }
+            case .own:
+                // An extension sits against its divider and never moves; the dividers mark the zones.
+                guard let control = ControlItem(identity), !control.isExtension else { continue }
+                slots.append(.control(control))
             case .system: continue
             }
         }

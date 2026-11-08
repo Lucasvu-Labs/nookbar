@@ -16,18 +16,21 @@ struct ScanScheduleTests {
         t.advanced(by: .milliseconds(Int(seconds * 1000)))
     }
 
-    /// A reading taken at `instant`: NookBar's icon, and one app with one item per title.
+    /// A reading taken at `instant`: NookBar's dividers and icon, and one app with one item per title.
     private func reading(
         at instant: ContinuousClock.Instant, titles: [String] = ["A"], trusted: Bool = true,
         outcome: ScanOutcome = .read
     ) -> ScanSchedule.Result {
         let nookBar = ScanTarget(processIdentifier: 3, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar")
         let target = ScanTarget(processIdentifier: 7, bundleIdentifier: "com.example.stats", name: "Stats")
-        let icon = ScannedItem(
-            reading: ItemReading(
-                bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: ControlItem.icon.identifier,
-                frame: ScreenRect(x: 1000, y: 0, width: 24, height: 24)),
-            appName: "NookBar")
+        let own = [(ControlItem.alwaysHiddenDivider, 940.0), (.hiddenDivider, 970), (.icon, 1000)].map {
+            control, x in
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: control.identifier,
+                    frame: ScreenRect(x: x, y: 0, width: 24, height: 24)),
+                appName: "NookBar")
+        }
         let items = titles.enumerated().map { index, title in
             ScannedItem(
                 reading: ItemReading(
@@ -38,7 +41,7 @@ struct ScanScheduleTests {
         let scan = MenuBarScan(
             trusted: trusted,
             apps: [AppScan(target: nookBar, outcome: .read), AppScan(target: target, outcome: outcome)],
-            items: [icon] + items)
+            items: own + items)
         return .reply(MenuBarReading(scan: scan, readAt: instant, readDate: Date()))
     }
 

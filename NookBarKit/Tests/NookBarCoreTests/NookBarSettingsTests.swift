@@ -50,7 +50,10 @@ struct NookBarSettingsTests {
                      "names": ["a", null], "settingsWindow": {"section": "about", "sidebarWidth": 220},
                      "welcome": {"done": false, "step": "about"},
                      "permissions": {"accessibility": {"asked": false, "seenGranted": false},
-                                     "screen-recording": {"asked": false, "seenGranted": false}}}
+                                     "screen-recording": {"asked": false, "seenGranted": false}},
+                     "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
+                                 "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true}},
+                     "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
     }
@@ -61,6 +64,57 @@ struct NookBarSettingsTests {
         #expect(settings.settingsWindow.section == .about)
         #expect(settings.welcome == WelcomeState(done: false, step: .about))
         #expect(settings.permissions == PermissionHistory())
+    }
+
+    @Test("the menu bar settings default to the logo, lines, auto-collapse after 5 s and every zone shown until a quit")
+    func menuBarDefaults() throws {
+        let settings = try decode(#"{"schemaVersion": 1, "settingsWindow": {"section": "about"}}"#)
+        #expect(settings.menuBar == MenuBarSettings())
+        #expect(settings.menuBar.iconStyle == .nookBar)
+        #expect(settings.menuBar.dividerLines)
+        #expect(settings.menuBar.autoCollapse)
+        #expect(settings.menuBar.autoCollapseDelay == 5)
+        #expect(settings.menuBar.zonesAtQuit == .allShown)
+        #expect(!settings.layoutUnsettled)
+    }
+
+    @Test("a hand-edited menu bar reads safely: delay 999 is 60, an unknown icon is the logo", .tags(.negative))
+    func menuBarHandEdited() throws {
+        let settings = try decode(
+            #"""
+            {"schemaVersion": 1, "layoutUnsettled": true, "menuBar": {"iconStyle": "bogus", "autoCollapseDelay": 999,
+            "dividerLines": false, "autoCollapse": false, "zonesAtQuit": {"hidden": true}, "pills": 3}}
+            """#)
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        #expect(settings.menuBar.iconStyle == .nookBar)
+        #expect(settings.menuBar.autoCollapseDelay == 60)
+        #expect(!settings.menuBar.dividerLines)
+        #expect(!settings.menuBar.autoCollapse)
+        #expect(settings.menuBar.zonesAtQuit == hiddenShown)
+        #expect(settings.menuBar.otherFields == ["pills": .integer(3)])
+        #expect(settings.layoutUnsettled)
+        let low = try decode(#"{"menuBar": {"autoCollapseDelay": 0}}"#)
+        #expect(low.menuBar.autoCollapseDelay == 1)
+    }
+
+    @Test("the menu bar settings and the unsettled layout are written and read back")
+    func menuBarRoundTrip() throws {
+        var settings = NookBarSettings.defaults
+        settings.menuBar.iconStyle = .chevron
+        settings.menuBar.dividerLines = false
+        settings.menuBar.autoCollapseDelay = 12
+        settings.menuBar.zonesAtQuit = .allShown
+        settings.layoutUnsettled = true
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect(
+            written["menuBar"] as? NSDictionary == [
+                "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
+                "zonesAtQuit": ["hidden": true, "alwaysHidden": true],
+            ])
+        #expect(written["layoutUnsettled"] as? Bool == true)
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
     }
 
     @Test("the welcome and the permission history are written and read back")

@@ -23,7 +23,8 @@ struct MenuBarReadingTests {
     }
 
     /// The reading of this Mac on 2026-11-07, listed in the scanner's order, not left to right: seven apps with one
-    /// item each, three unnamed MenuBarAgent items and NookBar's icon, with the identifier slice 3 sets on it.
+    /// item each, three unnamed MenuBarAgent items and NookBar's icon, with the identifier slice 3 sets on it, and the
+    /// two dividers slice 4 adds left of it, with every zone shown.
     static let thisMac = MenuBarScan(
         trusted: true,
         apps: [
@@ -49,39 +50,115 @@ struct MenuBarReadingTests {
             item(
                 "com.lucasvu-labs.nookbar", x: 2006, identifier: "com.lucasvu-labs.nookbar.icon", description: "NookBar"
             ),
+            item("com.lucasvu-labs.nookbar", x: 1970, identifier: "com.lucasvu-labs.nookbar.always-hidden-divider"),
+            item("com.lucasvu-labs.nookbar", x: 1988, identifier: "com.lucasvu-labs.nookbar.hidden-divider"),
         ],
         duration: .milliseconds(40))
 
-    private func reading(_ scan: MenuBarScan) -> MenuBarReading {
-        MenuBarReading(scan: scan, readAt: now, readDate: Date(timeIntervalSince1970: 1_800_000_000))
+    private func reading(_ scan: MenuBarScan, zonesShown: Bool = true) -> MenuBarReading {
+        MenuBarReading(
+            scan: scan, readAt: now, readDate: Date(timeIntervalSince1970: 1_800_000_000), zonesShown: zonesShown)
     }
 
-    @Test("this Mac's reading: 7 named, 3 system items and NookBar's icon, left to right by their frames")
+    @Test("this Mac's reading: 7 named, 3 system items and NookBar's three items, left to right by their frames")
     func thisMacReading() throws {
         let reading = reading(Self.thisMac)
-        #expect(reading.counts == ItemCounts(stable: 7, system: 3, temporary: 0, own: 1))
+        #expect(reading.counts == ItemCounts(stable: 7, system: 3, temporary: 0, own: 3))
         #expect(
-            reading.items.map(\.reading.frame.x) == [2006, 2036, 2070, 2106, 2149, 2181, 2221, 2317, 2351, 2395, 2437])
-        try #require(reading.identities.count == 11)
-        #expect(reading.identities.first == .own("com.lucasvu-labs.nookbar.icon"))
-        #expect(reading.identities[1].stableKey?.text == "vn.io.lucasvu.switchboard")
-        #expect(reading.identities[4] == .system(position: 4))
+            reading.items.map(\.reading.frame.x) == [
+                1970, 1988, 2006, 2036, 2070, 2106, 2149, 2181, 2221, 2317, 2351, 2395, 2437,
+            ])
+        try #require(reading.identities.count == 13)
+        #expect(reading.identities.first == .own("com.lucasvu-labs.nookbar.always-hidden-divider"))
+        #expect(reading.identities[2] == .own("com.lucasvu-labs.nookbar.icon"))
+        #expect(reading.identities[3].stableKey?.text == "vn.io.lucasvu.switchboard")
+        #expect(reading.identities[6] == .system(position: 6))
         #expect(reading.ownItemsFound)
+        #expect(!reading.zonesCollapsed)
+        #expect(reading.zoneCounts == ZoneCounts(alwaysHidden: 0, hidden: 0, visible: 10))
         #expect(reading.isComplete)
         #expect(reading.apps(.read) == 9)
         #expect(reading.apps(.noExtrasBar) == 2)
     }
 
     @Test("NookBar's own item without its identifier is not NookBar's, so the decision holds", .tags(.negative))
-    func ownItemWithoutIdentifier() {
+    func ownItemWithoutIdentifier() throws {
         var scan = Self.thisMac
         scan.items[10] = Self.item("com.lucasvu-labs.nookbar", x: 2006, description: "NookBar")
         let reading = reading(scan)
         #expect(!reading.ownItemsFound)
-        #expect(reading.identities.first?.stableKey?.text == "com.lucasvu-labs.nookbar")
+        try #require(reading.identities.count == 13)
+        #expect(reading.identities[2].stableKey?.text == "com.lucasvu-labs.nookbar")
         #expect(
             reading.decision(itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true)
                 == .hold([.ownItemsMissing]))
+    }
+
+    @Test("a reading without NookBar's dividers has not found NookBar's items, so the decision holds", .tags(.negative))
+    func dividersMissing() {
+        var scan = Self.thisMac
+        scan.items.removeLast(2)
+        let reading = reading(scan)
+        #expect(!reading.ownItemsFound)
+        #expect(reading.zoneCounts == nil)
+        #expect(
+            reading.decision(itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true)
+                == .hold([.ownItemsMissing]))
+    }
+
+    @Test("items count in the zone their place between NookBar's dividers gives, system and unnamed items included")
+    func zoneCounts() {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [AppScan(target: Self.target(nookBar, 1), outcome: .read)],
+            items: [
+                Self.item("com.example.x", x: 100),
+                Self.item(nookBar, x: 200, identifier: "\(nookBar).always-hidden-divider"),
+                Self.item("com.example.y", x: 300), Self.item("com.example.y", x: 320),
+                Self.item(nookBar, x: 400, identifier: "\(nookBar).hidden-divider"),
+                Self.item(nookBar, x: 500, identifier: "\(nookBar).icon"), Self.item("com.example.z", x: 600),
+                Self.item(Self.agent, x: 700),
+            ])
+        let reading = reading(scan)
+        #expect(reading.zoneCounts == ZoneCounts(alwaysHidden: 1, hidden: 2, visible: 2))
+        #expect(reading.summary.contains("; zones: 1 always hidden, 2 hidden, 2 visible;"))
+    }
+
+    @Test("the extensions, always on, are NookBar's items and leave the zones counted while every zone shows")
+    func extensionsListed() {
+        var scan = Self.thisMac
+        scan.items.append(
+            Self.item("com.lucasvu-labs.nookbar", x: 1996, identifier: "com.lucasvu-labs.nookbar.hidden-extension"))
+        scan.items.append(
+            Self.item(
+                "com.lucasvu-labs.nookbar", x: 1979, identifier: "com.lucasvu-labs.nookbar.always-hidden-extension"))
+        let reading = reading(scan)
+        #expect(!reading.zonesCollapsed)
+        #expect(reading.counts.own == 5)
+        #expect(reading.zoneCounts == ZoneCounts(alwaysHidden: 0, hidden: 0, visible: 10))
+        #expect(
+            reading.decision(itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true)
+                == .record)
+    }
+
+    @Test("a reading taken while a zone was collapsed or changing holds and counts no zone", .tags(.negative))
+    func collapsedReading() {
+        let reading = reading(Self.thisMac, zonesShown: false)
+        #expect(reading.zonesCollapsed)
+        #expect(reading.zoneCounts == nil)
+        #expect(
+            reading.decision(itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true)
+                == .hold([.zonesCollapsed]))
+        #expect(reading.summary.contains("; zones: unknown;"))
+    }
+
+    @Test("a layout marked unsettled after an unclean session pauses recording", .tags(.negative))
+    func recordingPaused() {
+        #expect(
+            reading(Self.thisMac).decision(
+                itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true, recordingPaused: true)
+                == .hold([.recordingPaused]))
     }
 
     @Test("an app that timed out leaves the reading incomplete, so the decision holds", .tags(.negative))
@@ -137,7 +214,7 @@ struct MenuBarReadingTests {
     func summary() {
         #expect(
             reading(Self.thisMac).summary
-                == "11 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 1 NookBar's; outcomes: read 9, no-extras-bar 2; scanner trusted"
+                == "13 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 3 NookBar's; zones: 0 always hidden, 0 hidden, 10 visible; outcomes: read 9, no-extras-bar 2; scanner trusted"
         )
     }
 
@@ -145,7 +222,7 @@ struct MenuBarReadingTests {
     func logLine() {
         #expect(
             reading(Self.thisMac).logLine(trigger: .launch, mainMenuBarOnScreen: true, decision: .hold([.unsettled]))
-                == "Scan launch: 11 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 1 NookBar's; outcomes: read 9, no-extras-bar 2; scanner trusted; main menu bar on screen; layout hold: unsettled"
+                == "Scan launch: 13 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 3 NookBar's; zones: 0 always hidden, 0 hidden, 10 visible; outcomes: read 9, no-extras-bar 2; scanner trusted; main menu bar on screen; layout hold: unsettled"
         )
         #expect(
             reading(Self.thisMac).logLine(trigger: .settle, mainMenuBarOnScreen: false, decision: .record).hasSuffix(
@@ -165,7 +242,7 @@ struct MenuBarReadingTests {
         let summary = reading(scan).summary
         #expect(
             summary
-                == "1 item from 1 of 2 apps in 612 ms, partial; 1 of 1 named, 0 system, 0 by position, 0 NookBar's; outcomes: read 1, timed-out 1; 2 elements dropped; scanner not trusted"
+                == "1 item from 1 of 2 apps in 612 ms, partial; 1 of 1 named, 0 system, 0 by position, 0 NookBar's; zones: unknown; outcomes: read 1, timed-out 1; 2 elements dropped; scanner not trusted"
         )
         #expect(!summary.contains("Slack"))
         #expect(!summary.contains("tinyspeck"))

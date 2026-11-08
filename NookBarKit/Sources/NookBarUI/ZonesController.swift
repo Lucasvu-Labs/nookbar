@@ -1,0 +1,660 @@
+import Foundation
+import NookBarCore
+import Observation
+
+/// What `ZonesController` tells the log (R1, R3, R8, R9), in case names and numbers only.
+public enum ZoneEvent: Equatable, Sendable {
+    /// NookBar's items once placed, with their x left to right.
+    case placed([ControlItem], xs: [Double])
+    /// AppKit had not placed an item 1 s after it was made.
+    case placingTimedOut(ControlItem)
+    case changed(ZoneVisibility, cause: ZonesController.Cause, length: Double, width: Double)
+    /// After a collapse: whether the right item of the hidden pair sits against the icon at `length`, and whether its
+    /// left item, with everything on its left, is out of view.
+    case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double)
+    /// macOS dropped `item`; the next length, or nil when the lowerings ran out.
+    case dropped(ControlItem, next: Double?)
+    case problem(ZonesController.Problem)
+    /// NookBar's items as AppKit showed them when NookBar found them out of order.
+    case seen([ControlItem: ControlFrame])
+    case iconWithoutRoom(Bool)
+    case keptShownAfterUncleanSession
+    case restored(ZoneVisibility)
+
+    /// The event for the log (DIAG-03): case names and numbers only, never a name, a title or a bundle.
+    public var logLine: String {
+        func zones(_ visibility: ZoneVisibility) -> String {
+            "hidden \(visibility.isShown(.hidden) ? "shown" : "collapsed"), always hidden "
+                + (visibility.isShown(.alwaysHidden) ? "shown" : "collapsed")
+        }
+        switch self {
+        case .placed(let order, let xs):
+            let places = zip(order, xs).map { "\($0.rawValue) at \(Int($1))" }
+            return "Placed NookBar's \(order.count) items: " + places.joined(separator: ", ")
+        case .placingTimedOut(let control):
+            return "AppKit had not placed NookBar's \(control.rawValue) 1 s after it was made"
+        case .changed(let visibility, let cause, let length, let width):
+            return "Zones: \(zones(visibility)) (\(cause.rawValue)); collapsed length \(Int(length)) pt on a "
+                + "\(Int(width)) pt main display"
+        case .collapsed(let againstIcon, let outOfView, let length):
+            return "Collapsed: the hidden pair's right item is \(againstIcon ? "" : "not ")against the icon at "
+                + "\(Int(length)) pt; its left item is \(outOfView ? "out of view" : "still drawn")"
+        case .dropped(let control, let next?):
+            return "macOS dropped NookBar's \(control.rawValue); collapsing with \(Int(next)) pt from now"
+        case .dropped(let control, nil):
+            return "macOS dropped NookBar's \(control.rawValue) after every lowering; every zone is shown"
+        case .problem(.outOfOrder):
+            return "Every zone is shown: NookBar's items are out of order"
+        case .problem(.missing(let control)):
+            return "Every zone is shown: NookBar's \(control.rawValue) is turned off"
+        case .problem(.lengthsExhausted):
+            return "Every zone is shown: macOS keeps dropping the dividers on this display"
+        case .problem(.notPlaced):
+            return "Every zone is shown: AppKit has not placed all of NookBar's items"
+        case .seen(let frames):
+            let items = ControlItem.allCases.map { control -> String in
+                guard let seen = frames[control] else { return "\(control.rawValue) not made" }
+                guard seen.visible else { return "\(control.rawValue) turned off" }
+                return "\(control.rawValue) at \(Int(seen.frame.minX)), \(Int(seen.frame.width)) pt, "
+                    + (seen.drawn ? "drawn" : "not drawn")
+            }
+            return "AppKit shows NookBar's items: " + items.joined(separator: "; ")
+        case .iconWithoutRoom(true):
+            return "The menu bar has no room for NookBar's icon"
+        case .iconWithoutRoom(false):
+            return "NookBar's icon has room again"
+        case .keptShownAfterUncleanSession:
+            return "Kept every zone shown: the previous session ended abnormally; the layout is marked unsettled"
+        case .restored(let visibility):
+            return "Restored the zones as saved: \(zones(visibility))"
+        }
+    }
+}
+
+/// NookBar's zones in the menu bar (HIDE-02, HIDE-04, HIDE-17, HIDE-23, HIDE-31): it makes the dividers and extensions
+/// one after another, sets their lengths for the zones that show, checks its own items through AppKit, lowers the
+/// length when macOS drops an item, stops hiding when its items are out of order, and keeps what Settings › Menu Bar
+/// shows. It needs no permission and reads nothing of another app.
+@Observable
+public final class ZonesController {
+    public enum Problem: Equatable, Sendable {
+        case outOfOrder
+        case missing(ControlItem)
+        /// macOS kept dropping the items after every lowering on this width of main display.
+        case lengthsExhausted
+        /// An item AppKit had not placed 1 s after it was made, or that a check finds unplaced again.
+        case notPlaced
+    }
+
+    public enum Cause: String, Sendable {
+        case click
+        case settings
+        case autoCollapse = "auto-collapse"
+        case restore
+        case safety
+    }
+
+    public private(set) var visibility = ZoneVisibility.atLaunch
+    public private(set) var problem: Problem?
+    /// The session before this launch ended abnormally, and the user has not collapsed a zone since (HIDE-17).
+    public private(set) var uncleanStart: Bool
+    public private(set) var iconWithoutRoom = false
+    public private(set) var hiddenMayShow = false
+    /// A display narrower than the main one, whose ceiling is below the length, may drop the dividers (R3).
+    public private(set) var narrowerDisplay = false
+    /// Whether every item has been made and placed.
+    public private(set) var isPlaced = false
+
+    /// Whether every zone shows and none is changing, so that a reading of the bar holds every item (HIDE-31).
+    public var everyZoneShown: Bool {
+        visibility == .allShown && !isChanging
+    }
+
+    /// What Settings › Menu Bar says about the zones, in the order it says it (R12).
+    public enum Notice: Equatable, Sendable {
+        case uncleanStart
+        case problem(Problem)
+        case iconWithoutRoom
+        case hiddenMayShow
+        case narrowerDisplay
+    }
+
+    /// The notices that apply now.
+    public var notices: [Notice] {
+        var notices: [Notice] = []
+        if uncleanStart {
+            notices.append(.uncleanStart)
+        }
+        if let problem {
+            notices.append(.problem(problem))
+        }
+        if iconWithoutRoom {
+            notices.append(.iconWithoutRoom)
+        }
+        if hiddenMayShow {
+            notices.append(.hiddenMayShow)
+        }
+        if narrowerDisplay {
+            notices.append(.narrowerDisplay)
+        }
+        return notices
+    }
+
+    // The hiding settings live in `settings.json` alone; these read and write it, and tell observers.
+
+    /// The icon's style (R10); the status item draws it.
+    public var iconStyle: IconStyle {
+        get {
+            access(keyPath: \.iconStyle)
+            return store.settings.menuBar.iconStyle
+        }
+        set {
+            guard newValue != store.settings.menuBar.iconStyle else { return }
+            withMutation(keyPath: \.iconStyle) {
+                updateSettings { $0.menuBar.iconStyle = newValue }
+            }
+            onIconStyleChange?(newValue)
+        }
+    }
+
+    /// Whether a shown zone's divider draws its line (R4).
+    public var dividerLines: Bool {
+        get {
+            access(keyPath: \.dividerLines)
+            return store.settings.menuBar.dividerLines
+        }
+        set {
+            guard newValue != store.settings.menuBar.dividerLines else { return }
+            withMutation(keyPath: \.dividerLines) {
+                updateSettings { $0.menuBar.dividerLines = newValue }
+            }
+            settingsChanged()
+        }
+    }
+
+    /// Whether a zone the user opened collapses on its own (R6).
+    public var autoCollapse: Bool {
+        get {
+            access(keyPath: \.autoCollapse)
+            return store.settings.menuBar.autoCollapse
+        }
+        set {
+            guard newValue != store.settings.menuBar.autoCollapse else { return }
+            withMutation(keyPath: \.autoCollapse) {
+                updateSettings { $0.menuBar.autoCollapse = newValue }
+            }
+            settingsChanged()
+        }
+    }
+
+    /// Seconds, kept within `AutoCollapse.delays`.
+    public var autoCollapseDelay: Int {
+        get {
+            access(keyPath: \.autoCollapseDelay)
+            return store.settings.menuBar.autoCollapseDelay
+        }
+        set {
+            let delay = AutoCollapse.clamped(newValue)
+            guard delay != store.settings.menuBar.autoCollapseDelay else { return }
+            withMutation(keyPath: \.autoCollapseDelay) {
+                updateSettings { $0.menuBar.autoCollapseDelay = delay }
+            }
+        }
+    }
+
+    /// Reads the settings again, as after Reset All Settings, and draws them.
+    public func reloadSettings() {
+        withMutation(keyPath: \.iconStyle) {}
+        withMutation(keyPath: \.dividerLines) {}
+        withMutation(keyPath: \.autoCollapse) {}
+        withMutation(keyPath: \.autoCollapseDelay) {}
+        onIconStyleChange?(iconStyle)
+        settingsChanged()
+    }
+
+    private func updateSettings(_ change: (inout NookBarSettings) -> Void) {
+        var settings = store.settings
+        change(&settings)
+        if settings != store.settings {
+            store.update(settings)
+        }
+    }
+
+    /// Called when the icon's style changes, so that the status item draws it.
+    @ObservationIgnored public var onIconStyleChange: ((IconStyle) -> Void)?
+
+    @ObservationIgnored public var onEvent: ((ZoneEvent) -> Void)?
+    /// Called whenever `visibility` changes, so that the icon can turn (HIDE-28).
+    @ObservationIgnored public var onVisibilityChange: ((ZoneVisibility) -> Void)?
+
+    @ObservationIgnored private let icon: any StatusItemHosting
+    @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
+    @ObservationIgnored private let store: any SettingsStoring
+    @ObservationIgnored private let otherDisplayWidths: () -> [Double]
+    @ObservationIgnored private let windows: any MenuBarWindowChecking
+    @ObservationIgnored private let animation: LengthAnimation
+    @ObservationIgnored private let collapser: AutoCollapser
+    @ObservationIgnored private let collapseAfterLaunch: Bool
+    @ObservationIgnored private let settleTime: Duration
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var lengths = CollapsedLength()
+    @ObservationIgnored private var items: [ControlItem: any StatusItemHosting] = [:]
+    /// The zones the user, a restore or auto-collapse last chose; what NookBar forces shown never changes it.
+    @ObservationIgnored private var chosen: ZoneVisibility
+    @ObservationIgnored private var launchScanEnded = false
+    @ObservationIgnored private var restoreDone = false
+    @ObservationIgnored private var alwaysHiddenHasItems = false
+    /// A zone the user opened (a click or Settings) shows, so that auto-collapse runs (HIDE-04, R6).
+    @ObservationIgnored private var userOpened = false
+    /// True from a change until its outcome is checked, so that the windows moving meanwhile are not taken for the
+    /// user's ⌘-drags.
+    @ObservationIgnored private(set) var isChanging = false
+    @ObservationIgnored private var settling: Task<Void, Never>?
+
+    public init(
+        icon: any StatusItemHosting,
+        makeItem: @escaping (ControlItem) -> any StatusItemHosting,
+        store: any SettingsStoring,
+        windows: any MenuBarWindowChecking,
+        pointerInMenuBar: @escaping () -> Bool,
+        otherDisplayWidths: @escaping () -> [Double],
+        reduceMotion: @escaping () -> Bool,
+        ticker: any FrameTicker,
+        uncleanStart: Bool,
+        collapseAfterLaunch: Bool = false,
+        settleTime: Duration = .milliseconds(300),
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.icon = icon
+        self.makeItem = makeItem
+        self.store = store
+        self.otherDisplayWidths = otherDisplayWidths
+        self.windows = windows
+        self.uncleanStart = uncleanStart
+        self.collapseAfterLaunch = collapseAfterLaunch
+        self.settleTime = settleTime
+        self.sleep = sleep
+        chosen = store.settings.menuBar.zonesAtQuit
+        animation = LengthAnimation(ticker: ticker, reduceMotion: reduceMotion)
+        collapser = AutoCollapser(
+            sleep: sleep, pointerInMenuBar: pointerInMenuBar, menuOpen: { windows.isMenuOpen })
+        collapser.onCollapse = { [weak self] in
+            self?.change(to: .collapsed, cause: .autoCollapse)
+        }
+    }
+
+    /// The width of the display the icon is on, which the length follows (R3).
+    public var mainDisplayWidth: Double {
+        icon.screenWidth ?? DividerLength.measuredWidth
+    }
+
+    /// The length a zone collapses with now.
+    public var collapsedLength: Double {
+        lengths.length(forWidth: mainDisplayWidth)
+    }
+
+    public var diagnostics: ZoneDiagnostics {
+        ZoneDiagnostics(visibility: visibility, collapsedLength: collapsedLength, mainDisplayWidth: mainDisplayWidth)
+    }
+
+    /// Makes the dividers and extensions one after another, each once AppKit has placed the one before, so that each
+    /// lands left of the one before (R1); then shows every zone, as every launch starts. It runs on the main actor in so
+    /// many words, as AppKit needs, whatever task starts it.
+    @MainActor
+    public func start() async {
+        var unplaced = false
+        for control in ControlItem.creationOrder {
+            let item = control == .icon ? icon : makeItem(control)
+            items[control] = item
+            item.onChange = { [weak self] in
+                self?.itemChanged()
+            }
+            var waited = Duration.zero
+            while item.controlFrame.frame.minX == 0, waited < .seconds(1) {
+                try? await pause(sleep, for: .milliseconds(25))
+                waited += .milliseconds(25)
+            }
+            if item.controlFrame.frame.minX == 0 {
+                unplaced = true
+                onEvent?(.placingTimedOut(control))
+            }
+        }
+        let order = ControlItem.allCases
+        onEvent?(.placed(order, xs: order.map { items[$0]?.controlFrame.frame.minX ?? 0 }))
+        if uncleanStart {
+            var settings = store.settings
+            settings.layoutUnsettled = true
+            store.update(settings)
+        }
+        apply(.allShown, animated: false)
+        // Every launch starts with Hidden shown, so a chevron starts turned (HIDE-28).
+        onVisibilityChange?(visibility)
+        isPlaced = true
+        if unplaced {
+            flag(.notPlaced)
+        }
+        updateNarrowerDisplay()
+        if uncleanStart {
+            onEvent?(.keptShownAfterUncleanSession)
+        }
+        restoreIfReady()
+    }
+
+    /// The launch scan answered, failed or timed out: the zones may now collapse back as saved (R8).
+    public func noteLaunchScanEnded() {
+        launchScanEnded = true
+        restoreIfReady()
+    }
+
+    /// A reading taken with every zone shown says whether Always hidden has items, for its dashed line (R4).
+    public func noteReading(_ reading: MenuBarReading) {
+        guard let counts = reading.zoneCounts else { return }
+        let hasItems = counts.alwaysHidden > 0
+        guard hasItems != alwaysHiddenHasItems else { return }
+        alwaysHiddenHasItems = hasItems
+        if isPlaced, !isChanging, visibility.isShown(.alwaysHidden) {
+            apply(visibility, animated: false)
+        }
+    }
+
+    /// A click on the icon (R2); the menu is the status item's.
+    public func click(_ action: IconClick.Action) {
+        var target = visibility
+        switch action {
+        case .toggleHidden: target.toggle(.hidden)
+        case .toggleAlwaysHidden: target.toggle(.alwaysHidden)
+        case .openMenu: return
+        }
+        change(to: target, cause: .click)
+    }
+
+    /// Show Hidden Items in Settings: Hidden opens as a click opens it.
+    public func showHiddenItems() {
+        var target = visibility
+        target.show(.hidden)
+        change(to: target, cause: .settings)
+    }
+
+    /// Hide Items in Settings: every zone collapses.
+    public func hideItems() {
+        change(to: .collapsed, cause: .settings)
+    }
+
+    /// The lines or the auto-collapse settings changed.
+    public func settingsChanged() {
+        if !store.settings.menuBar.autoCollapse {
+            collapser.cancel()
+        }
+        if isPlaced, !isChanging {
+            apply(visibility, animated: false)
+        }
+    }
+
+    /// The displays changed: a new width of main display may collapse again, and a narrower one may drop the items.
+    public func displaysChanged() {
+        guard isPlaced else { return }
+        updateNarrowerDisplay()
+        if problem == .lengthsExhausted, !lengths.isExhausted(forWidth: mainDisplayWidth) {
+            problem = nil
+        }
+        if !isChanging, visibility != .allShown {
+            isChanging = true
+            apply(visibility, animated: false) { [weak self] in
+                self?.settle()
+            }
+        }
+    }
+
+    /// Keeps the zones the user last chose for the next launch (R7, R8).
+    public func saveState() {
+        var settings = store.settings
+        settings.menuBar.zonesAtQuit = chosen
+        if settings != store.settings {
+            store.update(settings)
+        }
+    }
+
+    /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
+    public func removeAll() {
+        collapser.cancel()
+        settling?.cancel()
+        for control in ControlItem.allCases where control != .icon {
+            items[control]?.remove()
+            items[control] = nil
+        }
+    }
+
+    // MARK: - Changes
+
+    private func restoreIfReady() {
+        guard isPlaced, launchScanEnded, !restoreDone else { return }
+        guard !uncleanStart else {
+            restoreDone = true
+            return
+        }
+        // An item AppKit has not placed yet keeps the restore waiting until a check finds it placed (R8, R9).
+        if case .placing = check().placement {
+            return
+        }
+        restoreDone = true
+        let saved = collapseAfterLaunch ? ZoneVisibility.collapsed : store.settings.menuBar.zonesAtQuit
+        change(to: saved, cause: .restore)
+        onEvent?(.restored(visibility))
+    }
+
+    /// Moves to `target`, unless it would collapse a zone while NookBar's items are not placed and in order, or the
+    /// lengths on this display have run out (R3, R9).
+    private func change(to target: ZoneVisibility, cause: Cause) {
+        guard isPlaced else { return }
+        let old = visibility
+        let collapsing =
+            (old.isShown(.hidden) && !target.isShown(.hidden))
+            || (old.isShown(.alwaysHidden) && !target.isShown(.alwaysHidden))
+        if collapsing {
+            guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return }
+            let report = check()
+            switch report.placement {
+            case .placing:
+                flag(.notPlaced)
+                return
+            case .missing(let control):
+                flag(.missing(control))
+                return
+            case .outOfOrder:
+                flag(.outOfOrder)
+                return
+            case .inOrder:
+                clearOrderProblem()
+            }
+            if cause == .click || cause == .settings {
+                uncleanStart = false
+            }
+        }
+        chosen = target
+        let opening =
+            (!old.isShown(.hidden) && target.isShown(.hidden))
+            || (!old.isShown(.alwaysHidden) && target.isShown(.alwaysHidden))
+        let byUser = cause == .click || cause == .settings
+        if byUser, opening {
+            userOpened = true
+        }
+        if target == .collapsed {
+            userOpened = false
+        }
+        // While a zone the user opened still shows, each of the user's changes starts the delay again (R6).
+        if byUser, userOpened, store.settings.menuBar.autoCollapse {
+            collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
+        } else if target == .collapsed || byUser {
+            collapser.cancel()
+        }
+        guard target != old else { return }
+        move(to: target, cause: cause)
+    }
+
+    private func move(to target: ZoneVisibility, cause: Cause) {
+        visibility = target
+        onVisibilityChange?(target)
+        onEvent?(.changed(target, cause: cause, length: collapsedLength, width: mainDisplayWidth))
+        isChanging = true
+        apply(target, animated: true) { [weak self] in
+            self?.settle()
+        }
+    }
+
+    /// Shows every zone because NookBar's items cannot be trusted to hide the right ones (R3, R9).
+    private func flag(_ newProblem: Problem) {
+        if problem != newProblem {
+            problem = newProblem
+            onEvent?(.problem(newProblem))
+            if newProblem == .outOfOrder {
+                onEvent?(.seen(items.mapValues(\.controlFrame)))
+            }
+        }
+        collapser.cancel()
+        if visibility != .allShown {
+            move(to: .allShown, cause: .safety)
+        }
+    }
+
+    private func clearOrderProblem() {
+        switch problem {
+        case .outOfOrder, .missing, .notPlaced: problem = nil
+        case .lengthsExhausted, nil: break
+        }
+    }
+
+    /// Sets each divider and extension to its length for `target`, and draws a line once a divider is short again (R3,
+    /// R4, R11). It never turns an item off or on: an extension waits at 0 pt while its zone shows (Q6), and an item
+    /// the user turned off stays off.
+    private func apply(_ target: ZoneVisibility, animated: Bool, completion: (() -> Void)? = nil) {
+        let states = ZoneLayout.states(
+            visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
+            alwaysHiddenHasItems: alwaysHiddenHasItems)
+        var changes: [(item: any StatusItemHosting, length: Double)] = []
+        for control in ControlItem.allCases {
+            guard let state = states[control], let item = items[control] else { continue }
+            if state.line == nil {
+                item.setLine(nil)
+            }
+            changes.append((item: item, length: state.length))
+        }
+        let finish = { [weak self] in
+            guard let self else { return }
+            for control in ControlItem.allCases {
+                guard let line = states[control]?.line, let item = items[control] else { continue }
+                item.setLine(line)
+            }
+            completion?()
+        }
+        if animated {
+            animation.run(changes, completion: finish)
+        } else {
+            for change in changes where change.item.length != change.length {
+                change.item.length = change.length
+            }
+            finish()
+        }
+    }
+
+    /// Checks the outcome once the menu bar has settled.
+    private func settle() {
+        settling?.cancel()
+        let sleep = sleep
+        let settleTime = settleTime
+        settling = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: settleTime)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.afterChange()
+        }
+    }
+
+    /// Lowers the length when macOS dropped a long item, stops hiding when the order went wrong, and notes the icon
+    /// without room and Hidden items that may still show (R3, R9).
+    private func afterChange() {
+        isChanging = false
+        let report = check()
+        switch report.placement {
+        case .placing:
+            return
+        case .missing(let control):
+            flag(.missing(control))
+            return
+        case .outOfOrder:
+            flag(.outOfOrder)
+            return
+        case .inOrder:
+            break
+        }
+        if let dropped = report.dropped {
+            if lengths.noteDropped(forWidth: mainDisplayWidth) {
+                onEvent?(.dropped(dropped, next: collapsedLength))
+                isChanging = true
+                apply(visibility, animated: false) { [weak self] in
+                    self?.settle()
+                }
+            } else {
+                onEvent?(.dropped(dropped, next: nil))
+                flag(.lengthsExhausted)
+            }
+            return
+        }
+        noteIconRoom(report.iconWithoutRoom)
+        hiddenMayShow = report.hiddenMayShow
+        updateNarrowerDisplay()
+        if !visibility.isShown(.hidden), let iconFrame = items[.icon]?.controlFrame {
+            // The pair's right item is the one drawn nearest the icon; the left one should no longer fit.
+            let pair = [ControlItem.hiddenDivider, .hiddenExtension].compactMap { items[$0]?.controlFrame }
+            let drawn = pair.filter(\.drawn)
+            let right = drawn.max { $0.frame.minX < $1.frame.minX }
+            onEvent?(
+                .collapsed(
+                    rightAgainstIcon: right.map {
+                        abs($0.frame.maxX - iconFrame.frame.minX) <= ControlCheck.tolerance
+                    } ?? false,
+                    leftOutOfView: drawn.count < pair.count, length: collapsedLength))
+        }
+    }
+
+    /// An item moved or was covered: a ⌘-drag that broke the order, or an item turned off, stops hiding (R9).
+    private func itemChanged() {
+        guard isPlaced, !isChanging, !animation.isRunning else { return }
+        let report = check()
+        switch report.placement {
+        case .placing:
+            return
+        case .missing(let control):
+            flag(.missing(control))
+        case .outOfOrder:
+            flag(.outOfOrder)
+        case .inOrder:
+            clearOrderProblem()
+            noteIconRoom(report.iconWithoutRoom)
+            restoreIfReady()
+        }
+    }
+
+    private func check() -> ControlCheck.Report {
+        ControlCheck.check(items.mapValues(\.controlFrame), visibility: visibility)
+    }
+
+    /// An icon that is on but not drawn has no room only while the main display's menu bar is on screen: a full-screen
+    /// app or a hidden menu bar covers it too (finding 10).
+    private func noteIconRoom(_ notDrawn: Bool) {
+        let withoutRoom = notDrawn && windows.mainMenuBarOnScreen
+        guard withoutRoom != iconWithoutRoom else { return }
+        iconWithoutRoom = withoutRoom
+        onEvent?(.iconWithoutRoom(withoutRoom))
+    }
+
+    private func updateNarrowerDisplay() {
+        let length = collapsedLength
+        let main = mainDisplayWidth
+        narrowerDisplay = otherDisplayWidths().contains { width in
+            width < main && DividerLength.ceiling(forWidth: width) < length
+        }
+    }
+}

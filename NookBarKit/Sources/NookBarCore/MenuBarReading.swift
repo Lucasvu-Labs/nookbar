@@ -117,9 +117,13 @@ public struct MenuBarReading: Equatable, Sendable {
     public let readAt: ContinuousClock.Instant
     /// When the reply came, for Settings.
     public let readDate: Date
+    /// Whether every zone was shown, and none changing, both when the scan began and when its reply came, as NookBar
+    /// knows from its own state (HIDE-31): a collapsed zone's items are out of view, so its reading misses them.
+    public let zonesShown: Bool
 
-    public init(scan: MenuBarScan, readAt: ContinuousClock.Instant, readDate: Date) {
+    public init(scan: MenuBarScan, readAt: ContinuousClock.Instant, readDate: Date, zonesShown: Bool = true) {
         self.scan = scan
+        self.zonesShown = zonesShown
         // Left to right; items at the same x keep the scanner's order.
         let items = scan.items.enumerated()
             .sorted { ($0.element.reading.frame.minX, $0.offset) < ($1.element.reading.frame.minX, $1.offset) }
@@ -149,9 +153,40 @@ public struct MenuBarReading: Equatable, Sendable {
         return counts
     }
 
-    /// Whether the reading found NookBar's icon by the identifier NookBar sets on it (HIDE-33).
+    /// Whether the reading found NookBar's icon and both dividers by the identifiers NookBar sets on them (HIDE-33).
     public var ownItemsFound: Bool {
-        identities.contains(.own(ControlItem.icon.identifier))
+        [ControlItem.alwaysHiddenDivider, .hiddenDivider, .icon].allSatisfy { identities.contains(.own($0.identifier)) }
+    }
+
+    /// Whether a zone was collapsed or changing while the bar was read, so that its items may be out of the reading
+    /// (HIDE-31). The extensions are always on, so listing one says nothing about it.
+    public var zonesCollapsed: Bool {
+        !zonesShown
+    }
+
+    /// How many items are in each zone, by their place against NookBar's two dividers: every item that is not
+    /// NookBar's, system items and items known only by position included. Nil when the reading lacks a divider or was
+    /// taken while a zone was collapsed (R12).
+    public var zoneCounts: ZoneCounts? {
+        guard !zonesCollapsed,
+            let alwaysHidden = identities.firstIndex(of: .own(ControlItem.alwaysHiddenDivider.identifier)),
+            let hidden = identities.firstIndex(of: .own(ControlItem.hiddenDivider.identifier)),
+            alwaysHidden < hidden
+        else { return nil }
+        var counts = ZoneCounts(alwaysHidden: 0, hidden: 0, visible: 0)
+        for (index, identity) in identities.enumerated() {
+            if case .own = identity {
+                continue
+            }
+            if index < alwaysHidden {
+                counts.alwaysHidden += 1
+            } else if index < hidden {
+                counts.hidden += 1
+            } else {
+                counts.visible += 1
+            }
+        }
+        return counts
     }
 
     public var signature: ItemSetSignature {
@@ -165,15 +200,17 @@ public struct MenuBarReading: Equatable, Sendable {
 
     /// HIDE-19's decision for this reading at the time it was taken. Slice 3 records nothing, so recording is never
     /// paused and NookBar never arranges.
-    public func decision(itemSetChangedAt: ContinuousClock.Instant, mainMenuBarOnScreen: Bool)
-        -> LayoutSaveGate.Decision
-    {
+    public func decision(
+        itemSetChangedAt: ContinuousClock.Instant, mainMenuBarOnScreen: Bool, recordingPaused: Bool = false
+    ) -> LayoutSaveGate.Decision {
         LayoutSaveGate.decide(
             LayoutSaveGate.Facts(
                 identities: identities,
                 ownItemsFound: ownItemsFound,
+                zonesCollapsed: zonesCollapsed,
                 readingIsComplete: isComplete,
                 mainMenuBarOnScreen: mainMenuBarOnScreen,
+                recordingPaused: recordingPaused,
                 itemSetChangedAt: itemSetChangedAt,
                 now: readAt
             ))
@@ -192,6 +229,8 @@ public struct MenuBarReading: Equatable, Sendable {
                 + "\(milliseconds) ms, \(isComplete ? "complete" : "partial")",
             "\(counts.stable) of \(counts.nameable) named, \(counts.system) system, \(counts.temporary) by position, "
                 + "\(counts.own) NookBar's",
+            zoneCounts.map { "zones: \($0.alwaysHidden) always hidden, \($0.hidden) hidden, \($0.visible) visible" }
+                ?? "zones: unknown",
             "outcomes: " + (outcomes.isEmpty ? "none" : outcomes.joined(separator: ", ")),
         ]
         if scan.droppedElements > 0 {
@@ -208,6 +247,19 @@ extension MenuBarReading {
     public func logLine(trigger: ScanTrigger, mainMenuBarOnScreen: Bool, decision: LayoutSaveGate.Decision) -> String {
         "Scan \(trigger.rawValue): \(summary); main menu bar \(mainMenuBarOnScreen ? "on screen" : "hidden"); "
             + "layout \(decision.logDescription)"
+    }
+}
+
+/// How many items a reading has in each zone (R12, DIAG-01).
+public struct ZoneCounts: Equatable, Sendable {
+    public var alwaysHidden: Int
+    public var hidden: Int
+    public var visible: Int
+
+    public init(alwaysHidden: Int, hidden: Int, visible: Int) {
+        self.alwaysHidden = alwaysHidden
+        self.hidden = hidden
+        self.visible = visible
     }
 }
 

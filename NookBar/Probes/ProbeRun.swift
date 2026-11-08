@@ -16,7 +16,8 @@
 
         init(folder: URL) {
             self.folder = folder
-            termination = TerminationSignal { [weak self] in
+            // S0's probes quit on SIGTERM only, as they did when they were measured.
+            termination = TerminationSignal(signals: [SIGTERM]) { [weak self] _ in
                 ProbeEvents.releasePressed()
                 self?.cleanUp()
                 _ = self?.removeAddedKeys()

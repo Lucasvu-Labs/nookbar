@@ -1,20 +1,45 @@
 import AppKit
 import NookBarCore
+import QuartzCore
 
-/// NookBar's one status item and its menu.
-public final class StatusItemController {
-    /// Where macOS keeps the item's position in NookBar's defaults.
-    public static let autosaveName = "NookBarStatusItem"
+/// NookBar's icon in the menu bar: a click toggles Hidden, an Option-click Always hidden, and a right click or a
+/// Control-click opens its menu (HIDE-02); it draws the style the user picked (HIDE-26), and the chevron turns as Hidden
+/// opens (HIDE-28).
+public final class StatusItemController: NSObject {
+    /// Where macOS keeps the item's position: the icon's autosave name.
+    public static let autosaveName = StatusBarItem.autosaveName(of: .icon, suffix: "")
 
     private let item: NSStatusItem
+    private let menu: NSMenu
+    private let logo: NSImage?
+    /// What a click asks for, unless it opens the menu; the composition root sets it to the zones' click.
+    public var onClick: (IconClick.Action) -> Void
+    private var chevron: ChevronView?
+    /// Whether Hidden shows, so that a chevron drawn later starts at the right angle.
+    private var expanded = false
+    /// The icon as `ZonesController` reads it.
+    public let host: StatusBarItem
 
-    public init(image: NSImage?, openSettings: @escaping () -> Void, quit: @escaping () -> Void) {
+    public init(
+        image: NSImage?, style: IconStyle = .default, nameSuffix: String = "",
+        openSettings: @escaping () -> Void, quit: @escaping () -> Void,
+        onClick: @escaping (IconClick.Action) -> Void = { _ in }
+    ) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.autosaveName = Self.autosaveName
+        item.autosaveName = StatusBarItem.autosaveName(of: .icon, suffix: nameSuffix)
+        logo = image
+        self.onClick = onClick
+        menu = Self.makeMenu(openSettings: openSettings, quit: quit)
+        host = StatusBarItem(icon: item)
+        super.init()
         if let button = item.button {
             Self.configure(button, image: image)
+            // No `item.menu`: it would take every click. The menu opens on a right click or a Control-click (R2).
+            button.target = self
+            button.action = #selector(clicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        item.menu = Self.makeMenu(openSettings: openSettings, quit: quit)
+        setStyle(style)
     }
 
     /// The icon's image, its label for VoiceOver, and the accessibility identifier by which NookBar finds its own icon
@@ -44,8 +69,149 @@ public final class StatusItemController {
         return menu
     }
 
+    /// What a click asks for, from the event AppKit delivers it with (R2).
+    static func action(for event: NSEvent?) -> IconClick.Action {
+        guard let event else { return .toggleHidden }
+        let button: IconClick.Button = [.rightMouseUp, .rightMouseDown].contains(event.type) ? .right : .left
+        let flags = event.modifierFlags
+        return IconClick.action(button: button, option: flags.contains(.option), control: flags.contains(.control))
+    }
+
+    @objc private func clicked(_ sender: Any?) {
+        let action = Self.action(for: NSApplication.shared.currentEvent)
+        guard action == .openMenu else {
+            onClick(action)
+            return
+        }
+        // Lent to the item for one click, so that AppKit opens it as it opens a status item's menu.
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil
+    }
+
+    /// Draws `style` on `button` (R10): NookBar's logo or an SF Symbol as the button's image, or the chevron in a view
+    /// that can turn, which it returns.
+    @discardableResult
+    static func apply(_ style: IconStyle, to button: NSButton, logo: NSImage?, expanded: Bool = false) -> ChevronView? {
+        for view in button.subviews where view is ChevronView {
+            view.removeFromSuperview()
+        }
+        switch style {
+        case .nookBar:
+            logo?.isTemplate = true
+            button.image = logo
+            return nil
+        case .chevron:
+            button.image = nil
+            let chevron = ChevronView()
+            chevron.frame = button.bounds
+            chevron.autoresizingMask = [.width, .height]
+            button.addSubview(chevron)
+            if expanded {
+                chevron.turn(expanded: true, reduceMotion: true)
+            }
+            return chevron
+        case .ellipsis, .lines, .sparkles, .circle:
+            let image = style.symbolName.flatMap {
+                NSImage(systemSymbolName: $0, accessibilityDescription: "NookBar")
+            }
+            image?.isTemplate = true
+            button.image = image
+            return nil
+        }
+    }
+
+    /// Draws the style the user picked.
+    public func setStyle(_ style: IconStyle) {
+        guard let button = item.button else { return }
+        chevron = Self.apply(style, to: button, logo: logo, expanded: expanded)
+    }
+
+    /// Turns the chevron, if that is the style, as Hidden opens or closes (HIDE-28).
+    public func turn(expanded: Bool, reduceMotion: Bool) {
+        self.expanded = expanded
+        chevron?.turn(expanded: expanded, reduceMotion: reduceMotion)
+    }
+
     /// Takes the item out of the menu bar, as NookBar does when it quits.
     public func remove() {
         NSStatusBar.system.removeStatusItem(item)
+    }
+}
+
+/// The chevron, drawn in a layer that can turn half a turn on a spring (HIDE-28). It lets every click through to the
+/// button below it.
+final class ChevronView: NSView {
+    let symbol = CALayer()
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+        let host = CALayer()
+        layer = host
+        wantsLayer = true
+        symbol.bounds = CGRect(x: 0, y: 0, width: 16, height: 16)
+        symbol.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        symbol.contentsGravity = .resizeAspect
+        host.addSublayer(symbol)
+        drawSymbol()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func layout() {
+        super.layout()
+        symbol.position = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawSymbol()
+    }
+
+    /// The chevron in the label colour of the menu bar's appearance, since a layer does not tint a template image.
+    private func drawSymbol() {
+        guard let chevron = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: nil) else { return }
+        var picture: CGImage?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                chevron.draw(in: rect)
+                NSColor.labelColor.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        symbol.contents = picture
+        symbol.contentsScale = window?.backingScaleFactor ?? 2
+    }
+
+    /// Turns to π when Hidden opens and back to 0 as it closes, with a `CASpringAnimation` of stiffness 250, damping 18
+    /// and mass 0.8, or at once with Reduce Motion.
+    func turn(expanded: Bool, reduceMotion: Bool) {
+        let target = expanded ? Double.pi : 0
+        let from = (symbol.presentation() ?? symbol).value(forKeyPath: "transform.rotation.z") as? Double ?? 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        symbol.setValue(target, forKeyPath: "transform.rotation.z")
+        CATransaction.commit()
+        guard !reduceMotion else {
+            symbol.removeAnimation(forKey: "turn")
+            return
+        }
+        let spring = CASpringAnimation(keyPath: "transform.rotation.z")
+        spring.stiffness = 250
+        spring.damping = 18
+        spring.mass = 0.8
+        spring.fromValue = from
+        spring.toValue = target
+        spring.duration = spring.settlingDuration
+        symbol.add(spring, forKey: "turn")
     }
 }

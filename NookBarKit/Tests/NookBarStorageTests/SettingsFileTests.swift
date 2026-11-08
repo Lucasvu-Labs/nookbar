@@ -130,7 +130,10 @@ struct SettingsFileTests {
             {"schemaVersion": 1, "hotkeys": {"toggle": "ctrl-opt-h"}, "settingsWindow": {"section": "about"},
              "welcome": {"done": true, "step": "about"},
              "permissions": {"accessibility": {"asked": false, "seenGranted": false},
-                             "screen-recording": {"asked": false, "seenGranted": false}}}
+                             "screen-recording": {"asked": false, "seenGranted": false}},
+             "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true, "autoCollapseDelay": 5,
+                         "zonesAtQuit": {"hidden": true, "alwaysHidden": true}},
+             "layoutUnsettled": false}
             """#,
             to: "settings.json")
         let before = inode(folder)

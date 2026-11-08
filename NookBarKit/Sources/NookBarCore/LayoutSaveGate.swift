@@ -37,8 +37,10 @@ public enum LayoutSaveGate {
     public enum HoldReason: String, CaseIterable, Sendable {
         /// An item that is not a system item is known only by its position.
         case temporaryItems
-        /// The reading did not find NookBar's own items.
+        /// The reading did not find NookBar's own items: its icon and both dividers.
         case ownItemsMissing
+        /// A zone was collapsed, so its items are out of the reading.
+        case zonesCollapsed
         /// NookBarScanner answered late, partly or not at all.
         case incompleteReading
         /// The main display's menu bar is off screen, as under a full-screen video.
@@ -69,6 +71,7 @@ public enum LayoutSaveGate {
     public struct Facts: Sendable {
         public var identities: [ItemIdentity]
         public var ownItemsFound: Bool
+        public var zonesCollapsed: Bool
         public var readingIsComplete: Bool
         public var mainMenuBarOnScreen: Bool
         public var recordingPaused: Bool
@@ -80,6 +83,7 @@ public enum LayoutSaveGate {
         public init(
             identities: [ItemIdentity],
             ownItemsFound: Bool = true,
+            zonesCollapsed: Bool = false,
             readingIsComplete: Bool = true,
             mainMenuBarOnScreen: Bool = true,
             recordingPaused: Bool = false,
@@ -89,6 +93,7 @@ public enum LayoutSaveGate {
         ) {
             self.identities = identities
             self.ownItemsFound = ownItemsFound
+            self.zonesCollapsed = zonesCollapsed
             self.readingIsComplete = readingIsComplete
             self.mainMenuBarOnScreen = mainMenuBarOnScreen
             self.recordingPaused = recordingPaused
@@ -106,6 +111,9 @@ public enum LayoutSaveGate {
         }
         if !facts.ownItemsFound {
             reasons.insert(.ownItemsMissing)
+        }
+        if facts.zonesCollapsed {
+            reasons.insert(.zonesCollapsed)
         }
         if !facts.readingIsComplete {
             reasons.insert(.incompleteReading)

@@ -1,0 +1,110 @@
+/// One of NookBar's items as AppKit reports it: the frame of its window, whether that window is drawn (its occlusion
+/// state includes visible: an item that does not fit in the bar is not), and the item's `isVisible`.
+public struct ControlFrame: Equatable, Sendable {
+    public var frame: ScreenRect
+    public var drawn: Bool
+    public var visible: Bool
+
+    public init(frame: ScreenRect, drawn: Bool = true, visible: Bool = true) {
+        self.frame = frame
+        self.drawn = drawn
+        self.visible = visible
+    }
+}
+
+/// What NookBar learns about its own items from AppKit, with no permission and nothing read from another app (HIDE-23,
+/// HIDE-31, ADR-FURL-2026-11-08-002).
+public enum ControlCheck {
+    public enum Placement: Equatable, Sendable {
+        /// An item is not created yet, or still at AppKit's placeholder: at x 0, or at the x of another item.
+        case placing
+        /// The icon, a divider or an extension is turned off (`isVisible` false), as System Settings can do: NookBar
+        /// never turns its own items off.
+        case missing(ControlItem)
+        /// The items that are drawn are not in the order of the bar: the always-hidden pair, then the hidden pair, then
+        /// the icon; or a pair's divider and extension, both drawn, do not touch.
+        case outOfOrder
+        case inOrder
+    }
+
+    public struct Report: Equatable, Sendable {
+        public var placement: Placement
+        /// A long item that macOS dropped: its frame still starts where it was but reaches over the item on its right.
+        public var dropped: ControlItem?
+        /// The icon is turned on but not drawn, the order right: macOS had no room for it.
+        public var iconWithoutRoom: Bool
+        /// Hidden is collapsed but both items of its pair are still drawn, so items on their left may still show.
+        public var hiddenMayShow: Bool
+
+        public init(
+            placement: Placement, dropped: ControlItem? = nil, iconWithoutRoom: Bool = false,
+            hiddenMayShow: Bool = false
+        ) {
+            self.placement = placement
+            self.dropped = dropped
+            self.iconWithoutRoom = iconWithoutRoom
+            self.hiddenMayShow = hiddenMayShow
+        }
+    }
+
+    /// How far apart two frames may be and still count as edge to edge.
+    public static let tolerance = 2.0
+
+    /// Reads `frames`, which hold the items NookBar has created, with `visibility` the zones it shows. Only items that
+    /// are turned on and drawn tell their place: the others keep a stale frame. A zone's divider and extension may sit
+    /// either way round, since each pair hides what is left of it once its left item no longer fits.
+    public static func check(_ frames: [ControlItem: ControlFrame], visibility: ZoneVisibility) -> Report {
+        for item in ControlItem.allCases {
+            if let frame = frames[item], !frame.visible {
+                return Report(placement: .missing(item))
+            }
+        }
+        let made = ControlItem.allCases.compactMap { item in frames[item].map { (item, $0) } }
+        guard made.count == ControlItem.allCases.count else { return Report(placement: .placing) }
+        let visible = made.filter { $0.1.visible }
+        let drawn = visible.filter { $0.1.drawn }.sorted { $0.1.frame.minX < $1.1.frame.minX }
+        let xs = drawn.map(\.1.frame.minX)
+        if visible.contains(where: { $0.1.frame.minX == 0 }) || Set(xs).count < xs.count {
+            return Report(placement: .placing)
+        }
+        // Left to right: the always-hidden pair, the hidden pair, the icon.
+        func rank(_ item: ControlItem) -> Int {
+            switch item.zone {
+            case .alwaysHidden: 0
+            case .hidden: 1
+            case .visible, nil: 2
+            }
+        }
+        var dropped: ControlItem?
+        for (left, right) in zip(drawn, drawn.dropFirst()) {
+            if rank(left.0) > rank(right.0) {
+                return Report(placement: .outOfOrder)
+            }
+            if dropped == nil, left.1.frame.maxX > right.1.frame.minX + tolerance {
+                dropped = left.0
+            }
+        }
+        if let dropped {
+            return Report(placement: .inOrder, dropped: dropped)
+        }
+        let drawnFrames = Dictionary(uniqueKeysWithValues: drawn)
+        for zone in [Zone.alwaysHidden, .hidden] where !touching(zone, in: drawnFrames) {
+            return Report(placement: .outOfOrder)
+        }
+        let icon = frames[.icon]
+        let hiddenPairDrawn = [ControlItem.hiddenDivider, .hiddenExtension].allSatisfy { drawnFrames[$0] != nil }
+        return Report(
+            placement: .inOrder,
+            iconWithoutRoom: icon.map { $0.visible && !$0.drawn } ?? false,
+            hiddenMayShow: !visibility.isShown(.hidden) && hiddenPairDrawn)
+    }
+
+    /// Whether `zone`'s divider and extension touch, either way round, when both are drawn; true otherwise.
+    public static func touching(_ zone: Zone, in drawn: [ControlItem: ControlFrame]) -> Bool {
+        guard let divider = ControlItem.divider(of: zone), let extensionItem = ControlItem.extensionItem(of: zone),
+            let dividerFrame = drawn[divider]?.frame, let extensionFrame = drawn[extensionItem]?.frame
+        else { return true }
+        return abs(extensionFrame.minX - dividerFrame.maxX) <= tolerance
+            || abs(dividerFrame.minX - extensionFrame.maxX) <= tolerance
+    }
+}

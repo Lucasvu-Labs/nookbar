@@ -25,6 +25,8 @@ public final class AboutModel {
     @ObservationIgnored private let copier: any TextCopying
     @ObservationIgnored private let dataFolder: any DataFolderShowing
     @ObservationIgnored private let logs: any LogExporting
+    /// How long Copied shows.
+    @ObservationIgnored private let copiedFor: Duration
 
     public init(
         version: String,
@@ -32,8 +34,10 @@ public final class AboutModel {
         diagnostics: @escaping () -> String,
         copier: any TextCopying,
         dataFolder: any DataFolderShowing,
-        logs: any LogExporting
+        logs: any LogExporting,
+        copiedFor: Duration = .seconds(2)
     ) {
+        self.copiedFor = copiedFor
         self.version = version
         self.setAside = setAside
         self.diagnostics = diagnostics
@@ -50,9 +54,11 @@ public final class AboutModel {
     public func copyDiagnostics() {
         copier.copy(diagnostics())
         copied = true
+        let copiedFor = copiedFor
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            self?.copied = false
+            try? await Task.sleep(for: copiedFor)
+            // A task closure that captures `self` weakly can come back from an await off the main actor (slice 3, T7).
+            await MainActor.run { self?.copied = false }
         }
     }
 

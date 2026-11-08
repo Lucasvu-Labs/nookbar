@@ -208,6 +208,7 @@ class FakeRunningApps: RunningAppsListing {
 /// Whether the main display's menu bar is on screen.
 final class FakeMenuBarWindows: MenuBarWindowChecking {
     var mainMenuBarOnScreen = true
+    var isMenuOpen = false
 }
 
 /// A clock that each sleep moves forward, so that a 25 s settle scan comes at once.
@@ -244,11 +245,13 @@ enum MenuBarFixture {
             appName: targets[target].name)
     }
 
-    /// Every item named: NookBar's icon, Notes, Stats' CPU and Memory, and a system item.
+    /// Every item named: NookBar's dividers and icon, Notes, Stats' CPU and Memory, and a system item.
     static let named = MenuBarScan(
         trusted: true,
         apps: targets.map { AppScan(target: $0, outcome: .read) },
         items: [
+            item(0, x: 960, identifier: ControlItem.alwaysHiddenDivider.identifier),
+            item(0, x: 980, identifier: ControlItem.hiddenDivider.identifier),
             item(0, x: 1000, identifier: ControlItem.icon.identifier),
             item(1, x: 1040),
             item(3, x: 1080, title: "CPU"),
@@ -262,6 +265,8 @@ enum MenuBarFixture {
         trusted: true,
         apps: targets.map { AppScan(target: $0, outcome: .read) },
         items: [
+            item(0, x: 960, identifier: ControlItem.alwaysHiddenDivider.identifier),
+            item(0, x: 980, identifier: ControlItem.hiddenDivider.identifier),
             item(0, x: 1000, identifier: ControlItem.icon.identifier),
             item(1, x: 1040),
             item(3, x: 1080),
@@ -269,6 +274,34 @@ enum MenuBarFixture {
             item(2, x: 1160),
         ],
         duration: .milliseconds(40))
+
+    /// NookBar's items with Hidden collapsed, Control Center's clock as macOS 26 lists it, and one named app.
+    static var collapsedWithClock: MenuBarScan {
+        let controlCenter = ScanTarget(
+            processIdentifier: 5, bundleIdentifier: "com.apple.controlcenter", name: "Control Center")
+        func control(_ control: ControlItem, x: Double) -> ScannedItem {
+            item(0, x: x, identifier: control.identifier)
+        }
+        return MenuBarScan(
+            trusted: true,
+            apps: (targets + [controlCenter]).map { AppScan(target: $0, outcome: .read) },
+            items: [
+                control(.alwaysHiddenDivider, x: 900), control(.hiddenDivider, x: 920),
+                control(.hiddenExtension, x: 940), control(.icon, x: 1000),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: "com.apple.controlcenter", identifier: "com.apple.menuextra.clock",
+                        frame: ScreenRect(x: 1080, y: 3.5, width: 60, height: 24)),
+                    appName: "Control Center"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: "com.apple.controlcenter", identifier: "com.apple.menuextra.controlcenter",
+                        frame: ScreenRect(x: 1160, y: 3.5, width: 24, height: 24)),
+                    appName: "Control Center"),
+                item(1, x: 1040),
+            ],
+            duration: .milliseconds(40))
+    }
 
     static let untrusted = MenuBarScan(
         trusted: false, apps: targets.map { AppScan(target: $0, outcome: .notTrusted) }, items: [])
@@ -280,10 +313,13 @@ extension MenuBarModel {
         apps: FakeRunningApps = FakeRunningApps(),
         windows: FakeMenuBarWindows = FakeMenuBarWindows(),
         permissions: PermissionsModel = .fake(),
-        time: FakeTime = FakeTime()
+        time: FakeTime = FakeTime(),
+        recordingPaused: Bool = false,
+        zonesShown: @escaping () -> Bool = { true }
     ) -> MenuBarModel {
         MenuBarModel(
             scanner: scanner, apps: apps, windows: windows, permissions: permissions, now: { time.now() },
-            date: { Date(timeIntervalSince1970: 1_800_000_000) }, sleep: { try await time.sleep($0) })
+            date: { Date(timeIntervalSince1970: 1_800_000_000) }, sleep: { try await time.sleep($0) },
+            recordingPaused: { recordingPaused }, zonesShown: zonesShown)
     }
 }

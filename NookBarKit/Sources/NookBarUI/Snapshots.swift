@@ -27,13 +27,18 @@
             return Picture(png: png(of: window), text: "picture: cacheDisplay\n" + text)
         }
 
-        /// The Settings window at `section`.
+        /// The Settings window at `section`, `height` points tall when given (as far as the main display allows), as for
+        /// the list of items below Menu Bar's Hiding settings.
         public static func settingsWindow(
-            model: SettingsModel, section: SettingsSection, appearance: NSAppearance.Name
+            model: SettingsModel, section: SettingsSection, appearance: NSAppearance.Name, height: Double? = nil
         ) async -> Picture {
             model.open(at: section)
-            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: appearance) {
-                window in
+            let window = SettingsWindowController(model: model).makeWindow()
+            if let height {
+                let room = (NSScreen.main?.visibleFrame.height ?? 900) - 40
+                window.setContentSize(NSSize(width: window.contentLayoutRect.width, height: min(height, room)))
+            }
+            return await showing(window, appearance: appearance) { window in
                 await picture(of: window, text: describe(window, sidebar: model), capture: capture)
             }
         }
@@ -48,6 +53,35 @@
                 var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
                 lines.insert("step: \(step.number) of \(WelcomeStep.allCases.count)", at: min(1, lines.count))
                 return await picture(of: window, text: lines.joined(separator: "\n"), capture: capture)
+            }
+        }
+
+        /// NookBar's six icon styles as its status item draws them, then the chevron turned for an open Hidden (R10).
+        public static func iconStyles(logo: NSImage?, appearance: NSAppearance.Name) async -> Picture {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 320, height: 44), styleMask: [.titled], backing: .buffered,
+                defer: false)
+            window.title = String(localized: "Icon", bundle: .module)
+            let stack = NSStackView()
+            stack.spacing = 12
+            stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+            var names: [String] = []
+            for style in IconStyle.allCases + [.chevron] {
+                let button = NSButton(frame: NSRect(x: 0, y: 0, width: 28, height: 24))
+                button.isBordered = false
+                button.title = ""
+                button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+                button.heightAnchor.constraint(equalToConstant: 24).isActive = true
+                let turned = names.count == IconStyle.allCases.count
+                let chevron = StatusItemController.apply(style, to: button, logo: logo?.copy() as? NSImage)
+                chevron?.turn(expanded: turned, reduceMotion: true)
+                names.append(turned ? "chevron, Hidden open" : style.rawValue)
+                stack.addArrangedSubview(button)
+            }
+            window.contentView = stack
+            return await showing(window, appearance: appearance) { window in
+                await picture(
+                    of: window, text: describe(window) + "\nstyles: " + names.joined(separator: ", "), capture: capture)
             }
         }
 

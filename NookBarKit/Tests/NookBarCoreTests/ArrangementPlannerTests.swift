@@ -17,7 +17,7 @@ struct ArrangementPlannerTests {
     }
 
     private func moves(_ current: [ItemIdentity], _ target: Arrangement) -> [ItemMove]? {
-        try? ArrangementPlanner.moves(from: current, to: target).get()
+        try? ArrangementPlanner.moves(from: current, to: target, zonesShown: true).get()
     }
 
     /// The bar after `moves`, made as ⌘-drags would make them.
@@ -43,7 +43,7 @@ struct ArrangementPlannerTests {
         let target = Arrangement(visible: ["a", "c", "b", "d"].map(key))
         let planned = try #require(moves(current, target))
         #expect(planned.count == 1)
-        let result = try ArrangementPlanner.read(applying(planned, to: current)).get()
+        let result = try ArrangementPlanner.read(applying(planned, to: current), zonesShown: true).get()
         #expect(result.visible == target.visible)
     }
 
@@ -74,15 +74,22 @@ struct ArrangementPlannerTests {
     @Test("an item known only by position stops the plan", .tags(.negative))
     func temporaryItemRefused() {
         let current = [ah, hd, icon, item("a"), .temporary(TemporaryItemKey(bundleIdentifier: "com.x", position: 4))]
-        #expect(ArrangementPlanner.moves(from: current, to: Arrangement()) == .failure(.temporaryItems))
+        #expect(
+            ArrangementPlanner.moves(from: current, to: Arrangement(), zonesShown: true) == .failure(.temporaryItems))
     }
 
     @Test("dividers out of order or missing stop the plan", .tags(.negative))
     func controlsRefused() {
-        #expect(ArrangementPlanner.moves(from: [hd, ah, icon], to: Arrangement()) == .failure(.controlsOutOfOrder))
-        #expect(ArrangementPlanner.moves(from: [ah, icon, hd], to: Arrangement()) == .failure(.controlsOutOfOrder))
-        #expect(ArrangementPlanner.moves(from: [ah, icon], to: Arrangement()) == .failure(.controlsMissing))
-        #expect(ArrangementPlanner.read([icon, item("a")]) == .failure(.controlsMissing))
+        #expect(
+            ArrangementPlanner.moves(from: [hd, ah, icon], to: Arrangement(), zonesShown: true)
+                == .failure(.controlsOutOfOrder))
+        #expect(
+            ArrangementPlanner.moves(from: [ah, icon, hd], to: Arrangement(), zonesShown: true)
+                == .failure(.controlsOutOfOrder))
+        #expect(
+            ArrangementPlanner.moves(from: [ah, icon], to: Arrangement(), zonesShown: true)
+                == .failure(.controlsMissing))
+        #expect(ArrangementPlanner.read([icon, item("a")], zonesShown: true) == .failure(.controlsMissing))
     }
 
     @Test("an app moving between one and several items keeps its zone", .tags(.negative))
@@ -109,7 +116,38 @@ struct ArrangementPlannerTests {
             ItemReading(bundleIdentifier: "com.example.stats"),
             ItemReading(bundleIdentifier: "com.example.stats"),
         ]
-        #expect(ArrangementPlanner.read(ItemIdentity.identities(of: readings)) == .failure(.temporaryItems))
+        #expect(
+            ArrangementPlanner.read(ItemIdentity.identities(of: readings), zonesShown: true)
+                == .failure(.temporaryItems))
+    }
+
+    @Test("a reading taken while a zone was collapsed stops the plan", .tags(.negative))
+    func collapsedReadingRefused() {
+        let current = [ah, item("a"), hd, icon, item("b")]
+        #expect(ArrangementPlanner.read(current, zonesShown: false) == .failure(.zonesCollapsed))
+        #expect(
+            (try? ArrangementPlanner.moves(from: current, to: Arrangement(visible: [key("a")]), zonesShown: false)
+                .get()) == nil)
+        if case .failure(let refusal) = ArrangementPlanner.moves(from: current, to: Arrangement(), zonesShown: false) {
+            #expect(refusal == .zonesCollapsed)
+        } else {
+            Issue.record("the planner planned from a collapsed reading")
+        }
+    }
+
+    @Test(
+        "the extensions, always on, are NookBar's: a reading with every zone shown plans as usual and never moves them")
+    func extensionsStay() throws {
+        let alwaysHiddenExtension = ItemIdentity.own(ControlItem.alwaysHiddenExtension.identifier)
+        let hiddenExtension = ItemIdentity.own(ControlItem.hiddenExtension.identifier)
+        let current = [ah, alwaysHiddenExtension, item("a"), hd, hiddenExtension, icon, item("b")]
+        #expect(
+            ArrangementPlanner.read(current, zonesShown: true)
+                == .success(Arrangement(visible: [key("b")], hidden: [key("a")])))
+        let moves = try ArrangementPlanner.moves(
+            from: current, to: Arrangement(visible: [key("a"), key("b")]), zonesShown: true
+        ).get()
+        #expect(moves == [ItemMove(item: key("a"), after: .control(.icon))])
     }
 
     @Test("system items and NookBar's other items stay out of the plan")
@@ -117,7 +155,7 @@ struct ArrangementPlannerTests {
         let spacer = ItemIdentity.own(ItemIdentity.ownIdentifierPrefix + "spacer.1")
         let current = [ah, hd, icon, .system(position: 3), item("v1"), spacer, .system(position: 6)]
         #expect(moves(current, Arrangement(visible: [key("v1")])) == [])
-        #expect(try ArrangementPlanner.read(current).get() == Arrangement(visible: [key("v1")]))
+        #expect(try ArrangementPlanner.read(current, zonesShown: true).get() == Arrangement(visible: [key("v1")]))
     }
 
     @Test("zones change and Visible reorders with one move per item off the common subsequence")
@@ -126,7 +164,7 @@ struct ArrangementPlannerTests {
         let target = Arrangement(visible: [key("d"), key("b")], hidden: [key("a")], alwaysHidden: [key("c")])
         let planned = try #require(moves(current, target))
         #expect(planned.count == 3)
-        #expect(try ArrangementPlanner.read(applying(planned, to: current)).get() == target)
+        #expect(try ArrangementPlanner.read(applying(planned, to: current), zonesShown: true).get() == target)
     }
 
     @Test("a key listed in two zones keeps its first place, and an arrangement is saved as key text")

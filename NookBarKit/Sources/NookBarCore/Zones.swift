@@ -7,15 +7,57 @@ public enum Zone: String, Codable, CaseIterable, Sendable {
 }
 
 /// NookBar's own items in the menu bar, from left to right. The bar reads: always-hidden items, the always-hidden
-/// divider, hidden items, the hidden divider, NookBar's icon, visible items.
+/// divider and its extension, hidden items, the hidden divider and its extension, NookBar's icon, visible items. An
+/// extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no longer
+/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-08-002).
 public enum ControlItem: String, CaseIterable, Sendable {
     case alwaysHiddenDivider = "always-hidden-divider"
+    case alwaysHiddenExtension = "always-hidden-extension"
     case hiddenDivider = "hidden-divider"
+    case hiddenExtension = "hidden-extension"
     case icon
+
+    /// Right to left: the order NookBar creates its items in, each once AppKit has placed the one before, so that each
+    /// new item lands left of the one before (R1).
+    public static let creationOrder: [ControlItem] = [
+        .icon, .hiddenExtension, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
+    ]
 
     /// The accessibility identifier NookBar sets on the item, by which a reading finds it (BAR-16).
     public var identifier: String {
         ItemIdentity.ownIdentifierPrefix + rawValue
+    }
+
+    /// The zone a divider or an extension closes; nil for the icon.
+    public var zone: Zone? {
+        switch self {
+        case .alwaysHiddenDivider, .alwaysHiddenExtension: .alwaysHidden
+        case .hiddenDivider, .hiddenExtension: .hidden
+        case .icon: nil
+        }
+    }
+
+    /// Whether the item is an extension, which shows only while its zone is collapsed.
+    public var isExtension: Bool {
+        self == .alwaysHiddenExtension || self == .hiddenExtension
+    }
+
+    /// The divider that closes `zone`, nil for Visible.
+    public static func divider(of zone: Zone) -> ControlItem? {
+        switch zone {
+        case .visible: nil
+        case .hidden: .hiddenDivider
+        case .alwaysHidden: .alwaysHiddenDivider
+        }
+    }
+
+    /// The extension that sits right of `zone`'s divider, nil for Visible.
+    public static func extensionItem(of zone: Zone) -> ControlItem? {
+        switch zone {
+        case .visible: nil
+        case .hidden: .hiddenExtension
+        case .alwaysHidden: .alwaysHiddenExtension
+        }
     }
 
     /// The control an identity of NookBar's own names, if any: spacers, groups and widgets are NookBar's too.
@@ -73,5 +115,25 @@ public struct ZoneVisibility: Equatable, Sendable {
         } else {
             show(zone)
         }
+    }
+}
+
+extension ZoneVisibility: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case hidden, alwaysHidden
+    }
+
+    /// Missing values read as collapsed, and Always hidden shown reads with Hidden shown, since it sits behind Hidden.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let hidden = (try? container.decodeIfPresent(Bool.self, forKey: .hidden)) ?? false
+        let alwaysHidden = (try? container.decodeIfPresent(Bool.self, forKey: .alwaysHidden)) ?? false
+        self.init(hiddenShown: hidden || alwaysHidden, alwaysHiddenShown: alwaysHidden)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(hiddenShown, forKey: .hidden)
+        try container.encode(alwaysHiddenShown, forKey: .alwaysHidden)
     }
 }

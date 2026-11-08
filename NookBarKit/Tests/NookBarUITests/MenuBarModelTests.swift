@@ -21,6 +21,46 @@ private final class ThreadCheckingApps: FakeRunningApps {
     }
 }
 
+/// NookBarScanner for a test whose first scan must still run when the next events come: that scan waits until
+/// `release()`, and later ones answer at once.
+private final class HeldScanner: ScannerConnecting, @unchecked Sendable {
+    private let lock = NSLock()
+    private let reply: MenuBarScan
+    private var held: CheckedContinuation<Void, Never>?
+    private var holdsNext = true
+    private var count = 0
+
+    init(reply: MenuBarScan) {
+        self.reply = reply
+    }
+
+    var scans: Int { lock.withLock { count } }
+    var isHolding: Bool { lock.withLock { held != nil } }
+
+    func version() async throws -> String { "1.0 (1)" }
+
+    func scan(_ targets: [ScanTarget]) async throws -> MenuBarScan {
+        let hold = lock.withLock {
+            count += 1
+            defer { holdsNext = false }
+            return holdsNext
+        }
+        if hold {
+            await withCheckedContinuation { continuation in
+                lock.withLock { held = continuation }
+            }
+        }
+        return reply
+    }
+
+    func release() {
+        lock.withLock {
+            held?.resume()
+            held = nil
+        }
+    }
+}
+
 /// Reading the menu bar for Settings › Menu Bar (R4 to R9), with a fake scanner and a clock that each sleep moves on.
 @Suite("Menu bar model")
 struct MenuBarModelTests {
@@ -171,12 +211,135 @@ struct MenuBarModelTests {
         #expect(await wait { model.reading != nil })
         #expect(
             model.rows == [
-                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.alwaysHiddenDivider)),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.hiddenDivider)),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.icon)),
                 MenuBarRow(appName: "Example Notes", itemName: nil, kind: .named),
                 MenuBarRow(appName: "Example Stats", itemName: nil, kind: .unnamed),
                 MenuBarRow(appName: "Example Stats", itemName: nil, kind: .unnamed),
-                MenuBarRow(appName: "MenuBarAgent", itemName: nil, kind: .system),
+                MenuBarRow(appName: "MenuBarAgent", itemName: nil, kind: .system, locked: true),
             ])
+    }
+
+    @Test("NookBar's dividers and extensions are named by what they are, and locked items show a lock")
+    func controlRows() async {
+        let model = MenuBarModel.fake(scanner: FakeScanner([.success(MenuBarFixture.collapsedWithClock)]))
+        model.readAgain()
+        #expect(await wait { model.reading != nil })
+        #expect(
+            model.rows == [
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.alwaysHiddenDivider)),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.hiddenDivider)),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.hiddenExtension)),
+                MenuBarRow(appName: "NookBar", itemName: nil, kind: .nookBar(.icon)),
+                MenuBarRow(appName: "Example Notes", itemName: nil, kind: .named),
+                MenuBarRow(
+                    appName: "Control Center", itemName: "com.apple.menuextra.clock", kind: .named, locked: true),
+                MenuBarRow(
+                    appName: "Control Center", itemName: "com.apple.menuextra.controlcenter", kind: .named,
+                    locked: true),
+            ])
+    }
+
+    @Test(
+        "a scan that begins or ends while a zone is collapsed or changing holds with zones collapsed", .tags(.negative))
+    func zonesCollapsedWhileReading() async {
+        var shown = false
+        let model = MenuBarModel.fake(zonesShown: { shown })
+        let scans = record(model)
+        model.readAgain()
+        #expect(await wait { !scans.decisions.isEmpty })
+        #expect(model.reading?.zonesShown == false)
+        guard case .hold(let reasons) = scans.decisions.first else {
+            Issue.record("a decision recorded while a zone was collapsed")
+            return
+        }
+        #expect(reasons.contains(.zonesCollapsed))
+        shown = true
+        let before = scans.decisions.count
+        model.readAgain()
+        #expect(await wait { scans.decisions.count > before })
+        #expect(model.reading?.zonesShown == true)
+        if case .hold(let later) = scans.decisions.last {
+            #expect(!later.contains(.zonesCollapsed))
+        }
+    }
+
+    @Test("the launch's scan, replaced while another scan runs, ends the launch when the scan that replaced it ends")
+    func launchScanReplaced() async {
+        let scanner = HeldScanner(reply: MenuBarFixture.named)
+        let time = FakeTime()
+        let model = MenuBarModel(
+            scanner: scanner, apps: FakeRunningApps(), windows: FakeMenuBarWindows(), permissions: .fake(),
+            now: { time.now() }, date: { Date(timeIntervalSince1970: 1_800_000_000) },
+            sleep: { try await time.sleep($0) })
+        var endedAfterScans: [Int] = []
+        model.onLaunchScanEnded = { endedAfterScans.append(scanner.scans) }
+        model.readAgain()
+        #expect(await wait { scanner.isHolding })
+        model.note(.launch)
+        model.readAgain()
+        scanner.release()
+        #expect(await wait { endedAfterScans.count == 1 })
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(endedAfterScans == [2])
+    }
+
+    @Test("a launch noted while scanning is paused, or whose scan fails, still ends", .tags(.negative))
+    func launchWhilePausedOrFailing() async {
+        let scanner = FakeScanner([])
+        let model = MenuBarModel.fake(scanner: scanner)
+        var ended = 0
+        var pauses = 0
+        model.onLaunchScanEnded = { ended += 1 }
+        model.onPause = { pauses += 1 }
+        model.readAgain()
+        #expect(await wait { scanner.scans.count == 2 })
+        model.note(.appsChanged(launched: false))
+        #expect(await wait { pauses == 1 })
+        model.note(.launch)
+        #expect(await wait { ended == 1 })
+        // A launch scans even while scanning is paused, and its scan failing ends it.
+        #expect(scanner.scans.count >= 4)
+        let failing = MenuBarModel.fake(scanner: FakeScanner([]))
+        var failed = 0
+        failing.onLaunchScanEnded = { failed += 1 }
+        failing.note(.launch)
+        #expect(await wait { failed == 1 })
+    }
+
+    @Test(
+        "a scan that begins with every zone shown and ends with one collapsed, or the other way round, holds",
+        .tags(.negative))
+    func zonesChangedDuringScan() async {
+        for (atStart, atEnd) in [(true, false), (false, true)] {
+            var calls = 0
+            let model = MenuBarModel.fake(zonesShown: {
+                calls += 1
+                return calls == 1 ? atStart : atEnd
+            })
+            let scans = record(model)
+            model.readAgain()
+            #expect(await wait { !scans.decisions.isEmpty })
+            guard case .hold(let reasons) = scans.decisions.first else {
+                Issue.record("a decision recorded while a zone changed during the scan (\(atStart), \(atEnd))")
+                continue
+            }
+            #expect(reasons.contains(.zonesCollapsed))
+        }
+    }
+
+    @Test("a layout marked unsettled after an unclean session holds every decision with recording paused")
+    func recordingPaused() async {
+        let model = MenuBarModel.fake(recordingPaused: true)
+        let scans = record(model)
+        model.readAgain()
+        #expect(await wait { !scans.decisions.isEmpty })
+        guard case .hold(let reasons) = scans.decisions.first else {
+            Issue.record("a decision recorded while recording was paused")
+            return
+        }
+        #expect(reasons.contains(.recordingPaused))
     }
 
     @Test("an item of an app that lists several shows its own name")
@@ -184,8 +347,12 @@ struct MenuBarModelTests {
         let model = MenuBarModel.fake(scanner: FakeScanner([.success(MenuBarFixture.named)]))
         model.readAgain()
         #expect(await wait { model.reading != nil })
-        #expect(model.rows.map(\.itemName) == [nil, nil, "CPU", "Memory", nil])
-        #expect(model.rows.map(\.kind) == [.nookBar, .named, .named, .named, .system])
+        #expect(model.rows.map(\.itemName) == [nil, nil, nil, nil, "CPU", "Memory", nil])
+        #expect(
+            model.rows.map(\.kind) == [
+                .nookBar(.alwaysHiddenDivider), .nookBar(.hiddenDivider), .nookBar(.icon), .named, .named, .named,
+                .system,
+            ])
     }
 
     @Test(

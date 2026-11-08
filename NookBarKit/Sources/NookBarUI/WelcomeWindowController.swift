@@ -169,7 +169,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Settings", bundle: .module).font(.title2.bold())
                 Text(
-                    "Click NookBar's icon in the menu bar and choose Settings…, or press ⌘, while NookBar is in front. Settings › About › Show Welcome brings this window back.",
+                    "Right-click NookBar's icon in the menu bar, or click it while holding Control, and choose Settings…, or press ⌘, while NookBar is in front. A plain click on the icon shows or hides your hidden items. Settings › About › Show Welcome brings this window back.",
                     bundle: .module
                 )
                 .fixedSize(horizontal: false, vertical: true)
