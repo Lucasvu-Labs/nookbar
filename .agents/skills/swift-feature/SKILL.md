@@ -14,10 +14,10 @@ description: Implement or fix NookBar behavior in NookBarKit (Core, Platform, UI
 4. Put each piece in its layer:
    - Core: values, pure rules and ports; Foundation only, `Sendable` values.
    - Storage: data files through `DataStore` in the folder it is given, behind Core ports such as `SettingsStoring`; it logs nothing itself.
-   - Platform: the macOS adapter behind a port. Accessibility, the window server, events, processes, XPC, defaults and private APIs live only here, private ones behind one adapter with a public-API fallback.
+   - Platform: the macOS adapter behind a port. Accessibility, the window server, events, processes, XPC, defaults and private APIs live only here, private ones behind one adapter with a public-API fallback. The one exception is reading other apps through Accessibility, which only `NookBarScanning`, linked by NookBarScanner alone, does (ADR-FURL-2026-11-08-001).
    - UI: views, menus and state objects, on the main actor by default. They take adapters as `any <Port>` from the composition root and never call what Platform owns; `UIBoundaryTests` scans for it.
    - App target: `NookBarRuntime` wires a new adapter into the UI; `AppDelegate.main()` keeps the single-copy check first.
-   - NookBarScanner: work that may hang, behind the protocol in `NookBarScannerInterface`.
+   - NookBarScanner: work that may hang, behind the protocol in `NookBarScannerInterface`, with its logic in `NookBarScanning`, tested with fakes in `NookBarScanningTests`.
    Interface text: English in the code, looked up with `bundle: .module` in `NookBarUI` (the app target's own text goes to `NookBar/Localizable.xcstrings`). Run `make strings`, then give every new key a reviewed Vietnamese translation (state `translated`) in the same change (ADR-WS-2026-10-22-004).
 5. Concurrency: keep code on the actor it runs on. Prefer `nonisolated` on pure helpers over broader annotations, `MainActor.assumeIsolated` only in callbacks that AppKit or Dispatch deliver on the main queue. A warning is a build error: fix the cause.
 6. Write Swift Testing tests in `NookBarCoreTests`, `NookBarPlatformTests` or `NookBarUITests`, with fakes and a defaults suite of their own (removed afterwards), never NookBar's real defaults, data folder or other apps:

@@ -6,6 +6,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- Settings › Menu Bar: the items NookBar read from the menu bar, left to right, each with its app and whether it is named, a system item or known only by its place; when NookBar read them, from how many apps and in how long, with Read Again; whether a layout could be saved now and why not; and, while Accessibility is not allowed, a note with Allow… and Open System Settings. Nothing in the menu bar is hidden or moved yet, and no layout is saved. (SPEC-FURL-2026-11-08-001)
+- NookBar reads other apps' menu bar items through NookBarScanner, read-only, when it starts, when an app opens or quits, when displays change, when Accessibility is granted and on Read Again, and once more 25 seconds later, never on a timer; it keeps running, and shows the last complete reading, when NookBarScanner does not answer. (ADR-FURL-2026-11-08-001)
+- Copy Diagnostics and the log give each reading in counts only: apps, items named, system and known only by their place, the time it took, and whether a layout could be saved. (SPEC-FURL-2026-11-08-001)
+
 - The first time NookBar runs, a welcome window shows what it is and where its icon is, offers Accessibility and Screen Recording (Allow… or Not Now) and Open at login (off), and shows where Settings are. Each step can be skipped; if NookBar quits midway, the window comes back at that step. Settings › About › Show Welcome opens it again. (SPEC-FURL-2026-11-07-001)
 - Settings › Permissions: Accessibility and Screen Recording, each with its state, what it is for, Allow… and Open System Settings with the pane's path, and a note when one is no longer allowed after it was granted, with what to do when System Settings still shows it on. NookBar asks macOS only when Allow… is pressed; after that, Allow… opens System Settings. Granting a permission enables nothing yet. (ADR-FURL-2026-11-07-001)
 - Settings › General › Open at login, with a note and Open System Settings while macOS waits for approval; NookBar never turns it on by itself. (SPEC-FURL-2026-11-07-001)
@@ -24,10 +28,13 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
-- Settings' sidebar lists General, Permissions and About. Reset All Settings keeps the welcome window's progress and what NookBar remembers of permissions. (SPEC-FURL-2026-11-07-001)
+- Settings' sidebar lists General, Menu Bar, Permissions and About. Settings › Permissions shows Accessibility as not allowed when NookBarScanner, the part of NookBar that reads menu bar items, is not trusted, and NookBar asks NookBarScanner again when you come back to NookBar; it reads Accessibility every second while a window shows it as not allowed, so a grant is seen at once. (ADR-FURL-2026-11-08-001)
+- `make sign-check CONFIG=Release` fails when a file of the Release bundle holds an argument of Debug builds, or when anything but NookBarScanner reads other apps through Accessibility. (SPEC-FURL-2026-11-08-001)
+
+- Reset All Settings keeps the welcome window's progress and what NookBar remembers of permissions. (SPEC-FURL-2026-11-07-001)
 - `make snapshots` draws each window as the window server shows it, Liquid Glass included, without any permission, and adds the welcome window's steps and the new Settings states. (SPEC-FURL-2026-11-07-001)
 
-- Settings is one resizable window with a sidebar (General, About) instead of a tab, and opens at the section and size used last. (SPEC-FURL-2026-11-06-001)
+- Settings is one resizable window with a sidebar instead of a tab, and opens at the section and size used last. (SPEC-FURL-2026-11-06-001)
 - Logs show an error by its domain and code only, never its message, which can hold a path. (SPEC-FURL-2026-11-06-001)
 - NookBar starts again from a fresh skeleton. The earlier Xcode draft, the product idea spec and the first prototype are kept in `docs/reference/` as reading material, and their features return one at a time. (ADR-FURL-2026-11-03-001)
 - The minimum macOS is 26 instead of 14. (ADR-FURL-2026-11-03-002 supersedes ADR-FURL-2026-10-21-001)
