@@ -189,7 +189,9 @@ logs-recent:
 	log show --last $(LAST) --info --debug --style compact --predicate '$(LOG_PREDICATE)'
 
 # One line per value for the app and NookBarScanner: who signed it (Authority=<identity> or Signature=adhoc), its
-# signature flags and LSMinimumSystemVersion. CONFIG=Release also requires the Hardened Runtime and both architectures.
+# signature flags and LSMinimumSystemVersion. CONFIG=Release also requires the Hardened Runtime and both architectures,
+# and runs scripts/check-release-bundle.sh: no Mach-O file holds a Debug-only argument, and only NookBarScanner reads
+# other apps through Accessibility.
 sign-check:
 	@for part in "app=$(APP)" "service=$(SERVICE)"; do \
 		label="$${part%%=*}"; path="$${part#*=}"; \
@@ -210,6 +212,7 @@ sign-check:
 			grep -qw "$$arch" <<<"$$archs" || { echo "The Release app lacks $$arch ($$archs)" >&2; exit 1; }; \
 		done; \
 		echo "release: Hardened Runtime, $$archs"; \
+		scripts/check-release-bundle.sh "$(APP)" || exit 1; \
 	fi
 
 bundle-tree:
