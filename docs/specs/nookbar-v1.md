@@ -66,7 +66,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given Accessibility is granted and 40 apps run, When NookBar reads the menu bar, Then the app sends one scan request to NookBarScanner and the service makes the AX calls.
   - (neg) Given NookBarPlatform sources, When the boundary test scans them, Then any AXUIElementCopyAttributeValue or AXUIElementCreateApplication outside the scanner module fails the test.
   - Draft: implemented (scan only; the draft also read AX in the app: IconCapture.swift:121, PointerEvents.swift:68 and AXObserver in the click path). Gate: G3.
-- **SCAN-02** [MUST] WHEN the app asks for a scan, NookBarScanner sets a 100 ms messaging timeout on every Accessibility element it reads, stops starting new reads after a 500 ms deadline and replies with what it has; the app waits at most 1 s for a scan reply and 2 s for the version handshake.
+- **SCAN-02** [MUST] WHEN the app asks for a scan, NookBarScanner sets a 100 ms messaging timeout on every Accessibility element it reads, stops starting new reads after a 500 ms deadline and replies with what it has; the app waits at most 1 s for a scan reply and 2 s for the version handshake. An app that answers `kAXErrorCannotComplete` before the timeout runs no Accessibility server and has no extras bar, one that answers it at the timeout timed out, and an app the deadline cuts off is not reached, its elements read so far dropped (slice 3, finding 14).
   - Given one app never answers Accessibility, When a scan of 30 apps runs, Then the reply arrives within 700 ms with that app marked timedOut and the other 29 read.
   - (neg) Given the service sleeps past 1 s, When the app scans, Then the call returns unreachable at 1 s and the app does not block or crash.
   - Given a cold service launch by launchd, When the first scan runs, Then it is not reported unreachable merely because launch took 300 ms.
@@ -75,7 +75,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the service is killed mid-scan, When the connection is interrupted, Then the app logs scanner unreachable, marks the snapshot stale and the next Read Again launches the service anew.
   - (neg) Given the last scan was partial because two apps timed out, When the user rearranges, Then no layout file is written (ADR-FURL-2026-11-06-001: no saving while items are known only by position).
   - Draft: partial (health shown in About and Advanced; draft text said 'the app reads items itself', contradicting SCAN-01). Gate: G3.
-- **SCAN-04** [MUST] NookBarScanner's reply lists every requested app with an outcome (read, timedOut, notTrusted, noExtrasBar) and its elements (process ID, frame, title, description, identifier), as NSSecureCoding classes with an allow-list, at most 512 elements and 256 characters per string.
+- **SCAN-04** [MUST] NookBarScanner's reply lists every requested app, by process ID, with an outcome (read, noExtrasBar, timedOut, notTrusted, refused, notReached, failed) and its elements (frame, title, description, identifier), as NSSecureCoding classes with an allow-list, at most 512 elements and 256 characters per string. NookBar asks about the regular and accessory apps whose bundle is an app or that have none, NookBar included: background-only apps, app extensions and XPC services show no status item (slice 3, finding 16).
   - Given Accessibility is not granted to the service, When a scan runs, Then every app comes back notTrusted and the Permissions pane says so.
   - (neg) Given an app publishes a 10 MB title, When it is scanned, Then the string is cut to 256 characters and the reply stays under the cap.
   - Draft: partial (elements only; no per-app outcome; no caps).
@@ -83,15 +83,15 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the service crashes on every call, When 3 scans fail, Then the next automatic scan is skipped and the log shows one 'scanner unreachable' line, not one per attempt.
   - (neg) Given one failure, When the next event arrives, Then NookBar tries again (no permanent give-up).
   - Draft: missing.
-- **SCAN-06** [MUST] NookBarScanner reports whether it is itself trusted for Accessibility, and the Permissions pane shows the state of the process that makes the AX calls. Slice 2, which makes no AX call yet, shows the app's own state; the scanner's replaces it with slice 3.
+- **SCAN-06** [MUST] NookBarScanner reports whether it is itself trusted for Accessibility, and the Permissions pane shows the state of the process that makes the AX calls. On macOS 27.2 tccd attributes the scanner's checks to NookBar.app, so one grant covers both (slice 3, finding 14). The pane shows Accessibility as not allowed while the scanner's last answer says it is not trusted, naming the scanner when NookBar's own check says granted, asks the scanner again when NookBar becomes active in that state, and follows NookBar's own check until the scanner first answers.
   - Given the app is trusted but the service is not, When Settings opens Permissions, Then Accessibility shows Not allowed with the service named as the missing part.
   - (neg) Given the service answers notTrusted, When the app's own AXIsProcessTrusted is true, Then the pane does not show Allowed.
   - Draft: missing (draft assumed 'Accessibility granted to the app' suffices).
-- **SCAN-07** [SHOULD] NookBar sets a code-signing requirement on its connection to NookBarScanner before resuming it.
+- **SCAN-07** [SHOULD] NookBar sets a code-signing requirement on its connection to NookBarScanner before resuming it. Until a Developer ID team signs NookBar, every build is ad hoc or signed with this Mac's own identity, so the requirement names the service's identifier only (slice 3).
   - Given the service binary is replaced by an unsigned one, When the app connects, Then the connection is invalidated and the app treats the scanner as unreachable.
   - (neg) Given an ad hoc Debug build, When the app connects, Then the requirement names only the identifier, so Debug builds still work.
   - Draft: missing.
-- **SCAN-08** [MUST] NookBar scans on events (launch, display change, an app launching or quitting after a 500 ms debounce, a user request) and never on a timer.
+- **SCAN-08** [MUST] NookBar scans on events (launch, display change, an app launching or quitting after a 500 ms debounce, a user request, Accessibility being granted, NookBar becoming active while only the scanner says it is not trusted, and a settle scan 25 s after a scan that follows a change or finds a different set of items, at most twice in a row and never while the scanner is not trusted) and never on a timer. macOS posts no NSWorkspace launch or terminate notification for an app that is a UI element, so NookBar watches `runningApplications` with key-value observing (slice 3, finding 15).
   - Given NookBar idles for 60 s with nothing changing, When the log is read, Then no scan was requested in that time.
   - (neg) Given 10 apps quit within 300 ms, When the debounce ends, Then one scan runs, not ten.
   - Draft: partial (draft rescanned a few times after launch and on Read Again; RULE-01 polls elsewhere).
@@ -131,7 +131,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given Location is restricted by a profile, When Permissions opens, Then it shows Restricted, not Not allowed.
   - (neg) Given status is read 100 times, When counted, Then no prompt call ran.
   - Draft: implemented without restricted.
-- **PERM-03** [MUST] WHEN an Accessibility call fails with kAXErrorAPIDisabled, NookBar treats Accessibility as denied at once, whatever AXIsProcessTrusted last returned, and rechecks on app activation and after a request returns. The rechecks arrive with slice 2; the kAXErrorAPIDisabled rule with slice 3, which makes the first Accessibility calls.
+- **PERM-03** [MUST] WHEN an Accessibility call fails with kAXErrorAPIDisabled and NookBarScanner's own check then says it is not trusted, NookBar treats Accessibility as denied at once, whatever AXIsProcessTrusted last returned, and rechecks on app activation and after a request returns. An app that answers kAXErrorAPIDisabled while the scanner stays trusted refused it, which changes no permission (owner, 2026-11-08; finding 14). The rechecks arrive with slice 2; the kAXErrorAPIDisabled rule with slice 3, which makes the first Accessibility calls.
   - Given the user removes NookBar in System Settings while it runs, When the next AX call fails, Then the pane shows Not allowed and moving items stops.
   - (neg) Given a stale true from AXIsProcessTrusted, When an AX call returns apiDisabled, Then NookBar does not keep the stale true.
   - Draft: missing (draft refreshed on didBecomeActive only).
@@ -208,7 +208,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given make snapshots, When it runs, Then each step is drawn in en and vi; Given -NookBarOnboarding skip, When make measure runs, Then no window opens.
   - (neg) Given a Release build, When the argument is passed, Then it is ignored.
   - Draft: new.
-- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names. Each line arrives with the slice that has its fact: slice 1 gives the versions, architecture, language, the scanner's answer and its time, displays and notch, the last start and the set-aside files; slice 2 the permission states, the Open at login status and the welcome's progress.
+- **DIAG-01** [MUST] WHEN the user presses Copy Diagnostics, NookBar copies one plain-text summary with the version and build, macOS version, architecture, language, permission states, scanner state and last scan duration, item counts per zone, display count and notch presence, and the booleans and enums of the settings, and no names. Each line arrives with the slice that has its fact: slice 1 gives the versions, architecture, language, the scanner's answer and its time, displays and notch, the last start and the set-aside files; slice 2 the permission states, the Open at login status and the welcome's progress; slice 3 the menu bar's last reading in counts, HIDE-19's decision on it and NookBarScanner's trust.
   - Given a rule named 'Work VPN', an item titled 'Slack' and the SSID 'Home', When diagnostics are copied, Then the text contains none of those strings.
   - (neg) Given the summary text, When searched for the user's account name, the host name or any bundle ID of another app, Then there is no match.
   - Draft: implemented (summary line with counts and accessibility; 'Debug Diagnostics' and 'Copy Diagnostics' are one action).
@@ -252,8 +252,8 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given a 120 Hz display, When the bar slides, Then the largest gap is at most 16.7 ms and the log shows the rate.
   - (neg) Given a 60 Hz display, When it slides, Then the same rule uses 33 ms and the budget does not claim 120 FPS.
   - Draft: unmeasured (spec: 60 FPS, 120 on ProMotion; STYLE-07).
-- **PERF-06** [MUST] Every status item NookBar reads is either named by a stable identity (HIDE-18: an app's only item by its identifier or bundle, several by identifier, description or title), a system item of MenuBarAgent, or flagged unnamed, and layout saving stays off while any item is unnamed; the share of stably named items on this Mac is reported.
-  - Given 25 items of which 24 have a stable name, When the Debug dump runs, Then it reports 24 of 25 by count and no names, and layout saving is off.
+- **PERF-06** [MUST] Every status item NookBar reads is either named by a stable identity (HIDE-18: an app's only item by its identifier or bundle, several by identifier, description or title), a system item of MenuBarAgent, or flagged unnamed, and layout saving stays off while any item is unnamed; the share of stably named items on this Mac is reported, in each scan's log line and in Copy Diagnostics (slice 3: `7 of 7 named` on this Mac).
+  - Given 25 items of which 24 have a stable name, When a scan's log line is read, Then it reports 24 of 25 by count and no names, and layout saving is off.
   - (neg) Given all items named, When saving, Then layout saving is allowed.
   - Draft: unmeasured (spec: 98.5 percent on a 50-app set; the test does not exist: D7).
 - **PERF-07** [MUST] After kill -9 with zones hidden, the next launch starts with every zone shown and every third-party item is on screen within 3 s of that launch.
@@ -364,7 +364,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given an app that lists two unnamed items, Then both get temporary keys
   - (neg) Given an item known only by position, When a layout, profile, rule or shortcut would save it, Then the temporary key is refused
   - Draft: implemented, partly untested. Slice 1 split the reading off into HIDE-33 (2026-11-06). Check: unit. Gate: G3.
-- **HIDE-19** [MUST] NookBar saves a layout only when every item that is not a system item has a stable identity and the layout is settled: the set of items, system items included, has not changed for 25 s, since macOS 27.2 kept laying the bar out for about 21 s (finding 12). Otherwise it keeps the saved layout and says why. The decision is NookBarCore's (slice 1); saving and saying why come with scanning (slice 3).
+- **HIDE-19** [MUST] NookBar saves a layout only when every item that is not a system item has a stable identity and the layout is settled: the set of items, system items included, has not changed for 25 s, since macOS 27.2 kept laying the bar out for about 21 s (finding 12). Otherwise it keeps the saved layout and says why. The decision is NookBarCore's (slice 1); slice 3 makes it on every scan and says why, in Settings › Menu Bar and the log, and the first saving comes with slice 5, which has an arrangement to save (owner, 2026-11-07).
   - (neg) Given a system item appeared 24 s ago, When a scan completes, Then nothing is saved until 25 s have passed
   - Given one item known only by position, When a scan completes, Then the active profile is not updated and new items are not moved
   - Given all items are named and not unsettled, Then the arrangement is saved
@@ -425,7 +425,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given a monitor receives an event with the tag, Then it is dropped
   - (neg) Given an untagged event, Then it is processed normally
   - Draft: implemented with the old product's value. Check: smoke.
-- **HIDE-30** [MUST] WHILE Accessibility is not granted, NookBar still shows and hides its zones through dividers, but does not scan names, post events, move items or save layouts, and shows a notice with a button to the Privacy settings; WHEN it is granted, NookBar rescans within 1.5 s.
+- **HIDE-30** [MUST] WHILE Accessibility is not granted, NookBar still shows and hides its zones through dividers, but does not scan names, post events, move items or save layouts, and shows a notice with a button to the Privacy settings; WHEN it is granted, NookBar rescans within 1.5 s. It sees the grant by reading its check every second while a NookBar window on screen shows Accessibility as not allowed (Settings › Menu Bar or Permissions, the welcome window's permissions step), and otherwise when it next becomes active; it listens for no undocumented notification (owner, 2026-11-07).
   - Given no Accessibility, When the icon is clicked, Then the zone toggles
   - Given no Accessibility, When Focus Mode is toggled, Then it is refused with the notice
   - Given the grant arrives, Then the notice clears and a rescan runs
@@ -442,7 +442,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given A Visible and Hidden empty, When the target puts A in Hidden, Then one move drops A right of the always-hidden divider
   - (neg) Given the always-hidden divider right of the hidden divider, When planned, Then it is refused
   - Draft: split from HIDE-01 (slice 1, 2026-11-06). Check: unit.
-- **HIDE-33** [MUST] NookBarScanner reads each item's identity from Accessibility (the bundle of the app that lists it, its identifier, description and title, and its frame), never from the owning process or window, and NookBar finds its own items by the identifiers it set, refusing the placeholder positions AppKit reports for them.
+- **HIDE-33** [MUST] NookBarScanner reads each item's identity from Accessibility (the bundle of the app that lists it, its identifier, description and title, and its frame), never from the owning process or window, and NookBar finds its own items by the identifiers it set, refusing the placeholder positions AppKit reports for them. NookBar's icon carries `com.lucasvu-labs.nookbar.icon` from slice 3 (finding 17).
   - Given Control Center hosts every item (macOS 26) or the Window Server draws the bar (macOS 27), When items are scanned, Then they are named from Accessibility, never from the owning process
   - Given AppKit reports NookBar's own items at one placeholder x, When matching, Then those positions are refused and NookBar's own identifiers are used
   - (neg) Given an unnamed MenuBarAgent item, such as the microphone indicator that S0 saw come and go, When it is read, Then it is a system item and no profile names it
@@ -530,7 +530,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Given AXPress returns kAXErrorCannotComplete, When the call returns, Then one notice shows and there is no retry (neg)
   - Given no AX element is known for the item, Then no AX call is made and the no-room notice shows (neg)
   - Draft: missing (new). Check: owner, unit.
-- **BAR-16** [MUST] NookBar gives each own status item (spacer, group, widget) an autosave name with a fixed prefix and an accessibility identifier, finds them by those and never by process, sets the autosave name to nil before removing a deleted item, and removes all of them on quit.
+- **BAR-16** [MUST] NookBar gives each own status item (spacer, group, widget) an autosave name with a fixed prefix and an accessibility identifier, finds them by those and never by process, sets the autosave name to nil before removing a deleted item, and removes all of them on quit. The icon's identifier comes with slice 3, which reads it (HIDE-33).
   - Given two group items and a third-party item, When a scan runs, Then NookBar's own items are excluded by prefix
   - Given a spacer is deleted, When it is removed, Then its saved position is cleared (autosaveName nil first)
   - Given NookBar quits, When the app exits, Then none of its items remain (neg)
@@ -972,11 +972,13 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 - the window list's menu bar windows and `CGWindowLevelForKey` levels;
 - Carbon `RegisterEventHotKey` (public and not deprecated in the macOS 27 SDK);
 - `kCGEventSourceUserData`;
-- `UAZoomEnabled`.
+- `UAZoomEnabled`;
+- an app's `kAXErrorAPIDisabled` and `kAXErrorCannotComplete` answers to a trusted scanner (finding 14);
+- key-value observing of `NSWorkspace.runningApplications`, the only launch signal of an app that is a UI element (finding 15).
 
 ## 7. Findings that changed the design
 
-These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04.
+These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04, and slice 3 answered two points of finding 6 and added 14 to 17 on 2026-11-07 and 2026-11-08.
 
 1. **AppKit caps a status item's length, and macOS drops long dividers well before that.** AppKit's text in the dyld cache reads "attempt to set length of status bar item to %.2f (maximum is %ld)", and S0 saw "maximum is 10000". The real limit is lower: on macOS 27.2 a divider longer than about 1200 pt on a 2560 pt display is dropped, and the items it pushed come back, while `length` still reads back the value set. The draft's divider of the widest screen plus 500 pt would be dropped. Hence HIDE-31 and gate G1.
 2. **macOS 27.2 draws the bar in the Window Server.** The visible menu bars are Window Server windows named "Menubar" at layer 24: 30 pt on the external display and 33 pt on the notch display. MenuBarAgent's windows are off screen, and no item has a window of its own. Accessibility is therefore the only per-item source. This is why HIDE-18 and BAR-02 were rewritten, and why gates G3 and G7 exist.
@@ -984,9 +986,9 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 4. **Bar height on the built-in display is 32 pt.** Both `frame.maxY - visibleFrame.maxY` and `safeAreaInsets.top` give 32 pt; the Menubar window is 33 pt; the external display gives 30 pt. One geometry function in NookBarCore serves HIDE-08, BAR-10 and STYLE-11, and S0 fixes its rule.
 5. **The draft's dictionary is invalid.** The draft's sdef fails `/System/Library/DTDs/sdef.dtd`, because the list flag belongs on a `<type>` child (AUTO-01).
 6. **Unverified so far:**
-   - whether NSWorkspace launch notifications cover menu bar agents (RULE-02);
+   - whether NSWorkspace launch notifications cover menu bar agents (RULE-02): slice 3 found that they do not for one opened with `open` (finding 15);
    - the Focus filter, which reportedly stopped firing on macOS 26.5 (PROF-03);
-   - whether NookBarScanner needs its own Accessibility grant (SCAN).
+   - whether NookBarScanner needs its own Accessibility grant (SCAN): it does not (finding 14).
 7. **Release needs entitlements that Debug hides.** With the Hardened Runtime, Release builds need entitlements for Apple Events (RULE-14) and Location (RULE-04) that Debug builds do not show. Each such slice checks a Release build.
 8. **The draft left data in the owner's folder.** The data folder already holds the draft's `settings.json` and `profiles.json`, with no schema version. The new store versions every file and sets the old ones aside instead of migrating them (DATA).
 9. **Other software skews measurements on this Mac.** Running another menu bar manager adds its own menu bar windows, and the owner's Switchboard, whose HUD is a layer-27 window. Both distort window-list and drag measurements, so S0 runs without other menu bar managers and ignores Switchboard's window.
@@ -994,6 +996,10 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 11. **System items come and go without names.** The privacy indicators (the microphone's, for one) and Now Playing are unnamed MenuBarAgent items that appear while something uses them. They shift the items beside them, and only their position tells them apart (HIDE-18).
 12. **The menu bar keeps moving for about 20 s after an item is added or removed.** On macOS 27.2 the clock moved 3 pt and came back about 21 s after S0 removed an item, in each of five runs. Accessibility frames read in that time can be off, so HIDE-19 treats the layout as unsettled then.
 13. **Synthetic presses do not fire Carbon hotkeys; real ones do.** On macOS 27.2 a tagged press posted at the HID level passes as a plain key, even with the modifier keys posted as events of their own, and a registered hotkey's handler never runs, while the owner's real press ran it. The hotkey checks of SEARCH-01, SEARCH-05, SEARCH-06, SEARCH-08 and HIDE-11 therefore call the handler path in unit tests, and a slice that adds a hotkey asks for one real press.
+14. **One grant covers NookBarScanner, but not every app answers it.** tccd attributes the service's Accessibility checks to NookBar.app (`AUTHREQ_SUBJECT: subject=com.lucasvu-labs.nookbar`, `authValue=2`), so the service needs no grant of its own. With the service trusted, `AuthenticationServicesAgent` still answers `kAXErrorAPIDisabled`, and 21 background or still-launching processes answer `kAXErrorCannotComplete` within 2 ms, since they run no Accessibility server. Hence SCAN-02's and SCAN-04's outcomes and PERM-03's recheck.
+15. **Apps that are UI elements post no launch notification.** A UI-element app opened with `open` posted no NSWorkspace `willLaunch`, `didLaunch` or `didTerminate`; key-value observing of `runningApplications` saw it come, not yet finished launching, and go, and 45 s at idle changed nothing. Hence SCAN-08's observing and its settle scan.
+16. **A first scan is slow.** On this Mac a cold scan of 98 running apps took 516 ms, of the 50 regular and accessory ones 317 ms, and a warm scan 40 ms; 9 apps listed an extras menu bar, all accessory. Hence the apps SCAN-04 asks about and SCAN-05's retry of a scan the deadline cut short.
+17. **NookBar's own item had no identifier.** Before slice 3 the icon carried only its accessibility label, so a reading could not tell it from another app's item named by its bundle. It now carries `com.lucasvu-labs.nookbar.icon` (HIDE-33).
 
 ## 8. Decisions
 
@@ -1018,6 +1024,15 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 - **Parts that wait for their features.** PERM-03's kAXErrorAPIDisabled rule comes with slice 3, PERM-04's dividers and drags with slices 4 and 5, PERM-10 with slice 5, PERM-07's AppleScript part with slice 14.
 - **Onboarding.** The welcome window comes back at its step until the user finishes, skips or closes it (ONB-01).
 - **Snapshots.** `make snapshots` draws each window as the window server shows it, through ScreenCaptureKit's content of the current process, which needs no permission; a picture it cannot take falls back to `cacheDisplay` and says so.
+
+### Owner, 2026-11-07 and 2026-11-08 (slice 3)
+
+- **Settings › Menu Bar.** Slice 3 adds a read-only Menu Bar section: the items NookBar read, their kinds, NookBarScanner's state, Read Again, HIDE-19's decision with its reasons, and the Accessibility notice. Later slices arrange the zones there.
+- **HIDE-19's saving.** Slice 3 decides on every scan and says why; the first saving comes with slice 5, which has an arrangement to save.
+- **Seeing a grant (HIDE-30).** NookBar reads Accessibility every second while a window on screen shows it as not allowed, and listens for no undocumented notification.
+- **PERM-03 (2026-11-08).** A `kAXErrorAPIDisabled` answer makes NookBarScanner check its trust again; only a failed check changes the permission.
+- **Asking the scanner again (2026-11-08).** When NookBar becomes active while its own check says granted and NookBarScanner last said it is not trusted, it scans once: turning NookBar off and on in System Settings, as the scanner's note asks, may change nothing NookBar's own check sees.
+- **The Release check (2026-11-08).** `make sign-check CONFIG=Release` checks the Release bundle for Debug-only arguments and for Accessibility calls outside NookBarScanner (ADR-FURL-2026-11-08-001).
 
 ### From the research
 
@@ -1092,6 +1107,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Conditional requirements.** BAR-15 and AUTO-07 hold only under a condition. Each slice decides them as a requirement or a decision record.
 - **Done in slice 1 (2026-11-06).** Split: HIDE-01 (HIDE-32), HIDE-18 (HIDE-33), RULE-17 (RULE-18), and AUTO-04 with AUTO-06 (AUTO-08). Fixed: RULE-17's limit at 200 rules, HIDE-19's settle time at 25 s, PERF-01's allowance at 10 percent.
 - **Done in slice 2 (2026-11-07).** PERM-02's states for Accessibility and Screen Recording (revoked added, restricted with Location); PERM-03, PERM-04, PERM-05, PERM-07, PERM-08 and PERM-10 marked with the slice of each part; SCAN-06's slice 2 state; ONB-01's return at its step; ONB-04's measure builds; SETT-04 keeping the welcome and the permission history.
+- **Done in slice 3 (2026-11-08).** SCAN-02's outcomes and deadline per read, SCAN-04's outcomes and apps, SCAN-06's state from one grant, SCAN-07's identifier, SCAN-08's observing and settle scan, PERM-03's recheck, HIDE-19's decision without saving, HIDE-30's reads while a window shows the notice, HIDE-33's icon identifier with BAR-16's, PERF-06's report, DIAG-01's slice 3 lines; finding 6 answered for NSWorkspace launch notifications and the scanner's grant.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". On macOS 27 a status item has no window, so S0 must say how to find that display.
 
 ## 10. Slices
@@ -1106,12 +1122,12 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
    - the Settings sidebar (SETT);
    - `make measure` (PERF-01, PERF-02, PERF-04, PERF-09); PERF-03, PERF-05, PERF-07 and PERF-08 join it with their features, and PERF-06's count with slice 3.
 2. **Permissions, onboarding and launch at login** (SPEC-FURL-2026-11-07-001): PERM-01, PERM-02, PERM-06, PERM-08 and PERM-09 for Accessibility and Screen Recording, PERM-03's rechecks, PERM-04's pane, PERM-07's check, ONB-01 to ONB-04, LOGIN-01, LOGIN-02, and DIAG-01's lines for them.
-3. **Reading items in NookBarScanner, read-only** (SCAN, HIDE-19's saving, HIDE-30, HIDE-33, PERF-06, PERM-03's kAXErrorAPIDisabled rule).
+3. **Reading items in NookBarScanner, read-only** (SPEC-FURL-2026-11-08-001): SCAN-01 to SCAN-08, HIDE-19's decision on every scan and saying why, HIDE-30, HIDE-33 with BAR-16's icon identifier, PERF-06, PERM-03's kAXErrorAPIDisabled rule, Settings › Menu Bar, and the Release check of `make sign-check`.
 4. **Zones with crash safety:**
    - dividers, clicks and the icon (HIDE-32's zones on dividers, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31, PERM-04's dividers);
    - auto-collapse (HIDE-04);
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23).
-5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-22, HIDE-24, HIDE-25, HIDE-29, PERM-04's drags, PERM-10).
+5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, PERM-04's drags, PERM-10).
 6. **Secondary bar and click delegation** (BAR-01 to BAR-07, BAR-10 to BAR-17, HIDE-05, HIDE-06).
 7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
