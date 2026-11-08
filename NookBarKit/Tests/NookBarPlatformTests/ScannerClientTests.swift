@@ -1,19 +1,32 @@
 import Foundation
+import NookBarCore
 import NookBarPlatform
 import NookBarScannerInterface
+import Synchronization
 import Testing
 
-/// A scanner that answers with a fixed version, or never answers.
-private final class FakeScanner: NSObject, NookBarScannerProtocol {
+/// A scanner that answers with a fixed version and a fixed scan reply, or never answers; it keeps the process IDs it
+/// was asked to read.
+private final class FakeScanner: NSObject, NookBarScannerProtocol, Sendable {
     let answer: String?
+    let scanReply: ScanReply?
+    let requested = Mutex<[Int32]>([])
 
-    init(answer: String?) {
+    init(answer: String?, scanReply: ScanReply? = nil) {
         self.answer = answer
+        self.scanReply = scanReply
     }
 
     func version(withReply reply: @escaping @Sendable (String) -> Void) {
         if let answer {
             reply(answer)
+        }
+    }
+
+    func scan(_ request: ScanRequest, withReply reply: @escaping @Sendable (ScanReply) -> Void) {
+        requested.withLock { $0 = request.processIdentifiers }
+        if let scanReply {
+            reply(scanReply)
         }
     }
 }
@@ -42,9 +55,15 @@ private final class FakeService: NSObject, NSXPCListenerDelegate {
         return true
     }
 
-    func client(timeout: Duration) -> ScannerClient {
+    func client(timeout: Duration, requirement: String? = nil) -> ScannerClient {
         let endpoint = Endpoint(value: listener.endpoint)
-        return ScannerClient(timeout: timeout) { NSXPCConnection(listenerEndpoint: endpoint.value) }
+        return ScannerClient(timeout: timeout) {
+            let connection = NSXPCConnection(listenerEndpoint: endpoint.value)
+            if let requirement {
+                connection.setCodeSigningRequirement(requirement)
+            }
+            return connection
+        }
     }
 }
 
@@ -83,6 +102,105 @@ struct ScannerClientTests {
     @Test("waits two seconds by default")
     func defaultTimeout() {
         #expect(ScannerClient.defaultTimeout == .seconds(2))
+    }
+
+    private static let targets = [
+        ScanTarget(processIdentifier: 501, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar"),
+        ScanTarget(processIdentifier: 77, bundleIdentifier: "com.example.notes", name: "Notes"),
+        ScanTarget(processIdentifier: 78, bundleIdentifier: "com.example.idle", name: "Idle"),
+    ]
+
+    @Test("a scan sends the targets' process IDs and reads the reply with their bundles and names")
+    func scanMapsTheReply() async throws {
+        let reply = ScanReply(
+            trusted: true,
+            apps: [
+                ScannedApp(
+                    processIdentifier: 501, outcome: .read,
+                    elements: [
+                        ScannedElement(
+                            identifier: "com.lucasvu-labs.nookbar.icon", title: nil, itemDescription: "NookBar",
+                            frame: ElementFrame(x: 2006, y: 3.5, width: 24, height: 24))
+                    ]),
+                ScannedApp(
+                    processIdentifier: 77, outcome: .read,
+                    elements: [
+                        ScannedElement(
+                            identifier: nil, title: "Notes", itemDescription: nil,
+                            frame: ElementFrame(x: 1900, y: 3.5, width: 30, height: 24)),
+                        ScannedElement(identifier: nil, title: "no frame", itemDescription: nil, frame: nil),
+                    ]),
+                ScannedApp(processIdentifier: 999, outcome: .read, elements: []),
+            ],
+            droppedElements: 2)
+        let scanner = FakeScanner(answer: nil, scanReply: reply)
+        let service = FakeService(exporting: scanner)
+        let scan = try await service.client(timeout: .seconds(2)).scan(Self.targets)
+        withExtendedLifetime(service) {}
+        #expect(scanner.requested.withLock { $0 } == [501, 77, 78])
+        #expect(scan.trusted)
+        #expect(scan.apps.map(\.target.processIdentifier) == [501, 77, 78])
+        #expect(scan.apps.map(\.outcome) == [.read, .read, .notReached])
+        #expect(scan.items.map(\.reading.bundleIdentifier) == ["com.lucasvu-labs.nookbar", "com.example.notes"])
+        #expect(scan.items.map(\.appName) == ["NookBar", "Notes"])
+        #expect(scan.items.first?.reading.identifier == "com.lucasvu-labs.nookbar.icon")
+        #expect(scan.items.first?.reading.description == "NookBar")
+        #expect(scan.items.first?.reading.frame == ScreenRect(x: 2006, y: 3.5, width: 24, height: 24))
+        #expect(scan.droppedElements == 3)
+    }
+
+    @Test("every outcome of the reply reads as NookBarCore's")
+    func outcomes() async throws {
+        let apps = ScannerOutcome.allCases.enumerated().map { index, outcome in
+            ScannedApp(processIdentifier: Int32(index + 1), outcome: outcome)
+        }
+        let targets = apps.map { ScanTarget(processIdentifier: $0.processIdentifier, bundleIdentifier: nil, name: "") }
+        let scanner = FakeScanner(answer: nil, scanReply: ScanReply(trusted: false, apps: apps))
+        let service = FakeService(exporting: scanner)
+        let scan = try await service.client(timeout: .seconds(2)).scan(targets)
+        withExtendedLifetime(service) {}
+        #expect(!scan.trusted)
+        #expect(
+            scan.apps.map(\.outcome) == [.read, .noExtrasBar, .timedOut, .notTrusted, .refused, .notReached, .failed])
+    }
+
+    @Test("a scan that gets no reply fails at 1 s with timedOut, and does not crash", .tags(.negative))
+    func scanTimesOut() async {
+        let service = FakeService(exporting: FakeScanner(answer: nil, scanReply: nil))
+        let start = ContinuousClock.now
+        await #expect(throws: ScannerError.timedOut) {
+            try await service.client(timeout: .seconds(2)).scan(Self.targets)
+        }
+        withExtendedLifetime(service) {}
+        let waited = start.duration(to: .now)
+        #expect(waited >= .seconds(1))
+        #expect(waited < .milliseconds(1900))
+    }
+
+    @Test("a peer whose signature does not meet the requirement leaves the scan unavailable", .tags(.negative))
+    func requirement() async throws {
+        let scanner = FakeScanner(answer: "1.0 (1)", scanReply: ScanReply(trusted: true, apps: []))
+        let service = FakeService(exporting: scanner)
+        // The same service answers a connection that sets no requirement.
+        _ = try await service.client(timeout: .seconds(2)).scan(Self.targets)
+        #expect(scanner.requested.withLock { $0 } == [501, 77, 78])
+        scanner.requested.withLock { $0 = [] }
+        let client = service.client(timeout: .seconds(2), requirement: NookBarScannerService.codeSigningRequirement)
+        let start = ContinuousClock.now
+        await #expect {
+            try await client.scan(Self.targets)
+        } throws: { error in
+            guard case ScannerError.unavailable = error else { return false }
+            return true
+        }
+        withExtendedLifetime(service) {}
+        // The request, which holds only process IDs, may reach the peer; its reply never reaches NookBar.
+        #expect(start.duration(to: .now) < .seconds(1))
+    }
+
+    @Test("a scan waits one second by default")
+    func defaultScanTimeout() {
+        #expect(ScannerClient.defaultScanTimeout == .seconds(1))
     }
 
     @Test("connects to the service that NookBarScanner's bundle identifier names")

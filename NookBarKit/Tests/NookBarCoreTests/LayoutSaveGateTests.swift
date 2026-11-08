@@ -87,6 +87,14 @@ struct LayoutSaveGateTests {
         #expect(LayoutSaveGate.decide(arranging) == .hold([.arranging]))
     }
 
+    @Test("the decision reads as case names, the reasons in their order")
+    func logDescription() {
+        #expect(LayoutSaveGate.Decision.record.logDescription == "record")
+        #expect(
+            LayoutSaveGate.Decision.hold([.unsettled, .temporaryItems, .menuBarHidden]).logDescription
+                == "hold: temporaryItems, menuBarHidden, unsettled")
+    }
+
     @Test("the signature counts stable keys, NookBar's items, system items and items known only by position")
     func signature() throws {
         let key = try #require(ItemKey(text: "com.example.a"))

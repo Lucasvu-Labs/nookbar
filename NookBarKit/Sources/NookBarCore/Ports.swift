@@ -11,9 +11,25 @@ public protocol AppRestarting {
     func restart()
 }
 
-/// Asks the NookBarScanner service for its version.
+/// The NookBarScanner service: its version, and the reading of the menu bar it makes for NookBar (SCAN-01, SCAN-02).
 public protocol ScannerConnecting: Sendable {
     func version() async throws -> String
+    /// Reads the extras menu bars of `targets` in NookBarScanner; fails when the service does not answer within 1 s,
+    /// or breaks off.
+    func scan(_ targets: [ScanTarget]) async throws -> MenuBarScan
+}
+
+/// The running apps NookBar asks NookBarScanner to read: regular and accessory apps, NookBar included (SCAN-04).
+@MainActor
+public protocol RunningAppsListing {
+    func scanTargets() -> [ScanTarget]
+}
+
+/// Whether the main display's menu bar is on screen: a full-screen video takes it off while Accessibility keeps
+/// listing the items (HIDE-19, finding 10).
+@MainActor
+public protocol MenuBarWindowChecking {
+    var mainMenuBarOnScreen: Bool { get }
 }
 
 /// NookBar's settings as `settings.json` keeps them (DATA-01, DATA-02, SETT-03).

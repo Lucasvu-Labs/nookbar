@@ -1,19 +1,43 @@
 import Foundation
 
 /// The XPC contract between NookBar and NookBarScanner, the service that runs Accessibility scans outside the app so
-/// that a scan that hangs cannot freeze it.
+/// that a scan that hangs cannot freeze it (SCAN-01, ADR-FURL-2026-11-08-001).
 @objc(NookBarScannerProtocol)
 public protocol NookBarScannerProtocol {
     /// Replies with the service's version: `CFBundleShortVersionString (CFBundleVersion)`.
     func version(withReply reply: @escaping @Sendable (String) -> Void)
+
+    /// Reads the extras menu bar of each app the request names, read-only, and replies within about 600 ms: the
+    /// service reads its own trust first, sets a 100 ms messaging timeout on every element and starts no read after
+    /// 500 ms (SCAN-02, SCAN-04, SCAN-06).
+    func scan(_ request: ScanRequest, withReply reply: @escaping @Sendable (ScanReply) -> Void)
 }
 
 public enum NookBarScannerService {
     /// The service's bundle identifier, which is also its XPC service name (ADR-WS-2026-10-22-002).
     public static let name = "com.lucasvu-labs.nookbar.NookBarScanner"
 
-    /// The interface both ends of a connection use.
+    /// What the app requires of the process at the other end of its connection (SCAN-07): the service's identifier
+    /// alone, since every build is ad hoc or signed with this Mac's own identity until a Developer ID team signs
+    /// NookBar.
+    public static let codeSigningRequirement = "identifier \"\(name)\""
+
+    /// The interface both ends of a connection use, with the classes each argument of a scan may hold.
     public static func makeInterface() -> NSXPCInterface {
-        NSXPCInterface(with: NookBarScannerProtocol.self)
+        let interface = NSXPCInterface(with: NookBarScannerProtocol.self)
+        let scan = #selector(NookBarScannerProtocol.scan(_:withReply:))
+        interface.setClasses(
+            allowed([ScanRequest.self, NSArray.self, NSNumber.self]), for: scan, argumentIndex: 0, ofReply: false)
+        interface.setClasses(
+            allowed([
+                ScanReply.self, ScannedApp.self, ScannedElement.self, NSArray.self, NSString.self, NSNumber.self,
+            ]), for: scan, argumentIndex: 0, ofReply: true)
+        return interface
+    }
+
+    /// The classes a decoder may create for one argument (SCAN-04). An empty set, which bridging never gives, would
+    /// make every reply fail to decode, so the app would see the scanner as not answering, never a wrong reading.
+    private static func allowed(_ classes: [AnyClass]) -> Set<AnyHashable> {
+        (NSSet(array: classes) as? Set<AnyHashable>) ?? []
     }
 }

@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "NookBarUI", targets: ["NookBarUI"]),
         .library(name: "NookBarScannerInterface", targets: ["NookBarScannerInterface"]),
         .library(name: "NookBarStorage", targets: ["NookBarStorage"]),
+        .library(name: "NookBarScanning", targets: ["NookBarScanning"]),
     ],
     targets: [
         // Domain values, pure rules and the ports the other modules implement. Foundation only.
@@ -42,6 +43,9 @@ let package = Package(
         .target(name: "NookBarScannerInterface", swiftSettings: common),
         // NookBar's data files in the folder it is given: versions, atomic writes, set-aside copies, session.lock.
         .target(name: "NookBarStorage", dependencies: ["NookBarCore"], swiftSettings: common),
+        // The Accessibility reads of the NookBarScanner service, which alone links it: no other target calls
+        // Accessibility on another app (SCAN-01, ADR-FURL-2026-11-08-001).
+        .target(name: "NookBarScanning", dependencies: ["NookBarScannerInterface"], swiftSettings: common),
         .testTarget(name: "NookBarCoreTests", dependencies: ["NookBarCore"], swiftSettings: common),
         .testTarget(
             name: "NookBarPlatformTests",
@@ -52,5 +56,8 @@ let package = Package(
             name: "NookBarUITests", dependencies: ["NookBarUI", "NookBarCore"], swiftSettings: mainActorByDefault),
         .testTarget(
             name: "NookBarStorageTests", dependencies: ["NookBarStorage", "NookBarCore"], swiftSettings: common),
+        .testTarget(
+            name: "NookBarScanningTests", dependencies: ["NookBarScanning", "NookBarScannerInterface"],
+            swiftSettings: common),
     ]
 )

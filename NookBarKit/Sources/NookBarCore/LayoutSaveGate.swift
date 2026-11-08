@@ -53,6 +53,17 @@ public enum LayoutSaveGate {
     public enum Decision: Equatable, Sendable {
         case record
         case hold(Set<HoldReason>)
+
+        /// The decision in case names, for the log and Copy Diagnostics: `record`, or `hold: ` and the reasons in
+        /// `HoldReason`'s order.
+        public var logDescription: String {
+            switch self {
+            case .record:
+                "record"
+            case .hold(let reasons):
+                "hold: " + HoldReason.allCases.filter(reasons.contains).map(\.rawValue).joined(separator: ", ")
+            }
+        }
     }
 
     public struct Facts: Sendable {
