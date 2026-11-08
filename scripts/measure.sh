@@ -7,6 +7,10 @@
 #   - footprint after 60 s at idle with no window open, counted from 10 s after the status item appears (PERF-01);
 #   - average CPU and idle wakeups per second over those 60 s (PERF-02);
 #   - network sockets (DIAG-05) and data files written (DATA-02) during those 60 s, both 0;
+#   - menu bar scans during those 60 s, 0 (SCAN-08): the measure build has no Accessibility grant, so its launch scan
+#     says NookBarScanner is not trusted and no settle scan follows; it stops with exit 2 when the launch scan says
+#     trusted, or when another app opened or quit during the idle run, and the launch scan must find the main
+#     display's menu bar on screen without Screen Recording (HIDE-19);
 #   - the median of 10 warm launches, from process start to the status item, after one launch that is not counted
 #     (PERF-04).
 # It also keeps the launch signposts. Results go to build/measure/: summary.txt (each budget with its value and pass or
@@ -136,6 +140,12 @@ echo "measure: idle run, $IDLE_SECONDS s"
 pid="$(launch)" || missing "the measure build did not start"
 log_line "$pid" "Added the status item" >/dev/null || missing "process $pid did not add its status item"
 sleep "$SETTLE_SECONDS"
+scan_line="$(log_line "$pid" "Scan launch:")" || missing "process $pid did not read the menu bar after launching"
+grep -qF "scanner not trusted" <<<"$scan_line" ||
+  stop "the measure build is trusted for Accessibility, so a settle scan would fall into the idle run: ${scan_line#*Scan launch: }"
+grep -qF "main menu bar on screen" <<<"$scan_line" ||
+  missing "the launch scan found the main display's menu bar off screen; is a full-screen app showing there? ${scan_line#*Scan launch: }"
+IDLE_START="$(date '+%Y-%m-%d %H:%M:%S')"
 data_before="$(cd "$DATA" && ls -laT)"
 cpu_start="$(cpu_seconds "$pid")"
 wakeups_start="$(idle_wakeups "$pid")"
@@ -145,6 +155,7 @@ for step in 1 2 3; do
   sleep $((IDLE_SECONDS / 3))
 done
 sockets=$((sockets + $(network_sockets "$pid")))
+IDLE_END="$(date '+%Y-%m-%d %H:%M:%S')"
 cpu_end="$(cpu_seconds "$pid")"
 wakeups_end="$(idle_wakeups "$pid")"
 data_after="$(cd "$DATA" && ls -laT)"
@@ -156,6 +167,14 @@ cpu_percent="$(rate "$cpu_start" "$cpu_end" "$IDLE_SECONDS" 100 %.3f)"
 wakeups="$(rate "$wakeups_start" "$wakeups_end" "$IDLE_SECONDS" 1 %.2f)"
 written=0
 [[ "$data_before" == "$data_after" ]] || written=1
+# The scans logged in the idle run, one trigger per line.
+/usr/bin/log show --start "$IDLE_START" --end "$IDLE_END" --style compact \
+  --predicate "subsystem == \"$APP_ID\" AND processID == $pid" 2>/dev/null |
+  sed -n 's/.*\] Scan \([a-z-]*\):.*/\1/p' >"$OUT/idle-scans.txt" || true
+idle_scans="$(grep -c . "$OUT/idle-scans.txt" || true)"
+if grep -qxE 'apps-launched|apps-quit' "$OUT/idle-scans.txt"; then
+  stop "another app opened or quit during the idle run, and NookBar scanned for it ($(tr '\n' ' ' <"$OUT/idle-scans.txt")); run make measure again"
+fi
 printf '%s\n--- after %s s\n%s\n' "$data_before" "$IDLE_SECONDS" "$data_after" >"$OUT/data-folder.txt"
 
 echo "measure: 1 + 10 launches"
@@ -198,6 +217,7 @@ report() { # name, value, unit, budget; a value that is not a number is a readin
   report "launch median" "$launch_ms" ms "$(budget launch_ms)"
   report "network" "$sockets" sockets 0
   report "data writes" "$written" files 0
+  report "idle scans" "$idle_scans" scans 0
   echo "launch signposts: median ${interval_ms:-?} ms from NookBarRuntime's start to the status item over $intervals launches"
   echo "launches (ms): $(tr '\n' ' ' <"$OUT/launches.txt")"
 } | tee "$OUT/summary.txt" | sed 's/^/measure: /'

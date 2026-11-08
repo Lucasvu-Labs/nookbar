@@ -7,7 +7,7 @@ import Observation
 @Observable
 public final class SettingsModel {
     /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01).
-    public let sections: [SettingsSection] = [.general, .permissions, .about]
+    public let sections: [SettingsSection] = [.general, .menuBar, .permissions, .about]
     public private(set) var selection: SettingsSection = .general
     /// The "reset all settings?" question is showing.
     public var isAskingToReset = false
@@ -15,20 +15,24 @@ public final class SettingsModel {
     public let about: AboutModel
     public let permissions: PermissionsModel
     public let loginItem: LoginItemModel
+    public let menuBar: MenuBarModel
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
     @ObservationIgnored private let store: any SettingsStoring
 
+    @ObservationIgnored private var windowVisible = false
+
     public init(
         store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
-        loginItem: LoginItemModel
+        loginItem: LoginItemModel, menuBar: MenuBarModel
     ) {
         self.store = store
         self.language = language
         self.about = about
         self.permissions = permissions
         self.loginItem = loginItem
+        self.menuBar = menuBar
         selection = store.settings.settingsWindow.section
         if !sections.contains(selection) {
             selection = .general
@@ -52,6 +56,18 @@ public final class SettingsModel {
     public func select(_ section: SettingsSection) {
         selection = sections.contains(section) ? section : .general
         update { $0.settingsWindow.section = selection }
+        updateWatch()
+    }
+
+    /// Whether the Settings window is on screen: shown, not minimized, not covered. While it shows Menu Bar or
+    /// Permissions, NookBar reads Accessibility every second until it is allowed (HIDE-30).
+    public func windowVisibilityChanged(_ visible: Bool) {
+        windowVisible = visible
+        updateWatch()
+    }
+
+    private func updateWatch() {
+        permissions.setWatching(windowVisible && [.menuBar, .permissions].contains(selection), for: .settings)
     }
 
     /// Remembers where the window is, as the user moves or resizes it.
@@ -77,6 +93,7 @@ public final class SettingsModel {
         reset.permissions = store.settings.permissions
         store.update(reset)
         selection = .general
+        updateWatch()
         onReset?()
     }
 

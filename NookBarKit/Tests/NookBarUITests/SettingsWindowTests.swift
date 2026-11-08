@@ -30,7 +30,8 @@ struct SettingsWindowTests {
             language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
             about: .fake(),
             permissions: .fake(store: store),
-            loginItem: .fake()
+            loginItem: .fake(),
+            menuBar: .fake()
         )
         let controller = displays.map { SettingsWindowController(model: model, displays: $0) }
         return (controller ?? SettingsWindowController(model: model), model)
@@ -73,7 +74,7 @@ struct SettingsWindowTests {
     }
 
     @Test(
-        "the window's sidebar has a row for General, Permissions and About, General selected, and follows the selection"
+        "the window's sidebar has a row for General, Menu Bar, Permissions and About, General selected, and follows the selection"
     )
     func sidebar() throws {
         let (controller, model) = controller()
@@ -83,14 +84,15 @@ struct SettingsWindowTests {
         // SwiftUI draws the rows' labels itself; the table it draws them in shows how many there are and which is
         // selected.
         let rows = try #require(Self.table(in: window.contentView))
-        #expect(rows.numberOfRows == 3)
+        #expect(rows.numberOfRows == 4)
         #expect(rows.selectedRow == 0)
         model.select(.about)
         window.contentView?.layoutSubtreeIfNeeded()
-        #expect(rows.selectedRow == 2)
+        #expect(rows.selectedRow == 3)
         let lines = Snapshots.describe(window, sidebar: model).split(separator: "\n").map(String.init)
         #expect(lines.first == "window: NookBar Settings")
         #expect(lines.contains("sidebar: General"))
+        #expect(lines.contains("sidebar: Menu Bar"))
         #expect(lines.contains("sidebar: Permissions"))
         #expect(lines.contains("sidebar: About (selected)"))
     }

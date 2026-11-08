@@ -38,6 +38,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         let window = placedWindow()
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
+        reportVisibility()
     }
 
     /// The window, made the first time Settings opens. A window made earlier whose display has been unplugged since
@@ -89,6 +90,21 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     public func windowDidMove(_ notification: Notification) {
         remember()
+    }
+
+    /// Shown, minimized, covered or on another Space: the model reads Accessibility every second only while the window
+    /// is on screen (HIDE-30).
+    public func windowDidChangeOcclusionState(_ notification: Notification) {
+        reportVisibility()
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        model.windowVisibilityChanged(false)
+    }
+
+    private func reportVisibility() {
+        guard let window else { return }
+        model.windowVisibilityChanged(window.isVisible && window.occlusionState.contains(.visible))
     }
 
     public func windowDidResize(_ notification: Notification) {
@@ -146,6 +162,7 @@ extension SettingsSection {
     var title: String {
         switch self {
         case .general: String(localized: "General", bundle: .module)
+        case .menuBar: String(localized: "Menu Bar", bundle: .module)
         case .permissions: String(localized: "Permissions", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
         default: rawValue
@@ -155,6 +172,7 @@ extension SettingsSection {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .menuBar: "menubar.rectangle"
         case .permissions: "hand.raised"
         case .about: "info.circle"
         default: "square.dashed"
@@ -183,6 +201,7 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
             switch model.selection {
+            case .menuBar: MenuBarPane(model: model.menuBar, permissions: model.permissions)
             case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)
             default: GeneralPane(model: model)

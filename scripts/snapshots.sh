@@ -2,7 +2,8 @@
 # Draws NookBar's windows and lists its menus, in English and in Vietnamese, into build/snapshots/<lang>/: Settings'
 # General, Permissions and About in light and dark, asking to reset, asking to restart, the restart note, About naming
 # a set-aside data file, Permissions with one permission granted and one turned off, Open at login on, waiting for
-# approval and failing, and the welcome window's four steps. Read the PNGs to see the interface without clicking
+# approval and failing, the welcome window's four steps, Settings › Menu Bar read, not allowed, stale, partial,
+# reading and not answering, and Permissions naming NookBarScanner. Read the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
 # window itself, which leaves out Liquid Glass. Each language shows the windows near the bottom-left corner of the
@@ -19,7 +20,9 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-reset-question settings-restart-question settings-general-restart settings-about-notice \
   settings-permissions-light settings-permissions-dark settings-permissions-states settings-general-login-on \
   settings-general-login-approval settings-general-login-error welcome-1-about welcome-2-permissions \
-  welcome-3-open-at-login welcome-4-settings welcome-2-permissions-dark; do
+  welcome-3-open-at-login welcome-4-settings welcome-2-permissions-dark settings-menu-bar-light \
+  settings-menu-bar-dark settings-menu-bar-not-allowed settings-menu-bar-stale settings-menu-bar-partial \
+  settings-menu-bar-reading settings-menu-bar-not-answering settings-permissions-scanner; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

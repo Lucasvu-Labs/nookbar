@@ -16,7 +16,12 @@
 #      and within 30 s the restart helper has opened a new copy of this build, in the same data folder, that added its
 #      status item (ADR-WS-2026-10-22-004) and opened the welcome window at step 1 again, since quitting never finishes
 #      the welcome (ONB-01);
-#   7. no copy asked macOS for a permission or registered NookBar as a login item (PERM-01, LOGIN-02).
+#   7. no copy asked macOS for a permission or registered NookBar as a login item (PERM-01, LOGIN-02);
+#   8. the first copy read the menu bar through NookBarScanner once launching ended, finding NookBar's icon by its
+#      identifier when this Debug build holds the Accessibility grant and reading nothing when it does not, read it
+#      again after the copy that handed over opened and quit, and after kill -9 of NookBarScanner the next scan, which
+#      the -NookBarSecondCopy copy's launch brings, got its reply from a new NookBarScanner process (SCAN-01, SCAN-03,
+#      SCAN-08); no copy wrote a data file besides settings.json and session.lock.
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
 # real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
@@ -95,6 +100,18 @@ logged() {
   return 1
 }
 
+# The last line process $1 has logged since the smoke test began that contains $2, or nothing.
+log_text() {
+  /usr/bin/log show --start "$START" --style compact \
+    --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | grep -F "$2" | tail -n 1 || true
+}
+
+# How many lines process $1 has logged since the smoke test began that contain $2.
+pid_log_count() {
+  /usr/bin/log show --start "$START" --style compact \
+    --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | grep -cF "$2" || true
+}
+
 # The type Launch Services records for process $1: a menu bar agent is a UIElement.
 app_type() {
   local asn
@@ -152,6 +169,17 @@ logged "$first" "Permission accessibility is" || fail "process $first did not lo
 logged "$first" "Permission screen-recording is" || fail "process $first did not log the state of Screen Recording"
 ok "on its first launch $first opened the welcome window at step 1 and logged its permission states"
 
+logged "$first" "Scan launch:" || fail "process $first did not read the menu bar once launching ended"
+scan_line="$(log_text "$first" "Scan launch:")"
+if grep -qF "scanner trusted" <<<"$scan_line"; then
+  grep -qF ", 1 NookBar's" <<<"$scan_line" ||
+    fail "process $first did not find NookBar's icon by its identifier: ${scan_line#*Scan launch: }"
+  ok "process $first read the menu bar through NookBarScanner and found NookBar's icon: ${scan_line#*Scan launch: }"
+else
+  grep -qF ": 0 items" <<<"$scan_line" || fail "an untrusted NookBarScanner read items: ${scan_line#*Scan launch: }"
+  ok "process $first asked NookBarScanner, which is not trusted for Accessibility here and read nothing"
+fi
+
 logged "$first" "$MARKER" || fail "process $first did not log the public marker of the redaction check"
 check="$(/usr/bin/log show --start "$START" --style compact \
   --predicate "subsystem == \"$APP_ID\" AND processID == $first" 2>/dev/null | grep -F "$MARKER" || true)"
@@ -176,11 +204,31 @@ logged "$first" "Open at login status:" || fail "process $first did not read the
 [[ "$(ls -A "$DATA")" == "$names_before" && "$(lock_pid)" == "$first" ]] \
   || fail "the copy that handed over wrote to the data folder: $(ls -A "$DATA" | tr '\n' ' ')"
 ok "a second copy handed over to $first, which opened Settings and kept its welcome window at step 1, and wrote nothing"
+logged "$first" "Scan apps-" || fail "process $first did not read the menu bar again after another copy opened and quit"
+ok "process $first read the menu bar again after the copy that handed over opened and quit"
+
+SCANNER="$BUNDLE/Contents/XPCServices/NookBarScanner.xpc/Contents/MacOS/NookBarScanner"
+killed="$(pgrep -f "^$SCANNER" | tr '\n' ' ' || true)"
+killed="${killed% }"
+[[ -n "${killed// /}" ]] || fail "no NookBarScanner process runs for process $first"
+scans_before="$(pid_log_count "$first" "] Scan ")"
+# shellcheck disable=SC2086 # one or more process IDs
+kill -KILL $killed
 
 open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip
 wait_for_count 2 50 || fail "a copy started with -NookBarSecondCopy YES did not run next to $first"
 second="$(copies | grep -vx "$first")"
 logged "$second" "Added the status item" || fail "process $second did not log that it added its status item"
+for ((i = 0; i < 50; i++)); do
+  (($(pid_log_count "$first" "] Scan ") > scans_before)) && break
+  sleep 0.2
+done
+(($(pid_log_count "$first" "] Scan ") > scans_before)) ||
+  fail "process $first read nothing after kill -9 of NookBarScanner ($killed) and the next copy's launch"
+for pid in $killed; do
+  pgrep -f "^$SCANNER" | grep -qx "$pid" && fail "NookBarScanner $pid still runs after kill -9"
+done
+ok "after kill -9 of NookBarScanner ($killed), the next scan of $first got its reply from a new NookBarScanner"
 logged "$second" "ended abnormally" && fail "process $second took the session.lock of $first for an unclean end"
 kill -TERM "$second"
 wait_for_count 1 20 || fail "process $second did not quit within 2 s of SIGTERM"
@@ -233,6 +281,10 @@ wait_for_count 0 20 || fail "process $restarted did not quit within 2 s of SIGTE
 [[ "$(log_count "Registered NookBar as a login item")" == 0 && "$(log_count "register NookBar as a login item")" == 0 ]] ||
   fail "a copy registered NookBar as a login item, or tried to, without the user's action"
 ok "no copy asked macOS for a permission or registered NookBar as a login item"
+
+written="$(ls -A "$DATA" | grep -vxE 'settings\.json|session\.lock' | tr '\n' ' ' || true)"
+[[ -z "${written// /}" ]] || fail "a copy wrote a data file besides settings.json and session.lock: $written"
+ok "no copy wrote a data file besides settings.json and session.lock"
 
 [[ "$(real_listing)" == "$REAL_BEFORE" ]] || fail "the real data folder changed during the smoke test"
 [[ "$(defaults_hash)" == "$DEFAULTS_BEFORE" ]] || fail "NookBar's real defaults changed during the smoke test"

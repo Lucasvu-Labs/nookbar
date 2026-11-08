@@ -1,4 +1,5 @@
 import AppKit
+import NookBarCore
 
 /// NookBar's one status item and its menu.
 public final class StatusItemController {
@@ -11,11 +12,18 @@ public final class StatusItemController {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = Self.autosaveName
         if let button = item.button {
-            image?.isTemplate = true
-            button.image = image
-            button.setAccessibilityLabel("NookBar")
+            Self.configure(button, image: image)
         }
         item.menu = Self.makeMenu(openSettings: openSettings, quit: quit)
+    }
+
+    /// The icon's image, its label for VoiceOver, and the accessibility identifier by which NookBar finds its own icon
+    /// in a reading of the menu bar (HIDE-33, BAR-16).
+    static func configure(_ button: NSButton, image: NSImage?) {
+        image?.isTemplate = true
+        button.image = image
+        button.setAccessibilityLabel("NookBar")
+        button.setAccessibilityIdentifier(ControlItem.icon.identifier)
     }
 
     /// Settings… (⌘,) and Quit NookBar (⌘Q).

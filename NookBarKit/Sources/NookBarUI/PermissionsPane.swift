@@ -47,7 +47,10 @@ struct PermissionRow: View {
             Text(permission.purpose)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if model.isTurnedOff(permission) {
+            if permission == .accessibility, model.scannerLacksAccessibility {
+                Label(Permission.scannerNote, systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if model.isTurnedOff(permission) {
                 Label(permission.turnedOffNote, systemImage: "exclamationmark.triangle")
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -108,6 +111,15 @@ extension Permission {
                     "Screen Recording is no longer allowed for this copy of NookBar. NookBar can't show pictures of menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again.",
                 bundle: .module)
         }
+    }
+
+    /// The note of Accessibility when NookBar's own check says granted but NookBarScanner, which makes the
+    /// Accessibility calls, is not trusted (SCAN-06).
+    static var scannerNote: String {
+        String(
+            localized:
+                "NookBarScanner, the part of NookBar that reads menu bar items, is not allowed to use Accessibility. In System Settings, turn NookBar off and on again.",
+            bundle: .module)
     }
 
     /// Where the permission's pane is, as System Settings names it on the running macOS (PERM-09).

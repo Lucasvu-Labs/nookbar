@@ -10,6 +10,7 @@ public final class WelcomeModel {
     public private(set) var step: WelcomeStep
     public let permissions: PermissionsModel
     public let loginItem: LoginItemModel
+    @ObservationIgnored private var windowVisible = false
     /// Closes the window after Done, Skip or Open Settings; the window controller sets it.
     @ObservationIgnored var onFinish: (() -> Void)?
     /// Opens Settings at General after Open Settings; the composition root sets it (SETT-02).
@@ -38,6 +39,18 @@ public final class WelcomeModel {
                 welcome.step = step
             }
         }
+        updateWatch()
+    }
+
+    /// Whether the welcome window is on screen: shown, not minimized, not covered. While it shows the permissions
+    /// step, NookBar reads Accessibility every second until it is allowed (HIDE-30).
+    public func windowVisibilityChanged(_ visible: Bool) {
+        windowVisible = visible
+        updateWatch()
+    }
+
+    private func updateWatch() {
+        permissions.setWatching(windowVisible && step == .permissions, for: .welcome)
     }
 
     /// Continue, or Not Now on the permissions step: the next step, or the end after the last.

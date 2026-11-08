@@ -5,9 +5,31 @@ public enum ScannerHealth: Equatable, Sendable {
     case notAnswering
 }
 
+/// What Copy Diagnostics says of the menu bar (DIAG-01, PERF-06, SCAN-06): the last reading in counts, HIDE-19's
+/// decision on it, and NookBarScanner's state.
+public struct MenuBarDiagnostics: Equatable, Sendable {
+    /// The last reading, nil before the first reply.
+    public var reading: MenuBarReading?
+    /// HIDE-19's decision on `reading`, which Copy Diagnostics leaves out while NookBarScanner does not answer.
+    public var decision: LayoutSaveGate.Decision?
+    /// False after a scan got no reply, until the next one does.
+    public var scannerAnswering: Bool
+    public var scannerTrust: ScannerTrust
+
+    public init(
+        reading: MenuBarReading? = nil, decision: LayoutSaveGate.Decision? = nil, scannerAnswering: Bool = true,
+        scannerTrust: ScannerTrust = .noAnswerYet
+    ) {
+        self.reading = reading
+        self.decision = decision
+        self.scannerAnswering = scannerAnswering
+        self.scannerTrust = scannerTrust
+    }
+}
+
 /// What Copy Diagnostics reports (DIAG-01): versions, counts, booleans and enum cases, never a name, title, path or
 /// another app's bundle ID. Each slice adds its facts: slice 2 the permission states, Open at login and the welcome;
-/// later ones such as item counts per zone.
+/// slice 3 the menu bar's last reading; later ones such as item counts per zone.
 public struct DiagnosticsFacts: Equatable, Sendable {
     public var appVersion: String
     public var appBuild: String
@@ -27,15 +49,17 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var setAsideFiles: Int
     public var permissions: [Permission: PermissionState]
     public var loginItem: LoginItemStatus
+    public var menuBar: MenuBarDiagnostics
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
-        loginItem: LoginItemStatus
+        loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics()
     ) {
         self.permissions = permissions
         self.loginItem = loginItem
+        self.menuBar = menuBar
         self.appVersion = appVersion
         self.appBuild = appBuild
         self.macOSVersion = macOSVersion
@@ -75,11 +99,30 @@ public enum DiagnosticsReport {
             case .notFound: "not found"
             }
         let welcome = facts.settings.welcome
+        let menuBar = facts.menuBar
+        let trust =
+            switch menuBar.scannerTrust {
+            case .trusted: "trusted"
+            case .notTrusted: "not trusted"
+            case .noAnswerYet: "no answer yet"
+            }
+        var reading = menuBar.reading.map { "Menu bar: \($0.summary)" } ?? "Menu bar: not read yet"
+        if menuBar.reading != nil, !menuBar.scannerAnswering {
+            reading += "; stale: NookBarScanner is not answering"
+        }
+        // Nothing is decided from a reading NookBarScanner can no longer confirm (R5 of slice 3).
+        let layout =
+            menuBar.scannerAnswering
+            ? menuBar.decision?.logDescription ?? "not decided yet"
+            : "not decided while NookBarScanner is not answering"
         return [
             "NookBar \(facts.appVersion) (\(facts.appBuild))",
             "macOS \(facts.macOSVersion), \(facts.architecture)",
             "Interface language: \(facts.interfaceLanguage) (choice: \(facts.languageChoice))",
             "NookBarScanner: \(scanner)",
+            "NookBarScanner Accessibility: \(trust)",
+            reading,
+            "Layout: \(layout)",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",

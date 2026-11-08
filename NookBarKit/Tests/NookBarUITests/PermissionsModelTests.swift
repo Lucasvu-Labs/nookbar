@@ -145,3 +145,201 @@ struct AppActivationTests {
 private final class Count {
     var value = 0
 }
+
+/// Accessibility from NookBar's own check and NookBarScanner's answer (SCAN-06, PERM-03), and the reads every second
+/// while a window shows it as not allowed (HIDE-30).
+@Suite("Accessibility with NookBarScanner")
+struct ScannerAccessibilityTests {
+    /// Waits up to `seconds` for `condition`, checking every 10 ms.
+    private func wait(seconds: Double, until condition: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now.advanced(by: .milliseconds(Int(seconds * 1000)))
+        while ContinuousClock.now < end {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    private func model(
+        store: FakeSettingsStore = FakeSettingsStore(), checker: FakePermissionChecker,
+        requester: FakePermissionRequester = FakePermissionRequester(),
+        systemSettings: FakeSystemSettings = FakeSystemSettings(), interval: Duration = .milliseconds(20)
+    ) -> PermissionsModel {
+        PermissionsModel(
+            checker: checker, requester: requester, systemSettings: systemSettings, store: store,
+            watchInterval: interval)
+    }
+
+    @Test("NookBar reads again every second while a window shows Accessibility as not allowed")
+    func interval() {
+        #expect(PermissionsModel.watchInterval == .seconds(1))
+    }
+
+    @Test(
+        "the app's check granted but NookBarScanner not trusted: not allowed, naming NookBarScanner, Allow… opens System Settings"
+    )
+    func scannerNotTrusted() {
+        let checker = FakePermissionChecker(granted: [.accessibility])
+        let requester = FakePermissionRequester()
+        let systemSettings = FakeSystemSettings()
+        let model = model(checker: checker, requester: requester, systemSettings: systemSettings)
+        model.refresh()
+        #expect(model.state(of: .accessibility) == .granted)
+        model.noteScanner(trusted: false)
+        #expect(model.state(of: .accessibility) == .revoked)
+        #expect(model.scannerLacksAccessibility)
+        #expect(model.scannerTrust == .notTrusted)
+        #expect(model.offersAllow(.accessibility))
+        model.allow(.accessibility)
+        #expect(requester.requests.isEmpty)
+        #expect(systemSettings.opened == [.accessibility])
+        model.noteScanner(trusted: true)
+        #expect(model.state(of: .accessibility) == .granted)
+        #expect(!model.scannerLacksAccessibility)
+    }
+
+    @Test("before NookBarScanner answers, Accessibility follows NookBar's own check, as in slice 2")
+    func noAnswerYet() {
+        let model = model(checker: FakePermissionChecker(granted: [.accessibility]))
+        model.refresh()
+        #expect(model.scannerTrust == .noAnswerYet)
+        #expect(model.state(of: .accessibility) == .granted)
+    }
+
+    @Test("NookBarScanner's last answer stands while it does not answer", .tags(.negative))
+    func lastAnswerStands() {
+        let model = model(checker: FakePermissionChecker(granted: [.accessibility]))
+        model.refresh()
+        model.noteScanner(trusted: false)
+        model.refresh()
+        #expect(model.state(of: .accessibility) == .revoked)
+    }
+
+    @Test(
+        "a trusted NookBarScanner does not make Accessibility allowed while NookBar's own check says no",
+        .tags(.negative))
+    func appCheckRules() {
+        let model = model(checker: FakePermissionChecker())
+        model.refresh()
+        model.noteScanner(trusted: true)
+        #expect(model.state(of: .accessibility) == .notDetermined)
+    }
+
+    @Test("a change from NookBarScanner's answer is logged like any other")
+    func logsTheChange() {
+        let model = model(checker: FakePermissionChecker(granted: [.accessibility]))
+        var changes: [String] = []
+        model.onChange = { permission, state in changes.append("\(permission.rawValue) \(state.rawValue)") }
+        model.refresh()
+        model.noteScanner(trusted: false)
+        #expect(changes == ["accessibility granted", "screen-recording not-determined", "accessibility revoked"])
+    }
+
+    @Test("while a window shows it as not allowed, a grant is seen and a scan asked for within 1.5 s")
+    func watchSeesTheGrant() async {
+        let checker = FakePermissionChecker()
+        let model = model(checker: checker)
+        var grants = 0
+        model.onAccessibilityGranted = { grants += 1 }
+        model.refresh()
+        model.setWatching(true, for: .settings)
+        #expect(model.isWatching)
+        checker.granted = [.accessibility]
+        #expect(await wait(seconds: 1.5) { grants == 1 })
+        #expect(model.state(of: .accessibility) == .granted)
+        #expect(await wait(seconds: 0.5) { !model.isWatching })
+        #expect(grants == 1)
+    }
+
+    @Test("with no window on screen, nothing reads the permissions on a timer", .tags(.negative))
+    func noWatchWithoutAWindow() async {
+        let checker = FakePermissionChecker()
+        let model = model(checker: checker)
+        model.refresh()
+        let reads = checker.reads
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(checker.reads == reads)
+        #expect(!model.isWatching)
+        model.setWatching(true, for: .settings)
+        model.setWatching(false, for: .settings)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(checker.reads <= reads + 1)
+        #expect(!model.isWatching)
+    }
+
+    @Test("two windows make one watch, which ends when both are gone")
+    func twoWindows() {
+        let model = model(checker: FakePermissionChecker())
+        model.refresh()
+        model.setWatching(true, for: .settings)
+        model.setWatching(true, for: .welcome)
+        model.setWatching(false, for: .settings)
+        #expect(model.isWatching)
+        model.setWatching(false, for: .welcome)
+        #expect(!model.isWatching)
+    }
+
+    @Test("a grant seen when NookBar becomes active asks for a scan too, but the first read does not")
+    func grantOnRefresh() {
+        let checker = FakePermissionChecker()
+        let model = model(checker: checker)
+        var grants = 0
+        model.onAccessibilityGranted = { grants += 1 }
+        model.refresh()
+        #expect(grants == 0)
+        checker.granted = [.accessibility]
+        model.refresh()
+        #expect(grants == 1)
+        model.refresh()
+        #expect(grants == 1)
+        let granted = self.model(checker: FakePermissionChecker(granted: [.accessibility]))
+        var first = 0
+        granted.onAccessibilityGranted = { first += 1 }
+        granted.refresh()
+        #expect(first == 0)
+    }
+
+    @Test(
+        "coming back to NookBar while its own check reads granted and NookBarScanner last said it is not trusted asks NookBarScanner again; the watch's reads do not"
+    )
+    func activationAsksScannerAgain() {
+        let model = model(checker: FakePermissionChecker(granted: [.accessibility]))
+        model.refresh()
+        model.noteScanner(trusted: false)
+        var asks = 0
+        model.onAccessibilityGranted = { asks += 1 }
+        model.refreshAfterActivation()
+        #expect(asks == 1)
+        model.refresh()
+        #expect(asks == 1)
+        model.noteScanner(trusted: true)
+        model.refreshAfterActivation()
+        #expect(asks == 1)
+    }
+
+    @Test(
+        "a grant seen when NookBar becomes active asks NookBarScanner once, whatever it said before", .tags(.negative))
+    func activationGrantAsksOnce() {
+        let checker = FakePermissionChecker()
+        let model = model(checker: checker)
+        model.refresh()
+        model.noteScanner(trusted: false)
+        var asks = 0
+        model.onAccessibilityGranted = { asks += 1 }
+        checker.granted = [.accessibility]
+        model.refreshAfterActivation()
+        #expect(asks == 1)
+    }
+}
+
+@Suite("Status item")
+struct StatusItemTests {
+    @Test("NookBar's icon carries the accessibility identifier a reading finds it by, and its label")
+    func identifier() {
+        let button = NSButton()
+        StatusItemController.configure(button, image: nil)
+        #expect(button.accessibilityIdentifier() == "com.lucasvu-labs.nookbar.icon")
+        #expect(button.accessibilityIdentifier() == ControlItem.icon.identifier)
+        #expect(button.accessibilityLabel() == "NookBar")
+    }
+}

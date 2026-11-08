@@ -25,6 +25,9 @@ struct DiagnosticsReportTests {
                 "macOS 27.2 (26B123), arm64",
                 "Interface language: vi (choice: system)",
                 "NookBarScanner: answered in 42 ms",
+                "NookBarScanner Accessibility: no answer yet",
+                "Menu bar: not read yet",
+                "Layout: not decided yet",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -60,6 +63,58 @@ struct DiagnosticsReportTests {
         let unread = DiagnosticsReport.text(other)
         #expect(unread.contains("Open at login: not found"))
         #expect(unread.contains("Accessibility: not read"))
+    }
+
+    @Test(
+        "the menu bar's last reading reads as counts, the decision and NookBarScanner's trust, and no decision while NookBarScanner is not answering"
+    )
+    func menuBar() {
+        var reading = facts
+        let scan = MenuBarReadingTests.thisMac
+        reading.menuBar = MenuBarDiagnostics(
+            reading: MenuBarReading(scan: scan, readAt: .now, readDate: Date()), decision: .hold([.unsettled]),
+            scannerAnswering: true, scannerTrust: .trusted)
+        let lines = DiagnosticsReport.text(reading).split(separator: "\n").map(String.init)
+        #expect(lines.contains("NookBarScanner Accessibility: trusted"))
+        #expect(
+            lines.contains(
+                "Menu bar: 11 items from 9 of 11 apps in 40 ms, complete; 7 of 7 named, 3 system, 0 by position, 1 NookBar's; outcomes: read 9, no-extras-bar 2; scanner trusted"
+            ))
+        #expect(lines.contains("Layout: hold: unsettled"))
+        reading.menuBar.scannerAnswering = false
+        reading.menuBar.scannerTrust = .notTrusted
+        reading.menuBar.decision = .record
+        let stale = DiagnosticsReport.text(reading)
+        #expect(stale.contains("NookBarScanner Accessibility: not trusted"))
+        #expect(stale.contains("; stale: NookBarScanner is not answering"))
+        #expect(stale.contains("Layout: not decided while NookBarScanner is not answering"))
+        #expect(!stale.contains("Layout: record"))
+    }
+
+    @Test("the menu bar lines hold no title or bundle of another app", .tags(.negative))
+    func menuBarHoldsNoName() {
+        var named = facts
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(
+                    target: ScanTarget(
+                        processIdentifier: 3, bundleIdentifier: "com.tinyspeck.slackmacgap", name: "Slack"),
+                    outcome: .read)
+            ],
+            items: [
+                ScannedItem(
+                    reading: ItemReading(bundleIdentifier: "com.tinyspeck.slackmacgap", title: "Slack"),
+                    appName: "Slack")
+            ])
+        named.menuBar = MenuBarDiagnostics(
+            reading: MenuBarReading(scan: scan, readAt: .now, readDate: Date()), decision: .record)
+        let text = DiagnosticsReport.text(named)
+        #expect(text.contains("Menu bar: 1 item from 1 of 1 apps"))
+        #expect(!text.contains("Slack"))
+        #expect(!text.contains("tinyspeck"))
+        #expect(!text.contains("com."))
+        #expect(!text.contains("/"))
     }
 
     @Test("the summary holds no account name, host name or other app's bundle ID", .tags(.negative))
