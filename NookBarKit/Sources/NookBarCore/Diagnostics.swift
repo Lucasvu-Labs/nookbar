@@ -30,6 +30,19 @@ public struct MenuBarDiagnostics: Equatable, Sendable {
 /// What Copy Diagnostics reports (DIAG-01): versions, counts, booleans and enum cases, never a name, title, path or
 /// another app's bundle ID. Each slice adds its facts: slice 2 the permission states, Open at login and the welcome;
 /// slice 3 the menu bar's last reading; later ones such as item counts per zone.
+/// The zones as Copy Diagnostics gives them (R12): which show, the collapsed length and the main display's width.
+public struct ZoneDiagnostics: Equatable, Sendable {
+    public var visibility: ZoneVisibility
+    public var collapsedLength: Double
+    public var mainDisplayWidth: Double
+
+    public init(visibility: ZoneVisibility, collapsedLength: Double, mainDisplayWidth: Double) {
+        self.visibility = visibility
+        self.collapsedLength = collapsedLength
+        self.mainDisplayWidth = mainDisplayWidth
+    }
+}
+
 public struct DiagnosticsFacts: Equatable, Sendable {
     public var appVersion: String
     public var appBuild: String
@@ -50,13 +63,16 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var permissions: [Permission: PermissionState]
     public var loginItem: LoginItemStatus
     public var menuBar: MenuBarDiagnostics
+    /// Nil before the zones exist, as in tests of other lines.
+    public var zones: ZoneDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
-        loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics()
+        loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil
     ) {
+        self.zones = zones
         self.permissions = permissions
         self.loginItem = loginItem
         self.menuBar = menuBar
@@ -115,6 +131,16 @@ public enum DiagnosticsReport {
             menuBar.scannerAnswering
             ? menuBar.decision?.logDescription ?? "not decided yet"
             : "not decided while NookBarScanner is not answering"
+        func state(_ zone: Zone, in visibility: ZoneVisibility) -> String {
+            visibility.isShown(zone) ? "shown" : "collapsed"
+        }
+        let zones =
+            facts.zones.map { zones in
+                "Zones: hidden \(state(.hidden, in: zones.visibility)), always hidden "
+                    + "\(state(.alwaysHidden, in: zones.visibility)); collapsed length \(Int(zones.collapsedLength)) pt "
+                    + "on a \(Int(zones.mainDisplayWidth)) pt main display"
+            } ?? "Zones: not set up yet"
+        let hiding = facts.settings.menuBar
         return [
             "NookBar \(facts.appVersion) (\(facts.appBuild))",
             "macOS \(facts.macOSVersion), \(facts.architecture)",
@@ -123,6 +149,10 @@ public enum DiagnosticsReport {
             "NookBarScanner Accessibility: \(trust)",
             reading,
             "Layout: \(layout)",
+            zones,
+            "Hiding: icon \(hiding.iconStyle.rawValue), divider lines \(hiding.dividerLines ? "on" : "off"), "
+                + "collapse automatically \(hiding.autoCollapse ? "on" : "off") after \(hiding.autoCollapseDelay) s",
+            "Layout unsettled: \(facts.settings.layoutUnsettled ? "yes" : "no")",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",

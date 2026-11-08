@@ -20,9 +20,19 @@ public struct WindowFacts: Sendable {
 public struct MenuBarWindows: MenuBarWindowChecking {
     public init() {}
 
-    public var mainMenuBarOnScreen: Bool {
+    public var isMenuOpen: Bool {
+        Self.menuOpen(in: Self.onScreen(), popUpLevel: Int(CGWindowLevelForKey(.popUpMenuWindow)))
+    }
+
+    /// Whether a window with some area is at `popUpLevel`.
+    nonisolated public static func menuOpen(in windows: [WindowFacts], popUpLevel: Int) -> Bool {
+        windows.contains { $0.layer == popUpLevel && $0.bounds.width > 0 && $0.bounds.height > 0 }
+    }
+
+    /// The on-screen window list as owners, levels and bounds.
+    private static func onScreen() -> [WindowFacts] {
         let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
-        let windows = list.compactMap { window -> WindowFacts? in
+        return list.compactMap { window -> WindowFacts? in
             guard let owner = window[kCGWindowOwnerName as String] as? String,
                 let layer = window[kCGWindowLayer as String] as? Int,
                 let bounds = window[kCGWindowBounds as String] as? [String: Double]
@@ -33,9 +43,12 @@ public struct MenuBarWindows: MenuBarWindowChecking {
                     x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0
                 ))
         }
+    }
+
+    public var mainMenuBarOnScreen: Bool {
         let display = CGDisplayBounds(CGMainDisplayID())
         return Self.mainMenuBarShown(
-            in: windows,
+            in: Self.onScreen(),
             mainDisplay: ScreenRect(
                 x: Double(display.minX), y: Double(display.minY), width: Double(display.width),
                 height: Double(display.height)),

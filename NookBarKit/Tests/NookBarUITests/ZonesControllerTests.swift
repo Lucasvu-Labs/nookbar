@@ -1,0 +1,554 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@testable import NookBarUI
+
+/// NookBar's zones on a fake menu bar that behaves as macOS 27.2 did on this Mac (R1 to R4, R6, R8, R9).
+@Suite("Zones")
+struct ZonesControllerTests {
+    private func wait(seconds: Double = 2, until condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    private var hiddenShown: ZoneVisibility {
+        var visibility = ZoneVisibility.collapsed
+        visibility.show(.hidden)
+        return visibility
+    }
+
+    /// The events a controller sends, kept by reference so that events after a test's setup reach it.
+    final class EventLog {
+        var all: [ZoneEvent] = []
+
+        func contains(_ event: ZoneEvent) -> Bool {
+            all.contains(event)
+        }
+
+        func contains(where match: (ZoneEvent) -> Bool) -> Bool {
+            all.contains(where: match)
+        }
+    }
+
+    /// A controller whose items are placed, after a clean launch whose scan has ended, so that it collapsed as saved.
+    private func ready(
+        bar: FakeMenuBar = FakeMenuBar(), store: FakeSettingsStore = FakeSettingsStore(.zones()),
+        pointer: FakePointer = FakePointer(), windows: FakeMenuBarWindows = FakeMenuBarWindows(),
+        otherDisplayWidths: [Double] = [], time: FakeTime = FakeTime()
+    ) async -> (ZonesController, FakeMenuBar, EventLog) {
+        let (controller, _) = ZonesController.fake(
+            bar: bar, store: store, windows: windows, pointer: pointer, otherDisplayWidths: otherDisplayWidths,
+            time: time)
+        let events = EventLog()
+        controller.onEvent = { events.all.append($0) }
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        _ = await wait { controller.visibility == store.settings.menuBar.zonesAtQuit && !controller.isChanging }
+        return (controller, bar, events)
+    }
+
+    @Test(
+        "NookBar makes its items one after another, each once the one before is placed, the extensions left on at 0 pt")
+    func placesOneByOne() async throws {
+        let bar = FakeMenuBar()
+        bar.placesLater = true
+        let (controller, icon) = ZonesController.fake(bar: bar)
+        var events: [ZoneEvent] = []
+        controller.onEvent = { events.append($0) }
+        await controller.start()
+        #expect(bar.made == [.icon, .hiddenExtension, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider])
+        #expect(bar.madeAfterPlacement == [true, true, true, true, true])
+        #expect(bar.items.map(\.control) == ControlItem.allCases)
+        #expect(controller.isPlaced)
+        #expect(controller.visibility == .allShown)
+        #expect(bar.item(.hiddenExtension)?.isVisible == true)
+        #expect(bar.item(.alwaysHiddenExtension)?.isVisible == true)
+        #expect(bar.item(.hiddenExtension)?.length == 0)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 0)
+        #expect(bar.items.allSatisfy { $0.visibilitySets == 0 })
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(icon.isVisible)
+        let placed = try #require(events.first)
+        guard case .placed(let order, let xs) = placed else {
+            Issue.record("the first event is \(placed)")
+            return
+        }
+        #expect(order == ControlItem.allCases)
+        #expect(xs == xs.sorted())
+    }
+
+    @Test("started from a task off the main actor, it still makes its items on the main thread")
+    func startsOnTheMainThread() async {
+        let bar = FakeMenuBar()
+        let icon = bar.makeIcon()
+        var threads: [Bool] = []
+        let controller = ZonesController(
+            icon: icon,
+            makeItem: { control in
+                threads.append(Thread.isMainThread)
+                return bar.make(control)
+            },
+            store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
+            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false)
+        await Task.detached {
+            await controller.start()
+        }.value
+        #expect(threads == [true, true, true, true])
+        #expect(controller.isPlaced)
+        // As the composition root starts it: a task made on the main actor, with more to do after the start.
+        let other = FakeMenuBar()
+        let otherIcon = other.makeIcon()
+        var later: [Bool] = []
+        let second = ZonesController(
+            icon: otherIcon,
+            makeItem: { control in
+                later.append(Thread.isMainThread)
+                return other.make(control)
+            },
+            store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
+            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
+            sleep: { try await Task.sleep(for: $0) })
+        var after: [Bool] = []
+        await Task {
+            await second.start()
+            after.append(onMainThread())
+            second.noteLaunchScanEnded()
+        }.value
+        #expect(later == [true, true, true, true])
+        #expect(after == [true])
+    }
+
+    @Test("with a real sleep between placements, the items are still made on the main thread")
+    func realSleepStaysOnMainThread() async {
+        let bar = FakeMenuBar()
+        bar.placesLater = true
+        func placeSoon() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+                MainActor.assumeIsolated { bar.placePending() }
+            }
+        }
+        let icon = bar.makeIcon()
+        placeSoon()
+        var threads: [Bool] = []
+        let controller = ZonesController(
+            icon: icon,
+            makeItem: { control in
+                threads.append(Thread.isMainThread)
+                let item = bar.make(control)
+                placeSoon()
+                return item
+            },
+            store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
+            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
+            sleep: { try await Task.sleep(for: $0) })
+        await controller.start()
+        #expect(threads == [true, true, true, true])
+        #expect(bar.madeAfterPlacement == [true, true, true, true, true])
+        #expect(controller.isPlaced)
+    }
+
+    @Test("starting tells the icon that Hidden shows, so that a chevron starts turned")
+    func startTurnsIcon() async {
+        let (controller, _) = ZonesController.fake()
+        var reported: [ZoneVisibility] = []
+        controller.onVisibilityChange = { reported.append($0) }
+        await controller.start()
+        #expect(reported == [.allShown])
+    }
+
+    @Test("an item AppKit has not placed 1 s after it was made gives a notice, and the zones collapse back once it is")
+    func notPlaced() async {
+        let bar = FakeMenuBar()
+        bar.placesLater = true
+        bar.holds = [.alwaysHiddenDivider]
+        let (controller, _) = ZonesController.fake(bar: bar)
+        await controller.start()
+        #expect(controller.problem == .notPlaced)
+        #expect(controller.notices.contains(.problem(.notPlaced)))
+        controller.noteLaunchScanEnded()
+        controller.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        bar.holds = []
+        bar.placePending()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(controller.problem == nil)
+    }
+
+    @Test(
+        "an icon not drawn while the main display's menu bar is off screen is not taken for no room", .tags(.negative))
+    func iconHiddenWithMenuBar() async {
+        let windows = FakeMenuBarWindows()
+        let (controller, bar, _) = await ready(windows: windows)
+        windows.mainMenuBarOnScreen = false
+        bar.boundary = 2010
+        bar.layout()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(!controller.iconWithoutRoom)
+        // Back on screen, the icon drawn and then pushed out again has no room.
+        windows.mainMenuBarOnScreen = true
+        bar.boundary = 396
+        bar.layout()
+        bar.boundary = 2010
+        bar.layout()
+        #expect(await wait { controller.iconWithoutRoom })
+    }
+
+    @Test("a plain click shows Hidden and leaves Always hidden collapsed, with no permission needed")
+    func clickShowsHidden() async {
+        let (controller, bar, _) = await ready()
+        #expect(controller.visibility == .collapsed)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown })
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.line == .solid)
+        #expect(bar.item(.hiddenExtension)?.isVisible == true)
+        #expect(bar.item(.hiddenExtension)?.length == 0)
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
+        #expect(bar.item(.alwaysHiddenExtension)?.isVisible == true)
+    }
+
+    @Test("Option-click shows Always hidden too, from collapsed both zones, and a plain click collapses both")
+    func optionClick() async {
+        let (controller, _, _) = await ready()
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { controller.visibility == .allShown })
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed })
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown })
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { controller.visibility == .allShown })
+    }
+
+    @Test("the menu's click changes no zone", .tags(.negative))
+    func menuClick() async {
+        let (controller, bar, _) = await ready()
+        let lengths = bar.items.map(\.length)
+        controller.click(.openMenu)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .collapsed)
+        #expect(bar.items.map(\.length) == lengths)
+    }
+
+    @Test("a collapsed zone's divider and extension are 1080 pt on a 2560 pt main display, and 637 pt on 1512 pt")
+    func collapsedLengths() async {
+        let (controller, bar, events) = await ready()
+        #expect(bar.item(.hiddenDivider)?.length == 1080)
+        #expect(bar.item(.hiddenExtension)?.length == 1080)
+        #expect(bar.item(.hiddenExtension)?.isVisible == true)
+        #expect(controller.collapsedLength == 1080)
+        #expect(await wait { events.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)) })
+        let narrow = FakeMenuBar()
+        narrow.screenWidth = 1512
+        narrow.rightEdge = 1400
+        narrow.boundary = 849
+        let (small, smallBar, _) = await ready(bar: narrow)
+        #expect(small.collapsedLength == 637)
+        #expect(smallBar.item(.hiddenExtension)?.length == 637)
+    }
+
+    @Test("an extension macOS put left of its divider still hides, the divider then against the icon")
+    func extensionOnTheLeft() async throws {
+        let (controller, bar, events) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        bar.move(hiddenExtension, to: 2)
+        controller.click(.toggleHidden)
+        #expect(await wait { events.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)) })
+        #expect(controller.problem == nil)
+        #expect(bar.item(.hiddenDivider)?.length == 1080)
+    }
+
+    @Test("NookBar never turns an item off or on: collapsing and showing again only change lengths")
+    func neverTurnsItemsOff() async {
+        let bar = FakeMenuBar()
+        let (controller, _, _) = await ready(bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(controller.problem == nil)
+        #expect(bar.item(.hiddenExtension)?.length == 1080)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        #expect(bar.item(.hiddenExtension)?.length == 0)
+        #expect(bar.items.allSatisfy { $0.visibilitySets == 0 })
+    }
+
+    @Test("an extension the user turned off shows every zone, says so, and stays off", .tags(.negative))
+    func extensionTurnedOff() async throws {
+        let (controller, bar, _) = await ready()
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        hiddenExtension.visibleValue = false
+        bar.layout()
+        hiddenExtension.onChange?()
+        #expect(await wait { controller.problem == .missing(.hiddenExtension) })
+        #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
+        #expect(hiddenExtension.visibilitySets == 0)
+        controller.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+    }
+
+    @Test(
+        "an extension that comes back away from its divider stops the collapse before anything grows", .tags(.negative))
+    func extensionAway() async throws {
+        let (controller, bar, events) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        bar.move(hiddenExtension, to: 0)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.problem == .outOfOrder })
+        // The log says where AppKit showed each item, the extension that came back among them.
+        let seen = events.all.compactMap { event -> [ControlItem: ControlFrame]? in
+            if case .seen(let frames) = event { frames } else { nil }
+        }
+        #expect(seen.count == 1)
+        #expect(seen.first?.count == 5)
+        #expect(seen.first?[.hiddenExtension]?.visible == true)
+        #expect(controller.visibility == .allShown)
+        #expect(bar.item(.hiddenDivider)?.lengths.contains(1080) == false)
+        #expect(bar.item(.hiddenExtension)?.length == 0)
+    }
+
+    @Test("an extension macOS drops lowers the length 10 %, and after five lowerings every zone shows")
+    func droppedLengths() async {
+        let bar = FakeMenuBar()
+        bar.cap = 1000
+        let (controller, _, events) = await ready(bar: bar)
+        #expect(await wait { controller.collapsedLength == 972 })
+        #expect(events.contains { if case .dropped(_, next: 972) = $0 { true } else { false } })
+        #expect(await wait { bar.item(.hiddenExtension)?.length == 972 })
+        #expect(bar.item(.hiddenExtension)?.length == 972)
+        #expect(controller.problem == nil)
+        let tight = FakeMenuBar()
+        tight.cap = 300
+        let (stuck, stuckBar, stuckEvents) = await ready(bar: tight)
+        #expect(await wait { stuck.problem == .lengthsExhausted })
+        #expect(stuck.visibility == .allShown)
+        #expect(stuckEvents.contains { if case .dropped(_, next: nil) = $0 { true } else { false } })
+        #expect(await wait { stuckBar.item(.hiddenDivider)?.length == 9 })
+        stuck.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(stuck.visibility == .allShown)
+    }
+
+    @Test("Hidden collapsed with its divider still drawn says its items may show")
+    func hiddenMayShow() async {
+        let bar = FakeMenuBar()
+        bar.screenWidth = 3008
+        bar.rightEdge = 2900
+        bar.boundary = 300
+        let (controller, _, _) = await ready(bar: bar)
+        #expect(await wait { controller.hiddenMayShow })
+        controller.click(.toggleHidden)
+        #expect(await wait { !controller.hiddenMayShow })
+    }
+
+    @Test("after an unclean session every zone stays shown, the layout is marked unsettled, and nothing collapses")
+    func uncleanStart() async {
+        let store = FakeSettingsStore(.zones())
+        let bar = FakeMenuBar()
+        let (controller, _) = ZonesController.fake(bar: bar, store: store, uncleanStart: true)
+        var events: [ZoneEvent] = []
+        controller.onEvent = { events.append($0) }
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        #expect(controller.uncleanStart)
+        #expect(store.settings.layoutUnsettled)
+        #expect(events.contains(.keptShownAfterUncleanSession))
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed })
+        #expect(!controller.uncleanStart)
+        #expect(store.settings.layoutUnsettled)
+    }
+
+    @Test("a clean launch collapses as saved only once the launch scan has ended", .tags(.negative))
+    func restoreWaitsForTheScan() async {
+        let store = FakeSettingsStore(.zones())
+        let (controller, _) = ZonesController.fake(store: store)
+        var events: [ZoneEvent] = []
+        controller.onEvent = { events.append($0) }
+        await controller.start()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .collapsed })
+        #expect(events.contains(.restored(.collapsed)))
+        let (kept, _, keptEvents) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        #expect(kept.visibility == .allShown)
+        #expect(keptEvents.contains(.restored(.allShown)))
+    }
+
+    @Test("the always-hidden divider right of the hidden one stops hiding, even on a click", .tags(.negative))
+    func outOfOrder() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 3)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.problem == .outOfOrder })
+        #expect(controller.visibility == .allShown)
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        bar.move(alwaysHidden, to: 0)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed })
+        #expect(controller.problem == nil)
+    }
+
+    @Test("the icon turned off shows every zone; a ⌘-drag that leaves the order right changes nothing")
+    func iconTurnedOff() async throws {
+        let (controller, bar, _) = await ready()
+        let icon = try #require(bar.item(.icon))
+        icon.isVisible = false
+        #expect(await wait { controller.problem == .missing(.icon) })
+        #expect(controller.visibility == .allShown)
+    }
+
+    @Test("the icon macOS has no room for keeps the zones as they are and says so", .tags(.negative))
+    func iconWithoutRoom() async {
+        let (controller, bar, _) = await ready()
+        bar.boundary = 2010
+        bar.layout()
+        #expect(await wait { controller.iconWithoutRoom })
+        #expect(controller.visibility == .collapsed)
+        #expect(controller.problem == nil)
+    }
+
+    @Test("quitting keeps the zones the user chose, not the ones NookBar forced shown")
+    func savesTheChoice() async throws {
+        let store = FakeSettingsStore(.zones())
+        let (controller, bar, _) = await ready(store: store)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown })
+        controller.saveState()
+        #expect(store.settings.menuBar.zonesAtQuit == hiddenShown)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed })
+        let icon = try #require(bar.item(.icon))
+        icon.isVisible = false
+        #expect(await wait { controller.visibility == .allShown })
+        controller.saveState()
+        #expect(store.settings.menuBar.zonesAtQuit == .collapsed)
+    }
+
+    @Test("a narrower display whose ceiling is below the length is named")
+    func narrowerDisplay() async {
+        let (controller, _, _) = await ready(otherDisplayWidths: [1512])
+        #expect(controller.narrowerDisplay)
+        let (alone, _, _) = await ready(otherDisplayWidths: [])
+        #expect(!alone.narrowerDisplay)
+    }
+
+    @Test("Always hidden draws its dashed line only once a reading with every zone shown found items in it")
+    func dashedLine() async {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        #expect(bar.item(.alwaysHiddenDivider)?.line == nil)
+        controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+        #expect(await wait { bar.item(.alwaysHiddenDivider)?.line == .dashed })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 9)
+    }
+
+    @Test("a zone the user opened collapses after 5 s with the pointer off the bar, then nothing waits")
+    func autoCollapse() async {
+        let time = FakeTime()
+        let (controller, _, events) = await ready(store: FakeSettingsStore(.zones(autoCollapse: true)), time: time)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && time.sleeps.contains(.seconds(5)) })
+        #expect(await wait { events.contains(.changed(.collapsed, cause: .autoCollapse, length: 1080, width: 2560)) })
+    }
+
+    @Test("collapsing Always hidden while the Hidden the user opened still shows keeps the auto-collapse going")
+    func partialCollapseStillAutoCollapses() async {
+        let time = FakeTime()
+        let (controller, _, _) = await ready(store: FakeSettingsStore(.zones(autoCollapse: true)), time: time)
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { controller.visibility == .allShown })
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { controller.visibility == hiddenShown })
+        #expect(await wait { controller.visibility == .collapsed })
+    }
+
+    @Test("with the pointer in the bar, or a menu open, it asks again every 2 s", .tags(.negative))
+    func autoCollapseWaits() async {
+        let time = FakeTime()
+        let pointer = FakePointer()
+        pointer.inMenuBar = true
+        let (controller, _, _) = await ready(
+            store: FakeSettingsStore(.zones(autoCollapse: true)), pointer: pointer, time: time)
+        controller.click(.toggleHidden)
+        #expect(await wait { time.sleeps.filter { $0 == .seconds(2) }.count >= 2 })
+        #expect(controller.visibility == hiddenShown)
+        pointer.inMenuBar = false
+        #expect(await wait { controller.visibility == .collapsed })
+    }
+
+    @Test("zones shown at launch or by Settings' toggle off collapse on their own never", .tags(.negative))
+    func noAutoCollapseAtLaunch() async {
+        let time = FakeTime()
+        let (controller, _, _) = await ready(
+            store: FakeSettingsStore(.zones(zonesAtQuit: .allShown, autoCollapse: true)), time: time)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        #expect(!time.sleeps.contains(.seconds(5)))
+        let (manual, _, _) = await ready(store: FakeSettingsStore(.zones(autoCollapse: false)), time: time)
+        manual.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(manual.visibility == hiddenShown)
+    }
+
+    @Test("Show Hidden Items opens Hidden as a click does, and Hide Items collapses every zone")
+    func settingsButtons() async {
+        let (controller, _, _) = await ready()
+        controller.showHiddenItems()
+        #expect(await wait { controller.visibility == hiddenShown })
+        controller.hideItems()
+        #expect(await wait { controller.visibility == .collapsed })
+    }
+
+    @Test("quitting takes every divider and extension out of the menu bar")
+    func removesAll() async {
+        let (controller, bar, _) = await ready()
+        controller.removeAll()
+        #expect(bar.items.map(\.control) == [.icon])
+    }
+}
+
+/// Whether the code runs on the main thread, which an async context may not ask `Thread` directly.
+nonisolated func onMainThread() -> Bool {
+    Thread.isMainThread
+}
+
+/// Readings for the dashed line: one with an item left of the always-hidden divider, every zone shown.
+enum ZoneReadings {
+    static let withAlwaysHiddenItem: MenuBarReading = {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        func item(_ bundle: String, x: Double, identifier: String? = nil) -> ScannedItem {
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: bundle, identifier: identifier,
+                    frame: ScreenRect(x: x, y: 3, width: 24, height: 24)),
+                appName: bundle)
+        }
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(
+                    target: ScanTarget(processIdentifier: 1, bundleIdentifier: nookBar, name: "NookBar"), outcome: .read
+                )
+            ],
+            items: [
+                item("com.example.a", x: 100),
+                item(nookBar, x: 200, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item(nookBar, x: 300, identifier: ControlItem.hiddenDivider.identifier),
+                item(nookBar, x: 400, identifier: ControlItem.icon.identifier),
+            ])
+        return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+    }()
+}

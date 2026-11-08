@@ -7,7 +7,9 @@
     /// Settings' General, Permissions and About in light and dark, the reset and restart questions, the restart note,
     /// About naming a set-aside data file, Permissions with one permission granted and one turned off, Open at login
     /// on, waiting for approval and failing, the welcome window's four steps, and Menu Bar read, not allowed, stale,
-    /// partial, reading and not answering, and Permissions naming NookBarScanner, each as a PNG with its text. It
+    /// partial, reading and not answering, and Permissions naming NookBarScanner, Menu Bar's Hiding section after an
+    /// unclean session, with its items out of order and with its other notices, and the six icon styles, each as a PNG
+    /// with its text. It
     /// writes its menus' items as text and quits. It adds no status item, skips the single-copy check, opens no data
     /// folder, asks macOS for nothing and writes none of NookBar's defaults: its stores are in memory, and the
     /// adapters behind About, Permissions and Open at login do nothing.
@@ -112,6 +114,23 @@
             write(
                 await Snapshots.settingsWindow(model: silent, section: .menuBar, appearance: .aqua),
                 as: "settings-menu-bar-not-answering")
+            let items = await menuBarSettings(language: language, replies: [MenuBarSample.scan])
+            write(
+                await Snapshots.settingsWindow(model: items, section: .menuBar, appearance: .aqua, height: 1240),
+                as: "settings-menu-bar-items")
+            for (name, scenario) in [
+                ("unclean", ZoneScenario.unclean), ("out-of-order", .outOfOrder), ("notices", .notices),
+            ] {
+                let zoned = await menuBarSettings(language: language, replies: [MenuBarSample.scan], zones: scenario)
+                write(
+                    await Snapshots.settingsWindow(model: zoned, section: .menuBar, appearance: .aqua),
+                    as: "settings-menu-bar-\(name)")
+            }
+            write(
+                await Snapshots.iconStyles(logo: NSImage(named: "MenuBarIcon"), appearance: .aqua), as: "icon-styles")
+            write(
+                await Snapshots.iconStyles(logo: NSImage(named: "MenuBarIcon"), appearance: .darkAqua),
+                as: "icon-styles-dark")
             let scannerOff = await menuBarSettings(language: language, replies: [MenuBarSample.untrusted])
             write(
                 await Snapshots.settingsWindow(model: scannerOff, section: .permissions, appearance: .aqua),
@@ -199,9 +218,11 @@
     /// `granted` says, and nothing asked or opened.
     @MainActor
     private func menuBarSettings(
-        language: LanguageModel, granted: Set<Permission> = [.accessibility], replies: [MenuBarScan?], scans: Int = 1
+        language: LanguageModel, granted: Set<Permission> = [.accessibility], replies: [MenuBarScan?], scans: Int = 1,
+        zones scenario: ZoneScenario = .plain
     ) async -> SettingsModel {
         let store = MemorySettingsStore()
+        let zones = await zones(store: store, scenario: scenario)
         let access = permissions(store: store, granted: granted)
         access.refresh()
         let menuBar = menuBar(permissions: access, replies: replies)
@@ -217,11 +238,112 @@
         }
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
-            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar)
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones)
     }
 
-    /// A menu bar like a Mac's, with no real app in it: NookBar's icon, apps named by their bundles, an app with two
-    /// named items, one with two unnamed items, and two system items.
+    /// What Menu Bar's Hiding section shows in a picture.
+    private enum ZoneScenario {
+        /// Every zone shown, nothing to say.
+        case plain
+        /// The session before ended abnormally.
+        case unclean
+        /// The always-hidden divider ⌘-dragged right of the hidden one.
+        case outOfOrder
+        /// Hidden collapsed with its pair still drawn, the icon without room, and a narrower second display.
+        case notices
+    }
+
+    /// NookBar's zones over items in memory, in `scenario`: no status item is made.
+    @MainActor
+    private func zones(store: MemorySettingsStore, scenario: ZoneScenario) async -> ZonesController {
+        let bar = MemoryBar()
+        let icon = bar.make(.icon, length: 22)
+        let zones = ZonesController(
+            icon: icon, makeItem: { bar.make($0, length: 0) }, store: store, windows: MemoryWindows(),
+            pointerInMenuBar: { false }, otherDisplayWidths: { scenario == .notices ? [2560, 1512] : [2560] },
+            reduceMotion: { true }, ticker: DisplayLinkTicker(), uncleanStart: scenario == .unclean)
+        await zones.start()
+        zones.noteLaunchScanEnded()
+        switch scenario {
+        case .plain, .unclean:
+            break
+        case .outOfOrder:
+            bar.swap(.alwaysHiddenDivider, .hiddenDivider)
+        case .notices:
+            zones.hideItems()
+            zones.showHiddenItems()
+            zones.hideItems()
+            for _ in 0..<100 where !zones.hiddenMayShow {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            icon.drawn = false
+            icon.onChange?()
+        }
+        return zones
+    }
+
+    /// NookBar's items in memory, laid out right to left from x 2000 as the window server would, each its length plus
+    /// 16 pt; nothing ever overflows.
+    @MainActor
+    private final class MemoryBar {
+        private(set) var items: [MemoryItem] = []
+
+        func make(_ control: ControlItem, length: Double) -> MemoryItem {
+            let item = MemoryItem(control, length: length, bar: self)
+            items.insert(item, at: 0)
+            layout()
+            return item
+        }
+
+        /// Swaps two items' places, as a ⌘-drag would, and tells them.
+        func swap(_ first: ControlItem, _ second: ControlItem) {
+            guard let a = items.firstIndex(where: { $0.control == first }),
+                let b = items.firstIndex(where: { $0.control == second })
+            else { return }
+            items.swapAt(a, b)
+            layout()
+            items.forEach { $0.onChange?() }
+        }
+
+        func layout() {
+            var x = 2000.0
+            for item in items.reversed() where item.isVisible {
+                x -= item.length + 16
+                item.frame = ScreenRect(x: x, y: 1408, width: item.length + 16, height: 33)
+            }
+        }
+    }
+
+    @MainActor
+    private final class MemoryItem: StatusItemHosting {
+        let control: ControlItem
+        private weak var bar: MemoryBar?
+        var frame = ScreenRect.zero
+        var drawn = true
+        var onChange: (() -> Void)?
+
+        init(_ control: ControlItem, length: Double, bar: MemoryBar) {
+            self.control = control
+            self.length = length
+            self.bar = bar
+        }
+
+        var length: Double {
+            didSet { bar?.layout() }
+        }
+
+        var isVisible = true {
+            didSet { bar?.layout() }
+        }
+
+        var controlFrame: ControlFrame { ControlFrame(frame: frame, drawn: drawn, visible: isVisible) }
+        var screenWidth: Double? { 2560 }
+        func setLine(_ line: ControlState.Line?) {}
+        func remove() {}
+    }
+
+    /// A menu bar like a Mac's, with no real app in it: NookBar's icon, dividers and extensions, apps named by their
+    /// bundles, an app with two named items, one with two unnamed items, and Control Center's clock, which is locked.
     private enum MenuBarSample {
         static let targets = [
             ScanTarget(processIdentifier: 1, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar"),
@@ -231,6 +353,7 @@
             ScanTarget(processIdentifier: 5, bundleIdentifier: "com.example.tools", name: "Example Tools"),
             ScanTarget(processIdentifier: 6, bundleIdentifier: "com.apple.MenuBarAgent", name: "MenuBarAgent"),
             ScanTarget(processIdentifier: 7, bundleIdentifier: "com.example.finder", name: "Example Finder"),
+            ScanTarget(processIdentifier: 8, bundleIdentifier: "com.apple.controlcenter", name: "Control Center"),
         ]
 
         static func item(_ target: Int, x: Double, identifier: String? = nil, title: String? = nil) -> ScannedItem {
@@ -248,10 +371,15 @@
             },
             items: [
                 item(4, x: 1820), item(4, x: 1850),
+                item(0, x: 1872, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item(0, x: 1879, identifier: ControlItem.alwaysHiddenExtension.identifier),
+                item(0, x: 1886, identifier: ControlItem.hiddenDivider.identifier),
+                item(0, x: 1893, identifier: ControlItem.hiddenExtension.identifier),
                 item(0, x: 1900, identifier: ControlItem.icon.identifier),
                 item(1, x: 1930), item(2, x: 1960),
                 item(3, x: 1990, title: "CPU"), item(3, x: 2020, title: "Memory"),
                 item(5, x: 2380), item(5, x: 2420),
+                item(7, x: 2460, identifier: "com.apple.menuextra.clock"),
             ],
             duration: .milliseconds(38))
 
@@ -291,6 +419,7 @@
 
     private struct MemoryWindows: MenuBarWindowChecking {
         var mainMenuBarOnScreen = true
+        var isMenuOpen = false
     }
 
     /// Permissions with nothing behind them: `granted` is what macOS would grant, and nothing is asked or opened.

@@ -1,0 +1,77 @@
+import NookBarCore
+import Testing
+
+@testable import NookBarUI
+
+/// What the zones write to the log (DIAG-03, R1, R3, R7, R8, R9): case names and numbers only, in the words `make smoke`
+/// looks for.
+@Suite("Zone log lines")
+struct ZoneEventLogTests {
+    @Test("the placed items, a change, a collapse's outcome, a restore and an unclean start read as smoke expects them")
+    func lines() {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        #expect(
+            ZoneEvent.placed(ControlItem.allCases, xs: [1922, 1939, 1955, 1972, 1988]).logLine
+                == "Placed NookBar's 5 items: always-hidden-divider at 1922, always-hidden-extension at 1939, hidden-divider at 1955, hidden-extension at 1972, icon at 1988"
+        )
+        #expect(
+            ZoneEvent.changed(hiddenShown, cause: .click, length: 1080, width: 2560).logLine
+                == "Zones: hidden shown, always hidden collapsed (click); collapsed length 1080 pt on a 2560 pt main display"
+        )
+        #expect(
+            ZoneEvent.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080).logLine
+                == "Collapsed: the hidden pair's right item is against the icon at 1080 pt; its left item is out of view"
+        )
+        #expect(
+            ZoneEvent.collapsed(rightAgainstIcon: false, leftOutOfView: false, length: 972).logLine
+                == "Collapsed: the hidden pair's right item is not against the icon at 972 pt; its left item is still drawn"
+        )
+        #expect(
+            ZoneEvent.restored(.collapsed).logLine
+                == "Restored the zones as saved: hidden collapsed, always hidden collapsed")
+        #expect(
+            ZoneEvent.keptShownAfterUncleanSession.logLine
+                == "Kept every zone shown: the previous session ended abnormally; the layout is marked unsettled")
+    }
+
+    @Test("drops, problems, the icon's room and a slow placement name only cases and numbers")
+    func problems() {
+        #expect(
+            ZoneEvent.dropped(.hiddenExtension, next: 972).logLine
+                == "macOS dropped NookBar's hidden-extension; collapsing with 972 pt from now")
+        #expect(
+            ZoneEvent.dropped(.hiddenDivider, next: nil).logLine
+                == "macOS dropped NookBar's hidden-divider after every lowering; every zone is shown")
+        #expect(
+            ZoneEvent.problem(.outOfOrder).logLine == "Every zone is shown: NookBar's items are out of order")
+        #expect(
+            ZoneEvent.problem(.missing(.icon)).logLine == "Every zone is shown: NookBar's icon is turned off")
+        #expect(
+            ZoneEvent.problem(.lengthsExhausted).logLine
+                == "Every zone is shown: macOS keeps dropping the dividers on this display")
+        #expect(
+            ZoneEvent.problem(.notPlaced).logLine
+                == "Every zone is shown: AppKit has not placed all of NookBar's items")
+        #expect(ZoneEvent.iconWithoutRoom(true).logLine == "The menu bar has no room for NookBar's icon")
+        #expect(ZoneEvent.iconWithoutRoom(false).logLine == "NookBar's icon has room again")
+        #expect(
+            ZoneEvent.placingTimedOut(.hiddenDivider).logLine
+                == "AppKit had not placed NookBar's hidden-divider 1 s after it was made")
+    }
+
+    @Test("items found out of order are written with each one's x, width and whether it is drawn, turned off or made")
+    func seen() {
+        let frames: [ControlItem: ControlFrame] = [
+            .alwaysHiddenDivider: ControlFrame(frame: ScreenRect(x: 1946, y: 1440, width: 1, height: 24)),
+            .alwaysHiddenExtension: ControlFrame(
+                frame: ScreenRect(x: 1930, y: 1440, width: 16, height: 24), drawn: false),
+            .hiddenDivider: ControlFrame(frame: ScreenRect(x: 1987.5, y: 1440, width: 9, height: 24)),
+            .hiddenExtension: ControlFrame(frame: ScreenRect(x: 1963, y: 1440, width: 16, height: 24), visible: false),
+        ]
+        #expect(
+            ZoneEvent.seen(frames).logLine
+                == "AppKit shows NookBar's items: always-hidden-divider at 1946, 1 pt, drawn; always-hidden-extension at 1930, 16 pt, not drawn; hidden-divider at 1987, 9 pt, drawn; hidden-extension turned off; icon not made"
+        )
+    }
+}

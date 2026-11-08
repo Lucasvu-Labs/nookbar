@@ -87,6 +87,16 @@ struct LayoutSaveGateTests {
         #expect(LayoutSaveGate.decide(arranging) == .hold([.arranging]))
     }
 
+    @Test("a reading taken while a zone was collapsed holds, since that zone's items are out of it", .tags(.negative))
+    func zonesCollapsed() {
+        var collapsed = facts([stable("com.example.a")])
+        collapsed.zonesCollapsed = true
+        #expect(LayoutSaveGate.decide(collapsed) == .hold([.zonesCollapsed]))
+        #expect(
+            LayoutSaveGate.Decision.hold([.unsettled, .zonesCollapsed, .ownItemsMissing]).logDescription
+                == "hold: ownItemsMissing, zonesCollapsed, unsettled")
+    }
+
     @Test("the decision reads as case names, the reasons in their order")
     func logDescription() {
         #expect(LayoutSaveGate.Decision.record.logDescription == "record")

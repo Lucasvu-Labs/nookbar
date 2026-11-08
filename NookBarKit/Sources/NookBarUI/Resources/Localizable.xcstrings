@@ -53,6 +53,16 @@
         }
       }
     },
+    "A zone was collapsed, so its items are not in the reading." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một vùng đang thu lại, nên các mục của vùng đó không có trong lần đọc."
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "vi" : {
@@ -129,16 +139,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Huỷ"
-          }
-        }
-      }
-    },
-    "Click NookBar's icon in the menu bar and choose Settings…, or press ⌘, while NookBar is in front. Settings › About › Show Welcome brings this window back." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bấm biểu tượng của NookBar trên thanh menu rồi chọn Cài đặt…, hoặc nhấn ⌘, khi NookBar đang ở phía trước. Cài đặt › Giới thiệu › Hiện lời chào mừng mở lại cửa sổ này."
           }
         }
       }
@@ -281,6 +281,16 @@
         }
       }
     },
+    "Icon" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu tượng"
+          }
+        }
+      }
+    },
     "Items" : {
       "localizations" : {
         "vi" : {
@@ -351,6 +361,16 @@
         }
       }
     },
+    "Locked" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bị khoá"
+          }
+        }
+      }
+    },
     "Menu Bar" : {
       "localizations" : {
         "vi" : {
@@ -411,12 +431,22 @@
         }
       }
     },
-    "NookBar did not find its own icon." : {
+    "NookBar did not find its own icon and dividers." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NookBar không tìm thấy biểu tượng của chính nó."
+            "value" : "NookBar không tìm thấy biểu tượng và các vạch chia của mình."
+          }
+        }
+      }
+    },
+    "NookBar divider" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vạch chia của NookBar"
           }
         }
       }
@@ -471,12 +501,62 @@
         }
       }
     },
+    "NookBar's divider for Always Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vạch chia của NookBar cho vùng Luôn ẩn"
+          }
+        }
+      }
+    },
+    "NookBar's divider for Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vạch chia của NookBar cho vùng Ẩn"
+          }
+        }
+      }
+    },
+    "NookBar's extension for Always Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phần nối của NookBar cho vùng Luôn ẩn"
+          }
+        }
+      }
+    },
+    "NookBar's extension for Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phần nối của NookBar cho vùng Ẩn"
+          }
+        }
+      }
+    },
     "NookBar's icon" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Biểu tượng NookBar"
+          }
+        }
+      }
+    },
+    "NookBar's item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục của NookBar"
           }
         }
       }
@@ -707,6 +787,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện %@ trong Finder"
+          }
+        }
+      }
+    },
+    "Right-click NookBar's icon in the menu bar, or click it while holding Control, and choose Settings…, or press ⌘, while NookBar is in front. A plain click on the icon shows or hides your hidden items. Settings › About › Show Welcome brings this window back." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm chuột phải vào biểu tượng của NookBar trên thanh menu, hoặc bấm khi giữ Control, rồi chọn Cài đặt…, hoặc nhấn ⌘, khi NookBar đang ở phía trước. Bấm thường vào biểu tượng thì hiện hay ẩn các mục đã ẩn. Cài đặt › Giới thiệu › Hiện lời chào mừng mở lại cửa sổ này."
           }
         }
       }

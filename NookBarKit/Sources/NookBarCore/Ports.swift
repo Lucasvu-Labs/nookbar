@@ -26,10 +26,13 @@ public protocol RunningAppsListing {
 }
 
 /// Whether the main display's menu bar is on screen: a full-screen video takes it off while Accessibility keeps
-/// listing the items (HIDE-19, finding 10).
+/// listing the items (HIDE-19, finding 10); and whether a menu is open, which keeps a zone from collapsing on its own
+/// (HIDE-04).
 @MainActor
 public protocol MenuBarWindowChecking {
     var mainMenuBarOnScreen: Bool { get }
+    /// Whether a window is on screen at the pop-up menu level, as every open menu is (S0, G4).
+    var isMenuOpen: Bool { get }
 }
 
 /// NookBar's settings as `settings.json` keeps them (DATA-01, DATA-02, SETT-03).

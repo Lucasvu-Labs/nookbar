@@ -24,6 +24,35 @@ public struct SettingsWindowState: Equatable, Sendable {
     }
 }
 
+/// The menu bar's settings (HIDE-04, HIDE-10, HIDE-26) and the zones the user last chose, which a clean launch
+/// collapses back to (HIDE-17).
+public struct MenuBarSettings: Equatable, Sendable {
+    public var iconStyle: IconStyle
+    public var dividerLines: Bool
+    public var autoCollapse: Bool
+    /// Seconds, within `AutoCollapse.delays`.
+    public var autoCollapseDelay: Int
+    /// The zones the user, or auto-collapse, last left shown; never a state NookBar forced shown. Every zone shows until
+    /// the user first collapses one: on a first launch NookBar's items sit left of every other item, so nothing would
+    /// hide.
+    public var zonesAtQuit: ZoneVisibility
+    /// The fields this build does not know, written back as they were.
+    public var otherFields: [String: JSONValue]
+
+    public init(
+        iconStyle: IconStyle = .default, dividerLines: Bool = true, autoCollapse: Bool = true,
+        autoCollapseDelay: Int = AutoCollapse.defaultDelay, zonesAtQuit: ZoneVisibility = .allShown,
+        otherFields: [String: JSONValue] = [:]
+    ) {
+        self.iconStyle = iconStyle
+        self.dividerLines = dividerLines
+        self.autoCollapse = autoCollapse
+        self.autoCollapseDelay = autoCollapseDelay
+        self.zonesAtQuit = zonesAtQuit
+        self.otherFields = otherFields
+    }
+}
+
 /// What `settings.json` holds (DATA-01, SETT-03). Each later slice adds its settings here with a default, so a file
 /// from an earlier version still reads, and a field this build does not know stays in `otherFields`, so a file from a
 /// later version keeps it.
@@ -36,17 +65,24 @@ public struct NookBarSettings: Equatable, Sendable {
     public var welcome: WelcomeState
     /// Which permissions NookBar asked for and saw granted (PERM-02). Reset All Settings keeps it (SETT-04).
     public var permissions: PermissionHistory
+    public var menuBar: MenuBarSettings
+    /// Set after an unclean session, so that no layout is recorded until slice 5 sees the bar match (HIDE-17, HIDE-22).
+    /// Reset All Settings keeps it.
+    public var layoutUnsettled: Bool
     /// The fields of `settings.json` this build does not know, such as those a newer build added, written back as
     /// they were (DATA-02).
     public var otherFields: [String: JSONValue]
 
     public init(
         settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
-        permissions: PermissionHistory = PermissionHistory(), otherFields: [String: JSONValue] = [:]
+        permissions: PermissionHistory = PermissionHistory(), menuBar: MenuBarSettings = MenuBarSettings(),
+        layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
     ) {
         self.settingsWindow = settingsWindow
         self.welcome = welcome
         self.permissions = permissions
+        self.menuBar = menuBar
+        self.layoutUnsettled = layoutUnsettled
         self.otherFields = otherFields
     }
 }
@@ -77,9 +113,45 @@ extension SettingsWindowState: Codable {
     }
 }
 
+extension MenuBarSettings: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit
+    }
+
+    /// A missing or unreadable value reads as its default, and the delay is kept within `AutoCollapse.delays`, so a
+    /// hand-edited 999 reads as 60 and the file is written back (HIDE-04, SETT-03).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let style = try? container.decodeIfPresent(IconStyle.self, forKey: .iconStyle)
+        let lines = try? container.decodeIfPresent(Bool.self, forKey: .dividerLines)
+        let autoCollapse = try? container.decodeIfPresent(Bool.self, forKey: .autoCollapse)
+        let delay = try? container.decodeIfPresent(Int.self, forKey: .autoCollapseDelay)
+        let zones = try? container.decodeIfPresent(ZoneVisibility.self, forKey: .zonesAtQuit)
+        self.init(
+            iconStyle: style ?? .default,
+            dividerLines: lines ?? true,
+            autoCollapse: autoCollapse ?? true,
+            autoCollapseDelay: AutoCollapse.clamped(delay ?? AutoCollapse.defaultDelay),
+            zonesAtQuit: zones ?? .allShown,
+            otherFields: JSONValue.otherFields(
+                in: decoder, besides: ["iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit"])
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try JSONValue.encode(otherFields, to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(iconStyle, forKey: .iconStyle)
+        try container.encode(dividerLines, forKey: .dividerLines)
+        try container.encode(autoCollapse, forKey: .autoCollapse)
+        try container.encode(autoCollapseDelay, forKey: .autoCollapseDelay)
+        try container.encode(zonesAtQuit, forKey: .zonesAtQuit)
+    }
+}
+
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow, welcome, permissions
+        case settingsWindow, welcome, permissions, menuBar, layoutUnsettled
     }
 
     /// A missing or unreadable value reads as its default.
@@ -88,11 +160,16 @@ extension NookBarSettings: Codable {
         let window = try? container.decodeIfPresent(SettingsWindowState.self, forKey: .settingsWindow)
         let welcome = try? container.decodeIfPresent(WelcomeState.self, forKey: .welcome)
         let permissions = try? container.decodeIfPresent(PermissionHistory.self, forKey: .permissions)
+        let menuBar = try? container.decodeIfPresent(MenuBarSettings.self, forKey: .menuBar)
+        let unsettled = try? container.decodeIfPresent(Bool.self, forKey: .layoutUnsettled)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
             welcome: welcome ?? WelcomeState(),
             permissions: permissions ?? PermissionHistory(),
-            otherFields: JSONValue.otherFields(in: decoder, besides: ["settingsWindow", "welcome", "permissions"]))
+            menuBar: menuBar ?? MenuBarSettings(),
+            layoutUnsettled: unsettled ?? false,
+            otherFields: JSONValue.otherFields(
+                in: decoder, besides: ["settingsWindow", "welcome", "permissions", "menuBar", "layoutUnsettled"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -101,5 +178,7 @@ extension NookBarSettings: Codable {
         try container.encode(settingsWindow, forKey: .settingsWindow)
         try container.encode(welcome, forKey: .welcome)
         try container.encode(permissions, forKey: .permissions)
+        try container.encode(menuBar, forKey: .menuBar)
+        try container.encode(layoutUnsettled, forKey: .layoutUnsettled)
     }
 }

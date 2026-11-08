@@ -17,6 +17,8 @@ struct LogPrivacyTests {
         "trigger.rawValue": "a ScanTrigger case's name, such as apps-launched",
         "scanLine":
             "MenuBarReading.logLine: counts and case names only, never a name, title or bundle (MenuBarReadingTests)",
+        "zoneLine": "ZoneEvent.logLine: ControlItem case names and numbers only (ZoneEventLogTests)",
+        "signalName": "TerminationSignal.name(of:): SIGTERM, SIGHUP or SIGINT",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

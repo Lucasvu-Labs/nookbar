@@ -16,8 +16,8 @@ app="${1:?usage: scripts/check-release-bundle.sh <NookBar.app>}"
 }
 
 # The arguments of Debug and measure builds: the data folder, the second copy, the welcome window, snapshots, the
-# restart check, S0's probes and the log redaction check.
-DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
+# restart check, the collapse after launch, S0's probes and the log redaction check.
+DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
 
 failed=0
 files=0

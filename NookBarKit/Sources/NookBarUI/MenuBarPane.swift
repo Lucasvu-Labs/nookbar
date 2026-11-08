@@ -142,6 +142,11 @@ struct MenuBarItemRow: View {
                 }
             }
             Spacer()
+            if row.locked {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(String(localized: "Locked", bundle: .module))
+            }
             Text(row.kind.title)
                 .foregroundStyle(.secondary)
         }
@@ -151,7 +156,13 @@ struct MenuBarItemRow: View {
 extension MenuBarRow.Kind {
     var title: String {
         switch self {
-        case .nookBar: String(localized: "NookBar's icon", bundle: .module)
+        case .nookBar(.icon): String(localized: "NookBar's icon", bundle: .module)
+        case .nookBar(.hiddenDivider): String(localized: "NookBar's divider for Hidden", bundle: .module)
+        case .nookBar(.hiddenExtension): String(localized: "NookBar's extension for Hidden", bundle: .module)
+        case .nookBar(.alwaysHiddenDivider): String(localized: "NookBar's divider for Always Hidden", bundle: .module)
+        case .nookBar(.alwaysHiddenExtension):
+            String(localized: "NookBar's extension for Always Hidden", bundle: .module)
+        case .nookBar(nil): String(localized: "NookBar's item", bundle: .module)
         case .named: String(localized: "Named", bundle: .module)
         case .system: String(localized: "System item", bundle: .module)
         case .unnamed: String(localized: "Known only by its place", bundle: .module)
@@ -166,7 +177,9 @@ extension LayoutSaveGate.HoldReason {
         case .temporaryItems:
             String(localized: "Some items are known only by their place in the menu bar.", bundle: .module)
         case .ownItemsMissing:
-            String(localized: "NookBar did not find its own icon.", bundle: .module)
+            String(localized: "NookBar did not find its own icon and dividers.", bundle: .module)
+        case .zonesCollapsed:
+            String(localized: "A zone was collapsed, so its items are not in the reading.", bundle: .module)
         case .incompleteReading:
             String(localized: "The reading is incomplete.", bundle: .module)
         case .menuBarHidden:
