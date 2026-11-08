@@ -12,15 +12,16 @@ struct SettingsModelTests {
             language: LanguageModel(store: language, restarter: FakeRestarter(), shipped: ["en", "vi"]),
             about: .fake(),
             permissions: .fake(store: store),
-            loginItem: .fake()
+            loginItem: .fake(),
+            menuBar: .fake()
         )
     }
 
-    @Test("the sidebar lists General, Permissions and About, and a first open shows General")
+    @Test("the sidebar lists General, Menu Bar, Permissions and About, and a first open shows General")
     func firstOpen() {
         let model = model(FakeSettingsStore())
         model.open(at: nil)
-        #expect(model.sections == [.general, .permissions, .about])
+        #expect(model.sections == [.general, .menuBar, .permissions, .about])
         #expect(model.selection == .general)
     }
 

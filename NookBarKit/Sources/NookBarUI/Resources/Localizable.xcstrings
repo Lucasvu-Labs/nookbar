@@ -17,6 +17,42 @@
         }
       }
     },
+    "%lld ms" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld trên %2$lld"
+          }
+        }
+      }
+    },
+    "A layout would not be saved now:" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lúc này bố cục sẽ không được lưu, vì:"
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "vi" : {
@@ -63,6 +99,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cho phép…"
+          }
+        }
+      }
+    },
+    "Apps read" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng đã đọc"
           }
         }
       }
@@ -235,6 +281,36 @@
         }
       }
     },
+    "Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục"
+          }
+        }
+      }
+    },
+    "Items, left to right" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục, từ trái sang phải"
+          }
+        }
+      }
+    },
+    "Known only by its place" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ biết theo vị trí"
+          }
+        }
+      }
+    },
     "Language" : {
       "localizations" : {
         "vi" : {
@@ -255,12 +331,42 @@
         }
       }
     },
+    "Layout" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bố cục"
+          }
+        }
+      }
+    },
     "Lets NookBar read, move and click menu bar items. Hiding and showing items work without it." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Để NookBar đọc, di chuyển và bấm các mục trên thanh menu. Ẩn và hiện các mục không cần quyền này."
+          }
+        }
+      }
+    },
+    "Menu Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu"
+          }
+        }
+      }
+    },
+    "Named" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Có tên"
           }
         }
       }
@@ -305,6 +411,36 @@
         }
       }
     },
+    "NookBar did not find its own icon." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không tìm thấy biểu tượng của chính nó."
+          }
+        }
+      }
+    },
+    "NookBar does not save layouts yet." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chưa lưu bố cục."
+          }
+        }
+      }
+    },
+    "NookBar is arranging items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đang sắp xếp các mục."
+          }
+        }
+      }
+    },
     "NookBar keeps your menu bar tidy." : {
       "localizations" : {
         "vi" : {
@@ -325,12 +461,62 @@
         }
       }
     },
+    "NookBar needs Accessibility to read the items in the menu bar. Hiding and showing items will work without it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để đọc các mục trên thanh menu. Ẩn và hiện các mục vẫn chạy khi không có quyền này."
+          }
+        }
+      }
+    },
+    "NookBar's icon" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu tượng NookBar"
+          }
+        }
+      }
+    },
     "NookBar's settings go back to their defaults. The language stays as it is." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các cài đặt của NookBar trở về mặc định. Ngôn ngữ vẫn giữ nguyên."
+          }
+        }
+      }
+    },
+    "NookBarScanner is not answering. NookBar has not read the menu bar yet." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBarScanner không trả lời. NookBar chưa đọc được thanh menu."
+          }
+        }
+      }
+    },
+    "NookBarScanner is not answering. The list is the last complete reading, which may be out of date." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBarScanner không trả lời. Danh sách là lần đọc đầy đủ gần nhất, có thể đã cũ."
+          }
+        }
+      }
+    },
+    "NookBarScanner, the part of NookBar that reads menu bar items, is not allowed to use Accessibility. In System Settings, turn NookBar off and on again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBarScanner, phần của NookBar đọc các mục trên thanh menu, không được phép dùng Trợ năng. Trong Cài đặt hệ thống, hãy tắt NookBar rồi bật lại."
           }
         }
       }
@@ -421,6 +607,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thoát NookBar"
+          }
+        }
+      }
+    },
+    "Read" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đọc lúc"
+          }
+        }
+      }
+    },
+    "Read Again" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đọc lại"
+          }
+        }
+      }
+    },
+    "Reading the menu bar…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang đọc thanh menu…"
+          }
+        }
+      }
+    },
+    "Recording layouts is paused." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Việc ghi bố cục đang tạm dừng."
           }
         }
       }
@@ -555,6 +781,26 @@
         }
       }
     },
+    "Some apps did not answer in time, so the list may miss items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vài ứng dụng không trả lời kịp, nên danh sách có thể thiếu mục."
+          }
+        }
+      }
+    },
+    "Some items are known only by their place in the menu bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vài mục chỉ được biết theo vị trí trên thanh menu."
+          }
+        }
+      }
+    },
     "Step %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -601,12 +847,72 @@
         }
       }
     },
+    "System item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục hệ thống"
+          }
+        }
+      }
+    },
     "The language changes the next time NookBar starts." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ngôn ngữ sẽ đổi vào lần mở NookBar tiếp theo."
+          }
+        }
+      }
+    },
+    "The main display's menu bar is hidden, as under a full-screen video." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu của màn hình chính đang bị ẩn, như khi xem video toàn màn hình."
+          }
+        }
+      }
+    },
+    "The menu bar changed less than 25 seconds ago." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu vừa đổi chưa tới 25 giây."
+          }
+        }
+      }
+    },
+    "The reading is incomplete." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần đọc chưa đầy đủ."
+          }
+        }
+      }
+    },
+    "This reading could become a saved layout." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần đọc này có thể thành bố cục được lưu."
+          }
+        }
+      }
+    },
+    "Time taken" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thời gian đọc"
           }
         }
       }

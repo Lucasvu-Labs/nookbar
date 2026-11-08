@@ -60,7 +60,9 @@ final class NookBarRuntime {
 
     private let settings: SettingsWindowController
     private let statusItem: StatusItemController
-    private let scanner = ScannerClient()
+    private let scanner: ScannerClient
+    private let runningApps: RunningApps
+    private let menuBar: MenuBarModel
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -68,6 +70,7 @@ final class NookBarRuntime {
     private var reopenRequests: ReopenRequests?
     private var termination: TerminationSignal?
     private var activation: AppActivation?
+    private var displayChanges: (any NSObjectProtocol)?
 
     init() {
         let launch = NookBarLog.signposter.beginInterval("Launch")
@@ -97,9 +100,33 @@ final class NookBarRuntime {
         loginItem.onRead = { status in
             NookBarLog.app.notice("Open at login status: \(status.rawValue, privacy: .public)")
         }
+        // Other apps' items are read only in NookBarScanner, on events and never on a timer (SCAN-01, SCAN-08).
+        let scanner = ScannerClient()
+        self.scanner = scanner
+        let runningApps = RunningApps()
+        self.runningApps = runningApps
+        let menuBar = MenuBarModel(
+            scanner: scanner, apps: runningApps, windows: MenuBarWindows(), permissions: permissions)
+        self.menuBar = menuBar
+        runningApps.onChange = { launched in menuBar.note(.appsChanged(launched: launched)) }
+        permissions.onAccessibilityGranted = { menuBar.note(.accessibilityGranted) }
+        menuBar.onScan = { trigger, reading, onScreen, decision in
+            let scanLine = reading.logLine(trigger: trigger, mainMenuBarOnScreen: onScreen, decision: decision)
+            NookBarLog.scanner.notice("\(scanLine, privacy: .public)")
+        }
+        menuBar.onNotAnswering = { trigger, error in
+            NookBarLog.scanner.error(
+                "NookBarScanner is not answering a scan (\(trigger.rawValue, privacy: .public)): \(NookBarLog.describe(error), privacy: .public)"
+            )
+        }
+        menuBar.onPause = {
+            NookBarLog.scanner.notice(
+                "Stopped scanning on its own after 3 failed scans, until Read Again, a display change or an app opening"
+            )
+        }
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
-            permissions: permissions, loginItem: loginItem)
+            permissions: permissions, loginItem: loginItem, menuBar: menuBar)
         self.diagnostics = diagnostics
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
         if notice != nil {
@@ -119,7 +146,8 @@ final class NookBarRuntime {
         )
         let settings = SettingsWindowController(
             model: SettingsModel(
-                store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem))
+                store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
+                menuBar: menuBar))
         self.settings = settings
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
         welcomeModel.onOpenSettings = { settings.show(section: .general) }
@@ -153,16 +181,26 @@ final class NookBarRuntime {
                 NookBarLog.app.notice("Another copy asked for Settings; opened Settings")
             }
         }
-        // PERM-03, PERM-08, LOGIN-01: read again when the user comes back to NookBar, as from System Settings.
+        // PERM-03, PERM-08, LOGIN-01: read again when the user comes back to NookBar, as from System Settings, and ask
+        // NookBarScanner again while it said it is not trusted and NookBar's own check says granted (R9).
         activation = AppActivation {
-            permissions.refresh()
+            permissions.refreshAfterActivation()
             loginItem.refresh()
         }
         termination = TerminationSignal {
             NookBarLog.app.notice("Received SIGTERM; quitting")
             NSApplication.shared.terminate(nil)
         }
-        Task { await logScannerVersion() }
+        displayChanges = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { menuBar.note(.displaysChanged) }
+        }
+        // The first scan follows the version handshake, off the launch path (PERF-04).
+        Task {
+            await logScannerVersion()
+            menuBar.note(.launch)
+        }
         #if DEBUG
             Self.logRedactionCheck()
             // `make smoke`: Restart Now, as Settings › General › Language offers it, once launching has finished.
@@ -266,11 +304,12 @@ private final class DiagnosticsSource {
     private let previousSession: PreviousSession
     private let permissions: PermissionsModel
     private let loginItem: LoginItemModel
+    private let menuBar: MenuBarModel
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
-        permissions: PermissionsModel, loginItem: LoginItemModel
+        permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel
     ) {
         self.store = store
         self.settingsFile = settingsFile
@@ -278,6 +317,7 @@ private final class DiagnosticsSource {
         self.previousSession = previousSession
         self.permissions = permissions
         self.loginItem = loginItem
+        self.menuBar = menuBar
     }
 
     func facts() -> DiagnosticsFacts {
@@ -302,7 +342,10 @@ private final class DiagnosticsSource {
             previousSession: previousSession,
             setAsideFiles: store.setAsideCopies().count,
             permissions: permissions.states,
-            loginItem: loginItem.status
+            loginItem: loginItem.status,
+            menuBar: MenuBarDiagnostics(
+                reading: menuBar.reading, decision: menuBar.decision,
+                scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust)
         )
     }
 }

@@ -172,3 +172,118 @@ extension LoginItemModel {
         LoginItemModel(item: item)
     }
 }
+
+/// NookBarScanner for tests: each scan takes the next of `replies`, the last one again once only one is left; with
+/// none, it fails. It keeps the targets of each scan.
+final class FakeScanner: ScannerConnecting, @unchecked Sendable {
+    struct Failure: Error {}
+
+    var replies: [Result<MenuBarScan, any Error>]
+    private(set) var scans: [[ScanTarget]] = []
+
+    init(_ replies: [Result<MenuBarScan, any Error>] = []) {
+        self.replies = replies
+    }
+
+    func version() async throws -> String { "1.0 (1)" }
+
+    func scan(_ targets: [ScanTarget]) async throws -> MenuBarScan {
+        scans.append(targets)
+        guard !replies.isEmpty else { throw Failure() }
+        return try (replies.count > 1 ? replies.removeFirst() : replies[0]).get()
+    }
+}
+
+/// The apps a scan asks about.
+class FakeRunningApps: RunningAppsListing {
+    var targets: [ScanTarget]
+
+    init(_ targets: [ScanTarget] = MenuBarFixture.targets) {
+        self.targets = targets
+    }
+
+    func scanTargets() -> [ScanTarget] { targets }
+}
+
+/// Whether the main display's menu bar is on screen.
+final class FakeMenuBarWindows: MenuBarWindowChecking {
+    var mainMenuBarOnScreen = true
+}
+
+/// A clock that each sleep moves forward, so that a 25 s settle scan comes at once.
+final class FakeTime: @unchecked Sendable {
+    private(set) var instant = ContinuousClock.now
+    private(set) var sleeps: [Duration] = []
+
+    func now() -> ContinuousClock.Instant { instant }
+
+    func sleep(_ duration: Duration) async throws {
+        sleeps.append(duration)
+        try Task.checkCancellation()
+        await Task.yield()
+        try Task.checkCancellation()
+        instant = instant.advanced(by: duration)
+    }
+}
+
+/// A reading of a menu bar like this Mac's: NookBar's icon, two named apps, a system item and an app with two unnamed
+/// items.
+enum MenuBarFixture {
+    static let targets = [
+        ScanTarget(processIdentifier: 1, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar"),
+        ScanTarget(processIdentifier: 2, bundleIdentifier: "com.example.notes", name: "Example Notes"),
+        ScanTarget(processIdentifier: 3, bundleIdentifier: "com.apple.MenuBarAgent", name: "MenuBarAgent"),
+        ScanTarget(processIdentifier: 4, bundleIdentifier: "com.example.stats", name: "Example Stats"),
+    ]
+
+    static func item(_ target: Int, x: Double, identifier: String? = nil, title: String? = nil) -> ScannedItem {
+        ScannedItem(
+            reading: ItemReading(
+                bundleIdentifier: targets[target].bundleIdentifier, identifier: identifier, title: title,
+                frame: ScreenRect(x: x, y: 3.5, width: 24, height: 24)),
+            appName: targets[target].name)
+    }
+
+    /// Every item named: NookBar's icon, Notes, Stats' CPU and Memory, and a system item.
+    static let named = MenuBarScan(
+        trusted: true,
+        apps: targets.map { AppScan(target: $0, outcome: .read) },
+        items: [
+            item(0, x: 1000, identifier: ControlItem.icon.identifier),
+            item(1, x: 1040),
+            item(3, x: 1080, title: "CPU"),
+            item(3, x: 1120, title: "Memory"),
+            item(2, x: 1160),
+        ],
+        duration: .milliseconds(40))
+
+    /// The same bar with Stats' two items unnamed.
+    static let unnamed = MenuBarScan(
+        trusted: true,
+        apps: targets.map { AppScan(target: $0, outcome: .read) },
+        items: [
+            item(0, x: 1000, identifier: ControlItem.icon.identifier),
+            item(1, x: 1040),
+            item(3, x: 1080),
+            item(3, x: 1120),
+            item(2, x: 1160),
+        ],
+        duration: .milliseconds(40))
+
+    static let untrusted = MenuBarScan(
+        trusted: false, apps: targets.map { AppScan(target: $0, outcome: .notTrusted) }, items: [])
+}
+
+extension MenuBarModel {
+    static func fake(
+        scanner: FakeScanner = FakeScanner([.success(MenuBarFixture.named)]),
+        apps: FakeRunningApps = FakeRunningApps(),
+        windows: FakeMenuBarWindows = FakeMenuBarWindows(),
+        permissions: PermissionsModel = .fake(),
+        time: FakeTime = FakeTime()
+    ) -> MenuBarModel {
+        MenuBarModel(
+            scanner: scanner, apps: apps, windows: windows, permissions: permissions, now: { time.now() },
+            date: { Date(timeIntervalSince1970: 1_800_000_000) }, sleep: { try await time.sleep($0) })
+    }
+}

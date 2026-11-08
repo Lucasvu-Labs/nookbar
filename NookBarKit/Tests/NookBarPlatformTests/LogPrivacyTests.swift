@@ -14,6 +14,9 @@ struct LogPrivacyTests {
         "permission.rawValue": "a Permission case's name, such as screen-recording",
         "state.rawValue": "a PermissionState case's name, such as revoked",
         "status.rawValue": "a LoginItemStatus case's name, such as requires-approval",
+        "trigger.rawValue": "a ScanTrigger case's name, such as apps-launched",
+        "scanLine":
+            "MenuBarReading.logLine: counts and case names only, never a name, title or bundle (MenuBarReadingTests)",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

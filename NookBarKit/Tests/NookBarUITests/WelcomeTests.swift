@@ -200,7 +200,8 @@ struct ShowWelcomeTests {
             language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
             about: .fake(),
             permissions: .fake(store: store),
-            loginItem: .fake())
+            loginItem: .fake(),
+            menuBar: .fake())
         model.askToReset()
         model.confirmReset()
         #expect(store.settings.settingsWindow == SettingsWindowState())

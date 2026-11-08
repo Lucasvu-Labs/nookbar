@@ -47,6 +47,7 @@ public final class WelcomeWindowController: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow()
         isShowing = true
         present(window)
+        reportVisibility()
     }
 
     func makeWindow() -> NSWindow {
@@ -72,6 +73,18 @@ public final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     public func windowWillClose(_ notification: Notification) {
         isShowing = false
+        model.windowVisibilityChanged(false)
+    }
+
+    /// Shown, minimized, covered or on another Space: the model reads Accessibility every second only while the window
+    /// is on screen at its permissions step (HIDE-30).
+    public func windowDidChangeOcclusionState(_ notification: Notification) {
+        reportVisibility()
+    }
+
+    private func reportVisibility() {
+        guard let window else { return }
+        model.windowVisibilityChanged(window.isVisible && window.occlusionState.contains(.visible))
     }
 }
 
