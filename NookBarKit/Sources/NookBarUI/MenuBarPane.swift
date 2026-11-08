@@ -1,14 +1,18 @@
 import NookBarCore
 import SwiftUI
 
-/// Settings › Menu Bar (R8): what NookBar read from the menu bar, read-only. Nothing here moves an item; later slices
-/// arrange the zones here.
+/// Settings › Menu Bar: the hiding settings and the zones' notices (slice 4, R12), then what NookBar read from the menu
+/// bar, read-only (slice 3, R8). Nothing here moves an item; later slices arrange the zones here.
 struct MenuBarPane: View {
     @Bindable var model: MenuBarModel
     @Bindable var permissions: PermissionsModel
+    var zones: ZonesController?
 
     var body: some View {
         Form {
+            if let zones {
+                HidingSection(zones: zones)
+            }
             if permissions.state(of: .accessibility) != .granted {
                 Section {
                     Text(
@@ -37,6 +41,122 @@ struct MenuBarPane: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The hiding settings, Show Hidden Items or Hide Items, and what NookBar has to say about its zones (R12). It needs no
+/// permission.
+struct HidingSection: View {
+    @Bindable var zones: ZonesController
+
+    var body: some View {
+        Section(String(localized: "Hiding", bundle: .module)) {
+            ForEach(Array(zones.notices.enumerated()), id: \.offset) { _, notice in
+                Label(notice.text, systemImage: notice.symbol)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Picker(String(localized: "Icon", bundle: .module), selection: $zones.iconStyle) {
+                ForEach(IconStyle.allCases, id: \.self) { style in
+                    Text(style.title).tag(style)
+                }
+            }
+            Toggle(String(localized: "Show divider lines", bundle: .module), isOn: $zones.dividerLines)
+                .toggleStyle(.switch)
+            Toggle(String(localized: "Collapse automatically", bundle: .module), isOn: $zones.autoCollapse)
+                .toggleStyle(.switch)
+            if zones.autoCollapse {
+                Stepper(value: $zones.autoCollapseDelay, in: AutoCollapse.delays) {
+                    Text(
+                        String(
+                            localized: "After \(zones.autoCollapseDelay) seconds away from the menu bar",
+                            bundle: .module))
+                }
+            }
+            HStack {
+                Text(
+                    "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too.",
+                    bundle: .module
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if zones.visibility.isShown(.hidden) {
+                    Button(String(localized: "Hide Items", bundle: .module)) { zones.hideItems() }
+                } else {
+                    Button(String(localized: "Show Hidden Items", bundle: .module)) { zones.showHiddenItems() }
+                }
+            }
+        }
+    }
+}
+
+extension ZonesController.Notice {
+    /// The notice in the user's words.
+    var text: String {
+        switch self {
+        case .uncleanStart:
+            String(
+                localized:
+                    "NookBar did not quit normally last time, so every zone is shown. Click NookBar's icon to hide them again.",
+                bundle: .module)
+        case .problem(.outOfOrder):
+            String(
+                localized:
+                    "NookBar's items are out of order, so every zone is shown. ⌘-drag them back: each divider beside its gap, the Always Hidden pair left of the Hidden pair, both left of NookBar's icon.",
+                bundle: .module)
+        case .problem(.missing):
+            String(
+                localized:
+                    "One of NookBar's items is turned off, so every zone is shown. Turn NookBar on in System Settings › Menu Bar.",
+                bundle: .module)
+        case .problem(.lengthsExhausted):
+            String(
+                localized:
+                    "macOS would not keep NookBar's dividers long enough on this display, so every zone is shown.",
+                bundle: .module)
+        case .problem(.notPlaced):
+            String(
+                localized:
+                    "Some of NookBar's items are not in the menu bar yet, so every zone is shown. They hide again once macOS has placed them.",
+                bundle: .module)
+        case .iconWithoutRoom:
+            String(
+                localized:
+                    "The menu bar has no room for NookBar's icon, so macOS hides it. The zones stay as they are; Show Hidden Items opens Hidden from here.",
+                bundle: .module)
+        case .hiddenMayShow:
+            String(
+                localized:
+                    "Some items in Hidden may still be in view: on this display the dividers cannot push them further.",
+                bundle: .module)
+        case .narrowerDisplay:
+            String(
+                localized:
+                    "On a display narrower than the main one, macOS may drop NookBar's dividers, so items there stay in view.",
+                bundle: .module)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .uncleanStart, .problem: "exclamationmark.triangle"
+        case .iconWithoutRoom, .hiddenMayShow, .narrowerDisplay: "info.circle"
+        }
+    }
+}
+
+extension IconStyle {
+    /// The style's name in Settings.
+    var title: String {
+        switch self {
+        case .nookBar: String(localized: "NookBar logo", bundle: .module)
+        case .chevron: String(localized: "Chevron", bundle: .module)
+        case .ellipsis: String(localized: "Ellipsis", bundle: .module)
+        case .lines: String(localized: "Lines", bundle: .module)
+        case .sparkles: String(localized: "Sparkles", bundle: .module)
+        case .circle: String(localized: "Circles", bundle: .module)
+        }
     }
 }
 

@@ -201,7 +201,7 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
             switch model.selection {
-            case .menuBar: MenuBarPane(model: model.menuBar, permissions: model.permissions)
+            case .menuBar: MenuBarPane(model: model.menuBar, permissions: model.permissions, zones: model.zones)
             case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)
             default: GeneralPane(model: model)

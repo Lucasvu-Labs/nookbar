@@ -93,6 +93,16 @@
         }
       }
     },
+    "After %lld seconds away from the menu bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sau %lld giây con trỏ rời thanh menu"
+          }
+        }
+      }
+    },
     "Allowed" : {
       "localizations" : {
         "vi" : {
@@ -143,6 +153,36 @@
         }
       }
     },
+    "Chevron" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mũi tên"
+          }
+        }
+      }
+    },
+    "Circles" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai chấm tròn"
+          }
+        }
+      }
+    },
+    "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm biểu tượng của NookBar để hiện hay ẩn các mục bên trái nó; Option-click để hiện cả vùng Luôn ẩn."
+          }
+        }
+      }
+    },
     "Click it for Settings… and Quit NookBar." : {
       "localizations" : {
         "vi" : {
@@ -159,6 +199,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đóng"
+          }
+        }
+      }
+    },
+    "Collapse automatically" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự thu lại"
           }
         }
       }
@@ -233,6 +283,16 @@
         }
       }
     },
+    "Ellipsis" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ba chấm"
+          }
+        }
+      }
+    },
     "Export Logs…" : {
       "localizations" : {
         "vi" : {
@@ -277,6 +337,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chung"
+          }
+        }
+      }
+    },
+    "Hide Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn các mục"
+          }
+        }
+      }
+    },
+    "Hiding" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn mục"
           }
         }
       }
@@ -361,6 +441,16 @@
         }
       }
     },
+    "Lines" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ba gạch"
+          }
+        }
+      }
+    },
     "Locked" : {
       "localizations" : {
         "vi" : {
@@ -441,6 +531,16 @@
         }
       }
     },
+    "NookBar did not quit normally last time, so every zone is shown. Click NookBar's icon to hide them again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần trước NookBar không thoát bình thường, nên mọi vùng đang hiện. Bấm biểu tượng của NookBar để ẩn lại."
+          }
+        }
+      }
+    },
     "NookBar divider" : {
       "localizations" : {
         "vi" : {
@@ -487,6 +587,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar nằm trên thanh menu, gần đầu bên phải. Hãy tìm biểu tượng này:"
+          }
+        }
+      }
+    },
+    "NookBar logo" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logo NookBar"
           }
         }
       }
@@ -561,6 +671,16 @@
         }
       }
     },
+    "NookBar's items are out of order, so every zone is shown. ⌘-drag them back: each divider beside its gap, the Always Hidden pair left of the Hidden pair, both left of NookBar's icon." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục của NookBar sai thứ tự, nên mọi vùng đang hiện. Hãy ⌘-kéo chúng về: mỗi vạch chia sát khoảng trống của nó, cặp của vùng Luôn ẩn bên trái cặp của vùng Ẩn, cả hai bên trái biểu tượng của NookBar."
+          }
+        }
+      }
+    },
     "NookBar's settings go back to their defaults. The language stays as it is." : {
       "localizations" : {
         "vi" : {
@@ -617,6 +737,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa cho phép"
+          }
+        }
+      }
+    },
+    "On a display narrower than the main one, macOS may drop NookBar's dividers, so items there stay in view." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trên màn hình hẹp hơn màn hình chính, macOS có thể bỏ các vạch chia của NookBar, nên các mục ở đó vẫn hiện."
+          }
+        }
+      }
+    },
+    "One of NookBar's items is turned off, so every zone is shown. Turn NookBar on in System Settings › Menu Bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một mục của NookBar đang bị tắt, nên mọi vùng đang hiện. Hãy bật NookBar trong Cài đặt hệ thống › Thanh menu."
           }
         }
       }
@@ -851,12 +991,32 @@
         }
       }
     },
+    "Show Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện các mục bị ẩn"
+          }
+        }
+      }
+    },
     "Show Welcome" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện lời chào mừng"
+          }
+        }
+      }
+    },
+    "Show divider lines" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện đường trên vạch chia"
           }
         }
       }
@@ -887,6 +1047,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vài mục chỉ được biết theo vị trí trên thanh menu."
+          }
+        }
+      }
+    },
+    "Some items in Hidden may still be in view: on this display the dividers cannot push them further." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một số mục trong vùng Ẩn có thể vẫn hiện: trên màn hình này các vạch chia không đẩy chúng xa hơn được."
+          }
+        }
+      }
+    },
+    "Some of NookBar's items are not in the menu bar yet, so every zone is shown. They hide again once macOS has placed them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một số mục của NookBar chưa có trên thanh menu, nên mọi vùng đang hiện. Chúng sẽ ẩn lại khi macOS đã đặt chúng vào chỗ."
+          }
+        }
+      }
+    },
+    "Sparkles" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lấp lánh"
           }
         }
       }
@@ -977,6 +1167,16 @@
         }
       }
     },
+    "The menu bar has no room for NookBar's icon, so macOS hides it. The zones stay as they are; Show Hidden Items opens Hidden from here." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu không còn chỗ cho biểu tượng của NookBar, nên macOS ẩn nó. Các vùng vẫn giữ như cũ; nút Hiện các mục bị ẩn mở vùng Ẩn từ đây."
+          }
+        }
+      }
+    },
     "The reading is incomplete." : {
       "localizations" : {
         "vi" : {
@@ -1033,6 +1233,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cửa sổ"
+          }
+        }
+      }
+    },
+    "macOS would not keep NookBar's dividers long enough on this display, so every zone is shown." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS không giữ các vạch chia của NookBar đủ dài trên màn hình này, nên mọi vùng đang hiện."
           }
         }
       }
