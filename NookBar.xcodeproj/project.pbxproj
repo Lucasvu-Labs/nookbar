@@ -12,6 +12,7 @@
 		4E4B00000000000000000062 /* NookBarUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4E4B00000000000000000072 /* NookBarUI */; };
 		4E4B00000000000000000063 /* NookBarScannerInterface in Frameworks */ = {isa = PBXBuildFile; productRef = 4E4B00000000000000000073 /* NookBarScannerInterface */; };
 		4E4B00000000000000000065 /* NookBarStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 4E4B00000000000000000074 /* NookBarStorage */; };
+		4E4B00000000000000000066 /* NookBarScanning in Frameworks */ = {isa = PBXBuildFile; productRef = 4E4B00000000000000000075 /* NookBarScanning */; };
 		4E4B00000000000000000064 /* NookBarScanner.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 4E4B00000000000000000021 /* NookBarScanner.xpc */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -97,6 +98,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4E4B00000000000000000063 /* NookBarScannerInterface in Frameworks */,
+				4E4B00000000000000000066 /* NookBarScanning in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -188,6 +190,7 @@
 			name = NookBarScanner;
 			packageProductDependencies = (
 				4E4B00000000000000000073 /* NookBarScannerInterface */,
+				4E4B00000000000000000075 /* NookBarScanning */,
 			);
 			productName = NookBarScanner;
 			productReference = 4E4B00000000000000000021 /* NookBarScanner.xpc */;
@@ -568,6 +571,10 @@
 		4E4B00000000000000000074 /* NookBarStorage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NookBarStorage;
+		};
+		4E4B00000000000000000075 /* NookBarScanning */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NookBarScanning;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -73,6 +73,33 @@ enum SourceScan {
         return found
     }
 
+    /// The one folder whose code may call Accessibility on another app: NookBarScanning, which NookBarScanner alone
+    /// links (SCAN-01, ADR-FURL-2026-11-08-001).
+    static let scannerModule = "NookBarKit/Sources/NookBarScanning/"
+
+    /// What reads another app through Accessibility.
+    static let accessibilityReadTokens = [
+        "AXUIElementCreateApplication", "AXUIElementCopyAttributeValue", "AXUIElementCopyMultipleAttributeValues",
+        "AXUIElementSetMessagingTimeout", "kAXExtrasMenuBarAttribute",
+    ]
+
+    /// What presses, changes or sends events to another app's items, or posts an event (INV2). The Swift spellings
+    /// of CGEvent's initializers and posts are listed rather than `CGEvent`, which `kCGEventSourceUserData` holds.
+    static let actionTokens = [
+        "AXUIElementPerformAction", "AXUIElementSetAttributeValue", "AXUIElementPostKeyboardEvent", "CGEvent(",
+        "CGEventCreate", "CGEventPost", ".post(tap:", "postToPid",
+    ]
+
+    /// The Accessibility reads `text` names, in the order of `accessibilityReadTokens`.
+    static func accessibilityReads(in text: String) -> [String] {
+        accessibilityReadTokens.filter(text.contains)
+    }
+
+    /// The actions on other apps and the event posts `text` names, in the order of `actionTokens`.
+    static func actions(in text: String) -> [String] {
+        actionTokens.filter(text.contains)
+    }
+
     /// What names a network API: a connection, a socket, a URL loading system or a web view.
     static let networkTokens = [
         "URLSession", "NSURLConnection", "URLRequest", "import Network", "NWConnection", "NWListener", "NWBrowser",
