@@ -6,6 +6,7 @@ Read this when a change touches anything below. Each item says what holds today 
 - NookBar must never leave an item out of view: quitting, SIGTERM and a crash leave every item shown; after a crash NookBar starts with every zone shown. A path that can end with an item hidden and NookBar gone is a finding.
 - Items are told apart by what Accessibility reports for them, never by process or window owner: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-11-06-001). A layout saved while items are known only by position is a finding.
 - NookBar changes no other app's preferences or files.
+- Other apps are read through Accessibility only in NookBarScanner, through `NookBarScanning`, and only read: no action, attribute change or event (ADR-FURL-2026-11-08-001, `ScanBoundaryTests`, `make sign-check CONFIG=Release`). An Accessibility call into another app from the app's process, or one that changes an element, is a finding.
 
 ## Events and Accessibility
 - Every synthetic event NookBar posts carries its one tag, defined once in `NookBarCore`. An untagged event, or code that acts on events it did not post as if it had, is a finding.
@@ -16,7 +17,7 @@ Read this when a change touches anything below. Each item says what holds today 
 - Each private call (window server, private frameworks, private selectors) sits behind one adapter in `NookBarPlatform` with a public-API fallback, is loaded at run time and fails closed, and is listed in the spec. A private call outside that adapter, or without a fallback, is a finding.
 
 ## Processes, XPC and scripts
-- NookBarScanner answers only the app that embeds it (launchd scopes the service to the bundle); the client times out and keeps the app running when the service hangs or dies.
+- NookBarScanner answers only the app that embeds it (launchd scopes the service to the bundle); the client requires the service's code-signing identifier, times out and keeps the app running when the service hangs or dies. The scan's messages are NSSecureCoding classes decoded with an allow-list, and the app cuts the reply to 512 elements and 256 characters per string again as it decodes; a reply decoded without them is a finding.
 - A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID, the bundle path and the new copy's arguments (only a Debug build's data folder) as positional parameters, never interpolated into the script.
 
 ## Settings, data and logs
