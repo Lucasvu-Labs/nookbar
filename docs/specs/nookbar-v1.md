@@ -128,7 +128,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given a first launch with no grants, When NookBar runs for a minute, Then no permission request call was made.
   - (neg) Given the code, When the boundary test scans sources, Then AXIsProcessTrustedWithOptions with the prompt option and CGRequestScreenCaptureAccess appear in one adapter file of the shipped code only; S0's Debug-only probes, which ask only through the owner's `make probe-grants`, stay apart.
   - Draft: implemented (SystemPermissions.request).
-- **PERM-02** [MUST] NookBar reads permission status only with calls that never prompt: AXIsProcessTrusted, CGPreflightScreenCaptureAccess, CLLocationManager.authorizationStatus and CBManager.authorization. For Accessibility and Screen Recording it reports granted, notDetermined (never asked, never seen granted), denied (asked, not granted) or revoked (granted once, off now), from the check and what `settings.json` remembers (slice 2, ADR-FURL-2026-11-07-001); Location and Bluetooth, with their restricted state, join with slice 9.
+- **PERM-02** [MUST] NookBar reads permission status only with calls that never prompt: AXIsProcessTrusted, CGPreflightScreenCaptureAccess, CLLocationManager.authorizationStatus and CBManager.authorization. For Accessibility and Screen Recording it reports granted, notDetermined (never asked, never seen granted), denied (asked, not granted) or revoked (granted once, off now), from the check and what `settings.json` remembers (slice 2, ADR-FURL-2026-11-07-001); Location and Bluetooth, with their restricted state, join with slice 9, read through `CLLocationManager.authorizationStatus` and `CBManager.authorization` only while a rule needs them or Settings is open.
   - Given Location is restricted by a profile, When Permissions opens, Then it shows Restricted, not Not allowed.
   - (neg) Given status is read 100 times, When counted, Then no prompt call ran.
   - Draft: implemented without restricted.
@@ -140,7 +140,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given no permission, When the user opens the hidden zone, Then the divider expands and the Settings Permissions pane lists what moving, clicking and pictures would add.
   - (neg) Given no Accessibility, When the user drags an item in the arrangement, Then no synthetic event is posted and the pane offers Allow….
   - Draft: implemented (draft spec section 7: hiding runs with no permission).
-- **PERM-05** [MUST] NookBar asks for Location only when a Wi-Fi rule exists or is being saved, and for Bluetooth only when a Bluetooth rule exists, and shows both as Not needed otherwise. It arrives with slice 9's Wi-Fi and Bluetooth rules.
+- **PERM-05** [MUST] NookBar asks for Location only when a Wi-Fi rule exists or is being saved, and for Bluetooth only when a Bluetooth rule exists, and shows both as Not needed otherwise. It arrives with slice 9's Wi-Fi and Bluetooth rules: a rule needs the permission while it exists, enabled or not, or while the editor shows it, and Allow… shows only then.
   - Given no Wi-Fi rule, When Permissions opens, Then Location reads Not needed and no prompt appears.
   - (neg) Given a Wi-Fi rule is saved without Location, When the rule is shown, Then it says the network name is unavailable and the rule does not fire on a nil name.
   - Draft: implemented (needs Location) with no gate before use.
@@ -152,7 +152,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given no AppleScript rule, When the app runs, Then no Automation prompt appears and the entitlements file has no Apple Events key.
   - (neg) Given an AppleScript rule without the entitlement in a Hardened Runtime build, When it targets another app, Then it fails closed with a visible rule-log entry.
   - Draft: missing (draft spec section 3 claimed the entitlement; the entitlements file holds only sandbox off and location: contradiction D9).
-- **PERM-08** [MUST] The Permissions pane lists Accessibility, Screen Recording, Location and Bluetooth, each with state, purpose, Allow… and Open System Settings, refreshes when NookBar becomes active, and also shows when a permission was granted but is now turned off. Accessibility and Screen Recording arrive with slice 2, Location and Bluetooth with slice 9.
+- **PERM-08** [MUST] The Permissions pane lists Accessibility, Screen Recording, Location and Bluetooth, each with state, purpose, Allow… and Open System Settings, refreshes when NookBar becomes active, and also shows when a permission was granted but is now turned off. Accessibility and Screen Recording arrive with slice 2, Location and Bluetooth with slice 9, which orders their states Allowed, Restricted, Not needed, Turned off, Not allowed; the welcome window keeps the first two.
   - Given Screen Recording was granted earlier and is now off, When Settings opens, Then a note says it is no longer allowed for this copy of NookBar, what NookBar cannot do without it, and to turn it off and on again when System Settings still shows it on, as after NookBar was signed again; Allow… is offered.
   - (neg) Given a granted permission, When the pane is drawn, Then no Allow… button shows.
   - Draft: implemented (PermissionsPane, PermissionsQuickSection; untested).
@@ -164,11 +164,11 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given Accessibility is missing, When the user opens the status menu, Then the first item is Allow Accessibility….
   - (neg) Given Accessibility is granted, When the menu opens, Then the item is absent.
   - Draft: missing.
-- **SETT-01** [MUST] Settings is one resizable window with a sidebar, and each section appears only when its feature exists; the full set is General, Menu Bar, Secondary Bar, Rules, Profiles, Appearance, Shortcuts, Widgets, Advanced, Permissions and About. Slice 6 adds Secondary Bar and Widgets.
+- **SETT-01** [MUST] Settings is one resizable window with a sidebar, and each section appears only when its feature exists; the full set is General, Menu Bar, Secondary Bar, Rules, Profiles, Appearance, Shortcuts, Widgets, Advanced, Permissions and About. Slice 6 adds Secondary Bar and Widgets, slice 9 Rules, after Secondary Bar.
   - Given the permissions slice is built, When Settings opens, Then the sidebar lists General, Permissions and About and no empty panes.
   - (neg) Given a section's feature is not built, When Settings opens, Then the section is not listed.
   - Draft: implemented (11 sections in NavigationSplitView, partly read).
-- **SETT-02** [MUST] Settings opens at a requested section from the status menu, Command-comma, a second copy's reopen request, onboarding, a rule's link and nookbar://settings?section=, and remembers the window frame and last section. Each entrance arrives with its slice: the first three with slice 1, onboarding with slice 2, a rule's link with slice 9, the link with slice 12.
+- **SETT-02** [MUST] Settings opens at a requested section from the status menu, Command-comma, a second copy's reopen request, onboarding, a rule's link and nookbar://settings?section=, and remembers the window frame and last section. Each entrance arrives with its slice: the first three with slice 1, onboarding with slice 2, a rule's link with slice 9 (Open Permissions on a rule that needs a permission), the link with slice 12.
   - Given About was shown last, When Settings… is chosen in the status menu, Then Settings shows About at the frame it had.
   - (neg) Given an unknown section name, When opened, Then Settings opens at General and logs nothing personal.
   - Draft: implemented (SettingsNavigation, present(section:)).
@@ -636,30 +636,35 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given an enabled script rule whose command is not approved, When the sources start, Then no timer for it is armed and no process starts.
   - (neg) Given a time-window rule is turned off, When its boundary passes, Then no timer fires for it.
   - Draft: partial: events are notification-driven, but script (60 s to 24 h), icon (10 to 600 s) and time-window timers poll; spec section 6 marks 0.0% as passed with no measurement. Check: measure, smoke, unit.
+  - Slice 9 (SPEC-FURL-2026-11-09-013, R9): the threshold is PERF-02's budget, measured by `make measure` with an app rule, a battery rule and a time window in its data folder. Each source runs only while an enabled rule needs it: apps (key-value observing and the activation notification), power (the power source notification), Wi-Fi only with Location granted, Bluetooth only with Bluetooth allowed, the clock (wake, clock, time zone and day notifications plus one one-shot timer to the next window start), and a shell check per approved enabled rule, re-armed once after each check. A source that stops takes a new baseline when it starts again.
 - **RULE-02** [MUST] WHEN an app with a matching bundle identifier launches, quits or becomes frontmost, NookBar fires the rules that watch that event once.
   - Given a rule 'when com.apple.finder activates', When Finder comes to the front, Then the rule fires once.
   - Given the same rule, When Finder is already frontmost and the user clicks inside it, Then the rule does not fire again.
   - (neg) Given a rule on an app's quit, When another app quits, Then nothing fires.
   - (neg) Given the rule is disabled, When the app launches, Then nothing fires and nothing is logged.
   - Draft: implemented (SystemRuleEvents + RuleEvaluator, tests). Check: smoke, unit.
+  - Slice 9: apps already running and the app in front when the source starts are a baseline and fire nothing.
 - **RULE-03** [MUST] WHEN the internal battery level falls from at or above a threshold to below it, or the power adapter connects or disconnects, NookBar fires the matching rules once per change.
   - Given a rule 'battery below 20', When the level goes 21 then 19, Then it fires once; When it then goes 18, Then it does not fire again.
   - Given a rule 'adapter connected', When the adapter is plugged in, Then it fires once.
   - (neg) Given a desktop Mac with no battery, When a battery rule exists, Then the rule never fires and the editor says this Mac has no battery.
   - (neg) Given a battery rule and a level already below 20 at launch, When NookBar starts, Then it does not fire until the level reaches 20 or more and falls again.
   - Draft: implemented (IOPS, tests); threshold 5 to 95. Check: unit.
+  - Slice 9: the first reading of the power source is a baseline; a Mac without an internal battery logs nothing for a battery rule.
 - **RULE-04** [MUST] WHEN the Wi-Fi interface joins a network whose name equals a rule's network name, NookBar fires the rule once; WHILE Location access is not granted, NookBar shows the rule as 'Needs Location access' and does not fire it.
   - Given a rule 'joins Office' and Location granted, When the Mac joins Office, Then it fires once.
   - Given the Mac stays on Office, When it roams between access points, Then the rule does not fire again.
   - (neg) Given Location not granted, When the Mac joins Office, Then the rule does not fire, the pane shows 'Needs Location access' and no Location prompt appears by itself.
   - (neg) Given Location not granted, When Wi-Fi turns off, Then NookBar does not treat the missing name as 'left the network'.
   - Draft: implemented, needs Location; no gate before use (SSID is nil without it). Check: owner, snapshot, unit.
+  - Slice 9 (Q3, Q4): the source runs only while Location is granted; its first reading is a baseline, so being on the network when Location is granted fires nothing; a name lost and back within 10 s is roaming.
 - **RULE-05** [MUST] WHEN a Bluetooth device whose name contains a rule's text (ignoring case) connects, NookBar fires the rule once; devices already connected when NookBar starts do not fire it.
   - Given a rule 'AirPods', When 'Anh's AirPods Pro' connects, Then it fires once.
   - Given the AirPods were already connected at launch, When NookBar starts, Then nothing fires.
   - (neg) Given the Bluetooth permission is denied, When a device connects, Then the rule does not fire and the pane shows 'Needs Bluetooth access'.
   - (neg) Given the rule text is empty, When the editor saves, Then it refuses unless 'Any device' is chosen.
   - Draft: implemented (IOBluetoothDevice.register, test); watched only while a rule needs it. Check: owner, snapshot, unit.
+  - Slice 9: devices are told apart by address; the text matches ignoring case only (Q7); the source starts only while Bluetooth is allowed, so no IOBluetooth call can raise its prompt.
 - **RULE-06** [MUST] WHEN a rule's daily time window starts, NookBar fires the rule once, honouring its weekdays and windows that run past midnight, and re-arms its one-shot timer after wake, a clock change, a time-zone change or a day change.
   - Given 09:00 to 17:00 on weekdays, When it becomes 09:00 on Monday, Then the rule fires once.
   - Given 22:00 to 02:00 on Friday, When it is 01:00 on Saturday, Then the Friday window still applies.
@@ -667,12 +672,14 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given a Monday-only window, When it is 10:00 on Tuesday, Then nothing fires.
   - (neg) Given the user changes the time zone, When the notification arrives, Then NookBar recomputes the boundary and does not fire twice for one window.
   - Draft: implemented (TimeWindow, tests); Task.sleep chain. Check: unit.
+  - Slice 9 (Q2): a window that holds at launch or wake and has not fired for that occurrence fires once; an occurrence is the calendar day it starts on, kept in memory only.
 - **RULE-07** [MUST] WHEN a rule's approved shell command exits with status 0 after not having succeeded, NookBar fires the rule once; the command is re-checked at the rule's interval (1 minute to 24 hours) while the rule is enabled.
   - Given an approved command 'pgrep -x Slack' every 5 minutes, When Slack starts and the next check exits 0, Then the rule fires once.
   - Given the command keeps exiting 0, When the next checks run, Then the rule does not fire again.
   - (neg) Given a command that exits 1, times out after 10 s or is not found, When checked, Then the result is false and nothing fires.
   - (neg) Given a command that is not approved, When the interval elapses, Then it does not run.
   - Draft: implemented for shell (ShellScriptRunner, CommandApprovals, tests). Check: smoke, unit.
+  - Slice 9 (Q3): the first check runs at once when the rule becomes enabled and approved, and a first check that exits 0 fires.
 - **RULE-08** [SHOULD] WHEN the picture of a watched item differs from its previous picture by more than 12 bits of a 64-bit hash, NookBar fires the rule once; the check runs only when 'Check icon changes' is on, Screen Recording is granted and the item's identity is stable.
   - Given a watched item and the check on, When its icon gains a red badge (more than 12 bits), Then the rule fires once.
   - Given the menu bar tint flips between light and dark, When the glyph is unchanged, Then the rule does not fire (the hash is compared with its complement too).
@@ -686,6 +693,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given NookBar quits, gets SIGTERM or crashes with leases active, When it next starts, Then no lease exists and every item is shown (no lease is stored).
   - (neg) Given a lease for an item that disappears from the bar, When the next scan runs, Then the lease is dropped.
   - Draft: implemented (RevealLeases, tests); without Accessibility the zone opens instead. Check: smoke, unit. Gate: G1, G2.
+  - Slice 9 (Q1, Q15): showing an item holds the zone the last full reading placed it in; nothing is dragged. A hold ends at its time, when the user collapses the zones, when a full reading does not find its item, or when NookBar quits; a change to a rule ends no hold. Holds are kept apart from a delegated click's lease.
 - **RULE-10** [MUST] NookBar records every rule outcome (fired with action kind and duration; skipped because not approved, needs a permission or identity unstable; failed) in a log shown in Settings, newest first, as structured entries rendered in the current interface language, without item titles, network names, device names or command text.
   - Given a rule fires, When the user opens Settings > Rules, Then the log shows its date, the rule's name and 'Showed an item for 10 s'.
   - Given the language is switched to Vietnamese, When Settings reopens, Then old entries show in Vietnamese.
@@ -694,6 +702,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given a reveal-item rule fires, When the log file is read, Then it contains no item title.
   - (neg) Given Copy Diagnostics is used, When its text is produced, Then it contains no log entries.
   - Draft: implemented (RuleLogEntry, rule-log.json, cap 200); detail strings stored localized and with item titles. Check: snapshot, unit.
+  - Slice 9 (Q6): an entry holds the date (ISO 8601), the rule's ID and the outcome's tokens; Settings shows the rule's name as it is now, or "A deleted rule".
 - **RULE-11** [MUST] NookBar runs a rule's shell command or AppleScript only when its approval is the HMAC-SHA256 of the exact text under the key in NookBar's login-keychain item, and creates the key only when the user approves a command, never when it checks one.
   - Given the user types a command in the editor and presses Save, When the keychain allows, Then the rule stores the approval and runs.
   - Given a command changed in rules.json by another program, When NookBar starts, Then the rule shows 'Not approved', logs it once and runs nothing until Approve shows the whole command.
@@ -702,6 +711,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given a command with a control, format, separator, private-use or unassigned character, or over 2,000 characters, When approval is attempted, Then it is refused in the editor and the sheet.
   - (neg) Given no key exists, When a check runs, Then no key is created.
   - Draft: implemented (CommandApprovals, KeychainApprovalKeyStore, ScriptCheck.canApprove, tests). Check: smoke, snapshot, unit.
+  - Slice 9: the signed message is `com.lucasvu-labs.nookbar.script-rule.v1`, a line feed and the command; the key is the generic password of service `com.lucasvu-labs.nookbar`, account `script-rule-approval-key`; tests use a key store in memory.
 - **RULE-12** [MUST] NookBar runs an approved command as /bin/zsh -f -c with PATH=/usr/bin:/bin:/usr/sbin:/sbin, HOME, USER and LOGNAME from the user database and LANG=en_US.UTF-8, in the home folder, with no input or output, and ends it after 10 s; exit 0 is true and everything else is false.
   - Given 'test -d "$HOME"', When run, Then it exits 0 and counts as true.
   - Given a planted ~/.zshenv that creates a file, When a command runs, Then the file is not created.
@@ -709,6 +719,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given a command that ignores the first termination signal, When the limit passes, Then NookBar kills its process group so no child outlives the check.
   - (neg) Given NookBar's own environment holds a variable, When the command prints its environment, Then the variable is absent.
   - Draft: implemented (ShellScriptRunner; 10 s; tests). Check: smoke, unit.
+  - Slice 9 (Q14): `posix_spawn` with a process group of its own, every signal at its default and none blocked, standard input and output on `/dev/null`; SIGTERM to the group after 10 s, SIGKILL 1 s later, SIGKILL to what is left once the leader ends and to every group as NookBar quits. Tests run no shell: the real runs are owner-watched.
 - **RULE-13** [SHOULD] NookBar's Rules pane offers a button that opens System Settings at Focus and a list of its automation URLs, each with Copy and Run, built from the same command type that parses them.
   - Given the Rules pane, When the user presses 'Open Focus Settings', Then System Settings opens at Focus (extension com.apple.Focus-Settings.extension).
   - Given 'nookbar://toggle', When Copy is pressed, Then the pasteboard holds exactly that text and the button says 'Copied' for 2 s.
@@ -716,6 +727,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given no handler opens the Focus URL, When the button is pressed, Then NookBar shows a note and does not crash.
   - (neg) Given the interface is Vietnamese, When the pane shows, Then every title and caption is a reviewed Vietnamese string (the draft used verbatim English).
   - Draft: implemented (AutomationURLsSection), strings hard-coded in English. Check: snapshot.
+  - Slice 9 (Q8): the links are toggle, toggle Always hidden, show Hidden for 10 s, hide, bar, search, Settings › Rules, Focus Mode and one per profile by ID; Run runs the command through the paths the icon, the shortcuts and the profiles take, until slice 12 registers the URL scheme.
 - **RULE-14** [SHOULD] WHEN a rule's approved AppleScript completes without error and its result is not false or a non-zero integer, NookBar fires the rule once; the script runs as a child of /usr/bin/osascript under the same approval, environment, interval and 10 s limit as shell commands.
   - Given the approved script 'return 0', When checked, Then it counts as true.
   - Given an approved script asking Music whether it is playing and Automation for Music granted, When Music plays, Then the rule fires once.
@@ -727,12 +739,14 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - Given Accessibility is granted and the item gets a stable name, When the condition is met again, Then the rule fires.
   - (neg) Given a rule that opens a zone, When identity is unstable, Then it still fires (zones do not depend on item identity).
   - Draft: missing (rules never checked identitiesAreStable). Check: snapshot, unit.
+  - Slice 9: an item waits for a stable name when NookBar has no full reading, or the last one lacks its key but has an item known only by its position with the key's bundle or none; otherwise a missing item fails as not found.
 - **RULE-16** [MUST] NookBar never asks for a permission by itself for a rule; each rule source with a missing permission (Location, Bluetooth, Screen Recording, Automation, Keychain) shows its state and a button that asks, and works as soon as the state turns granted.
   - Given a Wi-Fi rule is saved without Location, When the pane shows, Then it reads 'Needs Location access' with a Grant button and no system prompt appeared.
   - Given the user grants Location, When the authorization change arrives, Then the source restarts and the rule is active without a relaunch.
   - (neg) Given Screen Recording is off, When an icon rule is saved, Then no capture starts and no prompt appears.
   - (neg) Given Accessibility is not granted, When rules need no Accessibility, Then rules behave normally.
   - Draft: partial (permissions UI exists; no per-rule state). Check: owner, snapshot.
+  - Slice 9: Grant… asks while macOS answers Not determined and opens System Settings after that; Location's change arrives through its manager's delegate, Bluetooth's through the central manager made on the press, and both on activation.
 - **RULE-17** [MUST] NookBarCore reads a rules document, in the shape `rules.json` keeps, with every value clamped to the editor's limits, loads at most the first 200 readable rules, and reports the rules it did not load: unknown or incomplete ones, and those past the limit.
   - Given a rules document with an interval of 5 s, When read, Then the interval is 60 s.
   - (neg) Given a document with 10,000 rules, When read, Then only the first 200 load and the rest are reported.
@@ -741,6 +755,7 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - Given a corrupt rules.json, When NookBar starts, Then it is renamed aside and the Rules pane is empty with a note.
   - (neg) Given rules.json holds an approval for a command it does not match, When read, Then the rule is Not approved.
   - Draft: split from RULE-17 (slice 1, 2026-11-06); 0600 permissions claimed in tracking but not written. Check: unit.
+  - Slice 9 (R1.f): rules NookBar cannot load are kept as written and written back after the others, and Settings says how many.
 
 ### Profiles, Focus Mode and Clean Setup (PROF, HIDE-14, HIDE-15)
 
@@ -984,6 +999,7 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 - key-value observing of `NSWorkspace.runningApplications`, the only launch signal of an app that is a UI element (finding 15);
 - `CGPreflightPostEventAccess` and tagged mouse events posted at `kCGHIDEventTap`, NookBar's ⌘-drags (HIDE-29, ADR-FURL-2026-11-08-003);
 - `UAZoomEnabled`, the window list's owner process IDs, levels and bounds (the Dock's and Spotlight's windows), and `NSWorkspace.activeSpaceDidChangeNotification` (HIDE-24).
+- CoreWLAN's `ssidDidChange` and `linkDidChange` events and `CWInterface.ssid()`, which gives a name only to an app Location is granted to (RULE-04); IOBluetooth's connect and disconnect notifications and `pairedDevices`, started only while Bluetooth is allowed (RULE-05); `IOPSNotificationCreateRunLoopSource` and the internal battery's capacity (RULE-03); `CLLocationManager.authorizationStatus`, `requestWhenInUseAuthorization` and its delegate's change, and `CBManager.authorization` with a `CBCentralManager` made only on Allow… (PERM-02); the login keychain's generic password through `SecItemCopyMatching` and `SecItemAdd` (RULE-11); `posix_spawn` with `POSIX_SPAWN_SETPGROUP`, `SETSIGDEF`, `SETSIGMASK` and `CLOEXEC_DEFAULT`, and `killpg` (RULE-12); the wake, clock, time zone and day notifications (RULE-06).
 - `SCScreenshotManager.captureImage(in:)` for item pictures, only while `CGPreflightScreenCaptureAccess` is true (BAR-02), `NSWorkspace.menuBarOwningApplication` and the front app's `kAXMenuBarAttribute` read in NookBarScanner (HIDE-06), windows at the pop-up menu level after a delegated click (BAR-13), and global and local `NSEvent` mouse monitors with a non-activating panel (BAR-01, BAR-14).
 - App Intents' `SetFocusFilterIntent`, its `perform()` with default values once a Focus ends, and `current` read at launch, for NookBar's Focus filter (PROF-03), which finding 6 says may not fire on macOS 26.5.
 
@@ -1106,6 +1122,15 @@ The owner's standing word of 2026-11-08 applies again, so slice 8 took the recom
 - **The lock** moves the bar back once per arrangement read, and the profile's name, symbol, list and lock stay editable (Q12).
 - **Widgets** gain Focus Mode; Quick Search's widget action, which slice 7 left out, is a follow-up (Q17).
 
+### Owner, 2026-11-09 (slice 9)
+
+The owner's standing word of 2026-11-08 applies again, so slice 9 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-09-013:
+- **Show item** holds the item's zone through a lease; nothing is dragged for a rule (Q1).
+- **Baselines.** Apps, power, Wi-Fi and Bluetooth start with a baseline; a time window that holds at launch fires once; the first check of a shell command that exits 0 fires (Q2, Q3); a name lost and back within 10 s is roaming (Q4).
+- **The rule log** keeps the rule's ID, not its name (Q6); a change to a rule ends no hold (Q15).
+- **Location and Bluetooth** join as ADR-FURL-2026-11-07-001 and the owner's decision of 2026-11-07 say, with the Location entitlement and three Info.plist usage descriptions, recorded in ADR-FURL-2026-11-09-002, proposed (Q9, Q11).
+- **The shell runner** is tested with a spawner that starts nothing; the real runs, `.zshenv` included, are owner-watched (Q14).
+
 ### From the research
 
 The owner may change any of these. Each slice spec restates the ones it relies on.
@@ -1186,6 +1211,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 5 (2026-11-08).** Fixed: HIDE-24's numbers (a Dock window above level 20 over 90 % of a display, a Spotlight window, 1 s after a Space change, 2 s of waiting for a menu or the mouse). Written first: HIDE-25's and HIDE-34's drag checks (`EventDraggerTests`). Sharpened: HIDE-07 and HIDE-19 for full readings, HIDE-22 with Keep This Layout, PERM-10 built, PROF-01's Everyday made by slice 5.
 - **Done in slice 6 (2026-11-09).** Split: BAR-03 and BAR-13. Fixed: BAR-12's frame rate (AppKit's animator at the display's refresh), HIDE-06's margin (8 pt) and wait for NookBarScanner (300 ms), BAR-13's reads (every 200 ms, closed after two). Decided: BAR-15 moves to slice 14 (Q1 of SPEC-FURL-2026-11-09-007; owner, 2026-11-09). Written first: BAR-03's and BAR-13's checks (`ClickDelegatorTests`, `MenuWatchTests`, `EventDraggerTests`).
 - **Done in slice 7 (2026-11-09).** Split: HIDE-03 (hover, click and scroll). Fixed: SEARCH-05's ten reserved combinations, HIDE-03's delay (100 ms to 2 s) and scroll gate (400 ms), SEARCH-08's end points. Moved: SEARCH-09 to slice 8. Replaced: SEARCH-02's negative example, HIDE-11's isVisible examples. Written first: SEARCH-08's bench (`make smoke` step 16) and SEARCH-10's -9878 check (`CarbonHotkeysTests`).
+- **Done in slice 9 (2026-11-09).** Sharpened: RULE-01 (the threshold, the sources), RULE-02 to RULE-07 (baselines, roaming, the first check), RULE-09 (holds of zones, their four ends), RULE-10 (the entry), RULE-11 (names), RULE-12 (the spawn), RULE-13 (the links), RULE-15 (waiting and not found), RULE-16, RULE-18 (rules kept as written), PERM-02, PERM-05, PERM-08, SETT-01, SETT-02. Written first: the engine's events (`RuleEngineTests`), the holds (`RevealLeasesTests`, `RulesControllerTests`), the approvals and the runner on fakes (`CommandApprovalsTests`, `ShellCommandRunnerTests`), the boundaries (`RuleBoundaryTests`) and smoke step 18.
 - **Done in slice 8 (2026-11-09).** Sharpened: PROF-01 (the rest of the profile, the file's schema version, Everyday while none is in use, 50 at most), PROF-02 (the state within 100 ms, the sources), PROF-03 (the filter with no profile, the stored return), PROF-04 (the envelope, missing fields, an empty file), PROF-05, PROF-06 (what the lock refuses, the move back once per arrangement), PROF-07 (Stop), PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-05, SEARCH-09, BAR-11. Fixed: 20 SF Symbols, 500 keys in a Focus Mode list. Written first: the switch's 100 ms on fakes (`ProfileSwitchTests`), the lock's move back (`ProfileLockTests`), the modes (`ProfileModeTests`), the import's checks (`ProfileTransferTests`), smoke step 17 and the Release check of the Focus filter's metadata.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display.
 
@@ -1210,7 +1236,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 6. **Secondary bar and click delegation** (SPEC-FURL-2026-11-09-007): BAR-01 to BAR-07, BAR-10 to BAR-14, BAR-16, BAR-17, HIDE-05, HIDE-06; BAR-15 moves to slice 14.
 7. **Pointer reveal, shortcuts and Quick Search** (SPEC-FURL-2026-11-09-008): HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08, SEARCH-10, SEARCH-11; SEARCH-09 moves to slice 8.
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (SPEC-FURL-2026-11-09-010): PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-09, Focus Mode's shortcut and BAR-11's Focus Mode widget.
-9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08).
+9. **Rules, approvals and leases** (SPEC-FURL-2026-11-09-013): RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08.
 10. **Notch and displays** (HIDE-08, HIDE-09).
 11. **Menu bar styling** (STYLE-01 to STYLE-08, STYLE-10 to STYLE-15).
 12. **Automation** (AUTO-01 to AUTO-07).
