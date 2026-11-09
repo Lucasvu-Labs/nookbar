@@ -42,6 +42,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- `make smoke`, `make snapshots`, `make measure` and `make probes` run one at a time on this Mac, whichever checkout they run from: each takes one run lock for as long as its script runs, and one that finds the lock held stops with exit 2 and names the script, checkout and process that hold it. macOS lets the lock go however the script ends. `make lock-check` checks it without opening anything. (SPEC-FURL-2026-11-09-005)
+
 - A reading taken while a zone is collapsed no longer counts as the menu bar changing, and NookBar reads the menu bar once when you show every zone. (SPEC-FURL-2026-11-08-003)
 - Debug and measure builds record NookBar's drags and post nothing unless started with `-NookBarDrags post` (`make run DRAGS=post`), so `make smoke`, `make measure`, `make watch` and other copies never post an event; `make sign-check CONFIG=Release` checks the Release bundle holds no drag recorder. (ADR-FURL-2026-11-08-003, proposed)
 
