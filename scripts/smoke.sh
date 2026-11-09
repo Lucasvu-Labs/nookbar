@@ -62,6 +62,10 @@
 # It counts processes named NookBar (pgrep -x matches the last part of argv[0]), so a build, codesign or a shell that
 # only names NookBar's path does not stop it. NOOKBAR_SMOKE_CANARY=public makes the first copy log its canary in
 # public, as a mistake would, to see the redaction check fail.
+# The checks that no copy posted a drag or a delegated click, asked for a permission or registered a login item, and
+# that only the first copy opened a welcome window, count the lines of processes named NookBar alone: NookBar's tests
+# log some of the same lines under its subsystem, from xctest or swiftpm-testing-helper, and another session may run
+# them meanwhile. Smoke fails when the log names no copy NookBar, since those checks would then count nothing.
 #   make smoke
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -110,11 +114,21 @@ DEFAULTS_BEFORE="$(defaults_hash)"
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
 count() { copies | grep -c . || true; }
 
-# How many lines of any copy's log since the smoke test began contain $1; grep counts, so `log show` never ends on a
-# closed pipe.
+# How many lines that any process has logged under NookBar's subsystem since the smoke test began contain $1, for a
+# canary no other process can know, such as the query typed into Quick Search; what a copy logged is counted with
+# copy_log_count. grep counts, so `log show` never ends on a closed pipe.
 log_count() {
   /usr/bin/log show --start "$START" --style compact --predicate "subsystem == \"$APP_ID\"" 2>/dev/null |
     grep -cF "$1" || true
+}
+
+# How many lines of any copy's log since the smoke test began contain $1: the lines of processes named NookBar alone,
+# as in the "attempt to set length" check. NookBar's tests log some of the same lines under its subsystem (posted
+# drags and clicks, permission requests) from xctest or swiftpm-testing-helper, and another session may run them while
+# smoke runs. The unified log names a process after its executable's file, not after its argv[0].
+copy_log_count() {
+  /usr/bin/log show --start "$START" --style compact \
+    --predicate "subsystem == \"$APP_ID\" AND process == \"NookBar\"" 2>/dev/null | grep -cF "$1" || true
 }
 
 # Waits up to $2 tenths of a second until $1 copies run.
@@ -312,8 +326,8 @@ logged "$first" "opened Settings" || fail "process $first did not log that it op
 logged "$first" "the welcome window stays open at step 1" ||
   fail "process $first did not keep its welcome window at step 1 when another copy asked for Settings"
 logged "$first" "Open at login status:" || fail "process $first did not read the Open at login status for Settings"
-[[ "$(log_count "Showed the welcome window")" == 1 ]] ||
-  fail "a copy other than $first opened a welcome window: $(log_count "Showed the welcome window") in all"
+[[ "$(copy_log_count "Showed the welcome window")" == 1 ]] ||
+  fail "a copy other than $first opened a welcome window: $(copy_log_count "Showed the welcome window") in all"
 [[ "$(ls -A "$DATA")" == "$names_before" && "$(lock_pid)" == "$first" ]] \
   || fail "the copy that handed over wrote to the data folder: $(ls -A "$DATA" | tr '\n' ' ')"
 ok "a second copy handed over to $first, which opened Settings and kept its welcome window at step 1, and wrote nothing"
@@ -569,13 +583,21 @@ warnings="$(/usr/bin/log show --start "$START" --style compact \
 [[ "$warnings" == 0 ]] || fail "AppKit logged \"attempt to set length\" $warnings times"
 ok "AppKit never logged a status item length past its maximum"
 
-[[ "$(log_count "Posted a drag")" == 0 ]] || fail "a copy posted a drag: $(log_count "Posted a drag") in all"
+# The counts below take the lines of processes named NookBar alone, so they read nothing unless the log names the
+# copies so: every copy logged that it added its status item.
+(($(copy_log_count "Added the status item") > 0)) ||
+  fail "the log names no process NookBar that added its status item, so the counts below would read nothing"
+ok "the log names the copies NookBar, so the counts below read their lines"
+[[ "$(copy_log_count "Posted a drag")" == 0 ]] || fail "a copy posted a drag: $(copy_log_count "Posted a drag") in all"
 ok "no copy posted a drag"
-[[ "$(log_count "Posted a delegated")" == 0 ]] || fail "a copy posted a delegated click: $(log_count "Posted a delegated") in all"
+[[ "$(copy_log_count "Posted a delegated")" == 0 ]] ||
+  fail "a copy posted a delegated click: $(copy_log_count "Posted a delegated") in all"
 ok "no copy posted a delegated click"
 
-[[ "$(log_count "Asked macOS for")" == 0 ]] || fail "a copy asked macOS for a permission without a press of Allow…"
-[[ "$(log_count "Registered NookBar as a login item")" == 0 && "$(log_count "register NookBar as a login item")" == 0 ]] ||
+[[ "$(copy_log_count "Asked macOS for")" == 0 ]] ||
+  fail "a copy asked macOS for a permission without a press of Allow…"
+[[ "$(copy_log_count "Registered NookBar as a login item")" == 0 &&
+  "$(copy_log_count "register NookBar as a login item")" == 0 ]] ||
   fail "a copy registered NookBar as a login item, or tried to, without the user's action"
 ok "no copy asked macOS for a permission or registered NookBar as a login item"
 
