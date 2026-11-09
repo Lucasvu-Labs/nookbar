@@ -164,6 +164,7 @@ extension SettingsSection {
         case .general: String(localized: "General", bundle: .module)
         case .menuBar: String(localized: "Menu Bar", bundle: .module)
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
+        case .shortcuts: String(localized: "Shortcuts", bundle: .module)
         case .widgets: String(localized: "Widgets", bundle: .module)
         case .permissions: String(localized: "Permissions", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
@@ -176,6 +177,7 @@ extension SettingsSection {
         case .general: "gearshape"
         case .menuBar: "menubar.rectangle"
         case .secondaryBar: "rectangle.split.3x1"
+        case .shortcuts: "keyboard"
         case .widgets: "square.grid.2x2"
         case .permissions: "hand.raised"
         case .about: "info.circle"
@@ -208,11 +210,15 @@ struct SettingsView: View {
             case .menuBar:
                 MenuBarPane(
                     model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout,
-                    wells: model.wells, secondaryBar: model.secondaryBar, appIcon: model.appIcon,
-                    openSection: { model.select($0) })
+                    wells: model.wells, secondaryBar: model.secondaryBar, pointerReveal: model.pointerReveal,
+                    appIcon: model.appIcon, openSection: { model.select($0) })
             case .secondaryBar:
                 if let bar = model.secondaryBar, let ownItems = model.ownItems {
                     SecondaryBarPane(bar: bar, ownItems: ownItems, permissions: model.permissions)
+                }
+            case .shortcuts:
+                if let shortcuts = model.shortcuts {
+                    ShortcutsPane(shortcuts: shortcuts, secondaryBar: model.secondaryBar)
                 }
             case .widgets:
                 if let ownItems = model.ownItems {

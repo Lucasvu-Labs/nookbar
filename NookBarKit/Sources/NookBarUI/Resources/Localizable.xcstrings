@@ -89,6 +89,16 @@
         }
       }
     },
+    "A macOS shortcut that is on has the same keys and may take precedence." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một phím tắt đang bật của macOS dùng cùng tổ hợp phím và có thể được ưu tiên hơn."
+          }
+        }
+      }
+    },
     "A new item appears at the left end of the menu bar, so every zone shows: ⌘-drag it where you want it." : {
       "localizations" : {
         "vi" : {
@@ -587,6 +597,16 @@
         }
       }
     },
+    "Global shortcuts work whichever app is in front. Each needs ⌘ or ⌃; press Escape to stop recording and Delete to clear a shortcut." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt toàn cục chạy dù ứng dụng nào đang ở phía trước. Mỗi phím tắt cần ⌘ hoặc ⌃; nhấn Escape để thôi ghi và Delete để xoá một phím tắt."
+          }
+        }
+      }
+    },
     "Group" : {
       "localizations" : {
         "vi" : {
@@ -633,6 +653,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ẩn các mục"
+          }
+        }
+      }
+    },
+    "Hide NookBar's icon" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn biểu tượng của NookBar"
+          }
+        }
+      }
+    },
+    "Hover delay" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thời gian chờ khi rê chuột"
           }
         }
       }
@@ -899,6 +939,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa có mục nào trên thanh menu để hiện"
+          }
+        }
+      }
+    },
+    "NookBar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar"
           }
         }
       }
@@ -1423,6 +1473,36 @@
         }
       }
     },
+    "Not working: %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không chạy: %@"
+          }
+        }
+      }
+    },
+    "Not working: %@ has the same keys." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không chạy: %@ đã dùng cùng tổ hợp phím."
+          }
+        }
+      }
+    },
+    "Not working: macOS refused it (%@)." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không chạy: macOS từ chối phím tắt này (%@)."
+          }
+        }
+      }
+    },
     "On a display narrower than the main one, macOS may drop NookBar's dividers, so items there stay in view." : {
       "localizations" : {
         "vi" : {
@@ -1583,6 +1663,36 @@
         }
       }
     },
+    "Record Shortcut" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi phím tắt"
+          }
+        }
+      }
+    },
+    "Record a shortcut" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi một phím tắt"
+          }
+        }
+      }
+    },
+    "Record a shortcut for Show or Hide NookBar's Icon first: it is the way to bring the icon back." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy ghi phím tắt cho Hiện hoặc ẩn biểu tượng của NookBar trước: đó là cách để biểu tượng hiện lại."
+          }
+        }
+      }
+    },
     "Recording layouts is paused." : {
       "localizations" : {
         "vi" : {
@@ -1723,6 +1833,16 @@
         }
       }
     },
+    "Scroll to show and hide" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuộn để hiện và ẩn"
+          }
+        }
+      }
+    },
     "Search menu bar items" : {
       "localizations" : {
         "vi" : {
@@ -1759,6 +1879,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cài đặt…"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt"
           }
         }
       }
@@ -1803,6 +1933,26 @@
         }
       }
     },
+    "Show hidden items on click" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện các mục bị ẩn khi bấm"
+          }
+        }
+      }
+    },
+    "Show hidden items on hover" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện các mục bị ẩn khi rê chuột"
+          }
+        }
+      }
+    },
     "Show item pictures" : {
       "localizations" : {
         "vi" : {
@@ -1813,12 +1963,32 @@
         }
       }
     },
+    "Show or Hide Always Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn các mục luôn ẩn"
+          }
+        }
+      }
+    },
     "Show or Hide Hidden Items" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện hoặc ẩn các mục bị ẩn"
+          }
+        }
+      }
+    },
+    "Show or Hide NookBar's Icon" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn biểu tượng của NookBar"
           }
         }
       }
@@ -2009,6 +2179,16 @@
         }
       }
     },
+    "The items NookBar can name show here once it has read the menu bar with every zone shown." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục NookBar gọi được tên sẽ hiện ở đây sau khi NookBar đọc thanh menu lúc mọi vùng đều hiện."
+          }
+        }
+      }
+    },
     "The language changes the next time NookBar starts." : {
       "localizations" : {
         "vi" : {
@@ -2089,6 +2269,26 @@
         }
       }
     },
+    "These keys are already %@'s." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tổ hợp phím này đã thuộc về %@."
+          }
+        }
+      }
+    },
+    "These work over the empty part of the menu bar where NookBar keeps hidden items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các cách này dùng trên phần trống của thanh menu, nơi NookBar giữ các mục bị ẩn."
+          }
+        }
+      }
+    },
     "This copy of NookBar records its clicks and posts none." : {
       "localizations" : {
         "vi" : {
@@ -2135,6 +2335,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thời gian đọc"
+          }
+        }
+      }
+    },
+    "Type a shortcut…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhấn phím tắt…"
+          }
+        }
+      }
+    },
+    "Unavailable" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không dùng được"
+          }
+        }
+      }
+    },
+    "Use ⌘ or ⌃ in a shortcut." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt cần có ⌘ hoặc ⌃."
           }
         }
       }
@@ -2235,6 +2465,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS không cho NookBar gửi các sự kiện để chuyển mục, dù Trợ năng đã được cho phép. Hãy tắt rồi bật lại NookBar trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng."
+          }
+        }
+      }
+    },
+    "macOS or apps use these keys. Choose others." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hay các ứng dụng đang dùng tổ hợp phím này. Hãy chọn tổ hợp khác."
           }
         }
       }
