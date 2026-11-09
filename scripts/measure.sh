@@ -16,9 +16,11 @@
 # It also keeps the launch signposts. Results go to build/measure/: summary.txt (each budget with its value and pass or
 # fail) and the raw files beside it. It first takes the run lock (scripts/run-lock.sh) for its whole run, its build
 # included, and stops with exit 2, naming the holder, while smoke, snapshots, measure or probes runs from any checkout.
-# It opens nothing while another NookBar runs, exits 2 when a precondition is missing or the build fails and 1 when a
-# budget fails or a reading is missing, and checks that the real data folder and NookBar's real defaults, which the
-# build reads under NookBar's bundle ID, look as before. CI never runs it.
+# It opens and builds nothing while another NookBar of any build runs, a process named NookBar (pgrep -x matches the
+# last part of argv[0]; a build, codesign or a shell that only names NookBar's path does not count), exits 2 when a
+# precondition is missing or the build fails and 1 when a budget fails or a reading is missing, and checks that the
+# real data folder and NookBar's real defaults, which the build reads under NookBar's bundle ID, look as before. CI
+# never runs it.
 #   make measure
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -52,7 +54,7 @@ NUMBER='^[0-9]+([.][0-9]+)?$'
 # shellcheck source=scripts/run-lock.sh
 source scripts/run-lock.sh
 take_run_lock measure
-others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
+others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
 [[ -z "$others" ]] || stop "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
 [[ -r "$BUDGETS" ]] || stop "no budgets file at $BUDGETS"
 budget() { awk -v key="$1" '$1 == key { print $2 }' "$BUDGETS"; }

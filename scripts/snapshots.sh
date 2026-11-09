@@ -13,9 +13,10 @@
 # screen for about twenty seconds, then that copy quits. It adds no status item and writes none of NookBar's defaults,
 # which this script checks afterwards. It first takes the run lock (scripts/run-lock.sh), and stops with exit 2,
 # naming the holder, while smoke, snapshots, measure or probes runs from any checkout. The copy skips the single-copy
-# check, but this script opens none while another NookBar runs, of any build: before each language it looks for one as
-# make smoke and make measure do, and stops with exit 2, naming it and keeping that language's earlier files, since
-# the windows would land on screen during that copy's checks, such as another session's make probes or make smoke.
+# check, but this script opens none while another NookBar runs, of any build: before each language it looks for one,
+# a process named NookBar, as make smoke and make measure do, and stops with exit 2, naming it and keeping that
+# language's earlier files, since the windows would land on screen during that copy's checks, such as another
+# session's make probes or make smoke.
 #   make snapshots
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -44,10 +45,12 @@ done
 source scripts/run-lock.sh
 take_run_lock snapshots
 
-# Every NookBar copy counts, Debug, measure or Release, with the check of make smoke and make measure (see above).
+# Every NookBar copy counts, Debug, measure or Release, with the check of make smoke and make measure (see above): a
+# process named NookBar (pgrep -x matches the last part of argv[0]), not a build, codesign or a shell that only names
+# NookBar's path.
 stop_if_another_copy_runs() {
   local others
-  others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
+  others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
   [[ -z "$others" ]] || {
     echo "snapshots: NookBar already runs (pid ${others% }); run make snapshots again once no other copy runs" >&2
     exit 2
