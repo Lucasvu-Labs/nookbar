@@ -259,7 +259,26 @@ public final class ZonesController {
     /// True from a change until its outcome is checked, so that the windows moving meanwhile are not taken for the
     /// user's ⌘-drags.
     @ObservationIgnored private(set) var isChanging = false
+    /// The check a change makes once the menu bar has settled; a later change drops it (finding 31).
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// The second look at NookBar's items after a window move read them out of order: macOS moves its windows one
+    /// after another (finding 31).
+    @ObservationIgnored private var orderCheck: Task<Void, Never>?
+    /// The lines a change draws once its check has run on a still bar, so that none is drawn on a window macOS still
+    /// slides into place; computed with the change's lengths (finding 31).
+    @ObservationIgnored private var pendingLines: [ControlItem: ControlState]?
+    /// The cause of a collapse asked while a change ran on frames macOS was still sliding. Its choice is already in
+    /// `chosen`; the zones go there, with the zones leases hold, once that change's check finds the items in order, and
+    /// a newer change or a problem drops it (finding 31).
+    @ObservationIgnored private var waitingCollapse: Cause?
+
+    /// Whether a zone may collapse: now, never (a problem or the lengths ran out), or once the change under way has
+    /// been checked.
+    private enum CollapseAnswer {
+        case now
+        case refused
+        case afterTheChange
+    }
     /// The second look at an icon that stopped being drawn while the main menu bar was on screen (finding 28).
     @ObservationIgnored private var iconRoomCheck: Task<Void, Never>?
     /// How many runs of arranging hold every zone shown (D9).
@@ -437,7 +456,7 @@ public final class ZonesController {
             returnToChosen(cause: .autoCollapse)
         }
         if !isChanging, visibility != .allShown {
-            isChanging = true
+            beginChange()
             apply(visibility, animated: false) { [weak self] in
                 self?.settle()
             }
@@ -483,8 +502,16 @@ public final class ZonesController {
         guard isPlaced, arrangingHolds == 0, restoreDone, !uncleanStart, problem == nil else { return }
         let target = withLeases(chosen)
         guard target != visibility else { return }
-        if Self.collapses(from: visibility, to: target), !mayCollapse() {
-            return
+        if Self.collapses(from: visibility, to: target) {
+            switch mayCollapse() {
+            case .now:
+                break
+            case .refused:
+                return
+            case .afterTheChange:
+                waitingCollapse = cause
+                return
+            }
         }
         move(to: target, cause: cause)
     }
@@ -596,6 +623,8 @@ public final class ZonesController {
         leases.removeAll()
         wideHold = false
         settling?.cancel()
+        orderCheck?.cancel()
+        waitingCollapse = nil
         iconRoomCheck?.cancel()
         for control in ControlItem.allCases where control != .icon {
             items[control]?.remove()
@@ -646,8 +675,16 @@ public final class ZonesController {
         }
         // Zones a delegated click holds stay shown whatever else asks (R4.e).
         let shown = withLeases(target)
+        var waits = false
         if Self.collapses(from: old, to: shown) {
-            guard mayCollapse() else { return }
+            switch mayCollapse() {
+            case .now:
+                break
+            case .refused:
+                return
+            case .afterTheChange:
+                waits = true
+            }
             if byUser {
                 uncleanStart = false
             }
@@ -668,6 +705,12 @@ public final class ZonesController {
         } else if target == .collapsed || byUser {
             collapser.cancel()
         }
+        // The choice stands; the zones go there once the change under way is checked, with the zones leases hold by
+        // then (finding 31).
+        if waits {
+            waitingCollapse = cause
+            return
+        }
         guard shown != old else { return }
         move(to: shown, cause: cause)
     }
@@ -678,23 +721,39 @@ public final class ZonesController {
     }
 
     /// Whether a zone may collapse now: the lengths on this display have not run out, and NookBar's items are placed and
-    /// in order; otherwise the problem is flagged and every zone shows (R3, R9).
-    private func mayCollapse() -> Bool {
-        guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return false }
+    /// in order; otherwise the problem is flagged and every zone shows (R3, R9). While a change runs, macOS may still be
+    /// sliding NookBar's windows: frames out of order or unplaced then flag nothing, and the collapse waits for that
+    /// change's check, unless a problem already stands (finding 31).
+    private func mayCollapse() -> CollapseAnswer {
+        guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return .refused }
         switch check().placement {
         case .placing:
+            if isChanging {
+                return problem == nil ? .afterTheChange : .refused
+            }
             flag(.notPlaced)
-            return false
+            return .refused
         case .missing(let control):
             flag(.missing(control))
-            return false
+            return .refused
         case .outOfOrder:
+            if isChanging {
+                return problem == nil ? .afterTheChange : .refused
+            }
             flag(.outOfOrder)
-            return false
+            return .refused
         case .inOrder:
             clearOrderProblem()
-            return true
+            return .now
         }
+    }
+
+    /// Makes the collapse that waited for the change under way, now that its check found NookBar's items in order: the
+    /// zones go to the ones chosen, with the zones leases hold now, through the checks of any collapse.
+    private func makeWaitingCollapse() {
+        guard let cause = waitingCollapse else { return }
+        waitingCollapse = nil
+        returnToChosen(cause: cause)
     }
 
     private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = true) {
@@ -702,14 +761,27 @@ public final class ZonesController {
         visibility = target
         onVisibilityChange?(target)
         onEvent?(.changed(target, cause: cause, length: collapsedLength, width: mainDisplayWidth))
-        isChanging = true
+        beginChange()
         apply(target, animated: animated) { [weak self] in
             self?.settle()
         }
     }
 
+    /// A change starts. The check still pending for the change before it, and a second look at the order, would read
+    /// windows this change moves, so both are dropped, with a collapse that waited for that change; this change makes
+    /// its own check once the bar has settled (finding 31).
+    private func beginChange() {
+        isChanging = true
+        settling?.cancel()
+        settling = nil
+        orderCheck?.cancel()
+        orderCheck = nil
+        waitingCollapse = nil
+    }
+
     /// Shows every zone because NookBar's items cannot be trusted to hide the right ones (R3, R9).
     private func flag(_ newProblem: Problem) {
+        waitingCollapse = nil
         if problem != newProblem {
             problem = newProblem
             onEvent?(.problem(newProblem))
@@ -730,13 +802,16 @@ public final class ZonesController {
         }
     }
 
-    /// Sets each divider and extension to its length for `target`, and draws a line once a divider is short again (R3,
-    /// R4, R11). It never turns an item off or on: an extension waits at 0 pt while its zone shows (Q6), and an item
-    /// the user turned off stays off.
+    /// Sets each divider and extension to its length for `target` (R3, R11), takes off at once the lines `target` does
+    /// not draw, and draws the others (R4): at once when nothing will settle, as for a setting, a reading or the launch;
+    /// else once the check after the change has run on a still bar, since macOS may still be sliding a divider's window
+    /// into place when the lengths are set (finding 31). It never turns an item off or on: an extension waits at 0 pt
+    /// while its zone shows (Q6), and an item the user turned off stays off.
     private func apply(_ target: ZoneVisibility, animated: Bool, completion: (() -> Void)? = nil) {
         let states = ZoneLayout.states(
             visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems)
+        pendingLines = nil
         var changes: [(item: any StatusItemHosting, length: Double)] = []
         for control in ControlItem.allCases {
             guard let state = states[control], let item = items[control] else { continue }
@@ -747,11 +822,12 @@ public final class ZonesController {
         }
         let finish = { [weak self] in
             guard let self else { return }
-            for control in ControlItem.allCases {
-                guard let line = states[control]?.line, let item = items[control] else { continue }
-                item.setLine(line)
+            if let completion {
+                pendingLines = states
+                completion()
+            } else {
+                drawLines(states)
             }
-            completion?()
         }
         if animated {
             animation.run(changes, completion: finish)
@@ -781,7 +857,9 @@ public final class ZonesController {
     }
 
     /// Lowers the length when macOS dropped a long item, stops hiding when the order went wrong, and notes the icon
-    /// without room and Hidden items that may still show (R3, R9).
+    /// without room and Hidden items that may still show (R3, R9). The bar has been still since the change, so its lines
+    /// are drawn whatever the check finds, unless a flag starts another change; a collapse that waited for this change
+    /// is made once the check finds the items in order (finding 31).
     private func afterChange() {
         isChanging = false
         let report = check()
@@ -790,9 +868,15 @@ public final class ZonesController {
             return
         case .missing(let control):
             flag(.missing(control))
+            if !isChanging {
+                drawPendingLines()
+            }
             return
         case .outOfOrder:
             flag(.outOfOrder)
+            if !isChanging {
+                drawPendingLines()
+            }
             return
         case .inOrder:
             break
@@ -813,6 +897,7 @@ public final class ZonesController {
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
         updateNarrowerDisplay()
+        drawPendingLines()
         if announceShown, visibility == .allShown {
             announceShown = false
             onEveryZoneShown?()
@@ -829,9 +914,12 @@ public final class ZonesController {
                     } ?? false,
                     leftOutOfView: drawn.count < pair.count, length: collapsedLength))
         }
+        makeWaitingCollapse()
     }
 
-    /// An item moved or was covered: a ⌘-drag that broke the order, or an item turned off, stops hiding (R9).
+    /// An item moved or was covered: a ⌘-drag that broke the order, or an item turned off, stops hiding (R9). macOS moves
+    /// NookBar's windows one after another, so a reading out of order counts only once a second look finds the same
+    /// (finding 31).
     private func itemChanged() {
         guard isPlaced, !isChanging, !animation.isRunning else { return }
         let report = check()
@@ -839,14 +927,60 @@ public final class ZonesController {
         case .placing:
             return
         case .missing(let control):
+            dropOrderCheck()
             flag(.missing(control))
         case .outOfOrder:
-            flag(.outOfOrder)
+            lookAgainAtOrder()
         case .inOrder:
+            dropOrderCheck()
             clearOrderProblem()
             noteIconRoom(report.iconWithoutRoom)
+            drawPendingLines()
             restoreIfReady()
+            makeWaitingCollapse()
         }
+    }
+
+    /// Looks at the order again once NookBar's windows have been still for the settle time, each move out of order
+    /// starting the wait again, and stops hiding only if they are still out of order then (finding 31).
+    private func lookAgainAtOrder() {
+        orderCheck?.cancel()
+        let sleep = sleep
+        let settleTime = settleTime
+        orderCheck = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: settleTime)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.orderCheck = nil
+            guard self.isPlaced, !self.isChanging, !self.animation.isRunning else { return }
+            if self.check().placement == .outOfOrder {
+                self.flag(.outOfOrder)
+            }
+        }
+    }
+
+    private func dropOrderCheck() {
+        orderCheck?.cancel()
+        orderCheck = nil
+    }
+
+    /// Draws the line of each divider whose state has one (R4): solid for Hidden, dashed for Always hidden with items;
+    /// `apply` took off the others when it set the lengths these states go with.
+    private func drawLines(_ states: [ControlItem: ControlState]) {
+        for control in ControlItem.allCases {
+            guard let line = states[control]?.line, let item = items[control] else { continue }
+            item.setLine(line)
+        }
+    }
+
+    /// Draws the lines of the last change once its check has run on a still bar (finding 31).
+    private func drawPendingLines() {
+        guard let states = pendingLines else { return }
+        pendingLines = nil
+        drawLines(states)
     }
 
     private func check() -> ControlCheck.Report {

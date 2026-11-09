@@ -88,6 +88,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- Quick clicks on NookBar's icon, or another menu bar item changing width, no longer make NookBar say its items are out of order and show every zone: it judges its items only once macOS has stopped moving them, and looks again before it stops hiding. A click that hides a zone while the zones still move takes effect once they have settled. (SPEC-FURL-2026-11-09-011)
+- A zone's divider line appears once the divider is in its place, instead of being drawn while macOS still slides it across the menu bar. (SPEC-FURL-2026-11-09-011)
 - NookBar no longer says the menu bar has no room for its icon when you switch to a full-screen app's Space: it looks again a second later before it says so. (SPEC-FURL-2026-11-09-002)
 - `make snapshots` no longer opens its windows while another copy of NookBar runs, of any build, where they spoiled that copy's checks, such as `make probes`: it stops with exit 2 and names the running copy. (SPEC-FURL-2026-11-09-004)
 - `make smoke` stops with exit 2, not 1, while another copy of NookBar runs, as `make snapshots` and `make measure` do, and `make probes` and `make probe-grants` stop before they open any copy, the preflight copy included. The four count only processes named NookBar: a build, `make sign-check`, `make kill` or a shell that only names NookBar's path no longer stops them, and a copy started from its own folder now does. (SPEC-FURL-2026-11-09-006)
