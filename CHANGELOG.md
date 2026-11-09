@@ -6,6 +6,14 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- Settings › Menu Bar › Arrangement: the items NookBar read with every zone shown, by zone, each with its zone and, in Visible, Move Left and Move Right. Half a second after a change NookBar shows every zone and moves the items with ⌘-drags that carry its tag, with a second, slower try, then saves the layout; it says what it is moving and why it stopped. Without Accessibility it moves nothing and offers Allow…. (ADR-FURL-2026-11-08-003, proposed)
+- NookBar saves the layout as the profile Everyday in `profiles.json`, from readings taken with every zone shown once the menu bar has been the same for 25 seconds, and from your arrangement; it keeps the zone of an app that is not running. (ADR-FURL-2026-11-08-003, proposed)
+- A new item goes to the zone you choose for new items, Hidden unless you change it, the next time NookBar reads the menu bar with every zone shown: at launch, when you show every zone, or while it arranges. Without Accessibility it is noted and placed once NookBar may move items. (SPEC-FURL-2026-11-08-003)
+- When NookBar's own drags leave the menu bar away from the saved layout, or after a crash, NookBar saves no layout until the menu bar matches again, and Settings offers Restore and Keep This Layout. (SPEC-FURL-2026-11-08-003)
+- NookBar does not drag while Zoom is on, the menu bar is hidden, Mission Control or Spotlight is open or the Space is changing, waits up to 2 seconds for an open menu or a mouse in use, and releases a drag that a Space change, an error or quitting interrupts, where it started. (SPEC-FURL-2026-11-08-003)
+- While Accessibility is missing, the icon's menu starts with Allow Accessibility…, which opens Settings › Permissions. (SPEC-FURL-2026-11-08-003)
+- Copy Diagnostics and the log give the saved layout's counts per zone, the zone for new items, the last arrangement and the drags this session, in numbers and case names only. (SPEC-FURL-2026-11-08-003)
+
 - NookBar hides menu bar items in two zones left of its icon, Hidden and Always hidden: ⌘-drag an item left of a zone's divider to put it there. A click on the icon shows or hides Hidden, an Option-click Always hidden as well, and a right click or a Control-click opens the menu. Each zone hides with its divider and an extension beside it, as long as the main display allows; while a zone shows, its divider draws a faint line and its extension leaves a 16 pt gap. No permission is needed. (ADR-FURL-2026-11-08-002)
 - A zone you opened hides again after 5 seconds, or the delay you set from 1 to 60, unless the pointer is in the menu bar or a menu is open; Collapse automatically turns it off. (SPEC-FURL-2026-11-08-002)
 - Settings › Menu Bar › Hiding: the icon (NookBar's logo, chevron, ellipsis, lines, sparkles or circle), Show divider lines, Collapse automatically with its delay, Show Hidden Items and Hide Items, and notices when NookBar's items are out of order, one is turned off or one is not in the menu bar yet, when macOS keeps dropping the dividers, when the menu bar has no room for the icon, after an unclean quit, and when a narrower display may keep items in view. Items macOS does not let move show a lock. (SPEC-FURL-2026-11-08-002)
@@ -33,6 +41,9 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - The development setup of the owner's other Mac apps: `NookBar.xcodeproj` with the local NookBarKit package; Debug builds signed with this Mac's own identity when `Config/Local.xcconfig` names one, so that permissions survive rebuilds; `make check`, `make smoke`, `make snapshots` (the Settings window and the menus in English and Vietnamese, drawn without clicking through them), `make watch` and the debugging targets; CI on every push and pull request to develop and main. (ADR-FURL-2026-11-03-003)
 
 ### Changed
+
+- A reading taken while a zone is collapsed no longer counts as the menu bar changing, and NookBar reads the menu bar once when you show every zone. (SPEC-FURL-2026-11-08-003)
+- Debug and measure builds record NookBar's drags and post nothing unless started with `-NookBarDrags post` (`make run DRAGS=post`), so `make smoke`, `make measure`, `make watch` and other copies never post an event; `make sign-check CONFIG=Release` checks the Release bundle holds no drag recorder. (ADR-FURL-2026-11-08-003, proposed)
 
 - NookBar has five status items: its icon, which keeps its place, two dividers and two extensions; it never turns them off, and a reading of the menu bar taken while a zone is collapsed holds no layout. Debug and measure builds on a test data folder give their items names of their own. (ADR-FURL-2026-11-08-002)
 - The welcome window's last step says to right-click or Control-click the icon for Settings…, and that a plain click shows or hides the hidden items. (SPEC-FURL-2026-11-08-002)

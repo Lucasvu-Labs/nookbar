@@ -9,7 +9,8 @@ Read this when a change touches anything below. Each item says what holds today 
 - Other apps are read through Accessibility only in NookBarScanner, through `NookBarScanning`, and only read: no action, attribute change or event (ADR-FURL-2026-11-08-001, `ScanBoundaryTests`, `make sign-check CONFIG=Release`). An Accessibility call into another app from the app's process, or one that changes an element, is a finding.
 
 ## Events and Accessibility
-- Every synthetic event NookBar posts carries its one tag, defined once in `NookBarCore`. An untagged event, or code that acts on events it did not post as if it had, is a finding.
+- Every synthetic event NookBar posts carries its one tag, defined once in `NookBarCore`, and only `EventDragger` creates or posts one: left mouse ⌘-drags, with Accessibility and `CGPreflightPostEventAccess`, released at their start on a Space change, an error or quit (ADR-FURL-2026-11-08-003, proposed; `ScanBoundaryTests`, `EventDraggerTests`). An untagged event, an event posted elsewhere, a button that can stay down after a drag ends, or code that acts on events it did not post as if it had, is a finding.
+- No test or script posts an event on the owner's Mac: unit tests inject the poster, and Debug and measure builds record their drags unless started with `-NookBarDrags post` (`make run DRAGS=post`), which only the owner passes while watching; `make smoke` and `make measure` pass `-NookBarDrags record` as well. A run that could drag another app's item without the owner watching is a finding.
 - Accessibility and Screen Recording are asked for only by the feature that needs them, with the reason shown first, through `SystemPermissions` alone and only on a press of Allow… (ADR-FURL-2026-11-07-001, `PermissionBoundaryTests`). A prompt at launch, a status read that can prompt, or a probe that raises one, is a finding.
 - NookBar registers as a login item only when the user turns Open at login on (LOGIN-02). A registration at launch, in a test or in `make smoke`, is a finding.
 
@@ -18,7 +19,7 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Processes, XPC and scripts
 - NookBarScanner answers only the app that embeds it (launchd scopes the service to the bundle); the client requires the service's code-signing identifier, times out and keeps the app running when the service hangs or dies. The scan's messages are NSSecureCoding classes decoded with an allow-list, and the app cuts the reply to 512 elements and 256 characters per string again as it decodes; a reply decoded without them is a finding.
-- A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID, the bundle path and the new copy's arguments (only a Debug build's data folder) as positional parameters, never interpolated into the script.
+- A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006). The restart helper is a fixed `/bin/sh` script with the process ID, the bundle path and the new copy's arguments (only a Debug build's data folder, and `-NookBarDrags post` only when the copy posts) as positional parameters, never interpolated into the script.
 
 ## Settings, data and logs
 - Settings live in NookBar's own defaults domain and its Application Support folder; tests use their own suites. A test or script that writes the real domain is a finding.
