@@ -33,14 +33,18 @@
             model: SettingsModel, section: SettingsSection, appearance: NSAppearance.Name, height: Double? = nil
         ) async -> Picture {
             model.open(at: section)
-            let window = SettingsWindowController(model: model).makeWindow()
+            // The controller is the window's delegate, held weakly: it lives until the picture is taken.
+            let controller = SettingsWindowController(model: model)
+            let window = controller.makeWindow()
             if let height {
                 let room = (NSScreen.main?.visibleFrame.height ?? 900) - 40
                 window.setContentSize(NSSize(width: window.contentLayoutRect.width, height: min(height, room)))
             }
-            return await showing(window, appearance: appearance) { window in
+            let taken = await showing(window, appearance: appearance) { window in
                 await picture(of: window, text: describe(window, sidebar: model), capture: capture)
             }
+            withExtendedLifetime(controller) {}
+            return taken
         }
 
         /// The welcome window at `step` (ONB-01, ONB-04), with the step's number after its title in the text.
@@ -115,22 +119,28 @@
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
         public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
             model.open(at: .general)
-            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: .aqua) { window in
+            let controller = SettingsWindowController(model: model)
+            let taken = await showing(controller.makeWindow(), appearance: .aqua) { window in
                 model.language.choose(choice)
                 try? await Task.sleep(for: .milliseconds(900))
                 return await sheetPicture(of: window)
             }
+            withExtendedLifetime(controller) {}
+            return taken
         }
 
         /// The "reset all settings?" question of General's Reset All Settings…; the PNG is the question's sheet.
         public static func resetQuestion(model: SettingsModel) async -> Picture {
             model.open(at: .general)
-            return await showing(SettingsWindowController(model: model).makeWindow(), appearance: .aqua) { window in
+            let controller = SettingsWindowController(model: model)
+            let taken = await showing(controller.makeWindow(), appearance: .aqua) { window in
                 model.askToReset()
                 try? await Task.sleep(for: .milliseconds(900))
                 defer { model.cancelReset() }
                 return await sheetPicture(of: window)
             }
+            withExtendedLifetime(controller) {}
+            return taken
         }
 
         /// The sheet `window` shows, with the window's text; no PNG when no sheet shows. The window server draws a sheet
