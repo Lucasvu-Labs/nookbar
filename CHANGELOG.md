@@ -42,6 +42,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- `make sign-check CONFIG=Release` now sees each argument of Debug and measure builds by its own name or by a stand-in, not by chance. An optimized build keeps a name of 15 bytes or fewer inside its code, where the check cannot see it, so such an argument gets a longer name or a stand-in, and `DebugArgumentTests` fails otherwise. `make probes` starts the Debug build with `-NookBarProbeFolder` instead of `-NookBarProbes`. The check stops with exit 2 when it cannot read a file of the bundle. (SPEC-FURL-2026-11-09-003)
+
 - A reading taken while a zone is collapsed no longer counts as the menu bar changing, and NookBar reads the menu bar once when you show every zone. (SPEC-FURL-2026-11-08-003)
 - Debug and measure builds record NookBar's drags and post nothing unless started with `-NookBarDrags post` (`make run DRAGS=post`), so `make smoke`, `make measure`, `make watch` and other copies never post an event; `make sign-check CONFIG=Release` checks the Release bundle holds no drag recorder. (ADR-FURL-2026-11-08-003, proposed)
 

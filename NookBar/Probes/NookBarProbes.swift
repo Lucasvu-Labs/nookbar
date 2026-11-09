@@ -5,15 +5,17 @@
     import NookBarPlatform
     import os
 
-    /// `make probes` (Debug builds only, SPEC-FURL-2026-11-03-003): started with `-NookBarProbes <folder>`, NookBar
-    /// measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac and writes one result per gate into the folder,
-    /// then quits. `scripts/probes.sh` opens it through Launch Services, so that macOS checks NookBar's own permissions.
+    /// `make probes` (Debug builds only, SPEC-FURL-2026-11-03-003): started with `-NookBarProbeFolder <folder>`,
+    /// NookBar measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac and writes one result per gate into the
+    /// folder, then quits. `scripts/probes.sh` opens it through Launch Services, so that macOS checks NookBar's own
+    /// permissions. The argument has 16 bytes or more, so that `make sign-check CONFIG=Release` would see it in an
+    /// optimized build (SPEC-FURL-2026-11-09-003).
     ///
     /// It asks macOS for nothing: the permission checks here never show a prompt, and a run without Accessibility or
     /// Screen Recording stops before it creates a status item. Only `-NookBarProbeGrants YES` (`make probe-grants`, the
     /// owner's) shows the two prompts.
     enum NookBarProbes {
-        static let folder = UserDefaults.standard.string(forKey: "NookBarProbes")
+        static let folder = UserDefaults.standard.string(forKey: "NookBarProbeFolder")
         static let isHelper = UserDefaults.standard.bool(forKey: "NookBarProbeHelper")
         static let asksForGrants = UserDefaults.standard.bool(forKey: "NookBarProbeGrants")
 

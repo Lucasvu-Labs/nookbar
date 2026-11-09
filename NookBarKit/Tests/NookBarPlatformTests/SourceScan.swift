@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reads the repository's Swift sources for the source checks of DIAG-03 and DIAG-05.
+/// Reads the repository's Swift sources and scripts for the source checks of DIAG-03, DIAG-05 and the Release check.
 enum SourceScan {
     static let repository = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()  // NookBarPlatformTests
@@ -132,5 +132,34 @@ enum SourceScan {
     /// The network APIs `text` names (DIAG-05), in the order of `networkTokens`.
     static func networkAPIs(in text: String) -> [String] {
         networkTokens.filter(text.contains)
+    }
+
+    /// The arguments `text` reads from NookBar's argument domain (`forKey: "NookBar…"`) or passes to another copy
+    /// (`"-NookBar…"`), in the order they appear: only Debug and measure builds read any (ADR-FURL-2026-11-06-002).
+    static func argumentNames(in text: String) -> [String] {
+        text.matches(of: /forKey:\s*"(NookBar[A-Za-z]+)"|"-(NookBar[A-Za-z]+)"/).compactMap { match in
+            (match.output.1 ?? match.output.2).map(String.init)
+        }
+    }
+
+    /// The arguments `text` reads from NookBar's argument domain (`forKey: "NookBar…"`), in order: `argumentNames(in:)`
+    /// without the ones it only passes on.
+    static func readArgumentNames(in text: String) -> [String] {
+        text.matches(of: /forKey:\s*"(NookBar[A-Za-z]+)"/).map { String($0.output.1) }
+    }
+
+    /// The arguments a script or the Makefile passes to NookBar (`-NookBar…`), comments included, in order.
+    static func passedArguments(in text: String) -> [String] {
+        text.matches(of: /-(NookBar[A-Za-z]+)/).map { String($0.output.1) }
+    }
+
+    /// `scripts/*.sh` and the Makefile, which start NookBar with its Debug-only arguments, as (path from the
+    /// repository, text).
+    static func scriptFiles() throws -> [(path: String, text: String)] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: repository.appending(path: "scripts").path)
+            .filter { $0.hasSuffix(".sh") }.sorted()
+        return try (names.map { "scripts/\($0)" } + ["Makefile"]).map { path in
+            (path, try String(contentsOf: repository.appending(path: path), encoding: .utf8))
+        }
     }
 }
