@@ -28,7 +28,8 @@ LOG_PREDICATE := subsystem == "$(APP_ID)"
 LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
 
-.PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants test package-test test-one \
+.PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
+	test-one \
 	coverage lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
@@ -58,6 +59,8 @@ help:
 	@echo "  make measure            Measure a Release build's memory, CPU, wakeups and launch time against the budgets"
 	@echo "  make probes             Measure the S0 gates on this Mac (PROBE=G1,G2; needs the grants and conflicting menu bar managers quit)"
 	@echo "  make probe-grants       The owner's: ask macOS for Accessibility and Screen Recording for the Debug build"
+	@echo "  make lock-check         The run lock that lets one of smoke, snapshots, measure and probes run at a time,"
+	@echo "                          checked with stand-ins on copies of the scripts (nothing opens)"
 	@echo "  make logs | logs-recent Stream NookBar's logs, or show the last 30 minutes (LAST=2h for more)"
 	@echo "  make sign-check         Who signed the app and NookBarScanner, and how (CONFIG=Release checks a release)"
 	@echo "  make bundle-tree        What the app bundle contains (CONFIG=Release)"
@@ -185,6 +188,12 @@ probes: build
 
 probe-grants: build
 	scripts/probes.sh --grants
+
+# SPEC-FURL-2026-11-09-005: smoke, snapshots, measure and probes take one run lock that every checkout shares
+# (scripts/run-lock.sh). This checks it on copies of the scripts, with stand-ins for the app, open and xcodebuild, so
+# that nothing opens on the menu bar; run it when a script changes. Not in make check or CI.
+lock-check:
+	scripts/check-run-lock.sh
 
 logs:
 	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'

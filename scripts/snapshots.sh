@@ -12,8 +12,13 @@
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
 # window itself, which leaves out Liquid Glass. Each language shows the windows near the bottom-left corner of the
-# screen for about twenty seconds, then that copy quits. It adds no status item, runs next to another NookBar and
-# writes none of NookBar's defaults, which this script checks afterwards.
+# screen for about twenty seconds, then that copy quits. It adds no status item and writes none of NookBar's defaults,
+# which this script checks afterwards. It first takes the run lock (scripts/run-lock.sh), and stops with exit 2,
+# naming the holder, while smoke, snapshots, measure or probes runs from any checkout. The copy skips the single-copy
+# check, but this script opens none while another NookBar runs, of any build: before each language it looks for one,
+# a process named NookBar, as make smoke and make measure do, and stops with exit 2, naming it and keeping that
+# language's earlier files, since the windows would land on screen during that copy's checks, such as another
+# session's make probes or make smoke.
 #   make snapshots
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -40,11 +45,28 @@ done
   echo "snapshots: no Debug build at $EXECUTABLE; run make build" >&2
   exit 2
 }
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock snapshots
+
+# Every NookBar copy counts, Debug, measure or Release, with the check of make smoke and make measure (see above): a
+# process named NookBar (pgrep -x matches the last part of argv[0]), not a build, codesign or a shell that only names
+# NookBar's path.
+stop_if_another_copy_runs() {
+  local others
+  others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
+  [[ -z "$others" ]] || {
+    echo "snapshots: NookBar already runs (pid ${others% }); run make snapshots again once no other copy runs" >&2
+    exit 2
+  }
+}
 
 defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum | cut -d ' ' -f 1; }
 before="$(defaults_hash)"
 
 for lang in en vi; do
+  # Before each language: a copy may also have started while the English one ran.
+  stop_if_another_copy_runs
   out="build/snapshots/$lang"
   mkdir -p "$out"
   rm -f "$out"/*.png "$out"/*.txt

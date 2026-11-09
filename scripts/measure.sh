@@ -14,9 +14,13 @@
 #   - the median of 10 warm launches, from process start to the status item, after one launch that is not counted
 #     (PERF-04).
 # It also keeps the launch signposts. Results go to build/measure/: summary.txt (each budget with its value and pass or
-# fail) and the raw files beside it. It opens nothing while another NookBar runs, exits 2 when a precondition is
-# missing or the build fails and 1 when a budget fails or a reading is missing, and checks that the real data folder
-# and NookBar's real defaults, which the build reads under NookBar's bundle ID, look as before. CI never runs it.
+# fail) and the raw files beside it. It first takes the run lock (scripts/run-lock.sh) for its whole run, its build
+# included, and stops with exit 2, naming the holder, while smoke, snapshots, measure or probes runs from any checkout.
+# It opens and builds nothing while another NookBar of any build runs, a process named NookBar (pgrep -x matches the
+# last part of argv[0]; a build, codesign or a shell that only names NookBar's path does not count), exits 2 when a
+# precondition is missing or the build fails and 1 when a budget fails or a reading is missing, and checks that the
+# real data folder and NookBar's real defaults, which the build reads under NookBar's bundle ID, look as before. CI
+# never runs it.
 #   make measure
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -47,7 +51,10 @@ missing() {
 
 NUMBER='^[0-9]+([.][0-9]+)?$'
 
-others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock measure
+others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
 [[ -z "$others" ]] || stop "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
 [[ -r "$BUDGETS" ]] || stop "no budgets file at $BUDGETS"
 budget() { awk -v key="$1" '$1 == key { print $2 }' "$BUDGETS"; }
@@ -64,9 +71,10 @@ DEFAULTS_BEFORE="$(defaults_hash)"
 mkdir -p "$OUT"
 rm -rf "$DATA" "$OUT"/*.txt
 echo "measure: building the measure build for $ARCH"
+# 9>&-: the build does not inherit the run lock, so that a daemon of Xcode's that outlives it does not keep it.
 xcodebuild -project NookBar.xcodeproj -scheme NookBar -derivedDataPath "$DERIVED" -configuration Release \
   -destination "platform=macOS,arch=$ARCH" ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES \
-  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NOOKBAR_MEASURE' build >"$OUT/build.log" 2>&1 \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NOOKBAR_MEASURE' build >"$OUT/build.log" 2>&1 9>&- \
   || stop "the measure build failed; see $OUT/build.log"
 # Without the hook the build would use the real data folder: stop before it runs.
 grep -qa NookBarDataFolder "$EXECUTABLE" || stop "the measure build does not take -NookBarDataFolder; NOOKBAR_MEASURE did not reach it"

@@ -4,9 +4,14 @@
 # concealer's assertion while the owner watches, PROBE=G8-press waits 30 s for the owner to press ⌃⌥⇧⌘K once, and
 # PROBE=G10 measures how the menu bar lays out NookBar's collapsed pairs in the app in front, then in each app the owner
 # brings to the front within 45 s (SPEC-FURL-2026-11-09-002).
-# It measures only when no other NookBar runs, the Debug build has Accessibility and Screen
-# Recording, and the main display's menu bar is on screen with another app's item on it (a full-screen video hides it),
-# naming every condition that is missing. It opens the Debug build through Launch Services, so that macOS checks
+# In every mode it first takes the run lock (scripts/run-lock.sh), and stops with exit 2, naming the holder, while
+# smoke, snapshots, measure or probes runs from any checkout. Then, in every mode too, while another NookBar of any
+# build runs, it stops with exit 2 and names it before it opens anything, the preflight copy included, since that copy
+# would take the probes' items for its own. It counts processes named NookBar (pgrep -x matches the last part of
+# argv[0]), so a build, codesign or a shell that only names NookBar's path does not stop it.
+# It measures only when the Debug build has Accessibility and Screen Recording, and the
+# main display's menu bar is on screen with another app's item on it (a full-screen video hides it), naming every
+# condition that is missing. It opens the Debug build through Launch Services, so that macOS checks
 # NookBar's own permissions rather than this terminal's, and checks that NookBar's defaults are as they were and that no
 # Debug copy is left running.
 #   make probes
@@ -23,6 +28,15 @@ SELECTION="${PROBE:-}"
 
 [[ -x "$EXECUTABLE" ]] || {
   echo "probes: cannot measure: there is no Debug build at $BUNDLE (make build)" >&2
+  exit 2
+}
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock probes
+# Every NookBar copy counts, Debug or not, in every mode (see above).
+others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
+[[ -z "$others" ]] || {
+  echo "probes: NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)" >&2
   exit 2
 }
 mkdir -p "$OUT"
@@ -85,10 +99,7 @@ if [[ "$SELECTION" == guard ]]; then
   exit 0
 fi
 
-# Every NookBar copy counts, Debug or not: it would take the probes' items for its own.
 missing=()
-others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
-[[ -z "$others" ]] || missing+=("another NookBar copy runs (pid ${others% }); quit it first (make kill quits the Debug build)")
 # Conflicting menu bar managers must be quit while probes measure
 rm -f "$OUT/preflight.json"
 launch -NookBarProbePreflightOnly YES
