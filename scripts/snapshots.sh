@@ -5,7 +5,8 @@
 # approval and failing, the welcome window's four steps, Settings › Menu Bar read, not allowed, stale, partial,
 # reading and not answering, Menu Bar's Hiding section after an unclean session, out of order and with its other notices,
 # Menu Bar's arrangement by zone, arranging, failed, unsettled with Restore and Keep This Layout and without leave to
-# move items, the secondary bar with members, in rows, empty and with its Accessibility notice, the six icon styles in
+# move items, Settings › Secondary Bar in light and dark and without Screen Recording or Accessibility, Settings ›
+# Widgets, the secondary bar with members, in rows, empty and with its Accessibility notice, the six icon styles in
 # light and dark, and Permissions naming NookBarScanner; the status menu with and without Allow Accessibility…. Read
 # the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
@@ -29,7 +30,8 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-menu-bar-reading settings-menu-bar-not-answering settings-permissions-scanner settings-menu-bar-unclean \
   settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items settings-menu-bar-arrangement \
   settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
-  settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded secondary-bar secondary-bar-rows \
+  settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
+  settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \
   secondary-bar-empty secondary-bar-notice icon-styles icon-styles-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done

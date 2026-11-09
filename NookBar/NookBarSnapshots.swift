@@ -133,7 +133,25 @@
                         model: arranged, section: .menuBar, appearance: .aqua, height: 1400),
                     as: "settings-menu-bar-\(scenario.rawValue)")
             }
-            // Slice 6: the secondary bar's states (R1, R3).
+            // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
+            for (name, appearance) in [
+                ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
+            ] {
+                let bar = await secondaryBarSettings(language: language, scenario: .plain)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: bar, section: .secondaryBar, appearance: appearance, height: 1000),
+                    as: name)
+            }
+            let barNoAccess = await secondaryBarSettings(language: language, scenario: .noAccess)
+            write(
+                await Snapshots.settingsWindow(
+                    model: barNoAccess, section: .secondaryBar, appearance: .aqua, height: 1000),
+                as: "settings-secondary-bar-no-access")
+            let widgets = await secondaryBarSettings(language: language, scenario: .plain)
+            write(
+                await Snapshots.settingsWindow(model: widgets, section: .widgets, appearance: .aqua),
+                as: "settings-widgets")
             for (name, content, width) in SecondaryBarSample.pictures {
                 write(
                     await Snapshots.secondaryBar(
@@ -335,9 +353,73 @@
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout)
     }
 
+    /// What Settings › Secondary Bar shows in a picture.
+    private enum SecondaryBarScenario {
+        /// Pictures on with Screen Recording, a group with a member, two spacers and two widgets.
+        case plain
+        /// Pictures on without Screen Recording, and a member refused for want of Accessibility.
+        case noAccess
+    }
+
+    /// Settings with the secondary bar and the user's items in memory over the arrangeable sample bar: nothing is
+    /// posted, captured, saved or made in the menu bar.
+    @MainActor
+    private func secondaryBarSettings(language: LanguageModel, scenario: SecondaryBarScenario) async -> SettingsModel {
+        var settings = NookBarSettings.defaults
+        settings.secondaryBar.itemPictures = true
+        let store = MemorySettingsStore(settings)
+        let zones = await zones(store: store, scenario: .plain)
+        let granted: Set<Permission> = scenario == .plain ? [.accessibility, .screenRecording] : []
+        let access = permissions(store: store, granted: granted)
+        access.refresh()
+        let menuBar = menuBar(permissions: access, replies: [MenuBarSample.arrangeable])
+        let mover = MemoryMover(allowed: scenario == .plain)
+        let ownItems = OwnItemsController(
+            store: MemoryOwnItemsStore(SecondaryBarSample.items), makeItem: { _, _ in MemoryOwnItem() }, mover: mover,
+            showEveryZone: {})
+        let main = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+        let delegator = ClickDelegator(
+            zones: MemoryLeases(), scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
+            clicker: MemoryClicker(), conditions: MemoryConditions(), windows: MemoryWindows(), displays: { [main] },
+            accessibilityGranted: { scenario == .plain }, menuBarOwner: { nil })
+        let bar = SecondaryBarController(
+            settings: store, zones: zones, delegator: delegator,
+            scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
+            pictures: MemoryPictures(),
+            screenRecordingGranted: { scenario == .plain }, accessibilityGranted: { scenario == .plain },
+            zonesShown: { true }, menuBarOwner: { nil }, displays: { [main] }, ownItems: { ownItems.items },
+            presenter: { MemoryPresenter() })
+        let reading = MenuBarReading(
+            scan: MenuBarSample.arrangeable, readAt: .now, readDate: Date().addingTimeInterval(-3))
+        bar.noteReading(reading, mainMenuBarOnScreen: true)
+        if scenario == .noAccess, let group = ownItems.items.groups.first {
+            ownItems.addMember(
+                MenuBarSample.key("com.example.notes"), toGroup: group.id, reading: bar.lastFullReading,
+                running: bar.running)
+        }
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
+            secondaryBar: bar, ownItems: ownItems)
+    }
+
     /// The user's items and the secondary bar's contents in the pictures.
     @MainActor
     private enum SecondaryBarSample {
+        static let items = OwnItems(
+            spacers: [Spacer(width: 16), Spacer(width: 24)],
+            groups: [
+                ItemGroup(
+                    name: "Work",
+                    members: [GroupMember(key: MenuBarSample.key("com.example.weather"), previousZone: .visible)])
+            ],
+            widgets: [
+                Widget(symbol: "bolt", badge: "Hide", action: .toggleHidden),
+                Widget(symbol: "star", badge: "", action: .secondaryBar),
+            ])
+
         static func cell(_ bundle: String, _ name: String, width: Double = 24, picture: ItemPicture? = nil)
             -> BarContent.Cell
         {
@@ -392,6 +474,70 @@
                 }
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)
         }
+    }
+
+    /// The user's items in memory: nothing is written.
+    private final class MemoryOwnItemsStore: OwnItemsStoring {
+        var items: OwnItems
+
+        init(_ items: OwnItems) {
+            self.items = items
+        }
+
+        func save(_ items: OwnItems) {
+            self.items = items
+        }
+    }
+
+    /// A status item of the user's that is never made.
+    private final class MemoryOwnItem: OwnStatusItemHosting {
+        var onClick: (() -> Void)?
+        var anchor: BarAnchor? { nil }
+        func show(length: Double?, symbol: String?, title: String, label: String) {}
+        func remove(clearingPosition: Bool) {}
+    }
+
+    /// Moves that never happen; `allowed` says whether NookBar may drag.
+    private final class MemoryMover: ItemMoving {
+        let allowed: Bool
+
+        init(allowed: Bool) {
+            self.allowed = allowed
+        }
+
+        var canDrag: Bool { allowed }
+        var accessibilityAllowed: Bool { allowed }
+        var recordsDrags: Bool { false }
+        func move(_ key: ItemKey, to zone: Zone) {}
+    }
+
+    /// Leases that show nothing.
+    private final class MemoryLeases: LeaseHolding {
+        var canArrange: Bool { true }
+        func beginLease(_ zone: Zone) -> UUID { UUID() }
+        func endLease(_ id: UUID) {}
+        func holdsLease(_ id: UUID) -> Bool { false }
+        func isSettled(showing zone: Zone) -> Bool { true }
+    }
+
+    /// Clicks that post nothing.
+    nonisolated private final class MemoryClicker: ItemClicking {
+        var canPost: Bool { false }
+        func click(at point: ScreenPoint, button: ClickButton) async throws {}
+    }
+
+    /// Pictures that are never taken.
+    nonisolated private final class MemoryPictures: ItemPictureCapturing {
+        func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture] { [:] }
+    }
+
+    /// A secondary bar that is never shown.
+    private final class MemoryPresenter: BarPresenting {
+        var onClick: ((ItemKey, ClickButton) -> Void)?
+        var onOpenSettings: (() -> Void)?
+        var onDismissRequest: ((SecondaryBarController.CloseReason) -> Void)?
+        func present(_ content: BarContent, anchor: BarAnchor) {}
+        func dismiss() {}
     }
 
     /// What Menu Bar's Hiding section shows in a picture.

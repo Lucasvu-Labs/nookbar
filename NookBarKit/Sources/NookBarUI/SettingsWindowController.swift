@@ -163,6 +163,8 @@ extension SettingsSection {
         switch self {
         case .general: String(localized: "General", bundle: .module)
         case .menuBar: String(localized: "Menu Bar", bundle: .module)
+        case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
+        case .widgets: String(localized: "Widgets", bundle: .module)
         case .permissions: String(localized: "Permissions", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
         default: rawValue
@@ -173,6 +175,8 @@ extension SettingsSection {
         switch self {
         case .general: "gearshape"
         case .menuBar: "menubar.rectangle"
+        case .secondaryBar: "rectangle.split.3x1"
+        case .widgets: "square.grid.2x2"
         case .permissions: "hand.raised"
         case .about: "info.circle"
         default: "square.dashed"
@@ -204,6 +208,14 @@ struct SettingsView: View {
             case .menuBar:
                 MenuBarPane(
                     model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout)
+            case .secondaryBar:
+                if let bar = model.secondaryBar, let ownItems = model.ownItems {
+                    SecondaryBarPane(bar: bar, ownItems: ownItems, permissions: model.permissions)
+                }
+            case .widgets:
+                if let ownItems = model.ownItems {
+                    WidgetsPane(ownItems: ownItems)
+                }
             case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)
             default: GeneralPane(model: model)

@@ -371,7 +371,7 @@ final class NookBarRuntime {
         let settings = SettingsWindowController(
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
-                menuBar: menuBar, zones: zones, layout: layout))
+                menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
