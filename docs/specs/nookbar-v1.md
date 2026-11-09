@@ -512,7 +512,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Given the external display (menu bar 30, no notch), When the bar opens, Then its top is 34 pt below the top
   - Given a full-screen app hides the menu bar (visibleFrame equals frame) on the notch display, When the bar opens, Then the offset is still at least 32 (neg: never under the notch)
   - Draft: partial (max(bar, 24) + 4; never run on notch hardware). Check: snapshot, unit.
-- **BAR-11** [SHOULD] WHEN the user enables a custom widget, NookBar adds an NSStatusItem with an SF Symbol and badge text of at most 12 characters that runs one of five actions (toggle hidden, secondary bar, Quick Search, Focus Mode, Settings) on click. Slice 6 offers three actions, Show or Hide Hidden Items (the icon's click, HIDE-06 included), Secondary Bar and Settings, with eight SF Symbols; Quick Search and Focus Mode come with slices 7 and 8, and a widget saved with one of them, or an action this build does not know, opens Settings.
+- **BAR-11** [SHOULD] WHEN the user enables a custom widget, NookBar adds an NSStatusItem with an SF Symbol and badge text of at most 12 characters that runs one of five actions (toggle hidden, secondary bar, Quick Search, Focus Mode, Settings) on click. Slice 6 offers three actions, Show or Hide Hidden Items (the icon's click, HIDE-06 included), Secondary Bar and Settings, with eight SF Symbols; slice 8 adds Focus Mode; Quick Search's action is still to come, and a widget saved with it, or an action this build does not know, opens Settings.
   - Given a widget 'Quick Search' enabled, When it is clicked, Then Quick Search opens
   - Given a badge text of 20 characters, When saved, Then it is cut to 12 (neg)
   - Given a widget is disabled or deleted, When the layout syncs, Then its status item is removed (neg)
@@ -586,7 +586,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
   - (neg) Given the user presses ⌥⇧K only (no ⌘ or ⌃), Then the recorder refuses it with a message (Option-only registration failed with -9868 on macOS 15 by design).
   - (neg) Given the combination is already bound to another action, Then the recorder refuses it and names the other action, and the other binding is kept (the draft silently removed it).
   - (neg) Given the user presses a reserved combination such as ⌘Q, Then it is refused.
-  - Draft: implemented (HotKeyRecorder with NSEvent local monitor; refused keys; Escape cancels, Delete clears). Check: unit. Gate: G8. Slice 7: ⌘ as the only modifier is refused, and so are ten reserved combinations: ⌘⇧3, ⌘⇧4, ⌘⇧5, ⌘⇧Q, ⌃⌘Q, ⌃⌘F, ⌥⌘Esc, ⌃Space, ⌃⌥Space and ⌃⌘Space; Focus Mode's shortcut comes with slice 8.
+  - Draft: implemented (HotKeyRecorder with NSEvent local monitor; refused keys; Escape cancels, Delete clears). Check: unit. Gate: G8. Slice 7: ⌘ as the only modifier is refused, and so are ten reserved combinations: ⌘⇧3, ⌘⇧4, ⌘⇧5, ⌘⇧Q, ⌃⌘Q, ⌃⌘F, ⌥⌘Esc, ⌃Space, ⌃⌥Space and ⌃⌘Space; slice 8 adds Focus Mode's shortcut as the sixth action.
 - **SEARCH-06** [MUST] NookBar lets the user assign one own shortcut to each menu bar item that has a stable ID; WHEN it is pressed, NookBar clicks that item through the same path as Quick Search.
   - Given an item with the stable ID com.vendor.app/Name and shortcut ⌃⌥1, When ⌃⌥1 is pressed, Then a left click for that ID is requested through the click port.
   - Given the item's app is not running, Then the binding stays in the list marked unavailable and its press does nothing.
@@ -611,7 +611,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
   - Given the profile is renamed, Then the binding still works and shows the new name.
   - (neg) Given the profile is deleted, Then its binding is removed and no failure warning is shown.
   - (neg) Given the shortcut is bound to profile A, When the user records the same keys for profile B, Then it is refused as a duplicate.
-  - Draft: implemented (HotKeyAction.switchProfile(profileID), one test). Check: unit. Moved to slice 8, with the profiles it switches (Q2 of SPEC-FURL-2026-11-09-008).
+  - Draft: implemented (HotKeyAction.switchProfile(profileID), one test). Check: unit. Moved to slice 8, with the profiles it switches (Q2 of SPEC-FURL-2026-11-09-008). Slice 8: `shortcuts.profiles` in `settings.json`, by ID, in a Profiles section of Settings › Shortcuts; of two equal shortcuts the six actions come first, then profiles, then items; a refused press opens Settings › Profiles; a shortcut whose profile is gone is dropped at launch, unless `profiles.json` could not be read.
 - **SEARCH-10** [MUST] WHEN registering a shortcut fails, NookBar keeps running, shows the shortcut in Settings › Shortcuts with the reason (duplicate in NookBar, refused by macOS with the status code, or the same keys as an enabled macOS shortcut), and retries at launch and whenever the bindings change.
   - Given two stored bindings with the same keys, Then the second is flagged duplicate and the first works.
   - Given the real Carbon adapter and the same combination registered twice in one process, Then the second call returns eventHotKeyExistsErr and the binding is listed as failed.
@@ -751,61 +751,61 @@ A profile is a named arrangement of item identities across the three zones, neve
   - Given NookBar quits while Focus Mode is on, When it restarts, Then recording is paused (HIDE-22) and Restore re-applies the profile.
   - (neg) Given an allowlist key whose app is not running, When Focus Mode turns on, Then it is ignored without error.
   - (neg) Given no Accessibility, When Focus Mode is toggled, Then the PROF-09 notice appears and nothing changes.
-  - Draft: implemented (toggleFocusMode, Profiles.focusArrangement; tests); allowlist is one global setting, restore target kept in memory. Check: snapshot. Gate: G2.
+  - Draft: implemented (toggleFocusMode, Profiles.focusArrangement; tests); allowlist is one global setting, restore target kept in memory. Check: snapshot. Gate: G2. Slice 8 (SPEC-FURL-2026-11-09-010): the target is the profile in use with every present key placed as a switch places it, its Visible keys off the list moved first into Hidden; the list belongs to each profile and is empty by default; the mode is `profiles.mode` in `settings.json` beside `layoutUnsettled`, so after a restart Focus Mode is still on until Turn Off; one mode at a time, the new one replacing the other; while a mode is on, Settings' drops, group moves and Keep This Layout are refused and Restore acts as Turn Off; its shortcut is the sixth action of Settings › Shortcuts.
 - **HIDE-15** [MUST] WHEN the user chooses Clean Setup, NookBar remembers the active profile, then makes every movable item hidden in the always-hidden zone and keeps fixed items visible; Done returns to the remembered profile.
   - Given visible a, b, clock, When Clean Setup runs, Then a and b are always-hidden and clock is visible.
   - Given a user profile named "Clean Setup", When Clean Setup runs, Then that profile is untouched.
   - (neg) Given no Accessibility or unstable identities, When Clean Setup runs, Then the PROF-09 notice appears and nothing moves.
   - (neg) Given a user drag during Clean Setup, When scanned, Then it is not recorded.
-  - Draft: implemented (Profiles.cleanSetup; tests); it replaces any profile with the same name and is then recorded like any profile. Check: snapshot, unit. Gate: G2.
+  - Draft: implemented (Profiles.cleanSetup; tests); it replaces any profile with the same name and is then recorded like any profile. Check: snapshot, unit. Gate: G2. Slice 8: Clean Setup is no profile and writes none; it is `profiles.mode` `clean-setup` with `layoutUnsettled`, from Settings › Profiles or the icon's menu, and Done (End Clean Setup in the menu) applies the profile in use again.
 - **PROF-01** [MUST] NookBar stores up to 50 named profiles, each holding an id, a name of 1 to 64 characters, an SF Symbol from an allow-list, a lock flag, a schema version, and the arrangement as three ordered lists (visible, hidden, alwaysHidden) of ItemKey values, where an ItemKey is HIDE-18's stable key (the bundle of the app that lists the item, with its identifier, description or title as HIDE-18 orders them), and is never a position. WHEN the menu bar is first read with stable identities and no profile exists, NookBar creates the profile "Everyday" from it. Slice 5 creates it from the first reading HIDE-19 records, as the saved layout, with the profile's `id`, `name`, `arrangement` and `unplaced`; slice 8 adds the rest.
   - Given three items with stable keys, When the first scan completes, Then profiles.json holds one profile "Everyday" whose lists contain exactly those keys in left-to-right order.
   - Given a profile saved while Mail was not running, When it is read back, Then Mail's key is still in its zone list (absent items are kept at the end of their zone).
   - (neg) Given one item known only by position, When the first scan completes, Then no profile is written and the Profiles pane explains why.
   - (neg) Given 50 profiles, When the user saves another, Then it is refused with a message and profiles.json is unchanged.
   - (neg) Given a name of 65 characters or only spaces, When saving, Then it is refused.
-  - Draft: implemented (Core/Profiles.swift, tests); draft ID has a "#position" fallback and keys on the item title, which can change. Check: smoke, snapshot, unit. Gate: G3.
+  - Draft: implemented (Core/Profiles.swift, tests); draft ID has a "#position" fallback and keys on the item title, which can change. Check: smoke, snapshot, unit. Gate: G3. Slice 8 adds the rest: Settings › Profiles with New Profile (the bar read with every zone shown becomes a profile in use, no drag), Rename, Symbol (20 SF Symbols, `menubar.rectangle` first; one outside the list reads as it), Lock, and Delete after a question (never the profile in use); names are 1 to 64 characters, trimmed, without control characters, and need not differ; the schema version is the file's, not one per profile; a profile is in use only while `activeProfile` names it, and while none is, the first recorded reading adds Everyday beside the others, unless 50 exist.
 - **PROF-02** [MUST] WHEN the user, a Shortcut, AppleScript, a URL or a hotkey asks for a profile, NookBar makes that profile the requested one and updates its own state (active profile, Quick Search zone labels, secondary bar contents) within 100 ms on the test fakes, then moves the real items as PROF-07 says.
   - Given a fake mover that takes 0 ms and 40 items, When switchProfile runs, Then the model shows the new requested profile and the move plan within 100 ms by ContinuousClock.
   - Given the same call with a mover that takes 300 ms per move, When it runs, Then the requested profile shows within 100 ms and the state reads applying until the moves finish.
   - (neg) Given a profile ID that does not exist, When switching, Then nothing changes and no move starts.
   - (neg) Given a switch already running, When a second is requested, Then it is queued or refused and two move runs never overlap.
-  - Draft: partial: draft states 100 ms but moves one item at a time (about 0.3 s each, its own spec section 7 says this is unmet by design). Check: measure, unit. Gate: G1, G2.
+  - Draft: partial: draft states 100 ms but moves one item at a time (about 0.3 s each, its own spec section 7 says this is unmet by design). Check: measure, unit. Gate: G1, G2. Slice 8: the state shown within 100 ms is the requested profile (in Settings and the icon's menu) and the move plan; Quick Search's zones and the secondary bar keep showing where the items are, from each run's last reading, since a click goes where the item is (ADR-FURL-2026-11-09-001); the requests come from Settings, the icon's menu, a profile's shortcut and the Focus filter, and from Shortcuts, AppleScript and links with slice 12; a newer request replaces one still waiting; the log gives each switch's duration (the physical switch), measured by the owner's run.
 - **PROF-03** [MUST] WHEN macOS turns a Focus on that has the NookBar filter, NookBar requests the filter's profile and remembers the previously active profile; WHEN that Focus turns off, NookBar requests the remembered profile.
   - Given a Focus filter set to "Presenting" and "Everyday" active, When the Focus turns on, Then "Presenting" is requested and "Everyday" is stored as the one to return to.
   - Given Focus A then Focus B without a gap, When B's filter arrives, Then the return profile is still "Everyday".
   - Given NookBar launches while a Focus with the filter is already on, When it starts, Then it reads FocusFilter.current and applies the profile.
   - (neg) Given the filter's profile was deleted, When perform runs, Then nothing moves and the filter reports not found.
   - (neg) Given Accessibility is missing, When perform runs, Then the PROF-09 notice is shown and no state changes.
-  - Draft: implemented, untested (App/NookBarIntents.swift, the draft's focus filter type); return profile kept only in memory. Check: owner, unit.
+  - Draft: implemented, untested (App/NookBarIntents.swift, the draft's focus filter type); return profile kept only in memory. Check: owner, unit. Slice 8: `NookBarFocusFilter`, a `SetFocusFilterIntent` with an optional profile, in the app target (ADR-FURL-2026-10-22-004); macOS performs it with no profile once a Focus ends, and a filter with no profile chosen acts the same; the profile to return to is `profiles.focusFilterReturn` in `settings.json`, and with nothing stored an end does nothing; a refusal sets the notice and logs, opening no window; `make sign-check CONFIG=Release` finds the filter in the bundle's App Intents metadata, and whether macOS 27.2 performs it is the owner's check (finding 6).
 - **PROF-04** [MUST] NookBar exports profiles as a JSON envelope (format name, version 1, profiles) and imports such a file all-or-nothing: file size at most 1 MB, at most 50 profiles in total, valid UTF-8 JSON, a supported version, names of 1 to 64 characters without control characters, keys of at most 256 characters without control, format or separator characters, no key in two zones of one profile, at most 500 keys per profile, symbols from the allow-list, unknown fields ignored, and new UUIDs for every imported profile.
   - Given an export of two profiles, When imported on a Mac with none, Then two profiles exist with new IDs and none is applied.
   - Given an imported key for an app that is not installed, When imported, Then it is kept as an absent key.
   - (neg) Given a 1 MB + 1 byte file, When imported, Then it is refused before decoding.
   - (neg) Given a profile with the same key in visible and hidden, or a name of control characters, or version 2, When imported, Then the whole file is refused and profiles.json is unchanged.
   - (neg) Given a file with a rules or shellCommand field, When imported, Then those fields are ignored and nothing outside profiles is touched.
-  - Draft: implemented (exportJSON, importJSON: 1 MB, 50, 64; tests); bare array with no version, new IDs only on clash. Check: smoke, snapshot, unit.
+  - Draft: implemented (exportJSON, importJSON: 1 MB, 50, 64; tests); bare array with no version, new IDs only on clash. Check: smoke, snapshot, unit. Slice 8: the envelope is `{"format": "nookbar-profiles", "version": 1, "profiles": [...]}`, each profile with its name, symbol, lock, Focus Mode list and arrangement, never its ID or unplaced keys; a missing symbol, lock or list takes its default, a missing name or arrangement, or a file with no profile, refuses the file; the Focus Mode list takes at most 500 keys too; Import… checks the file's size before reading it. Check: unit and snapshot (the panels are the owner's run).
 - **PROF-05** [MUST] WHEN a scan finds an item whose key the active profile has never contained and whose identity is stable, NookBar places it in the profile's default zone for new items (Hidden unless the user chose otherwise) and, unless the profile is locked, records it there.
   - Given default Hidden and a newly installed app's item appears at the far left, When scanned, Then it is moved to the hidden zone and recorded.
   - Given an app absent when the profile was saved that launches later, When scanned, Then it keeps its saved zone (it is not new).
   - (neg) Given an item with only a positional identity, When scanned, Then it is not moved and not recorded.
   - (neg) Given a fixed item (Clock, Control Center), When scanned, Then it is never moved.
-  - Draft: implemented (Settings.newItemZone default hidden; ArrangementPlanner.target; tests). Check: owner, unit.
+  - Draft: implemented (Settings.newItemZone default hidden; ArrangementPlanner.target; tests). Check: owner, unit. Slice 8: the zone for new items stays one setting for every profile (`menuBar.newItemZone`, Q5 of SPEC-FURL-2026-11-09-010), and a locked profile's new items are placed but not recorded.
 - **PROF-06** [MUST] WHILE the active profile is locked, NookBar refuses layout edits in its own arrangement editor, writes nothing into the profile, and moves an item that the user ⌘-drags back at the next scan; applying a profile, Focus Mode and Clean Setup still work and do not write into it. Swallowing the drag with an event tap needs Input Monitoring and its own decision first.
   - Given a locked active profile and Accessibility granted, When the user ⌘-drags an item, Then the next scan moves it back and a notice names the lock
   - Given a locked profile, When another profile is requested, Then the switch runs normally
   - (neg) Given a locked profile and a drag, When the scan arrives, Then the profile file is unchanged
-  - Draft: partial: draft only refuses saving into a locked profile; drags themselves are not blocked. Check: owner, snapshot, unit.
+  - Draft: partial: draft only refuses saving into a locked profile; drags themselves are not blocked. Check: owner, snapshot, unit. Slice 8: Settings › Menu Bar refuses drops and chip menus, Settings › Secondary Bar refuses group moves, and Keep This Layout is refused, all naming the lock; the move back runs on a reading HIDE-19's gate records, once for each arrangement read.
 - **PROF-07** [MUST] WHEN a profile is requested and Accessibility is granted and every item identity is stable, NookBar computes the fewest ⌘-drags (longest common subsequence over the current and target slots), runs them one at a time with fresh positions before each, reports progress (n of m), can be cancelled, and the requested profile becomes the active one only when a final scan matches it.
   - Given current order a b c d and target a c b d, When planning, Then exactly one move is produced.
   - Given current equals target, When switching, Then zero moves and the profile is active at once.
   - (neg) Given a drag that fails on move 2 of 5, When the switch runs, Then it stops, the previous profile stays active, nothing is saved, and the user sees the layout-not-reached notice.
   - (neg) Given Zoom, Mission Control, Spotlight or a Space change during a drag, When moving, Then the drag is not started or is released where it began and the mouse button is never left pressed.
-  - Draft: implemented (ArrangementPlanner.moves, apply; tests with fakes). Check: unit. Gate: G2.
+  - Draft: implemented (ArrangementPlanner.moves, apply; tests with fakes). Check: unit. Gate: G2. Slice 8: Stop ends a run before its next drag (`cancelled`); a failed or stopped switch that posted a drag marks the layout unsettled, and the profile it reached takes its last reading unless locked.
 - **PROF-09** [MUST] WHILE any item has only a positional identity, or Accessibility is not granted, or NookBar's own items are not found, NookBar neither saves into a profile, nor creates one from the current layout, nor starts a switch, and tells the user which condition applies.
   - Given Accessibility is not granted, When the user applies a profile, Then the notice says Accessibility is needed, the active profile is unchanged and no drag is posted.
   - (neg) Given Control Center items that could not be named, When a scan arrives, Then nothing is saved (ADR-FURL-2026-11-06-001).
-  - Draft: implemented in the model (arrangeRefusal), but the Settings Apply path changed in-app state without Accessibility. Check: smoke, snapshot, unit.
+  - Draft: implemented in the model (arrangeRefusal), but the Settings Apply path changed in-app state without Accessibility. Check: smoke, snapshot, unit. Slice 8: a switch, Focus Mode and Clean Setup need Accessibility and leave to post (a copy that records refuses them), New Profile Accessibility only; smoke step 17 sees a profile's shortcut and Focus Mode's refused in a copy that records.
 - **PROF-10** [MAY] WHEN the macOS 27 status-item concealer is available and verified, NookBar switches profiles by changing the concealer's allow-list instead of dragging, so the switch completes within 100 ms.
   - Given a working concealer on macOS 27.2, When a profile is requested, Then no drag is posted and the visible set matches the profile within 100 ms.
   - (neg) Given the private framework fails to load or its classes are missing, When a profile is requested, Then NookBar uses the drag path and logs the fallback.
@@ -813,7 +813,7 @@ A profile is a named arrangement of item identities across the three zones, neve
 - **PROF-11** [SHOULD] NookBar persists the profile to return to (after Focus filter, Clean Setup or Focus Mode) in its settings, so a quit or crash does not lose it.
   - Given Focus filter on and NookBar quit then restarted, When the Focus turns off, Then the original profile is restored.
   - (neg) Given the remembered profile was deleted meanwhile, When returning, Then the first profile is used and a notice says so.
-  - Draft: missing (kept in memory). Check: unit.
+  - Draft: missing (kept in memory). Check: unit. Slice 8: `settings.json` keeps `profiles.focusFilterReturn` and `profiles.mode`, written at once; after Focus Mode and Clean Setup the profile to return to is the profile in use, which `profiles.json` keeps; Reset All Settings keeps both.
 
 ### Menu bar styling (STYLE)
 
@@ -985,6 +985,7 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 - `CGPreflightPostEventAccess` and tagged mouse events posted at `kCGHIDEventTap`, NookBar's ⌘-drags (HIDE-29, ADR-FURL-2026-11-08-003);
 - `UAZoomEnabled`, the window list's owner process IDs, levels and bounds (the Dock's and Spotlight's windows), and `NSWorkspace.activeSpaceDidChangeNotification` (HIDE-24).
 - `SCScreenshotManager.captureImage(in:)` for item pictures, only while `CGPreflightScreenCaptureAccess` is true (BAR-02), `NSWorkspace.menuBarOwningApplication` and the front app's `kAXMenuBarAttribute` read in NookBarScanner (HIDE-06), windows at the pop-up menu level after a delegated click (BAR-13), and global and local `NSEvent` mouse monitors with a non-activating panel (BAR-01, BAR-14).
+- App Intents' `SetFocusFilterIntent`, its `perform()` with default values once a Focus ends, and `current` read at launch, for NookBar's Focus filter (PROF-03), which finding 6 says may not fire on macOS 26.5.
 
 ## 7. Findings that changed the design
 
@@ -1093,6 +1094,17 @@ The owner answered the open questions of slices 4 to 6 with option cards, and as
 - **Housekeeping.** Slice 7 fixes the optimizer's weak-reference warnings in the Debug snapshot code (Q5 of SPEC-FURL-2026-11-09-003); the four `NSStatusItem VisibleCC` keys that test copies had left in NookBar's real defaults were removed at the owner's word.
 - **Settings › Menu Bar.** Arranging items becomes drag and drop between the zones, which the owner asked for while trying slice 6; its own spec follows.
 
+### Owner, 2026-11-09 (slice 8)
+
+The owner's standing word of 2026-11-08 applies again, so slice 8 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-09-010:
+- **New Profile** saves the bar as it is and makes it the profile in use; there is no Duplicate, the profile in use cannot be deleted, and names need not differ (Q1 to Q3).
+- **The zone for new items** stays one setting for every profile (Q5).
+- **A switch's own state** within 100 ms is the requested profile and the plan; Quick Search and the secondary bar keep showing where items are (Q7).
+- **Refusals** from the icon's menu or a shortcut open Settings › Profiles; the Focus filter's open no window (Q9).
+- **Focus Mode** starts from the profile in use, with a list per profile; one mode at a time; the modes are kept in `settings.json` (Q10, Q11).
+- **The lock** moves the bar back once per arrangement read, and the profile's name, symbol, list and lock stay editable (Q12).
+- **Widgets** gain Focus Mode; Quick Search's widget action, which slice 7 left out, is a follow-up (Q17).
+
 ### From the research
 
 The owner may change any of these. Each slice spec restates the ones it relies on.
@@ -1173,6 +1185,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 5 (2026-11-08).** Fixed: HIDE-24's numbers (a Dock window above level 20 over 90 % of a display, a Spotlight window, 1 s after a Space change, 2 s of waiting for a menu or the mouse). Written first: HIDE-25's and HIDE-34's drag checks (`EventDraggerTests`). Sharpened: HIDE-07 and HIDE-19 for full readings, HIDE-22 with Keep This Layout, PERM-10 built, PROF-01's Everyday made by slice 5.
 - **Done in slice 6 (2026-11-09).** Split: BAR-03 and BAR-13. Fixed: BAR-12's frame rate (AppKit's animator at the display's refresh), HIDE-06's margin (8 pt) and wait for NookBarScanner (300 ms), BAR-13's reads (every 200 ms, closed after two). Decided: BAR-15 moves to slice 14 (Q1 of SPEC-FURL-2026-11-09-007; owner, 2026-11-09). Written first: BAR-03's and BAR-13's checks (`ClickDelegatorTests`, `MenuWatchTests`, `EventDraggerTests`).
 - **Done in slice 7 (2026-11-09).** Split: HIDE-03 (hover, click and scroll). Fixed: SEARCH-05's ten reserved combinations, HIDE-03's delay (100 ms to 2 s) and scroll gate (400 ms), SEARCH-08's end points. Moved: SEARCH-09 to slice 8. Replaced: SEARCH-02's negative example, HIDE-11's isVisible examples. Written first: SEARCH-08's bench (`make smoke` step 16) and SEARCH-10's -9878 check (`CarbonHotkeysTests`).
+- **Done in slice 8 (2026-11-09).** Sharpened: PROF-01 (the rest of the profile, the file's schema version, Everyday while none is in use, 50 at most), PROF-02 (the state within 100 ms, the sources), PROF-03 (the filter with no profile, the stored return), PROF-04 (the envelope, missing fields, an empty file), PROF-05, PROF-06 (what the lock refuses, the move back once per arrangement), PROF-07 (Stop), PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-05, SEARCH-09, BAR-11. Fixed: 20 SF Symbols, 500 keys in a Focus Mode list. Written first: the switch's 100 ms on fakes (`ProfileSwitchTests`), the lock's move back (`ProfileLockTests`), the modes (`ProfileModeTests`), the import's checks (`ProfileTransferTests`), smoke step 17 and the Release check of the Focus filter's metadata.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display.
 
 ## 10. Slices
@@ -1195,7 +1208,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 5. **Moving items and saving layouts** (SPEC-FURL-2026-11-08-003): HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, HIDE-34's drags, PERM-04's drags, PERM-10, and PROF-01's first profile.
 6. **Secondary bar and click delegation** (SPEC-FURL-2026-11-09-007): BAR-01 to BAR-07, BAR-10 to BAR-14, BAR-16, BAR-17, HIDE-05, HIDE-06; BAR-15 moves to slice 14.
 7. **Pointer reveal, shortcuts and Quick Search** (SPEC-FURL-2026-11-09-008): HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08, SEARCH-10, SEARCH-11; SEARCH-09 moves to slice 8.
-8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-09 and Focus Mode's shortcut).
+8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (SPEC-FURL-2026-11-09-010): PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-09, Focus Mode's shortcut and BAR-11's Focus Mode widget.
 9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08).
 10. **Notch and displays** (HIDE-08, HIDE-09).
 11. **Menu bar styling** (STYLE-01 to STYLE-08, STYLE-10 to STYLE-15).
