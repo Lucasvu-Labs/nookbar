@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Measures the S0 gates of docs/specs/nookbar-v1.md on this Mac (SPEC-FURL-2026-11-03-003) and writes one result per gate
 # into build/probes/. PROBE=G1,G2 picks gates, PROBE=guard asks the target check alone, PROBE=G6-activate tries the
-# concealer's assertion while the owner watches, and PROBE=G8-press waits 30 s for the owner to press ⌃⌥⇧⌘K once.
+# concealer's assertion while the owner watches, PROBE=G8-press waits 30 s for the owner to press ⌃⌥⇧⌘K once, and
+# PROBE=G10 measures how the menu bar lays out NookBar's collapsed pairs in the app in front, then in each app the owner
+# brings to the front within 45 s (SPEC-FURL-2026-11-09-002).
 # It measures only when no other NookBar runs, the Debug build has Accessibility and Screen
 # Recording, and the main display's menu bar is on screen with another app's item on it (a full-screen video hides it),
 # naming every condition that is missing. It opens the Debug build through Launch Services, so that macOS checks
@@ -109,7 +111,7 @@ IFS=, read -r -a wanted <<<"$selected"
 # Every run ends with the restore check, so its result is always expected, once.
 [[ " ${wanted[*]} " == *" restore "* ]] || wanted+=(restore)
 for name in "${wanted[@]}"; do rm -f "$OUT/$name.json"; done
-rm -f "$OUT/summary.txt"
+rm -f "$OUT/summary.txt" "$OUT/G10-watching"
 before="$(defaults_hash "$APP_ID")"
 control_center_before="$(defaults_hash com.apple.controlcenter)"
 
@@ -117,8 +119,14 @@ launch -NookBarProbeOnly "$selected" &
 opener=$!
 # Launch Services owns the Debug copy, outside this shell's process group, so an interrupted script stops it itself.
 trap 'echo "probes: interrupted; stopping the Debug copies" >&2; stop_debug_copies; exit 130' INT TERM HUP
+prompted=""
 for ((i = 0; i < 1800; i++)); do
   kill -0 "$opener" 2>/dev/null || break
+  # G10 writes its marker once it has measured the app in front (D4).
+  if [[ -z "$prompted" && -e "$OUT/G10-watching" ]]; then
+    echo "probes: G10 now watches for 45 s: bring Finder to the front for a few seconds, then an app with long menus"
+    prompted=1
+  fi
   sleep 0.1
 done
 if kill -0 "$opener" 2>/dev/null; then

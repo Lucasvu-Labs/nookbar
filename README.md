@@ -62,7 +62,7 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `make logs`, `make logs-recent` | Streams NookBar's logs, or shows the last 30 minutes (`LAST=2h` for more) |
 | `make sign-check` | Shows who signed the app and NookBarScanner, and how; `CONFIG=Release` also checks that the release has the Hardened Runtime, both architectures, no Debug-only argument and no Accessibility call outside NookBarScanner |
 | `make bundle-tree` | Lists what the app bundle contains |
-| `make probes` | Measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac into `build/probes/` (`PROBE=G1,G2` picks gates); it drags and clicks NookBar's own items and presses keys that reach the frontmost app, so keep the mouse and keyboard free while it runs |
+| `make probes` | Measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac into `build/probes/` (`PROBE=G1,G2` picks gates); it drags and clicks NookBar's own items and presses keys that reach the frontmost app, so keep the mouse and keyboard free while it runs. `PROBE=G10` runs only when named: it measures how macOS lays out collapsed zones while you bring other apps to the front when it asks |
 | `make probe-grants` | Asks macOS once for Accessibility and Screen Recording for the Debug build, which `make probes` needs |
 | `make reset-permissions`, `make reset-data` | Forget NookBar's permissions, or move its data and defaults to the Trash |
 | `make clean` | Removes the build output |

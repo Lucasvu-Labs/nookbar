@@ -226,8 +226,8 @@
             }
         }
 
-        /// The right edge of the frontmost app's menus, in Quartz points.
-        private static func appMenusMaxX() -> Double? {
+        /// The right edge of the frontmost app's menus, in Quartz points; G1 and G10 read it.
+        static func appMenusMaxX() -> Double? {
             guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
             let application = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(application, 0.5)
