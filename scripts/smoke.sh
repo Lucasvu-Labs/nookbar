@@ -37,7 +37,10 @@
 #      posted (-NookBarDrags record, Debug only), and no copy logged a posted drag (slice 5, R7, INV4);
 #  14. the first copy, with every zone shown, saved the layout as Everyday in profiles.json (mode 0600, schemaVersion 1)
 #      once the bar had been the same for 25 s, and logged NookBar's items as Accessibility frames them; after kill -9
-#      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15).
+#      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15);
+#  15. a copy in a data folder of its own whose layout.json holds a spacer, a group and a widget makes all three after
+#      its five items, its launch scan names them NookBar's own when the menu bar has room for them, SIGTERM removes
+#      all 8 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -425,6 +428,36 @@ ok "Restart Now quit $restarting, and the new copy $restarted added its status i
 kill -TERM "$restarted"
 wait_for_count 0 20 || fail "process $restarted did not quit within 2 s of SIGTERM"
 
+# Slice 6 (R5, BAR-16): the user's own items come from layout.json in a data folder of their own, so that the steps
+# above, which count NookBar's five items, are left as they were.
+OWN_DATA="$DATA_ROOT/own"
+mkdir -m 700 "$OWN_DATA"
+cat >"$OWN_DATA/layout.json" <<'JSON'
+{"schemaVersion": 1,
+ "spacers": [{"id": "5A0E1B2C-0000-4000-8000-000000000001", "width": 16}],
+ "groups": [{"id": "5A0E1B2C-0000-4000-8000-000000000002", "name": "Smoke", "members": []}],
+ "widgets": [{"id": "5A0E1B2C-0000-4000-8000-000000000003", "symbol": "star", "badge": "", "action": "secondary-bar"}]}
+JSON
+chmod 600 "$OWN_DATA/layout.json"
+layout_before="$(shasum "$OWN_DATA/layout.json")"
+own="$(DATA="$OWN_DATA" start_copy)"
+logged "$own" "Made NookBar's own items: 1 spacers, 1 groups, 1 widgets" ||
+  fail "process $own did not make the spacer, the group's button and the widget of its layout.json"
+logged "$own" "Scan launch:" || fail "process $own did not read the menu bar once launching ended"
+own_scan="$(log_text "$own" "Scan launch:")"
+if grep -qF ", 8 NookBar's" <<<"$own_scan"; then
+  own_found="all 8 items as NookBar's own"
+else
+  # macOS puts new items at the left end, which a crowded menu bar leaves out of view (finding 23).
+  own_found="$(grep -oE '[0-9]+ NookBar.s' <<<"$own_scan" || echo "an unknown number of") items as NookBar's own; the others had no room"
+fi
+kill -TERM "$own"
+wait_for_count 0 20 || fail "process $own did not quit within 2 s of SIGTERM"
+logged "$own" "Removed NookBar's 5 status items and 3 own items" ||
+  fail "process $own did not log that it removed its five items and its three own items"
+[[ "$(shasum "$OWN_DATA/layout.json")" == "$layout_before" ]] || fail "process $own rewrote layout.json"
+ok "process $own made a spacer, a group's button and a widget from layout.json, its launch scan read $own_found, and SIGTERM removed all 8 items"
+
 warnings="$(/usr/bin/log show --start "$START" --style compact \
   --predicate 'process == "NookBar" AND eventMessage CONTAINS "attempt to set length"' 2>/dev/null |
   grep -cF "attempt to set length" || true)"
@@ -433,6 +466,8 @@ ok "AppKit never logged a status item length past its maximum"
 
 [[ "$(log_count "Posted a drag")" == 0 ]] || fail "a copy posted a drag: $(log_count "Posted a drag") in all"
 ok "no copy posted a drag"
+[[ "$(log_count "Posted a delegated")" == 0 ]] || fail "a copy posted a delegated click: $(log_count "Posted a delegated") in all"
+ok "no copy posted a delegated click"
 
 [[ "$(log_count "Asked macOS for")" == 0 ]] || fail "a copy asked macOS for a permission without a press of Allow…"
 [[ "$(log_count "Registered NookBar as a login item")" == 0 && "$(log_count "register NookBar as a login item")" == 0 ]] ||

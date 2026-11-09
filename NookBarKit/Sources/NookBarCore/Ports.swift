@@ -17,6 +17,17 @@ public protocol ScannerConnecting: Sendable {
     /// Reads the extras menu bars of `targets` in NookBarScanner; fails when the service does not answer within 1 s,
     /// or breaks off.
     func scan(_ targets: [ScanTarget]) async throws -> MenuBarScan
+    /// The right edge of the menus of the app with `processIdentifier`, in the coordinates of events, as NookBarScanner
+    /// reads them (HIDE-06, R8); nil when the app shows no menu or NookBarScanner is not trusted. It fails when the
+    /// service does not answer within 300 ms.
+    func menusEnd(of processIdentifier: Int32) async throws -> Double?
+}
+
+extension ScannerConnecting {
+    /// No menus are known: a scanner that cannot read them leaves every zone to open as before (R8's exception).
+    public func menusEnd(of processIdentifier: Int32) async throws -> Double? {
+        nil
+    }
 }
 
 /// The running apps NookBar asks NookBarScanner to read: regular and accessory apps, NookBar included (SCAN-04).
@@ -159,4 +170,44 @@ public protocol LayoutStoring: AnyObject {
     var profiles: ProfileSet? { get }
     /// Writes `profiles` at once when it differs from what the file holds.
     func save(_ profiles: ProfileSet)
+}
+
+/// Posts NookBar's delegated clicks on other apps' status items (BAR-03, HIDE-29, R3, ADR-FURL-2026-11-09-001): one
+/// mouse down and up of a button, tagged with `SyntheticEvent.tag`, with no modifier flags, in the coordinates of events.
+/// `EventDragger` is its adapter, as for the drags.
+public protocol ItemClicking: Sendable {
+    /// Whether macOS lets NookBar post events, as Accessibility allows it; a check that never prompts.
+    var canPost: Bool { get }
+    /// One click of `button` at `point`, the pointer put back where it was; throws `DragError`.
+    func click(at point: ScreenPoint, button: ClickButton) async throws
+}
+
+/// A picture of one item, cut from a capture of the menu bar at the display's pixel scale (BAR-02, R2): kept in memory
+/// only, never written, logged or copied (INV3).
+public struct ItemPicture: Equatable, Sendable {
+    public var png: Data
+    public var pixelWidth: Int
+    public var pixelHeight: Int
+
+    public init(png: Data, pixelWidth: Int, pixelHeight: Int) {
+        self.png = png
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+    }
+}
+
+/// Pictures of items from the menu bar (BAR-02, R2): it captures nothing and asks for nothing without Screen Recording.
+public protocol ItemPictureCapturing: Sendable {
+    /// The pictures of the items at `frames`, in the coordinates of events, cut from one capture of `menuBar`; empty
+    /// without Screen Recording or when the capture fails.
+    func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture]
+}
+
+/// The user's spacers, groups and widgets in `layout.json` (BAR-05, BAR-06, BAR-11, R5, R6, R10).
+@MainActor
+public protocol OwnItemsStoring: AnyObject {
+    /// What was read at launch and saved since; empty when the file holds nothing.
+    var items: OwnItems { get }
+    /// Writes `items` at once when it differs from what the file holds.
+    func save(_ items: OwnItems)
 }

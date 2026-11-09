@@ -78,6 +78,12 @@ public final class StatusBarItem: StatusItemHosting {
             visible: item.isVisible)
     }
 
+    /// Where the item is, for the secondary bar it opens (BAR-17); nil before AppKit has placed it.
+    public var anchor: BarAnchor? {
+        guard let window = item.button?.window, window.frame.minX != 0, let screen = window.screen else { return nil }
+        return BarAnchor(frame: ScreenRect(window.frame), display: DisplayMetrics(screen))
+    }
+
     public var screenWidth: Double? {
         guard let window = item.button?.window, window.frame.minX != 0 else { return nil }
         return window.screen.map { Double($0.frame.width) }

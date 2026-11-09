@@ -21,6 +21,13 @@ final class ScannerService: NSObject, NookBarScannerProtocol {
             reply(ExtrasBarScan(reader: SystemAccessibility()).scan(processIdentifiers))
         }
     }
+
+    func menusEnd(ofProcess processIdentifier: Int32, withReply reply: @escaping @Sendable (Bool, Double) -> Void) {
+        Self.queue.async {
+            let read = AppMenusRead(reader: SystemAccessibility()).read(processIdentifier)
+            reply(read.trusted, read.menusEnd ?? .nan)
+        }
+    }
 }
 
 /// Launchd lets only the app that embeds this service connect to it.

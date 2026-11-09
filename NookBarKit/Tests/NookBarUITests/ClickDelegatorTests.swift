@@ -1,0 +1,230 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@testable import NookBarUI
+
+/// Delegated clicks on a fake menu bar (BAR-03, BAR-13, R3, R4): no test posts an event or shows a zone for real.
+@MainActor
+@Suite("Click delegator")
+struct ClickDelegatorTests {
+    struct Rig {
+        let leases = FakeLeases()
+        let scanner: FakeClickScanner
+        let clicker = FakeClicker()
+        let conditions = FakeDragConditions()
+        let windows = FakeMenuWindows()
+        let time = FakeTime()
+        let arranging = Flag()
+        let delegator: ClickDelegator
+
+        final class Flag {
+            var value = false
+        }
+
+        init(
+            replies: [MenuBarScan] = [BarFixture.scan(BarFixture.leasedItems())], menusEnd: Double? = 700,
+            accessibility: Bool = true, records: Bool = false
+        ) {
+            scanner = FakeClickScanner(replies, menusEnd: menusEnd)
+            scanner.time = time
+            let time = time
+            let arranging = arranging
+            delegator = ClickDelegator(
+                zones: leases, scanner: scanner, apps: FakeRunningApps(BarFixture.targets), clicker: clicker,
+                conditions: conditions, windows: windows, displays: { [BarFixture.main] },
+                accessibilityGranted: { accessibility }, menuBarOwner: { 42 }, isArranging: { arranging.value },
+                recordsClicks: records,
+                now: { time.now() }, sleep: { try await time.sleep($0) })
+        }
+    }
+
+    @Test("a click on a Hidden member leases Hidden, clicks once at the item's centre, and ends the lease (R3.a)")
+    func clicks() async {
+        let rig = Rig()
+        rig.windows.closedBefore = 1
+        rig.windows.openReads = 10
+        let result = await rig.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(result == .clicked(.menuClosed))
+        #expect(rig.leases.begun == [.hidden])
+        #expect(rig.clicker.clicks == [FakeClicker.Click(point: ScreenPoint(x: 1512, y: 15), button: .left)])
+        #expect(rig.leases.ended == 1)
+        #expect(rig.scanner.menusCalls == [42])
+        #expect(rig.delegator.lastResult == .clicked(.menuClosed))
+    }
+
+    @Test("a right click on an Always hidden member leases Always hidden and clicks with the right button (R3.e)")
+    func rightClick() async {
+        let rig = Rig()
+        _ = await rig.delegator.click(BarFixture.member("h1", zone: .alwaysHidden), button: .right)
+        #expect(rig.leases.begun == [.alwaysHidden])
+        #expect(rig.clicker.clicks.map(\.button) == [.right])
+    }
+
+    @Test("without Accessibility nothing is leased, read or posted (R3.b)", .tags(.negative))
+    func noAccessibility() async {
+        let rig = Rig(accessibility: false)
+        #expect(rig.delegator.refusal() == .noAccessibility)
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.noAccessibility))
+        #expect(rig.leases.begun.isEmpty)
+        #expect(rig.scanner.scans == 0)
+        #expect(rig.clicker.clicks.isEmpty)
+    }
+
+    @Test(
+        "a copy that records, macOS refusing to post, NookBar's items or a drag block refuse first (R3.f)",
+        .tags(.negative))
+    func refusals() async {
+        let recording = Rig(records: true)
+        #expect(await recording.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.recording))
+        let cannotPost = Rig()
+        cannotPost.clicker.canPost = false
+        #expect(await cannotPost.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.cannotPost))
+        let zones = Rig()
+        zones.leases.canArrange = false
+        #expect(await zones.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.zonesProblem))
+        let zoom = Rig()
+        zoom.conditions.current = DragConditions(zoomOn: true)
+        #expect(await zoom.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.blocked(.zoom)))
+        for rig in [recording, cannotPost, zones, zoom] {
+            #expect(rig.leases.begun.isEmpty)
+            #expect(rig.clicker.clicks.isEmpty)
+        }
+    }
+
+    @Test(
+        "while NookBar arranges items a click is refused, and one that meets a run before posting fails (review F3)",
+        .tags(.negative))
+    func arranging() async {
+        let busy = Rig()
+        busy.arranging.value = true
+        #expect(await busy.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.arranging))
+        #expect(busy.leases.begun.isEmpty)
+        let late = Rig()
+        late.scanner.onScan = { late.arranging.value = true }
+        #expect(await late.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.arranging))
+        #expect(late.clicker.clicks.isEmpty)
+        #expect(late.leases.ended == 1)
+    }
+
+    @Test(
+        "the readings' 0.5 s counts from the zone settling, a slow read of the menus' end included (R3, review F4)",
+        .tags(.negative))
+    func windowFromSettling() async {
+        let rig = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
+        rig.scanner.menusDelay = .milliseconds(600)
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.scanner.scans == 2)
+    }
+
+    @Test(
+        "an item that never comes into view: at least two readings, no event, the lease ends (R3.c)", .tags(.negative))
+    func noRoom() async {
+        let rig = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.scanner.scans >= 2)
+        #expect(rig.clicker.clicks.isEmpty)
+        #expect(rig.leases.ended == 1)
+    }
+
+    @Test("an item left of the app menus' end gets no click (R3)", .tags(.negative))
+    func underTheMenus() async {
+        let rig = Rig(menusEnd: 1510)
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.clicker.clicks.isEmpty)
+    }
+
+    @Test("the item found on the second reading is clicked")
+    func secondReading() async {
+        let rig = Rig(replies: [
+            BarFixture.scan(BarFixture.collapsedItems()), BarFixture.scan(BarFixture.leasedItems()),
+        ])
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) != .failed(.noRoom))
+        #expect(rig.clicker.clicks.count == 1)
+        #expect(rig.scanner.scans >= 2)
+    }
+
+    @Test("the user's collapse while the menu is open ends the watch at once (R4.d)", .tags(.negative))
+    func userCollapses() async {
+        let rig = Rig()
+        rig.windows.openReads = 1_000
+        rig.clicker.onClick = { [leases = rig.leases] in leases.userCollapses() }
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .clicked(.zonesCollapsed))
+        #expect(rig.windows.reads <= 2)
+    }
+
+    @Test("the user's collapse before the click posts nothing", .tags(.negative))
+    func collapsedBeforeTheClick() async {
+        let rig = Rig(replies: [
+            BarFixture.scan(BarFixture.collapsedItems()), BarFixture.scan(BarFixture.leasedItems()),
+        ])
+        rig.leases.settleChecks = 1
+        let task = Task { await rig.delegator.click(BarFixture.member("h1"), button: .left) }
+        #expect(await until { !rig.leases.begun.isEmpty })
+        rig.leases.userCollapses()
+        #expect(await task.value == .failed(.interrupted))
+        #expect(rig.clicker.clicks.isEmpty)
+    }
+
+    @Test("with no menu window at all the lease ends after 8 s (R4.b)", .tags(.negative))
+    func noMenu() async {
+        let rig = Rig()
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .clicked(.noMenu))
+        #expect(rig.leases.ended == 1)
+    }
+
+    @Test("a hand on the mouse at the click posts nothing and ends the lease", .tags(.negative))
+    func mouseInUse() async {
+        let rig = Rig()
+        rig.clicker.nextError = .mouseInUse
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.mouseInUse))
+        #expect(rig.leases.ended == 1)
+    }
+
+    @Test("quitting stops a click under way and ends its lease (INV1)", .tags(.negative))
+    func stop() async {
+        let rig = Rig()
+        rig.windows.openReads = 1_000
+        let task = Task { await rig.delegator.click(BarFixture.member("h1"), button: .left) }
+        #expect(await until { !rig.clicker.clicks.isEmpty })
+        rig.delegator.stop()
+        #expect(await task.value == .clicked(.stopped))
+        #expect(rig.leases.ended == 1)
+    }
+
+    @Test("after waiting for an open menu, NookBar reads the bar again and clicks where the item is now")
+    func readsAgainAfterAWait() async {
+        let moved = BarFixture.leasedItems().map { item -> ScannedItem in
+            guard item.reading.bundleIdentifier == "com.example.h1" else { return item }
+            var copy = item
+            copy.reading.frame = ScreenRect(x: 1520, y: 3, width: 24, height: 24)
+            return copy
+        }
+        let rig = Rig(replies: [BarFixture.scan(BarFixture.leasedItems()), BarFixture.scan(moved)])
+        // The refusal check reads first, then the drag check finds a menu open once.
+        rig.conditions.queue = [DragConditions(), DragConditions(menuOpen: true)]
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .clicked(.noMenu))
+        #expect(rig.clicker.clicks.map(\.point) == [ScreenPoint(x: 1532, y: 15)])
+    }
+
+    @Test("an item gone after the wait gets no click", .tags(.negative))
+    func goneAfterAWait() async {
+        let rig = Rig(replies: [
+            BarFixture.scan(BarFixture.leasedItems()), BarFixture.scan(BarFixture.collapsedItems()),
+        ])
+        // The refusal check reads first, then the drag check finds a menu open once.
+        rig.conditions.queue = [DragConditions(), DragConditions(menuOpen: true)]
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.clicker.clicks.isEmpty)
+    }
+
+    /// Yields until `condition` holds, for up to `seconds` of real time.
+    private func until(seconds: Double = 2, _ condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return true }
+            await Task.yield()
+        }
+        return condition()
+    }
+}

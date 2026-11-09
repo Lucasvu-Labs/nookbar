@@ -33,10 +33,19 @@ public protocol AccessibilityReading {
     func isTrusted() -> Bool
     /// The extras menu bar of the app with this process ID.
     func extrasBar(of processIdentifier: Int32) -> AccessibilityAnswer<Element>
+    /// The menu bar of the app with this process ID: its own menus, Apple's menu first (R8).
+    func menuBar(of processIdentifier: Int32) -> AccessibilityAnswer<Element>
     /// The items of an extras menu bar.
     func children(of bar: Element) -> AccessibilityAnswer<[Element]>
     /// An item's identifier, title, description and frame, in one call.
     func attributes(of element: Element) -> AccessibilityAnswer<ElementAttributes>
+}
+
+extension AccessibilityReading {
+    /// A reader that knows no menu bars, as the scan's own tests are: every app shows none.
+    public func menuBar(of processIdentifier: Int32) -> AccessibilityAnswer<Element> {
+        .error(.noValue)
+    }
 }
 
 /// One scan of the extras menu bars of the apps NookBar asks about (SCAN-01, SCAN-02, SCAN-04, SCAN-06): it reads its

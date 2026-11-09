@@ -85,6 +85,33 @@
             }
         }
 
+        /// The secondary bar with `content`, laid out for a display `maximumWidth` points wide less its margins, as the
+        /// window server draws it near the bottom-left corner of the screen (R1, R7): its text lists the members' apps,
+        /// then the texts and buttons AppKit draws in it.
+        public static func secondaryBar(
+            _ content: BarContent, appIcon: @escaping (String) -> NSImage?, maximumWidth: Double,
+            appearance: NSAppearance.Name
+        ) async -> Picture {
+            let panel = SecondaryBarPanel(appIcon: appIcon, reduceMotion: { true }, isTagged: { _ in false })
+            panel.title = String(localized: "Secondary Bar", bundle: .module)
+            let display = DisplayMetrics(
+                frame: ScreenRect(x: 0, y: 0, width: maximumWidth + 2 * MenuBarGeometry.panelMargin, height: 900),
+                visibleFrame: ScreenRect(x: 0, y: 0, width: maximumWidth + 2 * MenuBarGeometry.panelMargin, height: 870)
+            )
+            _ = panel.layout(
+                content,
+                anchor: BarAnchor(
+                    frame: ScreenRect(x: display.frame.maxX, y: 870, width: 0, height: 30), display: display))
+            return await showing(panel, appearance: appearance) { window in
+                var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                lines.insert(
+                    "members: "
+                        + (content.cells.isEmpty ? "none" : content.cells.map(\.appName).joined(separator: ", ")),
+                    at: min(1, lines.count))
+                return await picture(of: window, text: lines.joined(separator: "\n"), capture: capture)
+            }
+        }
+
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
         public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
             model.open(at: .general)

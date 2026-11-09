@@ -35,6 +35,7 @@ struct DiagnosticsReportTests {
                 "New items go to: hidden",
                 "Last arrangement: none",
                 "Drags this session: 0",
+                "Secondary bar: not set up yet",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -179,5 +180,23 @@ struct DiagnosticsReportTests {
         #expect(!text.contains("com."))
         #expect(!text.contains("notes"))
         #expect(!text.contains("Everyday"))
+    }
+
+    @Test("the secondary bar's line gives numbers and case names only (R7.c)")
+    func secondaryBarLine() {
+        var other = facts
+        other.secondaryBar = SecondaryBarDiagnostics(
+            pictures: false, spacers: 2, groups: 1, members: 3, widgets: 1, lastClick: .refused(.noAccessibility))
+        #expect(
+            DiagnosticsReport.text(other).contains(
+                "Secondary bar: pictures off, 2 spacers, 1 groups with 3 members, 1 widgets, last click refused no-accessibility"
+            ))
+        other.secondaryBar = SecondaryBarDiagnostics(pictures: true, lastClick: .clicked(.menuClosed))
+        #expect(
+            DiagnosticsReport.text(other).contains(
+                "Secondary bar: pictures on, 0 spacers, 0 groups with 0 members, 0 widgets, last click clicked menu-closed"
+            ))
+        other.secondaryBar = SecondaryBarDiagnostics()
+        #expect(DiagnosticsReport.text(other).contains("widgets, last click none"))
     }
 }

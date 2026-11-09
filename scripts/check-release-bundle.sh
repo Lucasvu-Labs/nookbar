@@ -21,7 +21,7 @@ app="${1:?usage: scripts/check-release-bundle.sh <NookBar.app>}"
 # restart check, the collapse after launch, recorded drags, S0's probes and the log redaction check.
 DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Drags|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
 # What the drag recorder of Debug and measure builds logs (slice 5).
-RECORDER_MESSAGES='Drags are recorded, not posted|Recorded a drag without posting it'
+RECORDER_MESSAGES='Drags are recorded, not posted|Recorded a drag without posting it|Recorded a click without posting it'
 
 failed=0
 files=0

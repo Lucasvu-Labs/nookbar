@@ -56,6 +56,19 @@ public struct MenuBarSettings: Equatable, Sendable {
     }
 }
 
+/// The secondary bar's settings (BAR-02, R2): pictures of items stay off until the user turns them on.
+public struct SecondaryBarSettings: Equatable, Sendable {
+    /// Whether the bar shows pictures of items, which needs Screen Recording.
+    public var itemPictures: Bool
+    /// The fields this build does not know, written back as they were.
+    public var otherFields: [String: JSONValue]
+
+    public init(itemPictures: Bool = false, otherFields: [String: JSONValue] = [:]) {
+        self.itemPictures = itemPictures
+        self.otherFields = otherFields
+    }
+}
+
 /// What `settings.json` holds (DATA-01, SETT-03). Each later slice adds its settings here with a default, so a file
 /// from an earlier version still reads, and a field this build does not know stays in `otherFields`, so a file from a
 /// later version keeps it.
@@ -69,6 +82,8 @@ public struct NookBarSettings: Equatable, Sendable {
     /// Which permissions NookBar asked for and saw granted (PERM-02). Reset All Settings keeps it (SETT-04).
     public var permissions: PermissionHistory
     public var menuBar: MenuBarSettings
+    /// The secondary bar's settings (slice 6).
+    public var secondaryBar: SecondaryBarSettings
     /// Set after an unclean session, so that no layout is recorded until slice 5 sees the bar match (HIDE-17, HIDE-22).
     /// Reset All Settings keeps it.
     public var layoutUnsettled: Bool
@@ -79,12 +94,14 @@ public struct NookBarSettings: Equatable, Sendable {
     public init(
         settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
         permissions: PermissionHistory = PermissionHistory(), menuBar: MenuBarSettings = MenuBarSettings(),
-        layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
+        secondaryBar: SecondaryBarSettings = SecondaryBarSettings(), layoutUnsettled: Bool = false,
+        otherFields: [String: JSONValue] = [:]
     ) {
         self.settingsWindow = settingsWindow
         self.welcome = welcome
         self.permissions = permissions
         self.menuBar = menuBar
+        self.secondaryBar = secondaryBar
         self.layoutUnsettled = layoutUnsettled
         self.otherFields = otherFields
     }
@@ -158,9 +175,29 @@ extension MenuBarSettings: Codable {
     }
 }
 
+extension SecondaryBarSettings: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case itemPictures
+    }
+
+    /// A missing or unreadable value reads as off (R2).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            itemPictures: (try? container.decodeIfPresent(Bool.self, forKey: .itemPictures)) ?? false,
+            otherFields: JSONValue.otherFields(in: decoder, besides: ["itemPictures"]))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try JSONValue.encode(otherFields, to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(itemPictures, forKey: .itemPictures)
+    }
+}
+
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow, welcome, permissions, menuBar, layoutUnsettled
+        case settingsWindow, welcome, permissions, menuBar, secondaryBar, layoutUnsettled
     }
 
     /// A missing or unreadable value reads as its default.
@@ -170,15 +207,18 @@ extension NookBarSettings: Codable {
         let welcome = try? container.decodeIfPresent(WelcomeState.self, forKey: .welcome)
         let permissions = try? container.decodeIfPresent(PermissionHistory.self, forKey: .permissions)
         let menuBar = try? container.decodeIfPresent(MenuBarSettings.self, forKey: .menuBar)
+        let secondaryBar = try? container.decodeIfPresent(SecondaryBarSettings.self, forKey: .secondaryBar)
         let unsettled = try? container.decodeIfPresent(Bool.self, forKey: .layoutUnsettled)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
             welcome: welcome ?? WelcomeState(),
             permissions: permissions ?? PermissionHistory(),
             menuBar: menuBar ?? MenuBarSettings(),
+            secondaryBar: secondaryBar ?? SecondaryBarSettings(),
             layoutUnsettled: unsettled ?? false,
             otherFields: JSONValue.otherFields(
-                in: decoder, besides: ["settingsWindow", "welcome", "permissions", "menuBar", "layoutUnsettled"]))
+                in: decoder,
+                besides: ["settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "layoutUnsettled"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -188,6 +228,7 @@ extension NookBarSettings: Codable {
         try container.encode(welcome, forKey: .welcome)
         try container.encode(permissions, forKey: .permissions)
         try container.encode(menuBar, forKey: .menuBar)
+        try container.encode(secondaryBar, forKey: .secondaryBar)
         try container.encode(layoutUnsettled, forKey: .layoutUnsettled)
     }
 }
