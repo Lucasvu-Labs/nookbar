@@ -3,7 +3,7 @@
 NookBar's identity on top of the owner's agent kit (shared policy, skills, roles, guard and tools). Where this file is stricter, it wins.
 
 ## Scope
-- NookBar is the owner's native macOS 26+ menu bar manager: it will hide, show and arrange other apps' menu bar items, keep hidden ones in a secondary bar, and add quick search, hotkeys, rules and styling. Today it has slices 1–5: its icon, two zones that hide items, tagged ⌘-drags with a saved layout, Settings, the welcome window, Open at login, versioned data files, the single-copy handover, read-only scans in NookBarScanner and the Core models later slices use. Features return one spec at a time.
+- NookBar is the owner's native macOS 26+ menu bar manager: it hides, shows and arranges other apps' menu bar items, and will add quick search, hotkeys, rules and styling. Today it has slices 1–6: its icon, two hiding zones, tagged ⌘-drags, a saved layout, a secondary bar with tagged clicks, spacers, groups, widgets, Settings, the welcome window, Open at login, versioned data files, single-copy handover, read-only scans in NookBarScanner, Core models for later slices. Features return one spec at a time.
 - A standalone repository. Decisions are `ADR-FURL-*` records in `decisions/` (NookBar's earlier name; IDs never change), indexed in `DECISIONS.md` by the kit's decision-log. `ADR-WS` records live in `../lucasvu-labs/decisions/`.
 - Runtimes: Claude Code, Antigravity and Codex; never add `.codex/`, Copilot, Kiro or Gemini CLI files (ADR-FURL-2026-11-03-004). Cloud and remote sessions have no kit: follow this file alone and say so.
 - It works only on this Mac: no server, database, sign-in, port or deploy. Bundle IDs `com.lucasvu-labs.nookbar` and `com.lucasvu-labs.nookbar.NookBarScanner`, outside the Mac App Store, App Sandbox off.
@@ -26,7 +26,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 
 ## Safety
 - NookBar must never leave an item out of view: quitting removes its own items, and quitting, SIGTERM or a crash leaves every item shown.
-- Only `EventDragger` posts events, each tagged with `SyntheticEvent.tag` (HIDE-29, ADR-FURL-2026-11-08-003). Debug and measure builds record drags unless started with `-NookBarDrags post` (`make run DRAGS=post`), the owner's alone.
+- Only `EventDragger` posts events (drags, clicks), each tagged with `SyntheticEvent.tag` (HIDE-29, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-001). Debug and measure builds record them unless started with `-NookBarDrags post` (`make run DRAGS=post`), the owner's alone.
 - A shell-command rule runs only with an approval verified for its exact command, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006).
 - Agents never run `tccutil`, `killall` or `pkill`, `make reset-permissions` or `make reset-data`: they are the owner's, and `.claude/settings.json` denies them. `make kill` stops only the Debug build.
 - Granting Accessibility or Screen Recording is the owner's; NookBar asks only via `SystemPermissions` on Allow… (ADR-FURL-2026-11-07-001). A real Open at login needs the owner's word. Grants follow the code signature: an ad hoc Debug build loses them at every rebuild, one signed through `Config/Local.xcconfig` keeps them.
@@ -61,7 +61,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 | V2 | Several files, a screen, the app target | `make check`, `make build` with zero warnings, `make smoke`, `make snapshots` when a window or menu changed |
 | V3 | `Package.swift`, the Xcode project's settings, signing, entitlements and Info.plist, the XPC contract, the single-copy check, private API adapters, event posting, shell-command rules, CI, scripts and the agent safety rules | `make check`, `make build`, `make release`, `make smoke`, `make snapshots`, `make sign-check CONFIG=Release`, and the independent review |
 
-See the interface yourself instead of asking the owner to look: `make snapshots` draws each window state as `build/snapshots/<lang>/<name>.png` with a `<name>.txt` and writes the menus as text, in English and Vietnamese. Read the PNGs, and the `.txt` for labels a PNG leaves out (Liquid Glass controls). A new window, pane or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`. Ask the owner only for what no command can show, such as granting a permission.
+See the interface yourself: `make snapshots` draws each window state as `build/snapshots/<lang>/<name>.png` with a `<name>.txt` and writes the menus as text, in English and Vietnamese. Read the PNGs, and the `.txt` for labels a PNG leaves out (Liquid Glass controls). A new window, pane or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`. Ask the owner only for what no command can show, such as granting a permission.
 
 ## Git
 - Commit, push, branch, tag, merge or release only on the owner's word, every release again. Commit subjects follow Conventional Commits.
