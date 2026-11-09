@@ -116,6 +116,29 @@
             }
         }
 
+        /// Quick Search with `content`, laid out for a 2560 pt display and drawn near the bottom-left corner of the screen,
+        /// ordered in but never made key (R1, R2, R4 of slice 7): its text lists the rows with their zones and
+        /// shortcuts, then the texts and buttons AppKit draws in it.
+        public static func quickSearch(
+            _ content: QuickSearchContent, appIcon: @escaping (String) -> NSImage?, appearance: NSAppearance.Name
+        ) async -> Picture {
+            let panel = QuickSearchPanel(appIcon: appIcon)
+            let display = DisplayMetrics(
+                frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+            panel.fill(content, on: display)
+            return await showing(panel, appearance: appearance) { window in
+                var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                let rows = content.rows.map { row in
+                    ([row.name, row.appName, row.zone?.title, row.shortcut] as [String?]).compactMap { $0 }
+                        .joined(separator: ", ")
+                }
+                lines.insert(
+                    "rows: " + (rows.isEmpty ? "none" : rows.joined(separator: "; ")), at: min(1, lines.count))
+                return await picture(of: window, text: lines.joined(separator: "\n"), capture: capture)
+            }
+        }
+
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
         public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
             model.open(at: .general)

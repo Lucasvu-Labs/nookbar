@@ -118,6 +118,51 @@ enum SourceScan {
         }
     }
 
+    /// The one file of the shipped code that registers global shortcuts (slice 7, R1.d, INV1).
+    static let hotkeyAdapter = "NookBarKit/Sources/NookBarPlatform/CarbonHotkeys.swift"
+
+    /// The Debug-only file that may make and send Carbon hotkey events, to NookBar's own event target (slice 7, INV3).
+    static let hotkeyBench = "NookBar/HotkeyBench.swift"
+
+    /// What makes or sends a Carbon event.
+    static let carbonEventTokens = ["CreateEvent(", "SendEventToEventTarget", "PostEventToQueue"]
+
+    /// Each Carbon event `files` make or send where they may not, as "path: token": anywhere but `hotkeyBench`, there
+    /// only inside `#if DEBUG` and only to the app's own target (`GetApplicationEventTarget`).
+    static func misplacedCarbonEvents(in files: [(path: String, text: String)]) -> [String] {
+        files.flatMap { file -> [String] in
+            let found = carbonEventTokens.filter(file.text.contains)
+            guard !found.isEmpty else { return [] }
+            if file.path == hotkeyBench, debugOnly(file.text, tokens: found),
+                file.text.contains("GetApplicationEventTarget()")
+            {
+                return []
+            }
+            return found.map { "\(file.path): \($0)" }
+        }
+    }
+
+    /// Whether every line of `text` that holds one of `tokens` sits between `#if DEBUG` and its `#endif`.
+    static func debugOnly(_ text: String, tokens: [String]) -> Bool {
+        var inDebug = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#if DEBUG") {
+                inDebug = true
+            } else if trimmed.hasPrefix("#endif") {
+                inDebug = false
+            } else if !inDebug, tokens.contains(where: line.contains) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// The files that call `RegisterEventHotKey`.
+    static func hotkeyRegistrations(in files: [(path: String, text: String)]) -> [String] {
+        files.filter { $0.text.contains("RegisterEventHotKey(") }.map(\.path)
+    }
+
     /// What asks macOS for leave to post or listen to events: NookBar needs neither prompt, since Accessibility covers
     /// posting and it listens to no event (PERM-01, PERM-06).
     static let eventAccessRequests = ["CGRequestPostEventAccess", "CGRequestListenEventAccess"]

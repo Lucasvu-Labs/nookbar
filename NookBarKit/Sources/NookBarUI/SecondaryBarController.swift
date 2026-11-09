@@ -12,6 +12,38 @@ public struct BarAnchor: Equatable, Sendable {
         self.frame = frame
         self.display = display
     }
+
+    /// Where a shortcut opens the secondary bar (R5 of slice 7): under NookBar's icon when it shows on the display under
+    /// the pointer, otherwise `MenuBarGeometry.panelMargin` from the right end of that display's menu bar; nil without
+    /// a display.
+    public static func forShortcut(
+        icon: BarAnchor?, iconShown: Bool, pointer: ScreenPoint, displays: [DisplayMetrics]
+    ) -> BarAnchor? {
+        guard let display = display(under: pointer, in: displays) else { return nil }
+        if let icon, iconShown, icon.display.frame == display.frame {
+            return icon
+        }
+        return rightEnd(of: display)
+    }
+
+    /// The display under `pointer` (AppKit's coordinates), or the main display when none holds it, for the secondary bar
+    /// and Quick Search a shortcut opens (R1, R5 of slice 7).
+    public static func display(under pointer: ScreenPoint, in displays: [DisplayMetrics]) -> DisplayMetrics? {
+        let underPointer = displays.first { display in
+            let frame = display.frame
+            return pointer.x >= frame.minX && pointer.x <= frame.maxX && pointer.y >= frame.minY
+                && pointer.y <= frame.maxY
+        }
+        return underPointer ?? displays.first
+    }
+
+    /// `MenuBarGeometry.panelMargin` from the right end of `display`'s menu bar, for an opening no status item anchors.
+    static func rightEnd(of display: DisplayMetrics) -> BarAnchor {
+        BarAnchor(
+            frame: ScreenRect(
+                x: display.frame.maxX - MenuBarGeometry.panelMargin, y: display.frame.maxY, width: 0, height: 0),
+            display: display)
+    }
 }
 
 /// What the secondary bar shows (R1, R2, R3): its members, each with its picture when there is one, and a notice.
@@ -127,6 +159,8 @@ public final class SecondaryBarController {
         case appActivated = "app-activated"
         case escape
         case quit
+        /// Quick Search opened: opening either closes the other (slice 7, R1).
+        case quickSearch = "quick-search"
     }
 
     public private(set) var isOpen = false
@@ -172,6 +206,8 @@ public final class SecondaryBarController {
     }
 
     @ObservationIgnored public var onEvent: ((BarEvent) -> Void)?
+    /// Called as the bar opens, so that Quick Search closes (slice 7, R1).
+    @ObservationIgnored public var onOpen: (() -> Void)?
     /// Opens Settings at a section, or at the one shown last: Permissions from the bar's Accessibility notice, the last
     /// one from a widget.
     @ObservationIgnored public var onOpenSettings: ((SettingsSection?) -> Void)?
@@ -243,6 +279,7 @@ public final class SecondaryBarController {
     /// again while open, it shows the new opening.
     public func open(_ opening: Opening, anchor: BarAnchor?, notice: ClickReason? = nil) {
         guard let anchor = anchor ?? defaultAnchor() else { return }
+        onOpen?()
         self.opening = opening
         self.anchor = anchor
         self.notice = notice
@@ -423,11 +460,7 @@ public final class SecondaryBarController {
 
     /// The main display's right end, for an opening no status item anchors.
     private func defaultAnchor() -> BarAnchor? {
-        guard let main = displays().first else { return nil }
-        return BarAnchor(
-            frame: ScreenRect(
-                x: main.frame.maxX - MenuBarGeometry.panelMargin, y: main.frame.maxY, width: 0, height: 0),
-            display: main)
+        displays().first.map(BarAnchor.rightEnd(of:))
     }
 
     /// Pictures of the reading's named items, with pictures on and Screen Recording granted (R2).

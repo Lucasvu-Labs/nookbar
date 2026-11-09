@@ -19,8 +19,8 @@ app="${1:?usage: scripts/check-release-bundle.sh <NookBar.app>}"
 }
 
 # The arguments of Debug and measure builds: the data folder, the second copy, the welcome window, snapshots, the
-# restart check, the collapse after launch, recorded drags, S0's probes and the log redaction check.
-DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Drags|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
+# restart check, the collapse after launch, recorded drags, S0's probes, the log redaction check and the hotkey bench.
+DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Drags|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*|HotkeyBench)'
 # An optimized build keeps a string of 15 bytes or fewer inside its code, where `strings` cannot see it, so each
 # argument with such a name has stand-ins here, as 'name=text|text': text of 16 bytes or more, compiled beside its read,
 # that this script looks for as it is.

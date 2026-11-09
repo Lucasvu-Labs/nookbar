@@ -132,8 +132,13 @@ struct SettingsFileTests {
              "permissions": {"accessibility": {"asked": false, "seenGranted": false},
                              "screen-recording": {"asked": false, "seenGranted": false}},
              "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true, "autoCollapseDelay": 5,
-                         "zonesAtQuit": {"hidden": true, "alwaysHidden": true}, "newItemZone": "hidden"},
+                         "zonesAtQuit": {"hidden": true, "alwaysHidden": true}, "newItemZone": "hidden",
+                         "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
+                         "iconHidden": false},
              "secondaryBar": {"itemPictures": false},
+             "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
+                           "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]}, "hideIcon": null,
+                           "items": []},
              "layoutUnsettled": false}
             """#,
             to: "settings.json")

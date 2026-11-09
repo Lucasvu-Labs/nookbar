@@ -65,6 +65,17 @@ struct SecondaryBarControllerTests {
         }
     }
 
+    @Test("opening the bar tells Quick Search to close (slice 7, R1)")
+    func opensClosesQuickSearch() {
+        let rig = Rig()
+        var opened = 0
+        rig.controller.onOpen = { opened += 1 }
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor)
+        #expect(opened == 1)
+        rig.controller.close(.quickSearch)
+        #expect(!rig.controller.isOpen)
+    }
+
     @Test("the bar opens under its item with Hidden's named members, as wide as their items (R1)")
     func opensWithMembers() {
         let rig = Rig()

@@ -24,6 +24,12 @@ struct LogPrivacyTests {
         "layoutLine":
             "LayoutEvent.logLine: counts, numbers and case names only, never a key, a name or a bundle (LayoutEventLogTests)",
         "signalName": "TerminationSignal.name(of:): SIGTERM, SIGHUP or SIGINT",
+        "shortcutLine":
+            "ShortcutEvent.logLine: case names, counts and milliseconds only, never keys or an item (ShortcutsControllerTests)",
+        "actionName": "ShortcutAction.logName: a case name, `item` for every item's shortcut (ShortcutRulesTests)",
+        "latencyLine": "LatencySummary.line(for:label:): an action's case name and numbers only (HotkeyLatencyTests)",
+        "searchLine":
+            "QuickSearchEvent.logLine: a count or a close reason, never the query or a row (QuickSearchControllerTests)",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

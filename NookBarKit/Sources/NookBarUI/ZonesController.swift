@@ -306,6 +306,9 @@ public final class ZonesController {
         collapser.onCollapse = { [weak self] in
             self?.collapseAutomatically()
         }
+        animation.onFrame = { [weak self] in
+            self?.lengthFrames += 1
+        }
     }
 
     /// The width of the display the icon is on, which the length follows (R3).
@@ -490,6 +493,11 @@ public final class ZonesController {
         leases[id] != nil
     }
 
+    /// Whether a delegated click holds a zone now, for the latency of an item's shortcut (R7 of slice 7, Q10).
+    public var isLeased: Bool {
+        !leases.isEmpty
+    }
+
     public func isSettled(showing zone: Zone) -> Bool {
         isPlaced && visibility.isShown(zone) && !isChanging
     }
@@ -529,6 +537,20 @@ public final class ZonesController {
     public var canArrange: Bool {
         isPlaced && problem == nil
     }
+
+    /// Each of NookBar's items as AppKit reports it, its frame, whether it is drawn and its `isVisible`: the empty stretch
+    /// of HIDE-03 (slice 7, R10).
+    public var ownFrames: [ControlItem: ControlFrame] {
+        var frames: [ControlItem: ControlFrame] = [:]
+        for (control, item) in items {
+            frames[control] = item.controlFrame
+        }
+        return frames
+    }
+
+    /// How many times NookBar wrote its items' lengths: each frame of a change's spring and each change made at once.
+    /// A shortcut's latency for the zones ends at the first one after the press (SEARCH-08, R7 of slice 7).
+    @ObservationIgnored public private(set) var lengthFrames = 0
 
     /// Each of NookBar's items from its window's left edge to its right edge, as AppKit reports them (finding 18).
     public var ownSpans: [ControlItem: ClosedRange<Double>] {
@@ -737,6 +759,7 @@ public final class ZonesController {
             for change in changes where change.item.length != change.length {
                 change.item.length = change.length
             }
+            lengthFrames += 1
             finish()
         }
     }

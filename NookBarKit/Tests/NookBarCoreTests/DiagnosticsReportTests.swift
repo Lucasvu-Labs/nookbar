@@ -36,6 +36,7 @@ struct DiagnosticsReportTests {
                 "Last arrangement: none",
                 "Drags this session: 0",
                 "Secondary bar: not set up yet",
+                "Shortcuts: not set up yet",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",

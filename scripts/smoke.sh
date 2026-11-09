@@ -40,7 +40,12 @@
 #      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15);
 #  15. a copy in a data folder of its own whose layout.json holds a spacer, a group and a widget makes all three after
 #      its five items, its launch scan names them NookBar's own when the menu bar has room for them, SIGTERM removes
-#      all 8 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5).
+#      all 8 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5);
+#  16. a copy in a data folder of its own started with -NookBarHotkeyBench 30 (Debug only) sends itself 30 synthetic
+#      presses of Quick Search's shortcut, then 30 of a shortcut for Hidden that only the bench holds, to its own event
+#      target: Quick Search opened as the key window while another app stayed frontmost, each action's p95 from the
+#      event's time stamp to its effect is 40 ms or less, a missing summary fails, the query it typed never reached the
+#      log, and SIGTERM logs each action's summary as it quits (slice 7, R1, R7, R9).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -467,6 +472,42 @@ logged "$own" "Removed NookBar's 5 status items and 3 own items" ||
   fail "process $own did not log that it removed its five items and its three own items"
 [[ "$(shasum "$OWN_DATA/layout.json")" == "$layout_before" ]] || fail "process $own rewrote layout.json"
 ok "process $own made a spacer, a group's button and a widget from layout.json, its launch scan read $own_found, and SIGTERM removed all 8 items"
+
+# Slice 7 (R1, R7, R9): the hotkey bench, in a data folder of its own, so that its shortcut for Hidden and the zones it
+# moves touch no step above. Its events go to its own event target: no key leaves the process.
+BENCH_DATA="$DATA_ROOT/bench"
+mkdir -m 700 "$BENCH_DATA"
+QUERY="query$RANDOM$RANDOM"
+bench="$(DATA="$BENCH_DATA" start_copy -NookBarHotkeyBench 30 -NookBarLogCanary "$QUERY")"
+finished=0
+for ((i = 0; i < 60; i++)); do
+  if (($(pid_log_count "$bench" "Hotkey bench finished") > 0)); then
+    finished=1
+    break
+  fi
+  sleep 1
+done
+((finished)) || fail "process $bench did not finish its hotkey bench within 60 s"
+keyed="$(log_text "$bench" "Quick Search opened as the key window")"
+grep -qF "Quick Search opened as the key window: true, NookBar frontmost: false" <<<"$keyed" ||
+  fail "process $bench did not open Quick Search as the key window while another app stayed frontmost: ${keyed#*] }"
+for action in quick-search toggle-hidden; do
+  summary="$(log_text "$bench" "Shortcut latency (bench): $action ")"
+  [[ -n "$summary" ]] || fail "process $bench logged no latency for $action: no data is not a pass"
+  grep -qF "$action 30 presses" <<<"$summary" ||
+    fail "process $bench did not time 30 presses of $action: ${summary#*] }"
+  p95="$(grep -oE 'p95 [0-9.]+ ms' <<<"$summary" | cut -d ' ' -f 2)"
+  awk -v p95="$p95" 'BEGIN { exit !(p95 != "" && p95 <= 40) }' ||
+    fail "the p95 of $action is over 40 ms: ${summary#*] }"
+  ok "process $bench timed ${summary#*(bench): }"
+done
+[[ "$(log_count "$QUERY")" == 0 ]] || fail "the query typed into Quick Search reached the log"
+kill -TERM "$bench"
+wait_for_count 0 20 || fail "process $bench did not quit within 2 s of SIGTERM"
+logged "$bench" "Shortcut latency: quick-search 30 presses" ||
+  fail "process $bench did not log Quick Search's latency as it quit"
+ok "process $bench opened Quick Search as the key window while another app stayed frontmost, kept the query out of" \
+  "the log, and logged each action's latency as it quit"
 
 warnings="$(/usr/bin/log show --start "$START" --style compact \
   --predicate 'process == "NookBar" AND eventMessage CONTAINS "attempt to set length"' 2>/dev/null |
