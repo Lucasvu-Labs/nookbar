@@ -25,6 +25,12 @@ Generated index of workspace-wide (`FURL`) rules. Read it before changing code i
 | [ADR-FURL-2026-11-08-001](decisions/ADR-FURL-2026-11-08-001-accessibility-reads-in-nookbarscanner.md) | `NookBarKit/Sources/NookBarScanning/**`, `NookBarScanner/**`, `NookBarKit/Sources/NookBarScannerInterface/**`, `NookBarKit/Sources/NookBarPlatform/**`, `NookBarKit/Package.swift`, `NookBar.xcodeproj/**`, `docs/specs/nookbar-v1.md` | Make every Accessibility call into another app in NookBarScanner, through NookBarScanning, which no other target links. The app asks over XPC and waits at most 1 s. The scanner checks its own trust before reading, never prompts, and only reads. One grant to NookBar.app covers it. |
 | [ADR-FURL-2026-11-08-002](decisions/ADR-FURL-2026-11-08-002-zones-hide-with-a-divider-pair-checked-through-appkit.md) | `NookBarKit/Sources/NookBarCore/Zones.swift`, `NookBarKit/Sources/NookBarCore/ZoneLayout.swift`, `NookBarKit/Sources/NookBarCore/ControlCheck.swift`, `NookBarKit/Sources/NookBarCore/MenuBarGeometry.swift`, `NookBarKit/Sources/NookBarUI/ZonesController.swift`, `NookBarKit/Sources/NookBarUI/StatusItemHosting.swift`, `NookBar/NookBarRuntime.swift`, `docs/specs/nookbar-v1.md` | Collapse a zone by growing its divider and an extension that touches it, either way round, to the main display's working length. Never turn NookBar's own items off or on. Make them one after another and read their places only from AppKit's frames; collapse nothing until they are placed and in order. |
 
+## Proposed (not binding)
+
+| ID | Scope | Rule |
+| --- | --- | --- |
+| [ADR-FURL-2026-11-08-003](decisions/ADR-FURL-2026-11-08-003-moves-by-tagged-drags-and-layouts-from-full-readings.md) | `NookBarKit/Sources/NookBarPlatform/EventDragger.swift`, `NookBarKit/Sources/NookBarPlatform/DragGuard.swift`, `NookBarKit/Sources/NookBarCore/ItemDrag.swift`, `NookBarKit/Sources/NookBarCore/DragSafety.swift`, `NookBarKit/Sources/NookBarCore/Profiles.swift`, `NookBarKit/Sources/NookBarCore/ScanSchedule.swift`, `NookBarKit/Sources/NookBarUI/LayoutController.swift`, `NookBarKit/Sources/NookBarStorage/ProfilesFile.swift`, `NookBar/NookBarRuntime.swift`, `scripts/smoke.sh`, `scripts/measure.sh`, `docs/specs/nookbar-v1.md` | Post synthetic events only from EventDragger: tagged left mouse ⌘-drags, only with Accessibility and CGPreflightPostEventAccess, never from tests, and from Debug builds only with -NookBarDrags post. Save layouts only from readings with every zone shown, into profiles.json's active profile. |
+
 ## Not in force
 
 | ID | Status | Rule |

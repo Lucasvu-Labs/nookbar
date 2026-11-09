@@ -135,7 +135,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the user removes NookBar in System Settings while it runs, When the next AX call fails, Then the pane shows Not allowed and moving items stops.
   - (neg) Given a stale true from AXIsProcessTrusted, When an AX call returns apiDisabled, Then NookBar does not keep the stale true.
   - Draft: missing (draft refreshed on didBecomeActive only).
-- **PERM-04** [MUST] NookBar works before any grant: hiding and showing by dividers, the status menu and Settings run without Accessibility or Screen Recording, and each feature that needs a permission says what it lacks. Each part arrives with its feature: the Permissions pane's purposes with slice 2, the dividers with slice 4, the arrangement's drags with slice 5.
+- **PERM-04** [MUST] NookBar works before any grant: hiding and showing by dividers, the status menu and Settings run without Accessibility or Screen Recording, and each feature that needs a permission says what it lacks. Each part arrives with its feature: the Permissions pane's purposes with slice 2, the dividers with slice 4, the arrangement's drags with slice 5, where an edit without Accessibility posts nothing and the arrangement says so with Allow….
   - Given no permission, When the user opens the hidden zone, Then the divider expands and the Settings Permissions pane lists what moving, clicking and pictures would add.
   - (neg) Given no Accessibility, When the user drags an item in the arrangement, Then no synthetic event is posted and the pane offers Allow….
   - Draft: implemented (draft spec section 7: hiding runs with no permission).
@@ -159,7 +159,7 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given Open System Settings is pressed for Screen Recording, When System Settings opens, Then it shows Privacy & Security, ideally the Screen & System Audio Recording pane.
   - (neg) Given an anchor that no longer exists, When pressed, Then the text path 'System Settings > Privacy & Security > ...' is shown, not nothing.
   - Draft: implemented (anchors Privacy_Accessibility, Privacy_ScreenCapture, Privacy_LocationServices, Privacy_Bluetooth).
-- **PERM-10** [SHOULD] WHEN hiding or moving is on and Accessibility is missing, the status item's menu shows Allow Accessibility…, which opens Settings at the Permissions pane. It arrives with slice 5, which moves items.
+- **PERM-10** [SHOULD] WHEN hiding or moving is on and Accessibility is missing, the status item's menu shows Allow Accessibility…, which opens Settings at the Permissions pane. Slice 5 builds it: hiding is always on, and the menu is made each time it opens.
   - Given Accessibility is missing, When the user opens the status menu, Then the first item is Allow Accessibility….
   - (neg) Given Accessibility is granted, When the menu opens, Then the item is absent.
   - Draft: missing.
@@ -273,11 +273,11 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
 
 Three zones, read right to left from NookBar's icon: Visible, Hidden and Always hidden. A divider status item hides the items on its left by growing (HIDE-31 caps it); NookBar moves other apps' items with tagged ⌘-drags, which need Accessibility; every launch, quit, SIGTERM and crash ends with every item shown.
 
-- **HIDE-01** [MUST] NookBar keeps every movable status item of other apps in one of three zones (Visible, Hidden, Always hidden), read right to left from NookBar's icon, and WHEN the user changes the arrangement in Settings, NookBar moves items with the fewest Command-drags, as HIDE-32 plans them, until the menu bar matches.
+- **HIDE-01** [MUST] NookBar keeps every movable status item of other apps in one of three zones (Visible, Hidden, Always hidden), read right to left from NookBar's icon, and WHEN the user changes the arrangement in Settings, NookBar moves items with the fewest Command-drags, as HIDE-32 plans them, until the menu bar matches. Slice 5 (SPEC-FURL-2026-11-08-003): Settings › Menu Bar's arrangement lists the last full reading's items by zone (a full reading is taken with every zone shown, complete, with no item known only by its place, NookBar's items in order and the main display's menu bar on screen); 0.5 s after the last change NookBar shows every zone, takes a full reading, applies the changes to it in order, drags with tagged ⌘-drags (quick, then a second pass held 300 ms), and saves the last reading when it matches; otherwise it reports the arrangement not reached and saves nothing.
   - Given Accessibility is granted, item A is Visible and Hidden is empty, When the user drops A in Hidden, Then the planner returns exactly one move for A, dropped right of the always-hidden divider, and the next scan matches within two passes
   - Given the target order equals the current order, When the user applies it, Then zero events are posted
   - (neg) Given Accessibility is not granted, When the user edits the arrangement, Then no event is posted, the saved arrangement is unchanged and a notice names Accessibility
-  - Draft: implemented in draft (Settings drag UI unread). Check: owner, smoke, unit. Gate: G1, G2.
+  - Draft: implemented in draft (Settings drag UI unread). Check: unit (`LayoutControllerTests`, `ItemDragTests`, `ArrangementPlannerTests`), owner (slice 5's T10). Gate: G1, G2.
 - **HIDE-02** [MUST] WHEN the user clicks NookBar's icon, NookBar toggles the Hidden zone; WHEN the user Option-clicks it, NookBar toggles the Always hidden zone; WHEN the user right-clicks or Control-clicks it, NookBar opens its menu. None of it needs a permission. Settings › Menu Bar's Show Hidden Items and Hide Items do what a click does, so that the zones are reachable while macOS hides the icon for lack of room (slice 4).
   - Given every zone collapsed and no permission granted (fakes), When the icon gets a left mouse-up without modifiers, Then Hidden shows: its divider takes its shown length and its extension goes back to 0 pt, and Always hidden stays collapsed
   - Given Hidden shown, When Option-click, Then Always hidden shows too; Given every zone collapsed, When Option-click, Then both show, since Always hidden sits behind Hidden; When a plain click follows, Then both collapse
@@ -306,12 +306,12 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given the same state, When a rule reveals an item, Then it takes the same route
   - (neg) Given items fit, When the icon is clicked, Then the in-bar zone opens
   - Draft: partial (only the click path chooses the bar). Check: unit. Gate: G1.
-- **HIDE-07** [MUST] WHEN a new status item appears, NookBar places it in the zone the user chose for new items (default Hidden) and records it.
-  - Given newItemZone is Hidden and a new item appears at the far left, When the next scan runs with Accessibility, Then one move puts it right of the always-hidden divider
+- **HIDE-07** [MUST] WHEN a new status item appears, NookBar places it in the zone the user chose for new items (default Hidden) and records it. Slice 5: macOS puts a new item at the far left, inside a collapsed Always hidden zone, where Accessibility does not list it (finding 23), so NookBar finds it in the next full reading (HIDE-01): at launch, when the user shows every zone, or while it arranges. It tries each item once a session; without Accessibility it records the item where it sits and in the profile's unplaced list, and the first full reading once it may drag places it.
+  - Given newItemZone is Hidden and a new item appears at the far left, When the next full reading comes with Accessibility, Then one move puts it right of the always-hidden divider
   - Given newItemZone is Visible, Then it goes right of NookBar's icon
   - (neg) Given Accessibility is not granted, When a new item appears, Then no move is attempted and the item is recorded as unplaced
   - (neg) Given a move was already attempted for that item this session, Then it is not retried
-  - Draft: implemented. Check: smoke, unit. Gate: G1, G2.
+  - Draft: implemented. Check: unit (`LayoutControllerTests`, `ArrangementRecordingTests`). Gate: G1, G2.
 - **HIDE-08** [SHOULD] WHERE the setting is on and a display has a notch, NookBar moves Visible items whose frames overlap the notch (the gap between the display's auxiliary top areas) into Hidden.
   - Given the built-in display measured on this Mac (x 2560 to 4072, safeAreaInsets.top 32, auxiliary top areas 663.5 pt wide each, so the notch spans x 3223.5 to 3408.5), When a Visible item's frame overlaps that span, Then it is moved to Hidden
   - Given Always hidden items under the notch, Then they are left alone
@@ -350,7 +350,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given zones collapsed, When SIGTERM, SIGHUP or SIGINT arrives, Then within 2 s the process ends, the log says it removed NookBar's 5 status items, and session.lock is gone
   - (neg) Given a copy that collapsed and quit normally, When the next copy starts, Then its first reading lists exactly NookBar's 5 items, none left over
   - Draft: implemented for SIGTERM (skeleton has TerminationSignal). Check: smoke, unit (`TerminationSignalTests`). Gate: G5.
-- **HIDE-34** [MUST] WHEN NookBar quits while it holds a concealer assertion or a Command-drag, it invalidates the assertion and posts the mouse-up before it removes its items (split from HIDE-16 in slice 4; the drags come with slice 5, the concealer with slice 14).
+- **HIDE-34** [MUST] WHEN NookBar quits while it holds a concealer assertion or a Command-drag, it invalidates the assertion and posts the mouse-up before it removes its items (split from HIDE-16 in slice 4; slice 5 releases a held drag before the items go, the concealer comes with slice 14).
   - Given the concealer holds an assertion, When quit runs, Then the assertion is invalidated before exit
   - (neg) Given a held Command-drag, When quit runs, Then a mouse-up is posted first, once
   - Draft: implemented for the drag. Check: smoke, unit.
@@ -367,13 +367,13 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given an app that lists two unnamed items, Then both get temporary keys
   - (neg) Given an item known only by position, When a layout, profile, rule or shortcut would save it, Then the temporary key is refused
   - Draft: implemented, partly untested. Slice 1 split the reading off into HIDE-33 (2026-11-06). Check: unit. Gate: G3.
-- **HIDE-19** [MUST] NookBar saves a layout only when every item that is not a system item has a stable identity and the layout is settled: the set of items, system items included, has not changed for 25 s, since macOS 27.2 kept laying the bar out for about 21 s (finding 12). Otherwise it keeps the saved layout and says why. The decision is NookBarCore's (slice 1); slice 3 makes it on every scan and says why, in Settings › Menu Bar and the log, and the first saving comes with slice 5, which has an arrangement to save (owner, 2026-11-07). From slice 4 it also holds for a reading that began or ended while a zone was collapsed or changing (`zonesCollapsed`: a collapsed zone's items are out of it), while NookBar's icon or a divider is missing from it, and while the layout is unsettled after an unclean session (`recordingPaused`).
+- **HIDE-19** [MUST] NookBar saves a layout only when every item that is not a system item has a stable identity and the layout is settled: the set of items, system items included, has not changed for 25 s, since macOS 27.2 kept laying the bar out for about 21 s (finding 12). Otherwise it keeps the saved layout and says why. The decision is NookBarCore's (slice 1); slice 3 makes it on every scan and says why, in Settings › Menu Bar and the log, and the first saving comes with slice 5, which has an arrangement to save (owner, 2026-11-07). From slice 4 it also holds for a reading that began or ended while a zone was collapsed or changing (`zonesCollapsed`: a collapsed zone's items are out of it), while NookBar's icon or a divider is missing from it, and while the layout is unsettled after an unclean session (`recordingPaused`). Slice 5 saves: a reading the decision records updates the active profile in `profiles.json`, its keys taking their zone and order while keys it lacks stay at the end of their zones, and the first one makes the profile `Everyday` (PROF-01); the settle clock counts only readings taken with every zone shown (finding 23); the user's Apply and Keep This Layout save their full reading without the 25 s.
   - (neg) Given a system item appeared 24 s ago, When a scan completes, Then nothing is saved until 25 s have passed
   - Given one item known only by position, When a scan completes, Then the active profile is not updated and new items are not moved
   - Given all items are named and not unsettled, Then the arrangement is saved
   - (neg) Given recordingPaused is true, Then nothing is saved even when names are stable
   - (neg) Given a full-screen video that takes the main display's Menubar window off screen, When a scan runs, Then nothing is saved and no item counts as moved, added or removed
-  - Draft: implemented. Check: unit. Gate: G3.
+  - Draft: implemented. Check: unit (`LayoutSaveGateTests`, `ScanScheduleTests`, `ProfileTests`, `LayoutControllerTests`), smoke. Gate: G3.
 - **HIDE-20** [SHOULD] WHERE the macOS 27 concealer is available and accepted by the system, NookBar conceals Hidden and Always hidden items by bundle identifier through it instead of lengthening dividers.
   - Given macOS 27 and a successful probe, When zones are collapsed, Then one assertion holds the allow-list of everything not hidden
   - Given MenuBarAgent's own items (the clock, Control Center), When the allow-list is built, Then they are named as system items, since S0 found that bundle identifiers do not keep them
@@ -387,27 +387,27 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given a fake port in unit tests, Then Core and UI run without the private framework
   - (neg) Given NookBarUI sources, Then none import the adapter or name a private symbol (UIBoundaryTests)
   - Draft: implemented. Check: measure, unit. Gate: G6.
-- **HIDE-22** [MUST] WHEN NookBar's own moves leave items away from the active profile (a failed drag, Focus Mode, a rule's reveal, Clean Setup), NookBar stops saving layouts, persists that state in settings, and resumes only after the bar matches the profile again or the user presses Restore.
+- **HIDE-22** [MUST] WHEN NookBar's own moves leave items away from the active profile (a failed drag, Focus Mode, a rule's reveal, Clean Setup), NookBar stops saving layouts, persists that state in settings, and resumes only after the bar matches the profile again or the user presses Restore. Slice 5: the flag is written at once after a run that posted a drag ends away from the saved layout; a full reading that matches clears it (recording being paused is no condition), so do a Restore or an Apply that ends matching and Keep This Layout, which saves the bar as it is; with no layout saved, the first full reading clears it.
   - Given a drag fails midway, Then layoutUnsettled is written to settings before the next scan
   - Given NookBar crashes then restarts, Then recordingPaused is true at launch
   - Given the scan matches the profile, Then recording resumes and the flag clears
   - (neg) Given isArranging is true, Then no layout is recorded from scans taken meanwhile
-  - Draft: implemented. Check: unit.
+  - Draft: implemented. Check: unit (`LayoutControllerTests`, `ArrangementSectionTests`), smoke.
 - **HIDE-23** [MUST] WHEN AppKit shows NookBar's items out of order (the always-hidden pair, then the hidden pair, then the icon), a pair whose divider and extension do not touch, or the icon, a divider or an extension turned off or not placed, NookBar stops hiding, shows every zone, refuses to collapse until a check finds them right again, and says so in Settings › Menu Bar and the log. It checks before each collapse and whenever one of its items' windows moves or is covered. WHEN macOS hides the icon for lack of room, the order right, the zones keep their state and Settings › Menu Bar says so, with Show Hidden Items (owner, 2026-11-08).
   - Given the always-hidden divider is right of the hidden divider (user dragged it), When the user clicks to collapse, Then both dividers stay at shown length and the notice says they are out of order
   - Given the icon turned off (isVisible false), Then every zone shows; Given an extension the user turned off in System Settings, Then every zone shows and NookBar leaves it off
   - (neg) Given the order is right, Then collapsing proceeds; Given the icon is not drawn but the order is right, Then the zones keep their state
   - Draft: implemented. Check: unit (`ControlCheckTests`, `ZonesControllerTests`).
-- **HIDE-24** [MUST] WHEN a drag would start while Zoom is on, Mission Control or Spotlight covers the screen, or the Space is changing, NookBar refuses the drag with a reason.
+- **HIDE-24** [MUST] WHEN a drag would start while Zoom is on, Mission Control or Spotlight covers the screen, or the Space is changing, NookBar refuses the drag with a reason. Slice 5 fixed the numbers: Zoom (`UAZoomEnabled`); the main display's Menubar window off screen; a Dock window above level 20 (`kCGDockWindowLevel`) covering at least 90 % of a display, since the Dock keeps a display-wide window at level 20 at idle (finding 24); a Spotlight window with area; a Space change less than 1 s ago; and it waits up to 2 s for an open menu or a mouse in use (the left button down, or the pointer moved in the last 0.3 s).
   - Given UAZoomEnabled() is true, Then the move throws blocked('Zoom is on')
-  - Given a Dock window the size of a display above level 0, Then blocked (Mission Control)
+  - Given a Dock window the size of a display above level 20, Then blocked (Mission Control); the Dock's own display-wide window at level 20 is not
   - (neg) Given none, Then the drag proceeds
-  - Draft: implemented (heuristic). Check: smoke.
-- **HIDE-25** [MUST] WHEN a Space change, an error, or quit interrupts a drag, NookBar posts the mouse-up at the start point, restores the pointer, and reports the move failed.
+  - Draft: implemented (heuristic). Check: unit (`DragSafetyTests`, `DragGuardTests`, `LayoutControllerTests`); owner, since Mission Control and Spotlight were not opened to measure them.
+- **HIDE-25** [MUST] WHEN a Space change, an error, or quit interrupts a drag, NookBar posts the mouse-up at the start point, restores the pointer, and reports the move failed. Slice 5: it drags back to the start first, releases there with ⌘, once.
   - Given a Space switch at step 7 of 20, Then mouse-up is posted at the start and the pointer is restored
   - Given quit during a drag, Then releaseDrag posts the mouse-up once
   - (neg) Given no drag is held, Then releaseDrag posts nothing
-  - Draft: implemented. Check: smoke.
+  - Draft: implemented. Check: unit (`EventDraggerTests`, `LayoutControllerTests`).
 - **HIDE-26** [SHOULD] WHERE the user picks an icon style in Settings › Menu Bar (NookBar's logo, the default, or chevron, ellipsis, lines, sparkles, circle), NookBar draws it (`chevron.left`, `ellipsis`, `line.3.horizontal`, `sparkles`, `circle.grid.2x1.fill`), rotating only the chevron (owner, 2026-11-08: the logo stays the default as a sixth style).
   - Given style ellipsis, Then the symbol is ellipsis and expanding does not rotate it
   - Given chevron and expanded, Then it is rotated by pi
@@ -425,11 +425,11 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given Reduce Motion on, Then no animation is added
   - (neg) Given a non-chevron style, Then no rotation
   - Draft: implemented. Check: unit (`StatusItemControllerTests`).
-- **HIDE-29** [MUST] NookBar tags every synthetic event it posts with one fixed 64-bit value in kCGEventSourceUserData (proposed 0x4E4F4F4B, ASCII NOOK), defined once in NookBarCore, and ignores events that carry it.
+- **HIDE-29** [MUST] NookBar tags every synthetic event it posts with one fixed 64-bit value in kCGEventSourceUserData (proposed 0x4E4F4F4B, ASCII NOOK), defined once in NookBarCore, and ignores events that carry it. Slice 5: only `EventDragger` creates and posts events, left mouse events only, with Accessibility (ADR-FURL-2026-11-08-003); NookBar's icon ignores a tagged click; Debug and measure builds record drags and post nothing unless started with `-NookBarDrags post`, which only the owner passes while watching, and `make smoke` and `make measure` pass `-NookBarDrags record`.
   - Given a posted drag event, Then its eventSourceUserData equals the tag
   - Given a monitor receives an event with the tag, Then it is dropped
   - (neg) Given an untagged event, Then it is processed normally
-  - Draft: implemented with the old product's value. Check: smoke.
+  - Draft: implemented with the old product's value. Check: unit (`EventDraggerTests`, `SyntheticEventTests`, `StatusItemControllerTests`, `ScanBoundaryTests`), smoke.
 - **HIDE-30** [MUST] WHILE Accessibility is not granted, NookBar still shows and hides its zones through dividers, but does not scan names, post events, move items or save layouts, and shows a notice with a button to the Privacy settings; WHEN it is granted, NookBar rescans within 1.5 s. It sees the grant by reading its check every second while a NookBar window on screen shows Accessibility as not allowed (Settings › Menu Bar or Permissions, the welcome window's permissions step), and otherwise when it next becomes active; it listens for no undocumented notification (owner, 2026-11-07).
   - Given no Accessibility, When the icon is clicked, Then the zone toggles
   - Given no Accessibility, When Focus Mode is toggled, Then it is refused with the notice
@@ -756,7 +756,7 @@ A profile is a named arrangement of item identities across the three zones, neve
   - (neg) Given no Accessibility or unstable identities, When Clean Setup runs, Then the PROF-09 notice appears and nothing moves.
   - (neg) Given a user drag during Clean Setup, When scanned, Then it is not recorded.
   - Draft: implemented (Profiles.cleanSetup; tests); it replaces any profile with the same name and is then recorded like any profile. Check: snapshot, unit. Gate: G2.
-- **PROF-01** [MUST] NookBar stores up to 50 named profiles, each holding an id, a name of 1 to 64 characters, an SF Symbol from an allow-list, a lock flag, a schema version, and the arrangement as three ordered lists (visible, hidden, alwaysHidden) of ItemKey values, where an ItemKey is HIDE-18's stable key (the bundle of the app that lists the item, with its identifier, description or title as HIDE-18 orders them), and is never a position. WHEN the menu bar is first read with stable identities and no profile exists, NookBar creates the profile "Everyday" from it.
+- **PROF-01** [MUST] NookBar stores up to 50 named profiles, each holding an id, a name of 1 to 64 characters, an SF Symbol from an allow-list, a lock flag, a schema version, and the arrangement as three ordered lists (visible, hidden, alwaysHidden) of ItemKey values, where an ItemKey is HIDE-18's stable key (the bundle of the app that lists the item, with its identifier, description or title as HIDE-18 orders them), and is never a position. WHEN the menu bar is first read with stable identities and no profile exists, NookBar creates the profile "Everyday" from it. Slice 5 creates it from the first reading HIDE-19 records, as the saved layout, with the profile's `id`, `name`, `arrangement` and `unplaced`; slice 8 adds the rest.
   - Given three items with stable keys, When the first scan completes, Then profiles.json holds one profile "Everyday" whose lists contain exactly those keys in left-to-right order.
   - Given a profile saved while Mail was not running, When it is read back, Then Mail's key is still in its zone list (absent items are kept at the end of their zone).
   - (neg) Given one item known only by position, When the first scan completes, Then no profile is written and the Profiles pane explains why.
@@ -979,11 +979,13 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 - `kCGEventSourceUserData`;
 - `UAZoomEnabled`;
 - an app's `kAXErrorAPIDisabled` and `kAXErrorCannotComplete` answers to a trusted scanner (finding 14);
-- key-value observing of `NSWorkspace.runningApplications`, the only launch signal of an app that is a UI element (finding 15).
+- key-value observing of `NSWorkspace.runningApplications`, the only launch signal of an app that is a UI element (finding 15);
+- `CGPreflightPostEventAccess` and tagged mouse events posted at `kCGHIDEventTap`, NookBar's ⌘-drags (HIDE-29, ADR-FURL-2026-11-08-003);
+- `UAZoomEnabled`, the window list's owner process IDs, levels and bounds (the Dock's and Spotlight's windows), and `NSWorkspace.activeSpaceDidChangeNotification` (HIDE-24).
 
 ## 7. Findings that changed the design
 
-These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04, and slice 3 answered two points of finding 6 and added 14 to 17 on 2026-11-07 and 2026-11-08.
+These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04, slice 3 answered two points of finding 6 and added 14 to 17 on 2026-11-07 and 2026-11-08, slice 4 added 18 to 22 and slice 5 added 23 to 25 on 2026-11-08.
 
 1. **AppKit caps a status item's length, and macOS drops long dividers well before that.** AppKit's text in the dyld cache reads "attempt to set length of status bar item to %.2f (maximum is %ld)", and S0 saw "maximum is 10000". The real limit is lower: on macOS 27.2 a divider longer than about 1200 pt on a 2560 pt display is dropped, and the items it pushed come back, while `length` still reads back the value set. The draft's divider of the widest screen plus 500 pt would be dropped. Hence HIDE-31 and gate G1.
 2. **macOS 27.2 draws the bar in the Window Server.** The visible menu bars are Window Server windows named "Menubar" at layer 24: 30 pt on the external display and 33 pt on the notch display. MenuBarAgent's windows are off screen, and no item has a window of its own. Accessibility is therefore the only per-item source. This is why HIDE-18 and BAR-02 were rewritten, and why gates G3 and G7 exist.
@@ -1010,6 +1012,9 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 20. **A display link can stop after one tick.** In 2 of 6 Debug runs the main display's display link ticked once and never again, while nothing else changed on the display, so a collapse's animation never ended. Hence HIDE-27's 30 Hz timer.
 21. **Main-actor code can resume off the main thread.** In the app built with Swift 6.2, main-actor code that awaited an injected nonisolated closure continued on the cooperative pool and crashed in AppKit, which no SwiftPM test reproduced. NookBarUI waits through a `@concurrent` function, after which the caller's actor resumes, and `make smoke` is the check.
 22. **macOS can relaunch NookBar after it is killed.** Once, 16 ms after `kill -9` of a copy with its zones collapsed, MenuBarAgent asked for a launch of NookBar, and Launch Services started the NookBar.app it prefers, here an old Debug build, with no argument; two more trials did not. A relaunched copy finds `session.lock` and keeps every zone shown (HIDE-17). `make smoke` quits such a copy before it opens the next one.
+23. **Accessibility lists only the items in view.** With both zones collapsed, a Debug copy's reading listed 12 of the 15 items its launch reading had, 2 of NookBar's 5: the items of a collapsed zone, and a new item macOS puts at the far left inside it, are not in a reading. Hence HIDE-07's full readings, HIDE-19's settle clock that counts only readings with every zone shown, and slice 5's scan when the user shows every zone.
+24. **The Dock keeps a display-wide window at level 20 at idle.** On macOS 27.2 the window list shows the Dock's window at `kCGDockWindowLevel` spanning the 2560 × 1440 display, so the draft's Mission Control check, a Dock window the size of a display above level 0, is always true. Hence HIDE-24's level above 20; Mission Control itself was not opened to measure it.
+25. **Accessibility frames NookBar's items as their buttons.** In smoke, the 1 pt dividers and 0 pt extensions read 3 and 2 pt wide (11 pt for a divider with its line), up to 7 pt right of their windows, which AppKit gives as the length plus 16 pt. Hence slice 5's drops on NookBar's own items use AppKit's frames.
 
 ## 8. Decisions
 
@@ -1052,6 +1057,14 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 - **The icon.** NookBar's logo stays the default style, with five symbol styles beside it (HIDE-26).
 - **Collapsing at launch.** NookBar collapses back as the user left the zones once AppKit shows its items placed and in order and the launch scan has ended, with or without Accessibility (HIDE-17).
 - **An icon without room.** When macOS hides the icon for lack of room, the zones keep their state and Settings › Menu Bar says so, with Show Hidden Items and Hide Items (HIDE-23).
+
+### Owner, 2026-11-08 (slice 5)
+
+The owner asked for every slice without questions ("e cứ triển khai hết toàn bộ slice để app chạy được ko cần hỏi", "làm hết đi em"), so slice 5 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-08-003 for the owner to answer:
+- **The saved layout** is the profile `Everyday` in `profiles.json`, saved only from full readings, the user's Apply and Keep This Layout (ADR-FURL-2026-11-08-003, proposed).
+- **New items** go to `menuBar.newItemZone` in `settings.json`, Hidden by default, and wait for the next full reading when macOS puts them in a collapsed zone.
+- **Drags** come only from one adapter, tagged, with Accessibility, quick and then held; no test or script posts one, and the owner watches the first real ones.
+- **HIDE-22** gains Keep This Layout beside Restore.
 
 ### From the research
 
@@ -1115,7 +1128,7 @@ The owner may change any of these. Each slice spec restates the ones it relies o
 The adversarial check left these to the slice that builds each requirement:
 - **Bundled requirements to split:** HIDE-01, HIDE-03, HIDE-16, HIDE-18, HIDE-30, BAR-03, BAR-13, SEARCH-03, SEARCH-05, SEARCH-07, SEARCH-10, RULE-10 to RULE-12, RULE-17, PROF-04, PROF-06, STYLE-07, STYLE-10, AUTO-01, AUTO-04 and AUTO-06.
 - **Open values to fix as numbers:**
-  - HIDE-24's Mission Control and Spotlight heuristics;
+  - HIDE-24's Mission Control and Spotlight heuristics (done in slice 5);
   - the frame rates of HIDE-27 and BAR-12;
   - STYLE-02's material mapping and STYLE-04's shadow;
   - RULE-17's log limit and PROF-04's key limits;
@@ -1128,6 +1141,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 2 (2026-11-07).** PERM-02's states for Accessibility and Screen Recording (revoked added, restricted with Location); PERM-03, PERM-04, PERM-05, PERM-07, PERM-08 and PERM-10 marked with the slice of each part; SCAN-06's slice 2 state; ONB-01's return at its step; ONB-04's measure builds; SETT-04 keeping the welcome and the permission history.
 - **Done in slice 3 (2026-11-08).** SCAN-02's outcomes and deadline per read, SCAN-04's outcomes and apps, SCAN-06's state from one grant, SCAN-07's identifier, SCAN-08's observing and settle scan, PERM-03's recheck, HIDE-19's decision without saving, HIDE-30's reads while a window shows the notice, HIDE-33's icon identifier with BAR-16's, PERF-06's report, DIAG-01's slice 3 lines; finding 6 answered for NSWorkspace launch notifications and the scanner's grant.
 - **Done in slice 4 (2026-11-08).** Split: HIDE-16 (HIDE-34). Fixed: HIDE-27's frame rate (the display's refresh, 60 to 120 frames per second, with a 30 Hz timer when the display link is quiet). Replaced with checks a command runs: HIDE-02's and HIDE-17's examples. Written first: HIDE-16's and HIDE-17's checks (`TerminationSignalTests`, `ZonesControllerTests`, `make smoke`).
+- **Done in slice 5 (2026-11-08).** Fixed: HIDE-24's numbers (a Dock window above level 20 over 90 % of a display, a Spotlight window, 1 s after a Space change, 2 s of waiting for a menu or the mouse). Written first: HIDE-25's and HIDE-34's drag checks (`EventDraggerTests`). Sharpened: HIDE-07 and HIDE-19 for full readings, HIDE-22 with Keep This Layout, PERM-10 built, PROF-01's Everyday made by slice 5.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display.
 
 ## 10. Slices
@@ -1147,7 +1161,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
    - dividers, clicks and the icon (HIDE-32's zones on dividers, HIDE-02, HIDE-10, HIDE-12, HIDE-26 to HIDE-28, HIDE-31, PERM-04's dividers);
    - auto-collapse (HIDE-04);
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23; HIDE-34 waits for the drags of slice 5 and the concealer of slice 14).
-5. **Moving items and saving layouts** (HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, PERM-04's drags, PERM-10).
+5. **Moving items and saving layouts** (SPEC-FURL-2026-11-08-003): HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, HIDE-34's drags, PERM-04's drags, PERM-10, and PROF-01's first profile.
 6. **Secondary bar and click delegation** (BAR-01 to BAR-07, BAR-10 to BAR-17, HIDE-05, HIDE-06).
 7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
