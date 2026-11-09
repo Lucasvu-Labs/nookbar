@@ -4,6 +4,8 @@
 # concealer's assertion while the owner watches, PROBE=G8-press waits 30 s for the owner to press ⌃⌥⇧⌘K once, and
 # PROBE=G10 measures how the menu bar lays out NookBar's collapsed pairs in the app in front, then in each app the owner
 # brings to the front within 45 s (SPEC-FURL-2026-11-09-002).
+# In every mode it first takes the run lock (scripts/run-lock.sh), and stops with exit 2, naming the holder, while
+# smoke, snapshots, measure or probes runs from any checkout.
 # It measures only when no other NookBar runs, Bartender is not running, the Debug build has Accessibility and Screen
 # Recording, and the main display's menu bar is on screen with another app's item on it (a full-screen video hides it),
 # naming every condition that is missing. It opens the Debug build through Launch Services, so that macOS checks
@@ -25,6 +27,9 @@ SELECTION="${PROBE:-}"
   echo "probes: cannot measure: there is no Debug build at $BUNDLE (make build)" >&2
   exit 2
 }
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock probes
 mkdir -p "$OUT"
 
 # Opens the Debug build through Launch Services and waits for it to quit; its output goes to files in build/probes.

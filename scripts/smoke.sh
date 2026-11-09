@@ -43,8 +43,9 @@
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
 # real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
 # its real defaults, which must not change. It opens nothing while another NookBar runs, because that copy would take
-# the handover. NOOKBAR_SMOKE_CANARY=public makes the first copy log its canary in public, as a
-# mistake would, to see the redaction check fail.
+# the handover. It first takes the run lock (scripts/run-lock.sh), and stops with exit 2, naming the holder, while
+# smoke, snapshots, measure or probes runs from any checkout. NOOKBAR_SMOKE_CANARY=public makes the first copy log
+# its canary in public, as a mistake would, to see the redaction check fail.
 #   make smoke
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -64,6 +65,9 @@ ok() { echo "smoke: ok: $*"; }
   echo "smoke: no Debug build at $BUNDLE; run make build" >&2
   exit 2
 }
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock smoke
 others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
 [[ -z "$others" ]] || fail "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
 

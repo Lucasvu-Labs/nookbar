@@ -11,7 +11,9 @@
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
 # window itself, which leaves out Liquid Glass. Each language shows the windows near the bottom-left corner of the
 # screen for about twenty seconds, then that copy quits. It adds no status item, runs next to another NookBar and
-# writes none of NookBar's defaults, which this script checks afterwards.
+# writes none of NookBar's defaults, which this script checks afterwards. It first takes the run lock
+# (scripts/run-lock.sh), and stops with exit 2, naming the holder, while smoke, snapshots, measure or probes runs from
+# any checkout.
 #   make snapshots
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -36,6 +38,9 @@ done
   echo "snapshots: no Debug build at $EXECUTABLE; run make build" >&2
   exit 2
 }
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock snapshots
 
 defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum | cut -d ' ' -f 1; }
 before="$(defaults_hash)"
