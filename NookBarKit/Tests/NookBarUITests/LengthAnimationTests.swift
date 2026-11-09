@@ -15,7 +15,10 @@ struct LengthAnimationTests {
         let animation = LengthAnimation(ticker: ticker, reduceMotion: { false })
         var completions = 0
         animation.run([(item: item, length: 1080)]) { completions += 1 }
-        #expect(item.lengths.isEmpty)
+        // The first step is written at once, so the first length of a change waits for no display frame (R7 of
+        // slice 7).
+        #expect(item.lengths.count == 1)
+        #expect(item.lengths.allSatisfy { $0 > 1 && $0 < 1080 })
         var frame = 0
         while ticker.isRunning && frame < 100 {
             ticker.tick(100 + Double(frame) / 60)
@@ -67,6 +70,32 @@ struct LengthAnimationTests {
         #expect(item.lengths == [1080])
         #expect(completions == 1)
         #expect(ticker.starts == 0)
+    }
+
+    @Test("the first step is written at once and every write is announced: a shortcut's latency ends there (R7)")
+    func frames() {
+        let bar = FakeMenuBar()
+        let item = bar.make(.hiddenDivider, length: 1)
+        let ticker = FakeTicker()
+        let animation = LengthAnimation(ticker: ticker, reduceMotion: { false })
+        var frames = 0
+        animation.onFrame = { frames += 1 }
+        animation.run([(item: item, length: 1080)]) {}
+        #expect(frames == 1)
+        #expect(item.lengths == [1 + 1079 * SpringCurve.dividers.progress(at: 1.0 / 60)])
+        // The first display frame takes the place of the step already written: it writes and announces nothing.
+        ticker.tick(100)
+        #expect(frames == 1)
+        #expect(item.lengths.count == 1)
+        ticker.tick(100 + 1.0 / 60)
+        #expect(frames == 2)
+        let second = 1 + 1079 * SpringCurve.dividers.progress(at: 2.0 / 60)
+        #expect(abs((item.lengths.last ?? 0) - second) < 1e-6)
+        let instant = LengthAnimation(ticker: FakeTicker(), reduceMotion: { true })
+        var instantFrames = 0
+        instant.onFrame = { instantFrames += 1 }
+        instant.run([(item: item, length: 1)]) {}
+        #expect(instantFrames == 1)
     }
 }
 

@@ -14,6 +14,8 @@ public enum NookBarLog {
     public static let layout = Logger(subsystem: subsystem, category: "layout")
     /// The secondary bar: opened and closed, delegated clicks and their results, NookBar's own items (slice 6).
     public static let bar = Logger(subsystem: subsystem, category: "bar")
+    /// The global shortcuts, their presses and latency, Quick Search and the pointer's reveals (slice 7).
+    public static let shortcuts = Logger(subsystem: subsystem, category: "shortcuts")
     /// Intervals `make measure` reads back with `log show --signpost`, such as the launch.
     public static let signposter = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
 

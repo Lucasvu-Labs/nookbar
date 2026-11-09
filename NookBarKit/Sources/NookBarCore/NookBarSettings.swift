@@ -38,13 +38,25 @@ public struct MenuBarSettings: Equatable, Sendable {
     public var zonesAtQuit: ZoneVisibility
     /// The zone a new item goes to (HIDE-07): first in Hidden by default.
     public var newItemZone: Zone
+    /// Hidden shows when the pointer rests, clicks or scrolls up in the empty stretch of a collapsed pair (HIDE-03, R10
+    /// of slice 7); all off by default.
+    public var revealOnHover: Bool
+    public var revealOnClick: Bool
+    public var revealOnScroll: Bool
+    /// The hover delay in milliseconds, within `PointerReveal.delays`.
+    public var hoverDelay: Int
+    /// NookBar's icon is hidden (HIDE-11, R11 of slice 7) while Show or Hide NookBar's Icon has a working
+    /// shortcut.
+    public var iconHidden: Bool
     /// The fields this build does not know, written back as they were.
     public var otherFields: [String: JSONValue]
 
     public init(
         iconStyle: IconStyle = .default, dividerLines: Bool = true, autoCollapse: Bool = true,
         autoCollapseDelay: Int = AutoCollapse.defaultDelay, zonesAtQuit: ZoneVisibility = .allShown,
-        newItemZone: Zone = .hidden, otherFields: [String: JSONValue] = [:]
+        newItemZone: Zone = .hidden, revealOnHover: Bool = false, revealOnClick: Bool = false,
+        revealOnScroll: Bool = false, hoverDelay: Int = PointerReveal.defaultDelay, iconHidden: Bool = false,
+        otherFields: [String: JSONValue] = [:]
     ) {
         self.iconStyle = iconStyle
         self.dividerLines = dividerLines
@@ -52,6 +64,11 @@ public struct MenuBarSettings: Equatable, Sendable {
         self.autoCollapseDelay = autoCollapseDelay
         self.zonesAtQuit = zonesAtQuit
         self.newItemZone = newItemZone
+        self.revealOnHover = revealOnHover
+        self.revealOnClick = revealOnClick
+        self.revealOnScroll = revealOnScroll
+        self.hoverDelay = PointerReveal.clamped(hoverDelay)
+        self.iconHidden = iconHidden
         self.otherFields = otherFields
     }
 }
@@ -84,6 +101,8 @@ public struct NookBarSettings: Equatable, Sendable {
     public var menuBar: MenuBarSettings
     /// The secondary bar's settings (slice 6).
     public var secondaryBar: SecondaryBarSettings
+    /// The global shortcuts (slice 7, SEARCH-05, SEARCH-06).
+    public var shortcuts: ShortcutBindings
     /// Set after an unclean session, so that no layout is recorded until slice 5 sees the bar match (HIDE-17, HIDE-22).
     /// Reset All Settings keeps it.
     public var layoutUnsettled: Bool
@@ -94,14 +113,15 @@ public struct NookBarSettings: Equatable, Sendable {
     public init(
         settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
         permissions: PermissionHistory = PermissionHistory(), menuBar: MenuBarSettings = MenuBarSettings(),
-        secondaryBar: SecondaryBarSettings = SecondaryBarSettings(), layoutUnsettled: Bool = false,
-        otherFields: [String: JSONValue] = [:]
+        secondaryBar: SecondaryBarSettings = SecondaryBarSettings(), shortcuts: ShortcutBindings = .defaults,
+        layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
     ) {
         self.settingsWindow = settingsWindow
         self.welcome = welcome
         self.permissions = permissions
         self.menuBar = menuBar
         self.secondaryBar = secondaryBar
+        self.shortcuts = shortcuts
         self.layoutUnsettled = layoutUnsettled
         self.otherFields = otherFields
     }
@@ -135,7 +155,8 @@ extension SettingsWindowState: Codable {
 
 extension MenuBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit, newItemZone
+        case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit, newItemZone, revealOnHover,
+            revealOnClick, revealOnScroll, hoverDelay, iconHidden
     }
 
     /// A missing or unreadable value reads as its default, and the delay is kept within `AutoCollapse.delays`, so a
@@ -148,6 +169,10 @@ extension MenuBarSettings: Codable {
         let delay = try? container.decodeIfPresent(Int.self, forKey: .autoCollapseDelay)
         let zones = try? container.decodeIfPresent(ZoneVisibility.self, forKey: .zonesAtQuit)
         let newItemZone = try? container.decodeIfPresent(Zone.self, forKey: .newItemZone)
+        func flag(_ key: CodingKeys) -> Bool {
+            ((try? container.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? false
+        }
+        let hoverDelay = (try? container.decodeIfPresent(Int.self, forKey: .hoverDelay)) ?? nil
         self.init(
             iconStyle: style ?? .default,
             dividerLines: lines ?? true,
@@ -155,10 +180,16 @@ extension MenuBarSettings: Codable {
             autoCollapseDelay: AutoCollapse.clamped(delay ?? AutoCollapse.defaultDelay),
             zonesAtQuit: zones ?? .allShown,
             newItemZone: newItemZone ?? .hidden,
+            revealOnHover: flag(.revealOnHover),
+            revealOnClick: flag(.revealOnClick),
+            revealOnScroll: flag(.revealOnScroll),
+            hoverDelay: hoverDelay ?? PointerReveal.defaultDelay,
+            iconHidden: flag(.iconHidden),
             otherFields: JSONValue.otherFields(
                 in: decoder,
                 besides: [
                     "iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit", "newItemZone",
+                    "revealOnHover", "revealOnClick", "revealOnScroll", "hoverDelay", "iconHidden",
                 ])
         )
     }
@@ -172,6 +203,11 @@ extension MenuBarSettings: Codable {
         try container.encode(autoCollapseDelay, forKey: .autoCollapseDelay)
         try container.encode(zonesAtQuit, forKey: .zonesAtQuit)
         try container.encode(newItemZone, forKey: .newItemZone)
+        try container.encode(revealOnHover, forKey: .revealOnHover)
+        try container.encode(revealOnClick, forKey: .revealOnClick)
+        try container.encode(revealOnScroll, forKey: .revealOnScroll)
+        try container.encode(hoverDelay, forKey: .hoverDelay)
+        try container.encode(iconHidden, forKey: .iconHidden)
     }
 }
 
@@ -197,7 +233,7 @@ extension SecondaryBarSettings: Codable {
 
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow, welcome, permissions, menuBar, secondaryBar, layoutUnsettled
+        case settingsWindow, welcome, permissions, menuBar, secondaryBar, shortcuts, layoutUnsettled
     }
 
     /// A missing or unreadable value reads as its default.
@@ -208,6 +244,7 @@ extension NookBarSettings: Codable {
         let permissions = try? container.decodeIfPresent(PermissionHistory.self, forKey: .permissions)
         let menuBar = try? container.decodeIfPresent(MenuBarSettings.self, forKey: .menuBar)
         let secondaryBar = try? container.decodeIfPresent(SecondaryBarSettings.self, forKey: .secondaryBar)
+        let shortcuts = try? container.decodeIfPresent(ShortcutBindings.self, forKey: .shortcuts)
         let unsettled = try? container.decodeIfPresent(Bool.self, forKey: .layoutUnsettled)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
@@ -215,10 +252,14 @@ extension NookBarSettings: Codable {
             permissions: permissions ?? PermissionHistory(),
             menuBar: menuBar ?? MenuBarSettings(),
             secondaryBar: secondaryBar ?? SecondaryBarSettings(),
+            shortcuts: shortcuts ?? .defaults,
             layoutUnsettled: unsettled ?? false,
             otherFields: JSONValue.otherFields(
                 in: decoder,
-                besides: ["settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "layoutUnsettled"]))
+                besides: [
+                    "settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "shortcuts",
+                    "layoutUnsettled",
+                ]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -229,6 +270,7 @@ extension NookBarSettings: Codable {
         try container.encode(permissions, forKey: .permissions)
         try container.encode(menuBar, forKey: .menuBar)
         try container.encode(secondaryBar, forKey: .secondaryBar)
+        try container.encode(shortcuts, forKey: .shortcuts)
         try container.encode(layoutUnsettled, forKey: .layoutUnsettled)
     }
 }

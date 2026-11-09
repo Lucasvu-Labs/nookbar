@@ -22,6 +22,10 @@ public final class StatusItemController: NSObject {
     /// What a click asks for, unless it opens the menu; the composition root sets it to the zones' click.
     public var onClick: (IconClick.Action) -> Void
     private var chevron: ChevronView?
+    /// The style the user picked, drawn again when the icon shows after it was hidden.
+    private var style: IconStyle
+    /// Whether the icon is hidden (HIDE-11, R11 of slice 7): its item is 0 pt long, with no image and no click.
+    public private(set) var isHidden = false
     /// Whether Hidden shows, so that a chevron drawn later starts at the right angle.
     private var expanded = false
     /// The icon as `ZonesController` reads it.
@@ -43,6 +47,7 @@ public final class StatusItemController: NSObject {
         self.accessibilityMissing = accessibilityMissing
         self.allowAccessibility = allowAccessibility
         self.isTagged = isTagged
+        self.style = style
         host = StatusBarItem(icon: item)
         super.init()
         if let button = item.button {
@@ -93,7 +98,10 @@ public final class StatusItemController: NSObject {
 
     /// What a click asks for, from the event AppKit delivers it with (R2); nil for an event NookBar posted itself, which
     /// it ignores (HIDE-29).
-    static func action(for event: NSEvent?, isTagged: (NSEvent) -> Bool = { _ in false }) -> IconClick.Action? {
+    static func action(for event: NSEvent?, isTagged: (NSEvent) -> Bool = { _ in false }, hidden: Bool = false)
+        -> IconClick.Action?
+    {
+        guard !hidden else { return nil }
         guard let event else { return .toggleHidden }
         if isTagged(event) {
             return nil
@@ -104,7 +112,8 @@ public final class StatusItemController: NSObject {
     }
 
     @objc private func clicked(_ sender: Any?) {
-        guard let action = Self.action(for: NSApplication.shared.currentEvent, isTagged: isTagged) else { return }
+        guard let action = Self.action(for: NSApplication.shared.currentEvent, isTagged: isTagged, hidden: isHidden)
+        else { return }
         guard action == .openMenu else {
             onClick(action)
             return
@@ -150,9 +159,38 @@ public final class StatusItemController: NSObject {
         }
     }
 
+    /// The length the icon's item takes for `hidden`, its button drawn to match (HIDE-11, R11 of slice 7).
+    @discardableResult
+    static func applyHidden(_ hidden: Bool, to button: NSButton, style: IconStyle, logo: NSImage?) -> Double {
+        guard !hidden else {
+            for view in button.subviews where view is ChevronView {
+                view.removeFromSuperview()
+            }
+            button.image = nil
+            button.isEnabled = false
+            return 0
+        }
+        button.isEnabled = true
+        apply(style, to: button, logo: logo)
+        return Double(NSStatusItem.squareLength)
+    }
+
+    /// Hides or shows the icon (HIDE-11, R11 of slice 7). It stays on: NookBar never turns its own items off, so its
+    /// place and the zones' order hold (ADR-FURL-2026-11-08-002).
+    public func setHidden(_ hidden: Bool) {
+        guard hidden != isHidden, let button = item.button else { return }
+        isHidden = hidden
+        item.length = CGFloat(Self.applyHidden(hidden, to: button, style: style, logo: logo))
+        chevron = hidden ? nil : button.subviews.compactMap { $0 as? ChevronView }.first
+        if !hidden {
+            chevron?.turn(expanded: expanded, reduceMotion: true)
+        }
+    }
+
     /// Draws the style the user picked.
     public func setStyle(_ style: IconStyle) {
-        guard let button = item.button else { return }
+        self.style = style
+        guard let button = item.button, !isHidden else { return }
         chevron = Self.apply(style, to: button, logo: logo, expanded: expanded)
     }
 

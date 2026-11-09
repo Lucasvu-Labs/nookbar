@@ -78,9 +78,13 @@ public final class DisplayLinkTicker: NSObject, FrameTicker {
 }
 
 /// Moves items' lengths along the dividers' spring, one step per display frame (HIDE-27, R11): from where each length
-/// is to its target in `SpringCurve.dividerDuration`, then exactly to the target. A second change replaces the first,
-/// starting from the lengths it reached; with Reduce Motion on, the lengths are set in one step.
+/// is to its target in `SpringCurve.dividerDuration`, then exactly to the target. The first step is written at once,
+/// so that a change answers its click or shortcut without waiting for a display frame (R7 of slice 7). A second change
+/// replaces the first, starting from the lengths it reached; with Reduce Motion on, the lengths are set in one step.
 public final class LengthAnimation {
+    /// How far along the spring the step written at once is: one frame at 60 Hz.
+    static let firstStep = 1.0 / 60
+
     private let ticker: any FrameTicker
     private let reduceMotion: () -> Bool
 
@@ -91,6 +95,9 @@ public final class LengthAnimation {
 
     /// Whether a change is under way.
     public private(set) var isRunning = false
+    /// Called on every write of the lengths, the first one in `run`, and once for a change made at once with Reduce
+    /// Motion: where a shortcut's latency ends (SEARCH-08, R7 of slice 7).
+    public var onFrame: (() -> Void)?
 
     private var changes: [(item: any StatusItemHosting, from: Double, to: Double)] = []
     private var start: Double?
@@ -106,6 +113,7 @@ public final class LengthAnimation {
             for change in changes where change.item.length != change.length {
                 change.item.length = change.length
             }
+            onFrame?()
             completion()
             return
         }
@@ -113,16 +121,19 @@ public final class LengthAnimation {
         start = nil
         self.completion = completion
         isRunning = true
+        // A new display link's first frame came 16 to 32 ms after it started on 2026-11-09, or none came until the
+        // 30 Hz timer stepped in, past the 40 ms a shortcut may take (R7 of slice 7).
+        write(at: Self.firstStep)
         ticker.start { [weak self] time in
             self?.frame(at: time)
         }
     }
 
-    /// The first frame marks the start; each later one sets the lengths along the curve, and the frame at or after
-    /// `SpringCurve.dividerDuration` sets them exactly.
+    /// The first frame takes the place of the step `run` wrote, one step after the start; each later one sets the
+    /// lengths along the curve, and the frame at or after `SpringCurve.dividerDuration` sets them exactly.
     private func frame(at time: Double) {
         guard let start else {
-            start = time
+            start = time - Self.firstStep
             return
         }
         let elapsed = time - start
@@ -130,13 +141,20 @@ public final class LengthAnimation {
             for change in changes {
                 change.item.length = change.to
             }
+            onFrame?()
             finish()
             return
         }
+        write(at: elapsed)
+    }
+
+    /// Sets each length `elapsed` seconds along the spring.
+    private func write(at elapsed: Double) {
         let progress = SpringCurve.dividers.progress(at: elapsed)
         for change in changes {
             change.item.length = change.from + (change.to - change.from) * progress
         }
+        onFrame?()
     }
 
     private func finish() {

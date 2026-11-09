@@ -17,6 +17,8 @@ nonisolated struct UIBoundaryTests {
         "AXUIElement", "AXIsProcessTrusted", "CGEvent", "CGWindowList", "SCShareableContent",
         "Process(", "NSAppleScript", "dlopen", "dlsym", "sysctl",
         "NSXPCConnection", "DistributedNotificationCenter", "UserDefaults.standard",
+        // Global shortcuts are Carbon's, in NookBarPlatform's adapter alone (slice 7, INV1).
+        "import Carbon", "RegisterEventHotKey", "InstallEventHandler", "SendEventToEventTarget",
     ]
 
     @Test("NookBarUI calls no system service directly")

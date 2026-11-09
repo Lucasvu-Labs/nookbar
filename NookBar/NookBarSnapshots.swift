@@ -8,8 +8,8 @@
     /// About naming a set-aside data file, Permissions with one permission granted and one turned off, Open at login
     /// on, waiting for approval and failing, the welcome window's four steps, and Menu Bar read, not allowed, stale,
     /// partial, reading and not answering, and Permissions naming NookBarScanner, Menu Bar's Hiding section after an
-    /// unclean session, with its items out of order and with its other notices, and the six icon styles, each as a PNG
-    /// with its text. It
+    /// unclean session, with its items out of order and with its other notices, Settings › Secondary Bar and Widgets,
+    /// the secondary bar's and Quick Search's states, and the six icon styles, each as a PNG with its text. It
     /// writes its menus' items as text and quits. It adds no status item, skips the single-copy check, opens no data
     /// folder, asks macOS for nothing and writes none of NookBar's defaults: its stores are in memory, and the
     /// adapters behind About, Permissions and Open at login do nothing.
@@ -162,6 +162,12 @@
                 write(
                     await Snapshots.secondaryBar(
                         content, appIcon: SecondaryBarSample.icon(_:), maximumWidth: width, appearance: .aqua),
+                    as: name)
+            }
+            // Slice 7: Quick Search's states (R2, R4).
+            for (name, content) in QuickSearchSample.pictures {
+                write(
+                    await Snapshots.quickSearch(content, appIcon: SecondaryBarSample.icon(_:), appearance: .aqua),
                     as: name)
             }
             write(
@@ -410,6 +416,32 @@
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
             secondaryBar: bar, ownItems: ownItems)
+    }
+
+    /// Quick Search's states in the pictures (R2.d, R4.a, R4.d).
+    @MainActor
+    private enum QuickSearchSample {
+        static let rows = [
+            QuickSearchContent.Row(
+                key: MenuBarSample.key("com.example.tools"), name: "Example Tools", appName: "Example Tools",
+                zone: .alwaysHidden),
+            QuickSearchContent.Row(
+                key: MenuBarSample.key("com.example.weather"), name: "Example Weather", appName: "Example Weather",
+                zone: .hidden, shortcut: "⌃⌥W"),
+            QuickSearchContent.Row(
+                key: MenuBarSample.key("com.example.music"), name: "Example Music", appName: "Example Music",
+                zone: .hidden, picture: SecondaryBarSample.picture),
+            QuickSearchContent.Row(
+                key: MenuBarSample.key("com.example.stats/CPU"), name: "CPU", appName: "Example Stats", zone: .visible),
+        ]
+
+        static var pictures: [(String, QuickSearchContent)] {
+            [
+                ("quick-search", QuickSearchContent(query: "ex", rows: rows, selection: 1)),
+                ("quick-search-empty", QuickSearchContent(query: "xyz")),
+                ("quick-search-no-access", QuickSearchContent(notice: .noAccessibility)),
+            ]
+        }
     }
 
     /// The user's items and the secondary bar's contents in the pictures.

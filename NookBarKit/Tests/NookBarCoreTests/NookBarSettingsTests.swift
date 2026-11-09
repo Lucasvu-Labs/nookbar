@@ -53,8 +53,12 @@ struct NookBarSettingsTests {
                                      "screen-recording": {"asked": false, "seenGranted": false}},
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
-                                 "newItemZone": "hidden"},
+                                 "newItemZone": "hidden", "revealOnHover": false, "revealOnClick": false,
+                                 "revealOnScroll": false, "hoverDelay": 300, "iconHidden": false},
                      "secondaryBar": {"itemPictures": false},
+                     "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
+                                   "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
+                                   "hideIcon": null, "items": []},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -118,6 +122,8 @@ struct NookBarSettingsTests {
             written["menuBar"] as? NSDictionary == [
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
                 "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
+                "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
+                "iconHidden": false,
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)

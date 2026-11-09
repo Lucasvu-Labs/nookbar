@@ -111,17 +111,21 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var layout: LayoutDiagnostics?
     /// Nil before the secondary bar is set up, as in tests of other lines.
     public var secondaryBar: SecondaryBarDiagnostics?
+    /// Nil before the shortcuts are set up, as in tests of other lines (slice 7, R9.c).
+    public var shortcuts: ShortcutDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
-        layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil
+        layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil,
+        shortcuts: ShortcutDiagnostics? = nil
     ) {
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
+        self.shortcuts = shortcuts
         self.permissions = permissions
         self.loginItem = loginItem
         self.menuBar = menuBar
@@ -209,6 +213,7 @@ public enum DiagnosticsReport {
             "Last arrangement: \(facts.layout?.lastArrangement ?? "none")",
             "Drags this session: \(facts.layout?.dragsThisSession ?? 0)",
             facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
+            facts.shortcuts?.line ?? "Shortcuts: not set up yet",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",

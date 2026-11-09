@@ -203,6 +203,22 @@ public protocol ItemPictureCapturing: Sendable {
     func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture]
 }
 
+/// NookBar's global shortcuts (SEARCH-01, SEARCH-05, SEARCH-10, PERM-06): Carbon's hotkeys, which need no event tap, no
+/// key monitor and no permission prompt (S0, G8). `CarbonHotkeys` is its adapter.
+@MainActor
+public protocol HotkeyRegistering: AnyObject {
+    /// Registers `combo` under `id`, in place of what `id` had; macOS's status, 0 when registered.
+    func register(_ combo: KeyCombo, id: UInt32) -> Int32
+    func unregister(_ id: UInt32)
+    func unregisterAll()
+    /// A press: its ID and its event's time stamp, in seconds since the system started; called on the main thread.
+    var onPress: ((UInt32, Double) -> Void)? { get set }
+    /// The clock of those time stamps.
+    var now: Double { get }
+    /// The enabled macOS shortcuts, as `CopySymbolicHotKeys` lists them (SEARCH-10).
+    func systemShortcuts() -> [KeyCombo]
+}
+
 /// The user's spacers, groups and widgets in `layout.json` (BAR-05, BAR-06, BAR-11, R5, R6, R10).
 @MainActor
 public protocol OwnItemsStoring: AnyObject {

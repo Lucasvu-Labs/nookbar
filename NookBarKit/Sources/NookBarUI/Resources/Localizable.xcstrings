@@ -883,6 +883,26 @@
         }
       }
     },
+    "No matching items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có mục nào khớp"
+          }
+        }
+      }
+    },
+    "No menu bar items to show yet" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có mục nào trên thanh menu để hiện"
+          }
+        }
+      }
+    },
     "NookBar Settings" : {
       "localizations" : {
         "vi" : {
@@ -1179,6 +1199,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar cần Trợ năng để bấm các mục bị ẩn."
+          }
+        }
+      }
+    },
+    "NookBar needs Accessibility to find and click menu bar items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để tìm và bấm các mục trên thanh menu."
           }
         }
       }
@@ -1503,6 +1533,16 @@
         }
       }
     },
+    "Quick Search" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm nhanh"
+          }
+        }
+      }
+    },
     "Quit NookBar" : {
       "localizations" : {
         "vi" : {
@@ -1683,6 +1723,16 @@
         }
       }
     },
+    "Search menu bar items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm các mục trên thanh menu"
+          }
+        }
+      }
+    },
     "Secondary Bar" : {
       "localizations" : {
         "vi" : {
@@ -1819,6 +1869,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Một số mục của NookBar chưa có trên thanh menu, nên mọi vùng đang hiện. Chúng sẽ ẩn lại khi macOS đã đặt chúng vào chỗ."
+          }
+        }
+      }
+    },
+    "Space" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím cách"
           }
         }
       }

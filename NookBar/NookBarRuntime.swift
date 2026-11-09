@@ -123,6 +123,8 @@ final class NookBarRuntime {
     private let dragGuard: DragGuard
     private let ownItems: OwnItemsController
     private let secondaryBar: SecondaryBarController
+    private let shortcuts: ShortcutsController
+    private let quickSearch: QuickSearchController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -317,9 +319,81 @@ final class NookBarRuntime {
         }
         // HIDE-05: on a main display wider than 2560 pt where Hidden fits, auto-collapse leaves it shown.
         zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
+
+        // Slice 7: global shortcuts through Carbon's hotkeys, with no key monitor (PERM-06); Quick Search over the
+        // secondary bar's delegated clicks.
+        let shortcuts = ShortcutsController(settings: settingsFile, registrar: CarbonHotkeys())
+        self.shortcuts = shortcuts
+        let quickSearch = QuickSearchController(
+            rows: { [settingsFile] in
+                QuickSearchRows.rows(
+                    reading: secondaryBar.lastFullReading, running: secondaryBar.running,
+                    layoutUnsettled: settingsFile.settings.layoutUnsettled)
+            },
+            shortcut: { key in shortcuts.bindings.combo(for: .item(key))?.displayText },
+            pictures: { secondaryBar.pictures },
+            accessibilityGranted: { permissions.state(of: .accessibility) == .granted },
+            isRunning: { secondaryBar.running.contains($0) },
+            delegator: delegator,
+            display: { BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics()) },
+            presenter: { QuickSearchPanel(appIcon: { Self.appIcon($0) }) })
+        self.quickSearch = quickSearch
+        // R1: opening Quick Search closes the secondary bar, and opening the bar closes Quick Search.
+        quickSearch.onOpen = { secondaryBar.close(.quickSearch) }
+        secondaryBar.onOpen = { quickSearch.close(.secondaryBar) }
+        quickSearch.onAllowAccessibility = { permissions.allow(.accessibility) }
+        quickSearch.onNeedsAccessibility = { showSettings?(.permissions) }
+        quickSearch.onEvent = { event in
+            let searchLine = event.logLine
+            NookBarLog.shortcuts.notice("\(searchLine, privacy: .public)")
+        }
+        // R5: under the icon when it shows on the display under the pointer, else at that display's right end.
+        let shortcutAnchor = {
+            BarAnchor.forShortcut(
+                icon: statusItem.host.anchor, iconShown: !statusItem.isHidden, pointer: Self.pointer(),
+                displays: Self.displayMetrics())
+        }
+        // R5, R6: what each press does; R7: a press counts until its action took effect.
+        shortcuts.perform = { action in
+            switch action {
+            case .toggleHidden, .toggleAlwaysHidden:
+                // HIDE-06's path, as a click or an Option-click on the icon: the zones' first frame, or the secondary
+                // bar opening or closing instead.
+                let frames = zones.lengthFrames
+                let wasOpen = secondaryBar.isOpen
+                await secondaryBar.iconClicked(
+                    action == .toggleHidden ? .toggleHidden : .toggleAlwaysHidden, anchor: shortcutAnchor())
+                await Self.wait { zones.lengthFrames != frames || secondaryBar.isOpen != wasOpen }
+            case .secondaryBar:
+                await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor())
+            case .quickSearch:
+                quickSearch.toggle()
+            case .hideIcon:
+                shortcuts.toggleIconHidden()
+            case .item(let key):
+                // R6: Quick Search's press, which counts once its lease began (Q10) or it ended without one.
+                let ended = Flag()
+                Task { @MainActor in
+                    await quickSearch.pressItem(key)
+                    ended.isSet = true
+                }
+                await Self.wait { zones.isLeased || ended.isSet }
+            }
+        }
+        shortcuts.onEvent = { event in
+            if case .pressed(let actionName, let milliseconds) = event {
+                NookBarLog.signposter.emitEvent("Shortcut", "\(actionName, privacy: .public) \(milliseconds) ms")
+            }
+            let shortcutLine = event.logLine
+            NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
+        }
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-08-002).
+        shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
+
         dragGuard.onSpaceChange = {
             layout.spaceChanged()
             secondaryBar.close(.spaceChanged)
+            quickSearch.close(.spaceChanged)
         }
 
         menuBar.onScan = { trigger, reading, onScreen, decision in
@@ -335,7 +409,12 @@ final class NookBarRuntime {
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
         // (R8), whatever trigger carried it.
-        menuBar.onLaunchScanEnded = { zones.noteLaunchScanEnded() }
+        menuBar.onLaunchScanEnded = {
+            zones.noteLaunchScanEnded()
+            #if DEBUG
+                HotkeyBench.startOnce(shortcuts: shortcuts, quickSearch: quickSearch)
+            #endif
+        }
         menuBar.onNotAnswering = { trigger, error in
             NookBarLog.scanner.error(
                 "NookBarScanner is not answering a scan (\(trigger.rawValue, privacy: .public)): \(NookBarLog.describe(error), privacy: .public)"
@@ -349,7 +428,7 @@ final class NookBarRuntime {
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
             permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout,
-            secondaryBar: secondaryBar)
+            secondaryBar: secondaryBar, shortcuts: shortcuts)
         self.diagnostics = diagnostics
         appsChanged = { ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running) }
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
@@ -418,6 +497,7 @@ final class NookBarRuntime {
                 menuBar.note(.displaysChanged)
                 zones.displaysChanged()
                 secondaryBar.close(.displaysChanged)
+                quickSearch.close(.displaysChanged)
             }
         }
         // BAR-14: another app coming to the front closes the secondary bar.
@@ -434,6 +514,8 @@ final class NookBarRuntime {
             await zones.start()
             // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
             ownItems.start()
+            // SEARCH-10: the shortcuts register at launch.
+            shortcuts.start()
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
             await logScannerVersion()
             menuBar.note(.launch)
@@ -458,6 +540,9 @@ final class NookBarRuntime {
         // way ends its lease and the secondary bar closes.
         layout.stop()
         secondaryBar.stop()
+        // Slice 7: every shortcut is unregistered with its latency summary logged (R7), and Quick Search closes.
+        shortcuts.stop()
+        quickSearch.close(.quit)
         zones.saveState()
         settingsFile.flush()
         session.end()
@@ -477,6 +562,21 @@ final class NookBarRuntime {
     /// Each display as AppKit reports it, the main display first, for the menu bar's geometry, its notch included.
     private static func displayMetrics() -> [DisplayMetrics] {
         NSScreen.screens.map(DisplayMetrics.init)
+    }
+
+    /// The pointer, in AppKit's coordinates.
+    private static func pointer() -> ScreenPoint {
+        let location = NSEvent.mouseLocation
+        return ScreenPoint(x: location.x, y: location.y)
+    }
+
+    /// R7: waits until `done` holds, checking each millisecond for at most 200 ms, so that a press counts until its
+    /// action took effect.
+    private static func wait(until done: () -> Bool) async {
+        let deadline = ContinuousClock.now + .milliseconds(200)
+        while !done(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     /// The icon of the app with `bundleIdentifier`, for a member of the secondary bar without a picture (BAR-02).
@@ -561,6 +661,11 @@ final class NookBarRuntime {
     }
 }
 
+/// Set once a task ended, for a wait that also ends then (R7 of slice 7).
+private final class Flag {
+    var isSet = false
+}
+
 /// What Copy Diagnostics reports (DIAG-01), gathered when it is pressed.
 private final class DiagnosticsSource {
     private let store: DataStore
@@ -573,14 +678,16 @@ private final class DiagnosticsSource {
     private let zones: ZonesController
     private let layout: LayoutController
     private let secondaryBar: SecondaryBarController
+    private let shortcuts: ShortcutsController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
         permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
-        layout: LayoutController, secondaryBar: SecondaryBarController
+        layout: LayoutController, secondaryBar: SecondaryBarController, shortcuts: ShortcutsController
     ) {
         self.zones = zones
+        self.shortcuts = shortcuts
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.store = store
@@ -620,7 +727,8 @@ private final class DiagnosticsSource {
                 scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust),
             zones: zones.diagnostics,
             layout: layout.diagnostics,
-            secondaryBar: secondaryBar.diagnostics
+            secondaryBar: secondaryBar.diagnostics,
+            shortcuts: shortcuts.diagnostics
         )
     }
 }

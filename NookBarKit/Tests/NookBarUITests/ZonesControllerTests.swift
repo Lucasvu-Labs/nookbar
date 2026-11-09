@@ -432,6 +432,26 @@ struct ZonesControllerTests {
         #expect(controller.visibility == .allShown)
     }
 
+    @Test(
+        "an icon hidden at 0 pt keeps a drawn 16 pt window: no problem, no 'no room', and a collapse still checks (R11, D7)",
+        .tags(.negative))
+    func hiddenIconHasRoom() async throws {
+        let (controller, bar, _) = await ready()
+        let icon = try #require(bar.item(.icon))
+        // As StatusItemController.setHidden(true) leaves it (slice 7, R11): length 0, the window 16 pt (finding 25).
+        icon.length = 0
+        bar.layout()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.problem == nil)
+        #expect(!controller.iconWithoutRoom)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility.isShown(.hidden) && !controller.isChanging })
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(controller.problem == nil)
+        #expect(!controller.iconWithoutRoom)
+    }
+
     @Test("the icon macOS has no room for keeps the zones as they are and says so", .tags(.negative))
     func iconWithoutRoom() async {
         let (controller, bar, _) = await ready()
@@ -677,7 +697,9 @@ extension ZonesControllerTests {
     func leaseShowsAndEnds() async {
         let store = FakeSettingsStore(.zones())
         let (controller, _, events) = await ready(store: store)
+        #expect(!controller.isLeased)
         let lease = controller.beginLease(.hidden)
+        #expect(controller.isLeased)
         #expect(controller.visibility.isShown(.hidden))
         #expect(!controller.visibility.isShown(.alwaysHidden))
         #expect(controller.holdsLease(lease))
@@ -688,6 +710,7 @@ extension ZonesControllerTests {
         controller.endLease(lease)
         #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
         #expect(!controller.holdsLease(lease))
+        #expect(!controller.isLeased)
     }
 
     @Test("a zone is not settled while it is collapsed or still changing", .tags(.negative))
