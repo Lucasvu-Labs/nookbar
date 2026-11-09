@@ -1,0 +1,245 @@
+import Foundation
+import NookBarCore
+import Observation
+
+/// What a delegated click needs of the zones (R3, R4, D7): a lease shows a zone for the click without changing the zones
+/// the user chose, and a collapse the user asks for ends every lease.
+@MainActor
+public protocol LeaseHolding: AnyObject {
+    /// Every item placed and no problem flagged.
+    var canArrange: Bool { get }
+    /// Shows `zone` until `endLease(_:)` (Always hidden shows Hidden with it).
+    func beginLease(_ zone: Zone) -> UUID
+    func endLease(_ id: UUID)
+    /// Whether the lease is still on: the user's collapse ends every lease (R4.d).
+    func holdsLease(_ id: UUID) -> Bool
+    /// Whether `zone` shows and no change of the zones is still settling.
+    func isSettled(showing zone: Zone) -> Bool
+}
+
+/// Clicks a hidden item for the user (BAR-03, BAR-13, R3, R4, D9, ADR-FURL-2026-11-09-001): it refuses first what posts
+/// nothing, then shows the item's zone through a lease, reads the bar until the item is in view on the main display's
+/// menu bar, posts one tagged click at its centre through `EventDragger`, and keeps the lease until the menu closes.
+/// Every path ends the lease.
+@Observable
+public final class ClickDelegator {
+    /// How long the lease's zone may take to show and settle.
+    public static let settleLimit: Duration = .seconds(1)
+    public static let settleGap: Duration = .milliseconds(50)
+    /// A reading starts this long after the reply of the one before (R3).
+    public static let readingGap: Duration = .milliseconds(100)
+    /// Readings start only this long after the zone settled, and at least `minimumReadings` start (R3).
+    public static let readingWindow: Duration = .milliseconds(500)
+    public static let minimumReadings = 2
+    /// How often the drag check is asked again while a menu is open or the mouse is in use (R3).
+    public static let safetyGap: Duration = .milliseconds(100)
+
+    /// The last click's result, for Copy Diagnostics.
+    public private(set) var lastResult: ClickResult?
+    /// True from a click's first check until its lease ends.
+    public private(set) var isClicking = false
+    /// Called after each click with its result and how many readings it took.
+    @ObservationIgnored public var onFinished: ((ClickResult, Int) -> Void)?
+
+    @ObservationIgnored private let zones: any LeaseHolding
+    @ObservationIgnored private let scanner: any ScannerConnecting
+    @ObservationIgnored private let apps: any RunningAppsListing
+    @ObservationIgnored private let clicker: any ItemClicking
+    @ObservationIgnored private let conditions: any DragConditionsReading
+    @ObservationIgnored private let windows: any MenuBarWindowChecking
+    @ObservationIgnored private let displays: () -> [DisplayMetrics]
+    @ObservationIgnored private let accessibilityGranted: () -> Bool
+    @ObservationIgnored private let menuBarOwner: () -> Int32?
+    @ObservationIgnored private let isArranging: () -> Bool
+    @ObservationIgnored private let recordsClicks: Bool
+    @ObservationIgnored private let now: () -> ContinuousClock.Instant
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var task: Task<ClickResult, Never>?
+    @ObservationIgnored private var stopped = false
+    /// How many readings the click under way, or the last one, started.
+    @ObservationIgnored public private(set) var readings = 0
+
+    public init(
+        zones: any LeaseHolding,
+        scanner: any ScannerConnecting,
+        apps: any RunningAppsListing,
+        clicker: any ItemClicking,
+        conditions: any DragConditionsReading,
+        windows: any MenuBarWindowChecking,
+        displays: @escaping () -> [DisplayMetrics],
+        accessibilityGranted: @escaping () -> Bool,
+        menuBarOwner: @escaping () -> Int32?,
+        isArranging: @escaping () -> Bool = { false },
+        recordsClicks: Bool = false,
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.zones = zones
+        self.scanner = scanner
+        self.apps = apps
+        self.clicker = clicker
+        self.conditions = conditions
+        self.windows = windows
+        self.displays = displays
+        self.accessibilityGranted = accessibilityGranted
+        self.menuBarOwner = menuBarOwner
+        self.isArranging = isArranging
+        self.recordsClicks = recordsClicks
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// Why a click would be refused before any zone shows, or nil (R3): Accessibility, macOS's leave to post, a copy
+    /// that records, NookBar's items, and a drag check that does not pass.
+    public func refusal() -> ClickReason? {
+        if !accessibilityGranted() { return .noAccessibility }
+        if recordsClicks { return .recording }
+        if !clicker.canPost { return .cannotPost }
+        if !zones.canArrange { return .zonesProblem }
+        if isArranging() { return .arranging }
+        if let block = DragSafety.block(conditions.conditions()), !block.passes {
+            return .blocked(block)
+        }
+        return nil
+    }
+
+    /// Records a click refused before anything started (R3.b), for Copy Diagnostics and the log: nothing is leased,
+    /// read or posted.
+    public func refuse(_ reason: ClickReason) {
+        lastResult = .refused(reason)
+        onFinished?(.refused(reason), 0)
+    }
+
+    /// Clicks `member` with `button`; one click at a time.
+    public func click(_ member: BarMember, button: ClickButton) async -> ClickResult {
+        guard task == nil, !stopped else { return .refused(.interrupted) }
+        readings = 0
+        isClicking = true
+        let task = Task { @MainActor [weak self] () -> ClickResult in
+            guard let self else { return .refused(.interrupted) }
+            return await self.run(member, button)
+        }
+        self.task = task
+        let result = await task.value
+        self.task = nil
+        isClicking = false
+        lastResult = result
+        onFinished?(result, readings)
+        return result
+    }
+
+    /// One click: the refusals that post nothing, the lease, the readings, the drag check, the click and the watch of
+    /// its menu; the lease ends on every path.
+    private func run(_ member: BarMember, _ button: ClickButton) async -> ClickResult {
+        if let refusal = refusal() {
+            return .refused(refusal)
+        }
+        let lease = zones.beginLease(member.zone)
+        defer { zones.endLease(lease) }
+        var waited = Duration.zero
+        while !zones.isSettled(showing: member.zone) {
+            guard waited < Self.settleLimit else { return .failed(.noRoom) }
+            do {
+                try await pause(sleep, for: Self.settleGap)
+            } catch {
+                return .failed(.interrupted)
+            }
+            waited += Self.settleGap
+            guard zones.holdsLease(lease), !stopped else { return .failed(.interrupted) }
+        }
+        // R3's window counts from the zone settling, the read of the menus' end included.
+        let start = now()
+        var menusEnd: Double?
+        if let owner = menuBarOwner() {
+            menusEnd = (try? await performMenusEnd(scanner, owner)) ?? nil
+        }
+        // R3: the first reading at once, each next one 100 ms after the reply before, starting only within 0.5 s of the
+        // zone settling, and at least two.
+        var point: ScreenPoint?
+        while point == nil {
+            if readings > 0 {
+                do {
+                    try await pause(sleep, for: Self.readingGap)
+                } catch {
+                    return .failed(.interrupted)
+                }
+                guard readings < Self.minimumReadings || start.duration(to: now()) < Self.readingWindow else { break }
+            }
+            guard zones.holdsLease(lease), !stopped else { return .failed(.interrupted) }
+            readings += 1
+            guard let scan = try? await performScan(scanner, apps.scanTargets()) else { continue }
+            let reading = MenuBarReading(scan: scan, readAt: now(), readDate: Date())
+            if case .success(let target) = DelegatedClick.target(
+                of: member.key, in: reading, displays: displays(), menusEnd: menusEnd)
+            {
+                point = target
+            }
+        }
+        guard var point else { return .failed(.noRoom) }
+        var blocked = Duration.zero
+        while let block = DragSafety.block(conditions.conditions()) {
+            guard block.passes, blocked < DragSafety.waitLimit else { return .failed(.blocked(block)) }
+            do {
+                try await pause(sleep, for: Self.safetyGap)
+            } catch {
+                return .failed(.interrupted)
+            }
+            blocked += Self.safetyGap
+        }
+        if blocked > .zero {
+            // After a wait for a menu or the mouse the bar may have moved: one more reading places the item again.
+            readings += 1
+            guard let scan = try? await performScan(scanner, apps.scanTargets()),
+                case .success(let again) = DelegatedClick.target(
+                    of: member.key, in: MenuBarReading(scan: scan, readAt: now(), readDate: Date()),
+                    displays: displays(),
+                    menusEnd: menusEnd)
+            else { return .failed(.noRoom) }
+            point = again
+        }
+        // The user may have collapsed the zones meanwhile, and NookBar may have started arranging: no click then.
+        guard zones.holdsLease(lease), !stopped, !Task.isCancelled else { return .failed(.interrupted) }
+        guard !isArranging() else { return .failed(.arranging) }
+        do {
+            try await performClick(clicker, point, button)
+        } catch DragError.mouseInUse {
+            return .failed(.mouseInUse)
+        } catch {
+            return .failed(.interrupted)
+        }
+        var watch = MenuWatch()
+        let clickedAt = now()
+        while true {
+            do {
+                try await pause(sleep, for: MenuWatch.interval)
+            } catch {
+                return .clicked(.stopped)
+            }
+            guard !stopped else { return .clicked(.stopped) }
+            guard zones.holdsLease(lease) else { return .clicked(.zonesCollapsed) }
+            if case .end(let ending) = watch.read(
+                menuOpen: windows.isMenuOpen, elapsed: clickedAt.duration(to: now()))
+            {
+                return .clicked(ending)
+            }
+        }
+    }
+
+    /// Quitting: the click under way ends its lease and posts nothing more (HIDE-34, INV1).
+    public func stop() {
+        stopped = true
+        task?.cancel()
+    }
+}
+
+/// The app menus' end off the main actor, so that the caller comes back to it after the `await` (as `pause` does).
+@concurrent
+nonisolated func performMenusEnd(_ scanner: any ScannerConnecting, _ processIdentifier: Int32) async throws -> Double? {
+    try await scanner.menusEnd(of: processIdentifier)
+}
+
+/// A click off the main actor, so that the caller comes back to it after the `await` (as `pause` does).
+@concurrent
+nonisolated func performClick(_ clicker: any ItemClicking, _ point: ScreenPoint, _ button: ClickButton) async throws {
+    try await clicker.click(at: point, button: button)
+}

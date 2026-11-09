@@ -40,6 +40,30 @@ struct MenuBarGeometryTests {
         #expect(external.frame.maxY - MenuBarGeometry.secondaryBarTop(on: external) == 34)
     }
 
+    @Test(
+        "the secondary bar's frame: 36 pt down on a 32 pt bar, 34 on a 30 pt one, its right edge under its item (R1.d)")
+    func secondaryBarFrame() {
+        let display = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 1512, height: 950), safeAreaTop: 32)
+        let frame = MenuBarGeometry.secondaryBarFrame(width: 300, height: 40, anchorMaxX: 1200, on: display)
+        #expect(frame == ScreenRect(x: 900, y: 906, width: 300, height: 40))
+        let onExternal = MenuBarGeometry.secondaryBarFrame(width: 300, height: 40, anchorMaxX: 2000, on: external)
+        #expect(onExternal == ScreenRect(x: 1700, y: 1366, width: 300, height: 40))
+        var fullScreen = display
+        fullScreen.visibleFrame = fullScreen.frame
+        let underTheNotch = MenuBarGeometry.secondaryBarFrame(width: 300, height: 40, anchorMaxX: 1200, on: fullScreen)
+        #expect(underTheNotch.maxY == 946)
+    }
+
+    @Test("the secondary bar of an item 4 pt from the right edge keeps 8 pt (R1.e)", .tags(.negative))
+    func secondaryBarKeepsItsMargin() {
+        let frame = MenuBarGeometry.secondaryBarFrame(width: 300, height: 40, anchorMaxX: 2556, on: external)
+        #expect(frame == ScreenRect(x: 2252, y: 1366, width: 300, height: 40))
+        let onBuiltIn = MenuBarGeometry.secondaryBarFrame(width: 300, height: 40, anchorMaxX: 2600, on: builtIn)
+        #expect(onBuiltIn.minX == 2568)
+    }
+
     @Test("a panel near the right edge moves left to keep 8 pt", .tags(.negative))
     func panelKeepsItsMargin() {
         let panel = ScreenRect(x: 2256, y: 1100, width: 300, height: 40)

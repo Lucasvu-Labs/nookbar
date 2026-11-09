@@ -783,6 +783,8 @@ public final class LayoutController {
     }
 }
 
+extension LayoutController: ItemMoving {}
+
 /// A scan off the main actor, so that the run comes back to it after the `await` (as `pause` does).
 @concurrent
 nonisolated func performScan(_ scanner: any ScannerConnecting, _ targets: [ScanTarget]) async throws -> MenuBarScan {

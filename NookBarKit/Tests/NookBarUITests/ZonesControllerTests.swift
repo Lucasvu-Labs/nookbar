@@ -669,3 +669,110 @@ enum ZoneReadings {
         return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
     }()
 }
+
+extension ZonesControllerTests {
+    // MARK: - Leases (slice 6, R3, R4, R9)
+
+    @Test("a lease shows Hidden and leaves the zones the user chose; its end collapses Hidden again (R3)")
+    func leaseShowsAndEnds() async {
+        let store = FakeSettingsStore(.zones())
+        let (controller, _, events) = await ready(store: store)
+        let lease = controller.beginLease(.hidden)
+        #expect(controller.visibility.isShown(.hidden))
+        #expect(!controller.visibility.isShown(.alwaysHidden))
+        #expect(controller.holdsLease(lease))
+        #expect(events.contains { if case .changed(_, .lease, _, _) = $0 { true } else { false } })
+        #expect(await wait { controller.isSettled(showing: .hidden) })
+        controller.saveState()
+        #expect(store.settings.menuBar.zonesAtQuit == .collapsed)
+        controller.endLease(lease)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(!controller.holdsLease(lease))
+    }
+
+    @Test("a zone is not settled while it is collapsed or still changing", .tags(.negative))
+    func notSettled() async {
+        let (controller, _, _) = await ready()
+        #expect(!controller.isSettled(showing: .hidden))
+        _ = controller.beginLease(.hidden)
+        #expect(!controller.isSettled(showing: .hidden))
+    }
+
+    @Test("a lease of Always hidden shows Hidden with it")
+    func leaseAlwaysHidden() async {
+        let (controller, _, _) = await ready()
+        let lease = controller.beginLease(.alwaysHidden)
+        #expect(controller.visibility == .allShown)
+        controller.endLease(lease)
+        #expect(await wait { controller.visibility == .collapsed })
+    }
+
+    @Test("the user's collapse ends every lease at once, and ending it later changes nothing (R4.d)", .tags(.negative))
+    func userCollapseEndsLeases() async {
+        let (controller, _, _) = await ready()
+        let lease = controller.beginLease(.hidden)
+        #expect(await wait { controller.isSettled(showing: .hidden) })
+        controller.click(.toggleHidden)
+        #expect(controller.visibility == .collapsed)
+        #expect(!controller.holdsLease(lease))
+        controller.endLease(lease)
+        #expect(controller.visibility == .collapsed)
+    }
+
+    @Test("auto-collapse during a lease leaves the leased zone shown until the lease ends (R4.e)", .tags(.negative))
+    func autoCollapseWaitsForTheLease() async {
+        let store = FakeSettingsStore(.zones(autoCollapse: true))
+        let (controller, _, _) = await ready(store: store)
+        controller.click(.toggleHidden)
+        let lease = controller.beginLease(.hidden)
+        let collapsedChosen = await wait(seconds: 3) {
+            controller.saveState()
+            return store.settings.menuBar.zonesAtQuit == .collapsed
+        }
+        #expect(collapsedChosen)
+        #expect(controller.visibility.isShown(.hidden))
+        controller.endLease(lease)
+        #expect(await wait(seconds: 3) { controller.visibility == .collapsed })
+    }
+
+    @Test("on a wide display where Hidden fits, auto-collapse collapses Always hidden only (R9.a)")
+    func wideDisplayKeepsHidden() async {
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed, autoCollapse: true))
+        let (controller, _, _) = await ready(store: store)
+        controller.keepsHiddenOnAutoCollapse = { true }
+        controller.click(.toggleAlwaysHidden)
+        #expect(controller.visibility == .allShown)
+        #expect(await wait(seconds: 3) { !controller.visibility.isShown(.alwaysHidden) })
+        #expect(controller.visibility.isShown(.hidden))
+        // Held, not chosen: the next launch restores the zones the user left collapsed (review F5).
+        controller.saveState()
+        #expect(store.settings.menuBar.zonesAtQuit == .collapsed)
+        controller.click(.toggleHidden)
+        #expect(controller.visibility == .collapsed)
+    }
+
+    @Test(
+        "after an unclean start the end of a lease keeps every zone shown (HIDE-17, INV1, review F2)",
+        .tags(.negative))
+    func uncleanStartLease() async {
+        let store = FakeSettingsStore(.zones())
+        let (controller, _) = ZonesController.fake(store: store, uncleanStart: true)
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
+        let lease = controller.beginLease(.hidden)
+        controller.endLease(lease)
+        #expect(controller.visibility == .allShown)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+    }
+
+    @Test("without the wide-display check, auto-collapse collapses every zone as before (R9.b)", .tags(.negative))
+    func autoCollapseAsBefore() async {
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed, autoCollapse: true))
+        let (controller, _, _) = await ready(store: store)
+        controller.keepsHiddenOnAutoCollapse = { false }
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait(seconds: 3) { controller.visibility == .collapsed })
+    }
+}

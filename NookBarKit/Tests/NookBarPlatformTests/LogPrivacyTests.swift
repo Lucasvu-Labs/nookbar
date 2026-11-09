@@ -15,9 +15,12 @@ struct LogPrivacyTests {
         "state.rawValue": "a PermissionState case's name, such as revoked",
         "status.rawValue": "a LoginItemStatus case's name, such as requires-approval",
         "trigger.rawValue": "a ScanTrigger case's name, such as apps-launched",
+        "button.rawValue": "a ClickButton case's name: left or right",
         "scanLine":
             "MenuBarReading.logLine: counts and case names only, never a name, title or bundle (MenuBarReadingTests)",
         "zoneLine": "ZoneEvent.logLine: ControlItem case names and numbers only (ZoneEventLogTests)",
+        "barLine":
+            "BarEvent.logLine: counts and case names only, never a key, a name or a bundle (SecondaryBarEventLogTests)",
         "layoutLine":
             "LayoutEvent.logLine: counts, numbers and case names only, never a key, a name or a bundle (LayoutEventLogTests)",
         "signalName": "TerminationSignal.name(of:): SIGTERM, SIGHUP or SIGINT",

@@ -11,6 +11,12 @@ public protocol NookBarScannerProtocol {
     /// service reads its own trust first, sets a 100 ms messaging timeout on every element and starts no read after
     /// 500 ms (SCAN-02, SCAN-04, SCAN-06).
     func scan(_ request: ScanRequest, withReply reply: @escaping @Sendable (ScanReply) -> Void)
+
+    /// Reads the right edge of the menus of the app with `processIdentifier`, read-only, and replies whether the
+    /// service was trusted and that edge in the coordinates of events, or NaN when the app shows no menu or the read
+    /// failed (HIDE-06, R8). The service reads its own trust first, as for a scan (ADR-FURL-2026-11-09-001 extends
+    /// ADR-FURL-2026-11-08-001's contract with this read).
+    func menusEnd(ofProcess processIdentifier: Int32, withReply reply: @escaping @Sendable (Bool, Double) -> Void)
 }
 
 public enum NookBarScannerService {

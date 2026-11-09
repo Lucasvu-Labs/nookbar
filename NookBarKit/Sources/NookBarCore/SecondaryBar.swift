@@ -1,0 +1,378 @@
+import Foundation
+
+/// How the secondary bar lays its members out (BAR-04, R1): each member a cell as wide as its item was in the menu bar,
+/// `spacing` apart, `padding` inside the bar, in rows that wrap so that the bar is never wider than it may be.
+public enum SecondaryBarLayout {
+    public static let spacing = 4.0
+    public static let padding = 8.0
+    public static let rowHeight = 24.0
+    /// A cell for an item whose width NookBar does not know.
+    public static let unknownWidth = 24.0
+    public static let narrowest = 16.0
+    public static let widest = 64.0
+
+    /// A member's cell width: its item's last width within `narrowest` to `widest`, or `unknownWidth` when unknown or
+    /// not a number.
+    public static func cellWidth(_ width: Double?) -> Double {
+        guard let width, width.isFinite else { return unknownWidth }
+        return min(max(width, narrowest), widest)
+    }
+
+    /// The members' places in rows, left to right: a row takes cells while it stays within `maximumWidth` less the
+    /// padding on both sides; a cell that is wider alone still gets a row of its own.
+    public static func rows(_ widths: [Double], maximumWidth: Double) -> [[Int]] {
+        let room = maximumWidth - 2 * padding
+        var rows: [[Int]] = []
+        var row: [Int] = []
+        var used = 0.0
+        for (index, width) in widths.enumerated() {
+            let needed = row.isEmpty ? width : used + spacing + width
+            if !row.isEmpty, needed > room {
+                rows.append(row)
+                row = [index]
+                used = width
+            } else {
+                row.append(index)
+                used = needed
+            }
+        }
+        if !row.isEmpty {
+            rows.append(row)
+        }
+        return rows
+    }
+
+    /// The bar's size for cells `widths` within `maximumWidth`: its widest row and its rows, with the padding.
+    public static func size(_ widths: [Double], maximumWidth: Double) -> (width: Double, height: Double) {
+        let rows = rows(widths, maximumWidth: maximumWidth)
+        let widest =
+            rows.map { row in
+                row.reduce(0) { $0 + widths[$1] } + spacing * Double(max(row.count - 1, 0))
+            }.max() ?? 0
+        let height = rowHeight * Double(rows.count) + spacing * Double(max(rows.count - 1, 0))
+        return (widest + 2 * padding, height + 2 * padding)
+    }
+}
+
+extension MenuBarGeometry {
+    /// The secondary bar's frame on `display` (BAR-10, BAR-17, R1), in AppKit's screen points: `width` by `height`, its
+    /// top `panelGap` under the menu bar, its right edge under `anchorMaxX` (the right edge of the status item that opened
+    /// it), moved and narrowed as little as needed to stay `panelMargin` inside the display.
+    public static func secondaryBarFrame(width: Double, height: Double, anchorMaxX: Double, on display: DisplayMetrics)
+        -> ScreenRect
+    {
+        let top = secondaryBarTop(on: display)
+        return place(
+            ScreenRect(x: anchorMaxX - width, y: top - height, width: width, height: height), in: display.frame)
+    }
+}
+
+/// One item the secondary bar shows (R1, R2, R6): another app's item named by a stable key, the zone the last full
+/// reading found it in, and its width there.
+public struct BarMember: Equatable, Sendable, Identifiable {
+    public var key: ItemKey
+    /// For the bar's help text only: never logged or copied.
+    public var appName: String
+    public var zone: Zone
+    /// The item's width in the last full reading, nil when unknown.
+    public var width: Double?
+
+    public var id: ItemKey { key }
+
+    public init(key: ItemKey, appName: String, zone: Zone, width: Double? = nil) {
+        self.key = key
+        self.appName = appName
+        self.zone = zone
+        self.width = width
+    }
+}
+
+/// Which items the secondary bar lists (Q2, R6): items with a stable key, in the zones the last full reading found them
+/// in, whose app runs, left to right as read. System items and items known only by position are left out (Q4).
+public enum BarMembers {
+    /// The members a click or a widget that would show `zones` lists (R8, R10).
+    public static func members(in zones: Set<Zone>, reading: MenuBarReading?, running: Set<String>) -> [BarMember] {
+        guard let reading else { return [] }
+        return placed(in: reading).compactMap { index, zone in
+            guard zones.contains(zone) else { return nil }
+            return member(at: index, zone: zone, in: reading, running: running)
+        }
+    }
+
+    /// The members of `group` present now (R6): in the last full reading, with their app running.
+    public static func members(of group: ItemGroup, reading: MenuBarReading?, running: Set<String>) -> [BarMember] {
+        guard let reading else { return [] }
+        let keys = Set(group.members.map(\.key))
+        return placed(in: reading).compactMap { index, zone in
+            guard let key = reading.identities[index].stableKey, keys.contains(key) else { return nil }
+            return member(at: index, zone: zone, in: reading, running: running)
+        }
+    }
+
+    /// Each item of `reading` that is not NookBar's, left to right, with the zone its place against NookBar's dividers
+    /// puts it in; nothing when the reading lacks a divider or has them out of order.
+    public static func placed(in reading: MenuBarReading) -> [(index: Int, zone: Zone)] {
+        let identities = reading.identities
+        guard let alwaysHidden = identities.firstIndex(of: .own(ControlItem.alwaysHiddenDivider.identifier)),
+            let hidden = identities.firstIndex(of: .own(ControlItem.hiddenDivider.identifier)),
+            alwaysHidden < hidden
+        else { return [] }
+        return identities.indices.compactMap { index in
+            if case .own = identities[index] {
+                return nil
+            }
+            let zone: Zone = index < alwaysHidden ? .alwaysHidden : index < hidden ? .hidden : .visible
+            return (index, zone)
+        }
+    }
+
+    private static func member(at index: Int, zone: Zone, in reading: MenuBarReading, running: Set<String>)
+        -> BarMember?
+    {
+        guard let key = reading.identities[index].stableKey, running.contains(key.bundleIdentifier) else { return nil }
+        let item = reading.items[index]
+        return BarMember(key: key, appName: item.appName, zone: zone, width: item.reading.frame.width)
+    }
+}
+
+/// Whether the items a click would show fit between the app menus (or the notch) and the screen's right edge (HIDE-05,
+/// HIDE-06, R8, R9).
+public enum RoomCheck {
+    /// How far right of the app menus' end the leftmost item must start.
+    public static let margin = 8.0
+    /// The widest main display HIDE-05 leaves alone.
+    public static let wideDisplay = 2560.0
+
+    /// The left edge of the leftmost item in `zones` as `reading` placed it, system items and items known only by
+    /// position included; nil when those zones hold no item or the reading lacks NookBar's dividers.
+    public static func leftmostX(of zones: Set<Zone>, in reading: MenuBarReading) -> Double? {
+        BarMembers.placed(in: reading)
+            .filter { zones.contains($0.zone) }
+            .map { reading.items[$0.index].reading.frame.minX }
+            .min()
+    }
+
+    /// Whether everything from `leftmostX` rightwards fits right of `menusEnd` and of the notch, with `margin`.
+    public static func fits(leftmostX: Double, menusEnd: Double, notch: ClosedRange<Double>? = nil) -> Bool {
+        leftmostX >= max(menusEnd, notch?.upperBound ?? menusEnd) + margin
+    }
+
+    /// HIDE-05 (R9): auto-collapse leaves Hidden shown on a main display wider than `wideDisplay` where Visible and
+    /// Hidden fit.
+    public static func keepsHiddenShown(mainDisplayWidth: Double, hiddenFits: Bool) -> Bool {
+        mainDisplayWidth > wideDisplay && hiddenFits
+    }
+}
+
+/// The mouse button a delegated click posts (BAR-03, R3).
+public enum ClickButton: String, CaseIterable, Sendable {
+    case left
+    case right
+}
+
+/// Where a delegated click goes (BAR-03, R3), in the coordinates of events and Accessibility.
+public enum DelegatedClick {
+    /// Why a reading taken after the lease gives no place to click.
+    public enum Miss: String, Error, Sendable {
+        case notInReading = "not-in-reading"
+        case offMenuBar = "off-menu-bar"
+        case underMenus = "under-menus"
+        case underNotch = "under-notch"
+    }
+
+    /// The centre of `key`'s frame in `reading`, when the item has a frame with area whose centre is on the menu bar of
+    /// the main display (the first of `displays`), whose left edge is right of `menusEnd`, and which does not overlap the
+    /// main display's notch.
+    public static func target(
+        of key: ItemKey, in reading: MenuBarReading, displays: [DisplayMetrics], menusEnd: Double?
+    )
+        -> Result<ScreenPoint, Miss>
+    {
+        guard let index = reading.identities.firstIndex(of: .stable(key)) else { return .failure(.notInReading) }
+        let frame = reading.items[index].reading.frame
+        guard let main = displays.first, frame.isFinite, frame.width > 0, frame.height > 0 else {
+            return .failure(.offMenuBar)
+        }
+        let centre = ScreenPoint(x: frame.midX, y: frame.midY)
+        guard centre.x >= main.frame.minX, centre.x < main.frame.maxX,
+            MenuBarGeometry.menuBarContains(quartz: centre, displays: displays)
+        else { return .failure(.offMenuBar) }
+        if let menusEnd, frame.minX < menusEnd {
+            return .failure(.underMenus)
+        }
+        if let notch = MenuBarGeometry.notchSpan(of: main), frame.minX < notch.upperBound, frame.maxX > notch.lowerBound
+        {
+            return .failure(.underNotch)
+        }
+        return .success(centre)
+    }
+}
+
+/// Watching the window list for the menu a delegated click opened (BAR-13, R4): NookBar reads it every `interval`,
+/// waits up to `waitForMenu` for a window at the pop-up menu level, then while one shows, up to `waitWhileOpen` more,
+/// and takes the menu as closed after `closedReads` reads in a row without one.
+public struct MenuWatch: Equatable, Sendable {
+    public static let interval: Duration = .milliseconds(200)
+    public static let waitForMenu: Duration = .seconds(8)
+    public static let waitWhileOpen: Duration = .seconds(60)
+    public static let closedReads = 2
+
+    public enum Ending: String, Sendable {
+        case menuClosed = "menu-closed"
+        case noMenu = "no-menu"
+        case timeLimit = "time-limit"
+        /// The user collapsed the zones, which ended the lease (R4.d).
+        case zonesCollapsed = "zones-collapsed"
+        /// NookBar quit, or stopped the click.
+        case stopped
+    }
+
+    public enum Step: Equatable, Sendable {
+        case wait
+        case end(Ending)
+    }
+
+    private var menuSeenAt: Duration?
+    private var closedStreak = 0
+
+    public init() {}
+
+    /// One read of the window list, `elapsed` after the click.
+    public mutating func read(menuOpen: Bool, elapsed: Duration) -> Step {
+        if menuOpen {
+            closedStreak = 0
+            let seen = menuSeenAt ?? elapsed
+            menuSeenAt = seen
+            return elapsed - seen >= Self.waitWhileOpen ? .end(.timeLimit) : .wait
+        }
+        guard let seen = menuSeenAt else {
+            return elapsed >= Self.waitForMenu ? .end(.noMenu) : .wait
+        }
+        closedStreak += 1
+        if closedStreak >= Self.closedReads {
+            return .end(.menuClosed)
+        }
+        return elapsed - seen >= Self.waitWhileOpen ? .end(.timeLimit) : .wait
+    }
+}
+
+/// Why a delegated click posted nothing (R3).
+public enum ClickReason: Equatable, Sendable {
+    case noAccessibility
+    /// macOS does not let NookBar post events while Accessibility is allowed.
+    case cannotPost
+    /// A Debug or measure copy that records its events (INV5).
+    case recording
+    /// NookBar's items are not placed or in order.
+    case zonesProblem
+    /// NookBar is moving items itself, so a click would race its drags.
+    case arranging
+    case blocked(DragBlock)
+    /// The item did not come into view on the menu bar in time.
+    case noRoom
+    case mouseInUse
+    /// Quitting, a Space change or an error stopped it.
+    case interrupted
+
+    /// The reason in case names, for the log and Copy Diagnostics.
+    public var logName: String {
+        switch self {
+        case .noAccessibility: "no-accessibility"
+        case .cannotPost: "cannot-post"
+        case .recording: "recording"
+        case .zonesProblem: "zones-problem"
+        case .arranging: "arranging"
+        case .blocked(let block): "blocked-\(block.rawValue)"
+        case .noRoom: "no-room"
+        case .mouseInUse: "mouse-in-use"
+        case .interrupted: "interrupted"
+        }
+    }
+}
+
+/// What a delegated click came to (R3, R4).
+public enum ClickResult: Equatable, Sendable {
+    /// The click was posted, and the lease ended for `ending`.
+    case clicked(MenuWatch.Ending)
+    /// Nothing was posted and no zone was shown.
+    case refused(ClickReason)
+    /// The zone was leased, nothing was posted, and the lease ended.
+    case failed(ClickReason)
+
+    public var logName: String {
+        switch self {
+        case .clicked(let ending): "clicked \(ending.rawValue)"
+        case .refused(let reason): "refused \(reason.logName)"
+        case .failed(let reason): "failed \(reason.logName)"
+        }
+    }
+}
+
+/// Copy Diagnostics' line for the secondary bar (R7, DIAG-01): numbers and case names only.
+public struct SecondaryBarDiagnostics: Equatable, Sendable {
+    public var pictures: Bool
+    public var spacers: Int
+    public var groups: Int
+    public var members: Int
+    public var widgets: Int
+    public var lastClick: ClickResult?
+
+    public init(
+        pictures: Bool = false, spacers: Int = 0, groups: Int = 0, members: Int = 0, widgets: Int = 0,
+        lastClick: ClickResult? = nil
+    ) {
+        self.pictures = pictures
+        self.spacers = spacers
+        self.groups = groups
+        self.members = members
+        self.widgets = widgets
+        self.lastClick = lastClick
+    }
+
+    public var line: String {
+        "Secondary bar: pictures \(pictures ? "on" : "off"), \(spacers) spacers, \(groups) groups with \(members) members, "
+            + "\(widgets) widgets, last click \(lastClick?.logName ?? "none")"
+    }
+}
+
+/// Where a picture of an item lies in a capture of the menu bar (BAR-02, R2): its frame, in the coordinates of events,
+/// taken relative to the captured `menuBar` and scaled to the capture's pixels, rounded outwards.
+public struct PixelRect: Equatable, Sendable {
+    public var x: Int
+    public var y: Int
+    public var width: Int
+    public var height: Int
+
+    public init(x: Int, y: Int, width: Int, height: Int) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    /// The pixels of `frame` in a capture of `menuBar` made at `scale` pixels per point; nil when the frame has no area
+    /// inside it.
+    public static func crop(_ frame: ScreenRect, in menuBar: ScreenRect, scale: Double) -> PixelRect? {
+        guard frame.isFinite, menuBar.isFinite, scale.isFinite, scale > 0 else { return nil }
+        let minX = max(frame.minX, menuBar.minX)
+        let maxX = min(frame.maxX, menuBar.maxX)
+        let minY = max(frame.minY, menuBar.minY)
+        let maxY = min(frame.maxY, menuBar.maxY)
+        guard maxX > minX, maxY > minY else { return nil }
+        let left = ((minX - menuBar.minX) * scale).rounded(.down)
+        let right = ((maxX - menuBar.minX) * scale).rounded(.up)
+        let top = ((minY - menuBar.minY) * scale).rounded(.down)
+        let bottom = ((maxY - menuBar.minY) * scale).rounded(.up)
+        return PixelRect(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top))
+    }
+}
+
+extension MenuBarReading {
+    /// Whether the reading places every zone's items (R2, R6, R8, Q2): every zone shown when it began and when it came
+    /// back, NookBar's dividers found in order, and the main display's menu bar on screen. Unlike a full reading for the
+    /// saved layout, an item known only by position or an app that did not answer does not spoil it: the bar lists only
+    /// stable keys, and a click reads the bar again first.
+    public func placesEveryZone(mainMenuBarOnScreen: Bool) -> Bool {
+        zonesShown && mainMenuBarOnScreen && !BarMembers.placed(in: self).isEmpty
+    }
+}

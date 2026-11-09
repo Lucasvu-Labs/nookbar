@@ -1,0 +1,127 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@Suite("NookBar's own items")
+struct OwnItemsTests {
+    private let id = UUID(uuidString: "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")!
+
+    private func key(_ text: String) -> ItemKey {
+        guard let key = ItemKey(text: text) else { preconditionFailure(text) }
+        return key
+    }
+
+    @Test("each kind has a fixed autosave prefix and an identifier under NookBar's own prefix (R5, BAR-16)")
+    func names() {
+        #expect(OwnItemKind.spacer.autosaveName(id) == "NookBarSpacer-6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")
+        #expect(
+            OwnItemKind.group.autosaveName(id, suffix: "Test1a2b")
+                == "NookBarGroup-6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172Test1a2b")
+        #expect(
+            OwnItemKind.widget.identifier(id) == "com.lucasvu-labs.nookbar.widget.6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")
+    }
+
+    @Test("a stored spacer width becomes the nearest preset, the smaller on a tie (R5.b)", .tags(.negative))
+    func spacerWidths() {
+        #expect(SpacerWidth.nearest(20) == 16)
+        #expect(SpacerWidth.nearest(21) == 24)
+        #expect(SpacerWidth.nearest(3) == 8)
+        #expect(SpacerWidth.nearest(500) == 32)
+        #expect(SpacerWidth.nearest(24) == 24)
+    }
+
+    @Test("a spacer width that is not a number is 16 (R5.b)", .tags(.negative))
+    func spacerWidthNotANumber() {
+        #expect(SpacerWidth.nearest(.nan) == 16)
+        #expect(SpacerWidth.nearest(.infinity) == 16)
+        #expect(Spacer(id: id, width: .nan).width == 16)
+    }
+
+    @Test("a group button shows 3 for 3 present members, nothing for none, 99+ above 99 (R6.d)")
+    func groupBadge() {
+        #expect(ItemGroup.badge(present: 3) == "3")
+        #expect(ItemGroup.badge(present: 99) == "99")
+        #expect(ItemGroup.badge(present: 120) == "99+")
+    }
+
+    @Test("a group with no present member shows no title (R6.d)", .tags(.negative))
+    func emptyGroupBadge() {
+        #expect(ItemGroup.badge(present: 0) == "")
+    }
+
+    @Test("a name is cut to 32 characters and a widget's text to 12 (R10.b)", .tags(.negative))
+    func lengths() {
+        #expect(ItemGroup(name: String(repeating: "g", count: 40)).name.count == 32)
+        #expect(Widget(badge: "twenty characters!!!").badge == "twenty chara")
+    }
+
+    @Test(
+        "a widget's symbol outside the list draws as star; Quick Search, Focus Mode and unknown actions open Settings")
+    func widgetFallbacks() {
+        #expect(Widget(symbol: "bolt").drawnSymbol == "bolt")
+        #expect(Widget(symbol: "rocket").drawnSymbol == "star")
+        #expect(WidgetAction.secondaryBar.effective == .secondaryBar)
+        #expect(WidgetAction.quickSearch.effective == .settings)
+        #expect(WidgetAction.focusMode.effective == .settings)
+        #expect(WidgetAction(rawValue: "launch-rocket").effective == .settings)
+        #expect(WidgetAction.offered == [.toggleHidden, .secondaryBar, .settings])
+    }
+
+    @Test("an item is in one group at most, and the groups count their members together")
+    func groupLookup() {
+        let work = ItemGroup(name: "Work", members: [GroupMember(key: key("com.example.a"), previousZone: .visible)])
+        let play = ItemGroup(name: "Play", members: [GroupMember(key: key("com.example.b"), previousZone: .hidden)])
+        let items = OwnItems(groups: [work, play])
+        #expect(items.group(containing: key("com.example.b"))?.name == "Play")
+        #expect(items.group(containing: key("com.example.c")) == nil)
+        #expect(items.memberCount == 2)
+    }
+
+    @Test("layout.json reads its values, keeps what it does not know and writes it back (DATA-02)")
+    func roundTrip() throws {
+        let json = """
+            {"spacers": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "width": 24, "colour": "red"}],
+             "groups": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "name": "Work", "icon": "briefcase",
+                         "members": [{"key": "com.example.a", "previousZone": "always-hidden", "pinned": true}]}],
+             "widgets": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "symbol": "rocket", "badge": "Hi",
+                          "action": "launch-rocket"}],
+             "theme": "dark"}
+            """
+        let items = try JSONDecoder().decode(OwnItems.self, from: Data(json.utf8))
+        #expect(items.spacers.map(\.width) == [24])
+        #expect(items.spacers.first?.otherFields == ["colour": .string("red")])
+        #expect(items.groups.first?.name == "Work")
+        #expect(items.groups.first?.otherFields == ["icon": .string("briefcase")])
+        #expect(items.groups.first?.members.first?.key == key("com.example.a"))
+        #expect(items.groups.first?.members.first?.previousZone == .alwaysHidden)
+        #expect(items.groups.first?.members.first?.otherFields == ["pinned": .bool(true)])
+        #expect(items.widgets.first?.symbol == "rocket")
+        #expect(items.widgets.first?.action == .unknown("launch-rocket"))
+        #expect(items.otherFields == ["theme": .string("dark")])
+        let again = try JSONDecoder().decode(OwnItems.self, from: try JSONEncoder().encode(items))
+        #expect(again == items)
+    }
+
+    @Test("hand-edited values read safely: odd widths, bad keys, unknown zones and missing fields", .tags(.negative))
+    func handEdited() throws {
+        let json = """
+            {"spacers": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "width": 20},
+                         {"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "width": "wide"},
+                         {"width": 8}],
+             "groups": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "name": "Work",
+                         "members": [{"key": "", "previousZone": "hidden"},
+                                     {"key": "com.example.b", "previousZone": "sideways"}]}],
+             "widgets": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172"}]}
+            """
+        let items = try JSONDecoder().decode(OwnItems.self, from: Data(json.utf8))
+        #expect(items.spacers.map(\.width) == [16, 16])
+        #expect(items.groups.first?.members.map(\.key) == [key("com.example.b")])
+        #expect(items.groups.first?.members.first?.previousZone == .visible)
+        #expect(items.widgets.first == Widget(id: id, symbol: "star", badge: "", action: .settings))
+    }
+
+    @Test("an empty layout.json reads as no items")
+    func empty() throws {
+        #expect(try JSONDecoder().decode(OwnItems.self, from: Data("{}".utf8)) == OwnItems())
+    }
+}

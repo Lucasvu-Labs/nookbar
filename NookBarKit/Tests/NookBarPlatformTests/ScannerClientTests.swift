@@ -10,11 +10,14 @@ import Testing
 private final class FakeScanner: NSObject, NookBarScannerProtocol, Sendable {
     let answer: String?
     let scanReply: ScanReply?
+    /// The menus read's reply: whether trusted and the edge, or no reply at all.
+    let menusReply: (trusted: Bool, end: Double)?
     let requested = Mutex<[Int32]>([])
 
-    init(answer: String?, scanReply: ScanReply? = nil) {
+    init(answer: String?, scanReply: ScanReply? = nil, menusReply: (trusted: Bool, end: Double)? = nil) {
         self.answer = answer
         self.scanReply = scanReply
+        self.menusReply = menusReply
     }
 
     func version(withReply reply: @escaping @Sendable (String) -> Void) {
@@ -27,6 +30,13 @@ private final class FakeScanner: NSObject, NookBarScannerProtocol, Sendable {
         requested.withLock { $0 = request.processIdentifiers }
         if let scanReply {
             reply(scanReply)
+        }
+    }
+
+    func menusEnd(ofProcess processIdentifier: Int32, withReply reply: @escaping @Sendable (Bool, Double) -> Void) {
+        requested.withLock { $0 = [processIdentifier] }
+        if let menusReply {
+            reply(menusReply.trusted, menusReply.end)
         }
     }
 }
@@ -206,5 +216,33 @@ struct ScannerClientTests {
     @Test("connects to the service that NookBarScanner's bundle identifier names")
     func serviceName() {
         #expect(NookBarScannerService.name == "com.lucasvu-labs.nookbar.NookBarScanner")
+    }
+
+    @Test("the app menus' end comes from the service for the app NookBar names (R8)")
+    func menusEnd() async throws {
+        let scanner = FakeScanner(answer: "1.0 (1)", menusReply: (true, 700))
+        let service = FakeService(exporting: scanner)
+        #expect(try await service.client(timeout: .seconds(2)).menusEnd(of: 314) == 700)
+        #expect(scanner.requested.withLock { $0 } == [314])
+    }
+
+    @Test("an untrusted service, or an app with no menus, gives no menus' end", .tags(.negative))
+    func noMenusEnd() async throws {
+        let untrusted = FakeService(exporting: FakeScanner(answer: "1.0 (1)", menusReply: (false, 700)))
+        #expect(try await untrusted.client(timeout: .seconds(2)).menusEnd(of: 314) == nil)
+        let noMenus = FakeService(exporting: FakeScanner(answer: "1.0 (1)", menusReply: (true, .nan)))
+        #expect(try await noMenus.client(timeout: .seconds(2)).menusEnd(of: 314) == nil)
+    }
+
+    @Test("a service that does not answer the menus read fails within 300 ms", .tags(.negative))
+    func menusEndTimesOut() async {
+        let service = FakeService(exporting: FakeScanner(answer: "1.0 (1)"))
+        let client = service.client(timeout: .seconds(2))
+        let start = ContinuousClock.now
+        await #expect(throws: ScannerError.timedOut) {
+            _ = try await client.menusEnd(of: 314)
+        }
+        #expect(start.duration(to: .now) < .milliseconds(900))
+        #expect(ScannerClient.defaultMenusTimeout == .milliseconds(300))
     }
 }

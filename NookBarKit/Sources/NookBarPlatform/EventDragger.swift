@@ -8,7 +8,7 @@ import os
 /// `SyntheticEvent.tag`. It posts nothing unless macOS lets NookBar post events (`CGPreflightPostEventAccess`, a check
 /// that never prompts), and it never leaves the button down on purpose: a Space change, an error or quit releases a
 /// drag under way at its start point, with ⌘, and puts the pointer back (`releaseHeld()`), once.
-public final class EventDragger: ItemDragging {
+public final class EventDragger: ItemDragging, ItemClicking {
     /// How many dragged events a drag posts between the button going down and up (S0, G2).
     public static let moves = 20
 
@@ -158,6 +158,68 @@ public final class EventDragger: ItemDragging {
             releaseHeld()
             throw DragError.interrupted
         }
+    }
+
+    /// A button event of a delegated click.
+    public enum ClickKind: Sendable {
+        case down
+        case up
+    }
+
+    /// A mouse `button` event of `kind` at `point` for a delegated click, tagged with `SyntheticEvent.tag` and with no
+    /// modifier key, whatever keys the user holds (R3.d); nil when macOS makes none.
+    public static func clickEvent(_ kind: ClickKind, button: ClickButton, at point: ScreenPoint) -> CGEvent? {
+        let type: CGEventType =
+            switch (kind, button) {
+            case (.down, .left): .leftMouseDown
+            case (.up, .left): .leftMouseUp
+            case (.down, .right): .rightMouseDown
+            case (.up, .right): .rightMouseUp
+            }
+        guard
+            let event = CGEvent(
+                mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
+                mouseCursorPosition: CGPoint(x: point.x, y: point.y), mouseButton: button == .left ? .left : .right)
+        else { return nil }
+        event.flags = []
+        event.setIntegerValueField(.eventSourceUserData, value: SyntheticEvent.tag)
+        return event
+    }
+
+    /// A delegated click (BAR-03, R3, ADR-FURL-2026-11-09-001): a move to `point`, 30 ms, a check that the pointer is
+    /// still there and no button is down, the button down and, 30 ms later, up, with no modifier key, then a move back to
+    /// where the pointer was. Once the button is down, its release is always posted, so a click never leaves it down.
+    public func click(at point: ScreenPoint, button: ClickButton) async throws {
+        guard canPost else { throw DragError.unavailable }
+        // A cancelled task, as when NookBar quits, posts nothing at all.
+        guard !Task.isCancelled else { throw DragError.interrupted }
+        // A drag under way owns the pointer and the button.
+        guard !state.withLock({ $0.active }) else { throw DragError.mouseInUse }
+        let origin = system.pointer()
+        try post(.moved, at: point, command: false)
+        do {
+            try await system.sleep(.milliseconds(30))
+        } catch {
+            try? post(.moved, at: origin, command: false)
+            throw DragError.interrupted
+        }
+        let now = system.pointer()
+        guard abs(now.x - point.x) <= 1, abs(now.y - point.y) <= 1, !system.buttonDown() else {
+            try? post(.moved, at: origin, command: false)
+            throw DragError.mouseInUse
+        }
+        guard let down = Self.clickEvent(.down, button: button, at: point),
+            let up = Self.clickEvent(.up, button: button, at: point)
+        else {
+            try? post(.moved, at: origin, command: false)
+            throw DragError.unavailable
+        }
+        system.send(down)
+        // The release follows whatever happens meanwhile: a cancelled sleep only shortens the press.
+        try? await system.sleep(.milliseconds(30))
+        system.send(up)
+        try? post(.moved, at: origin, command: false)
+        NookBarLog.bar.notice("Posted a delegated \(button.rawValue, privacy: .public) click")
     }
 
     public func releaseHeld() {

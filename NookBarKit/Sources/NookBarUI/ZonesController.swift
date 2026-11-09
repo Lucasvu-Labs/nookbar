@@ -94,6 +94,8 @@ public final class ZonesController {
         case safety
         /// NookBar shows every zone while it arranges items, and goes back after (R1, D9).
         case arranging
+        /// A delegated click shows its item's zone until the item's menu closes (slice 6, R3, R4, D7).
+        case lease
     }
 
     public private(set) var visibility = ZoneVisibility.atLaunch
@@ -231,6 +233,9 @@ public final class ZonesController {
     /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
     /// every item in it (R10); never for a show NookBar makes itself.
     @ObservationIgnored public var onEveryZoneShown: (() -> Void)?
+    /// Asked when auto-collapse is due (HIDE-05, R9 of slice 6): true keeps Hidden shown and collapses Always hidden
+    /// only. Nil collapses every zone, as before.
+    @ObservationIgnored public var keepsHiddenOnAutoCollapse: (@MainActor () async -> Bool)?
 
     @ObservationIgnored private let icon: any StatusItemHosting
     @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
@@ -263,6 +268,13 @@ public final class ZonesController {
     @ObservationIgnored private var heldChange: (target: ZoneVisibility, cause: Cause)?
     /// A change to every zone shown at the user's request that the next settled check announces (R10).
     @ObservationIgnored private var announceShown = false
+    /// The zones delegated clicks hold shown, by lease (slice 6, D7).
+    @ObservationIgnored private var leases: [UUID: Zone] = [:]
+    /// Hidden held shown by an auto-collapse on a wide display where it fits (HIDE-05, R9): like a lease, it changes
+    /// nothing the user chose, so a later launch restores the zones as the user left them.
+    @ObservationIgnored private var wideHold = false
+    /// The wide-display check of an auto-collapse under way (R9 of slice 6).
+    @ObservationIgnored private var autoCollapseCheck: Task<Void, Never>?
 
     public init(
         icon: any StatusItemHosting,
@@ -292,7 +304,7 @@ public final class ZonesController {
         collapser = AutoCollapser(
             sleep: sleep, pointerInMenuBar: pointerInMenuBar, menuOpen: { windows.isMenuOpen })
         collapser.onCollapse = { [weak self] in
-            self?.change(to: .collapsed, cause: .autoCollapse)
+            self?.collapseAutomatically()
         }
     }
 
@@ -388,6 +400,12 @@ public final class ZonesController {
         change(to: target, cause: .settings)
     }
 
+    /// Every zone shows as the user asked, as after adding a spacer, a group or a widget, which macOS puts at the left
+    /// end of the menu bar (slice 6, R5): auto-collapse follows as after a click.
+    public func showEveryZone() {
+        change(to: .allShown, cause: .settings)
+    }
+
     /// Hide Items in Settings: every zone collapses.
     public func hideItems() {
         change(to: .collapsed, cause: .settings)
@@ -410,6 +428,11 @@ public final class ZonesController {
         if problem == .lengthsExhausted, !lengths.isExhausted(forWidth: mainDisplayWidth) {
             problem = nil
         }
+        // The wide display that held Hidden shown may be gone: the zones go back to the user's choice.
+        if wideHold {
+            wideHold = false
+            returnToChosen(cause: .autoCollapse)
+        }
         if !isChanging, visibility != .allShown {
             isChanging = true
             apply(visibility, animated: false) { [weak self] in
@@ -424,6 +447,79 @@ public final class ZonesController {
         settings.menuBar.zonesAtQuit = chosen
         if settings != store.settings {
             store.update(settings)
+        }
+    }
+
+    // MARK: - Leases (slice 6, D7)
+
+    /// Shows `zone` for a delegated click until `endLease(_:)`, at once and without the spring (Q3), and without
+    /// changing the zones the user chose; Always hidden shows Hidden with it.
+    public func beginLease(_ zone: Zone) -> UUID {
+        let id = UUID()
+        leases[id] = zone
+        guard isPlaced, arrangingHolds == 0 else { return id }
+        var target = visibility
+        target.show(zone)
+        if target != visibility {
+            move(to: target, cause: .lease, animated: false)
+        }
+        return id
+    }
+
+    /// Ends a lease: the zones go back to what the user chose, with the other leases' zones still shown, through the
+    /// checks every collapse makes.
+    public func endLease(_ id: UUID) {
+        guard leases.removeValue(forKey: id) != nil else { return }
+        returnToChosen(cause: .lease)
+    }
+
+    /// Goes back to the zones the user chose with the zones still held shown, unless every zone stays shown on purpose:
+    /// before the launch's restore, after an unclean start the user has not collapsed since (HIDE-17), for a problem
+    /// (HIDE-23) or while a run of arranging holds them (INV1: a lease or a hold only ever shows).
+    private func returnToChosen(cause: Cause) {
+        guard isPlaced, arrangingHolds == 0, restoreDone, !uncleanStart, problem == nil else { return }
+        let target = withLeases(chosen)
+        guard target != visibility else { return }
+        if Self.collapses(from: visibility, to: target), !mayCollapse() {
+            return
+        }
+        move(to: target, cause: cause)
+    }
+
+    public func holdsLease(_ id: UUID) -> Bool {
+        leases[id] != nil
+    }
+
+    public func isSettled(showing zone: Zone) -> Bool {
+        isPlaced && visibility.isShown(zone) && !isChanging
+    }
+
+    /// `target` with every leased zone shown.
+    private func withLeases(_ target: ZoneVisibility) -> ZoneVisibility {
+        var result = target
+        for zone in leases.values {
+            result.show(zone)
+        }
+        if wideHold {
+            result.show(.hidden)
+        }
+        return result
+    }
+
+    /// Auto-collapse (HIDE-04), which on a wide display where Hidden fits collapses Always hidden only (HIDE-05, R9).
+    private func collapseAutomatically() {
+        guard let keeps = keepsHiddenOnAutoCollapse else {
+            change(to: .collapsed, cause: .autoCollapse)
+            return
+        }
+        autoCollapseCheck?.cancel()
+        autoCollapseCheck = Task { @MainActor [weak self] in
+            let keep = await keeps()
+            guard let self, !Task.isCancelled else { return }
+            self.autoCollapseCheck = nil
+            // Hidden is held, not chosen: the zones the user chose, and saves, collapse as before.
+            self.wideHold = keep
+            self.change(to: .collapsed, cause: .autoCollapse)
         }
     }
 
@@ -474,6 +570,9 @@ public final class ZonesController {
     /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
     public func removeAll() {
         collapser.cancel()
+        autoCollapseCheck?.cancel()
+        leases.removeAll()
+        wideHold = false
         settling?.cancel()
         iconRoomCheck?.cancel()
         for control in ControlItem.allCases where control != .icon {
@@ -512,34 +611,29 @@ public final class ZonesController {
             return
         }
         let old = visibility
-        let collapsing =
-            (old.isShown(.hidden) && !target.isShown(.hidden))
-            || (old.isShown(.alwaysHidden) && !target.isShown(.alwaysHidden))
-        if collapsing {
-            guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return }
-            let report = check()
-            switch report.placement {
-            case .placing:
-                flag(.notPlaced)
-                return
-            case .missing(let control):
-                flag(.missing(control))
-                return
-            case .outOfOrder:
-                flag(.outOfOrder)
-                return
-            case .inOrder:
-                clearOrderProblem()
+        let byUser = cause == .click || cause == .settings
+        if byUser {
+            // The user's own change wins over an auto-collapse still checking the display, and over its hold (R9).
+            autoCollapseCheck?.cancel()
+            autoCollapseCheck = nil
+            wideHold = false
+            // A collapse the user asks for ends every lease (R4.d).
+            if Self.collapses(from: old, to: target) {
+                leases.removeAll()
             }
-            if cause == .click || cause == .settings {
+        }
+        // Zones a delegated click holds stay shown whatever else asks (R4.e).
+        let shown = withLeases(target)
+        if Self.collapses(from: old, to: shown) {
+            guard mayCollapse() else { return }
+            if byUser {
                 uncleanStart = false
             }
         }
         chosen = target
         let opening =
-            (!old.isShown(.hidden) && target.isShown(.hidden))
-            || (!old.isShown(.alwaysHidden) && target.isShown(.alwaysHidden))
-        let byUser = cause == .click || cause == .settings
+            (!old.isShown(.hidden) && shown.isShown(.hidden))
+            || (!old.isShown(.alwaysHidden) && shown.isShown(.alwaysHidden))
         if byUser, opening {
             userOpened = true
         }
@@ -552,17 +646,42 @@ public final class ZonesController {
         } else if target == .collapsed || byUser {
             collapser.cancel()
         }
-        guard target != old else { return }
-        move(to: target, cause: cause)
+        guard shown != old else { return }
+        move(to: shown, cause: cause)
     }
 
-    private func move(to target: ZoneVisibility, cause: Cause) {
+    /// Whether going from `old` to `new` collapses a zone.
+    private static func collapses(from old: ZoneVisibility, to new: ZoneVisibility) -> Bool {
+        (old.isShown(.hidden) && !new.isShown(.hidden)) || (old.isShown(.alwaysHidden) && !new.isShown(.alwaysHidden))
+    }
+
+    /// Whether a zone may collapse now: the lengths on this display have not run out, and NookBar's items are placed and
+    /// in order; otherwise the problem is flagged and every zone shows (R3, R9).
+    private func mayCollapse() -> Bool {
+        guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return false }
+        switch check().placement {
+        case .placing:
+            flag(.notPlaced)
+            return false
+        case .missing(let control):
+            flag(.missing(control))
+            return false
+        case .outOfOrder:
+            flag(.outOfOrder)
+            return false
+        case .inOrder:
+            clearOrderProblem()
+            return true
+        }
+    }
+
+    private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = true) {
         announceShown = target == .allShown && (cause == .click || cause == .settings)
         visibility = target
         onVisibilityChange?(target)
         onEvent?(.changed(target, cause: cause, length: collapsedLength, width: mainDisplayWidth))
         isChanging = true
-        apply(target, animated: true) { [weak self] in
+        apply(target, animated: animated) { [weak self] in
             self?.settle()
         }
     }
@@ -758,3 +877,5 @@ public final class ZonesController {
 }
 
 extension ZonesController: ZoneHolding {}
+extension ZonesController: LeaseHolding {}
+extension ZonesController: ZoneClicking {}

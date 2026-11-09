@@ -54,6 +54,7 @@ struct NookBarSettingsTests {
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden"},
+                     "secondaryBar": {"itemPictures": false},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -137,5 +138,25 @@ struct NookBarSettingsTests {
                 "screen-recording": ["asked": false, "seenGranted": true],
             ])
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test("item pictures are off until the user turns them on, and the setting is written and read back (R2)")
+    func secondaryBarSettings() throws {
+        #expect(!NookBarSettings.defaults.secondaryBar.itemPictures)
+        var settings = NookBarSettings.defaults
+        settings.secondaryBar.itemPictures = true
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect(written["secondaryBar"] as? NSDictionary == ["itemPictures": true])
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test("a hand-edited secondary bar reads safely and keeps what this build does not know", .tags(.negative))
+    func secondaryBarHandEdited() throws {
+        let odd = try decode(#"{"secondaryBar": {"itemPictures": "yes", "rows": 2}}"#)
+        #expect(!odd.secondaryBar.itemPictures)
+        #expect(odd.secondaryBar.otherFields == ["rows": .integer(2)])
+        let on = try decode(#"{"secondaryBar": {"itemPictures": true}}"#)
+        #expect(on.secondaryBar.itemPictures)
     }
 }

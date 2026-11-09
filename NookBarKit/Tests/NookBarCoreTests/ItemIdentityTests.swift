@@ -138,4 +138,20 @@ struct ItemIdentityTests {
         #expect(ItemIdentity.temporary(TemporaryItemKey(bundleIdentifier: "com.x", position: 1)).stableKey == nil)
         #expect(ItemIdentity.system(position: 0).stableKey == nil)
     }
+
+    @Test("a spacer, group button or widget is NookBar's own by its identifier, never another app's item (R5.d)")
+    func ownItemsByIdentifier() {
+        let id = UUID(uuidString: "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")!
+        let identities = ItemIdentity.identities(of: [
+            ItemReading(bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: OwnItemKind.spacer.identifier(id)),
+            ItemReading(bundleIdentifier: "com.example.notes"),
+            ItemReading(bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: OwnItemKind.widget.identifier(id)),
+        ])
+        #expect(
+            identities == [
+                .own("com.lucasvu-labs.nookbar.spacer.6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172"),
+                .stable(ItemKey(bundleIdentifier: "com.example.notes")!),
+                .own("com.lucasvu-labs.nookbar.widget.6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172"),
+            ])
+    }
 }

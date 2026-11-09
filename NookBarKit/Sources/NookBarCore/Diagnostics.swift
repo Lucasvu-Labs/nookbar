@@ -109,16 +109,19 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var zones: ZoneDiagnostics?
     /// Nil before the saved layout is set up, as in tests of other lines.
     public var layout: LayoutDiagnostics?
+    /// Nil before the secondary bar is set up, as in tests of other lines.
+    public var secondaryBar: SecondaryBarDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
-        layout: LayoutDiagnostics? = nil
+        layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil
     ) {
         self.zones = zones
         self.layout = layout
+        self.secondaryBar = secondaryBar
         self.permissions = permissions
         self.loginItem = loginItem
         self.menuBar = menuBar
@@ -205,6 +208,7 @@ public enum DiagnosticsReport {
             "New items go to: \(hiding.newItemZone.rawValue)",
             "Last arrangement: \(facts.layout?.lastArrangement ?? "none")",
             "Drags this session: \(facts.layout?.dragsThisSession ?? 0)",
+            facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",

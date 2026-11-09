@@ -391,6 +391,16 @@
         }
       }
     },
+    "Group" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhóm"
+          }
+        }
+      }
+    },
     "Hidden" : {
       "localizations" : {
         "vi" : {
@@ -607,6 +617,16 @@
         }
       }
     },
+    "No hidden items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có mục bị ẩn"
+          }
+        }
+      }
+    },
     "No items" : {
       "localizations" : {
         "vi" : {
@@ -703,6 +723,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không đạt được cách sắp xếp: macOS không nhận vài cú kéo của nó."
+          }
+        }
+      }
+    },
+    "NookBar did not click: Zoom, Mission Control, Spotlight or a change of Space was in the way." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không bấm: Thu phóng, Mission Control, Spotlight hay một lần đổi Không gian đang cản."
+          }
+        }
+      }
+    },
+    "NookBar did not click: the mouse was in use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không bấm: chuột đang được dùng."
           }
         }
       }
@@ -817,6 +857,16 @@
         }
       }
     },
+    "NookBar is moving items. Click again in a moment." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đang chuyển các mục. Hãy bấm lại sau giây lát."
+          }
+        }
+      }
+    },
     "NookBar keeps your menu bar tidy." : {
       "localizations" : {
         "vi" : {
@@ -843,6 +893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logo NookBar"
+          }
+        }
+      }
+    },
+    "NookBar needs Accessibility to click hidden items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để bấm các mục bị ẩn."
           }
         }
       }
@@ -963,6 +1023,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các mục của NookBar sai thứ tự, nên mọi vùng đang hiện. Hãy ⌘-kéo chúng về: mỗi vạch chia sát khoảng trống của nó, cặp của vùng Luôn ẩn bên trái cặp của vùng Ẩn, cả hai bên trái biểu tượng của NookBar."
+          }
+        }
+      }
+    },
+    "NookBar's items are out of order, so it cannot click hidden items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục của NookBar sai thứ tự, nên nó không thể bấm các mục bị ẩn."
           }
         }
       }
@@ -1267,6 +1337,16 @@
         }
       }
     },
+    "Secondary Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh phụ"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "vi" : {
@@ -1317,6 +1397,16 @@
         }
       }
     },
+    "Show or Hide Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn các mục bị ẩn"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "vi" : {
@@ -1363,6 +1453,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Một số mục của NookBar chưa có trên thanh menu, nên mọi vùng đang hiện. Chúng sẽ ẩn lại khi macOS đã đặt chúng vào chỗ."
+          }
+        }
+      }
+    },
+    "Spacer" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng trống"
           }
         }
       }
@@ -1433,6 +1533,16 @@
         }
       }
     },
+    "The click was interrupted." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cú bấm đã bị cắt ngang."
+          }
+        }
+      }
+    },
     "The language changes the next time NookBar starts." : {
       "localizations" : {
         "vi" : {
@@ -1459,6 +1569,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh menu vừa đổi chưa tới 25 giây."
+          }
+        }
+      }
+    },
+    "The menu bar had no room to show that item." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu không còn chỗ để hiện mục đó."
           }
         }
       }
@@ -1499,6 +1619,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa có bố cục nào được lưu để khôi phục."
+          }
+        }
+      }
+    },
+    "This copy of NookBar records its clicks and posts none." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản NookBar này chỉ ghi lại các cú bấm chứ không gửi cú nào."
           }
         }
       }
@@ -1579,6 +1709,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vùng"
+          }
+        }
+      }
+    },
+    "macOS does not let NookBar click items right now." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hiện không cho NookBar bấm các mục."
           }
         }
       }

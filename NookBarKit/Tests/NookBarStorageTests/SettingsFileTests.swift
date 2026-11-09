@@ -133,6 +133,7 @@ struct SettingsFileTests {
                              "screen-recording": {"asked": false, "seenGranted": false}},
              "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true, "autoCollapseDelay": 5,
                          "zonesAtQuit": {"hidden": true, "alwaysHidden": true}, "newItemZone": "hidden"},
+             "secondaryBar": {"itemPictures": false},
              "layoutUnsettled": false}
             """#,
             to: "settings.json")

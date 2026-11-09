@@ -28,6 +28,18 @@ public struct SystemAccessibility: AccessibilityReading {
         return .value(bar)
     }
 
+    public func menuBar(of processIdentifier: Int32) -> AccessibilityAnswer<AXUIElement> {
+        let application = AXUIElementCreateApplication(processIdentifier)
+        AXUIElementSetMessagingTimeout(application, Self.timeout)
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &value)
+        guard error == .success else { return .error(error) }
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .error(.noValue) }
+        let bar = unsafeDowncast(value, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(bar, Self.timeout)
+        return .value(bar)
+    }
+
     public func children(of bar: AXUIElement) -> AccessibilityAnswer<[AXUIElement]> {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(bar, kAXChildrenAttribute as CFString, &value)

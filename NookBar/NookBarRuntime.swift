@@ -121,6 +121,8 @@ final class NookBarRuntime {
     private let menuBar: MenuBarModel
     private let layout: LayoutController
     private let dragGuard: DragGuard
+    private let ownItems: OwnItemsController
+    private let secondaryBar: SecondaryBarController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -129,6 +131,7 @@ final class NookBarRuntime {
     private var termination: TerminationSignal?
     private var activation: AppActivation?
     private var displayChanges: (any NSObjectProtocol)?
+    private var appActivations: (any NSObjectProtocol)?
 
     init() {
         let launch = NookBarLog.signposter.beginInterval("Launch")
@@ -174,7 +177,12 @@ final class NookBarRuntime {
             zonesShown: { zonesForReadings?.everyZoneShown ?? true },
             isArranging: { layoutForReadings?.isArranging ?? false })
         self.menuBar = menuBar
-        runningApps.onChange = { launched in menuBar.note(.appsChanged(launched: launched)) }
+        // The group buttons' titles follow the apps that run (BAR-07); set once the items exist, below.
+        var appsChanged: (() -> Void)?
+        runningApps.onChange = { launched in
+            menuBar.note(.appsChanged(launched: launched))
+            appsChanged?()
+        }
         permissions.onAccessibilityGranted = { menuBar.note(.accessibilityGranted) }
 
         // The icon first, then the zones it closes (R1): Settings… on the icon's menu opens the window made below, and
@@ -211,7 +219,6 @@ final class NookBarRuntime {
             collapseAfterLaunch: Self.collapseAfterLaunch)
         self.zones = zones
         zonesForReadings = zones
-        statusItem.onClick = { action in zones.click(action) }
         zones.onIconStyleChange = { style in statusItem.setStyle(style) }
         zones.onVisibilityChange = { visibility in
             statusItem.turn(
@@ -233,7 +240,9 @@ final class NookBarRuntime {
         }
         let dragGuard = DragGuard(menuBar: windows)
         self.dragGuard = dragGuard
-        let dragger: any ItemDragging
+        // EventDragger posts both the drags and the delegated clicks (ADR-FURL-2026-11-09-001); a recording copy posts
+        // neither.
+        let dragger: any ItemDragging & ItemClicking
         #if DEBUG || NOOKBAR_MEASURE
             if Self.recordDrags {
                 dragger = RecordingDragger()
@@ -250,13 +259,68 @@ final class NookBarRuntime {
             accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, recordsDrags: Self.recordDrags)
         self.layout = layout
         layoutForReadings = layout
-        dragGuard.onSpaceChange = { layout.spaceChanged() }
         layout.onEvent = { event in
             let layoutLine = event.logLine
             NookBarLog.layout.notice("\(layoutLine, privacy: .public)")
         }
         layout.onArranged = { reading in menuBar.take(arranged: reading) }
         zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
+
+        // The secondary bar and the user's own items (slice 6): spacers, groups and widgets from layout.json, made
+        // after NookBar's five; delegated clicks through EventDragger after a lease of the item's zone.
+        let ownItemsFile = OwnItemsFile(store: store) { error in
+            NookBarLog.bar.error("Could not save layout.json: \(NookBarLog.describe(error), privacy: .public)")
+        }
+        if ownItemsFile.setAside != nil {
+            NookBarLog.bar.notice("layout.json could not be read and was set aside; no spacer, group or widget is made")
+        }
+        let ownItems = OwnItemsController(
+            store: ownItemsFile,
+            makeItem: { kind, id in OwnStatusBarItem(kind, id: id, nameSuffix: nameSuffix) },
+            mover: layout,
+            showEveryZone: { zones.showEveryZone() })
+        self.ownItems = ownItems
+        let menuBarOwner: () -> Int32? = { NSWorkspace.shared.menuBarOwningApplication?.processIdentifier }
+        let delegator = ClickDelegator(
+            zones: zones, scanner: scanner, apps: runningApps, clicker: dragger, conditions: dragGuard,
+            windows: windows,
+            displays: { Self.displayMetrics() },
+            accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, menuBarOwner: menuBarOwner,
+            isArranging: { layout.isArranging }, recordsClicks: Self.recordDrags)
+        let secondaryBar = SecondaryBarController(
+            settings: settingsFile, zones: zones, delegator: delegator, scanner: scanner, apps: runningApps,
+            pictures: MenuBarPictures(),
+            screenRecordingGranted: { permissions.state(of: .screenRecording) == .granted },
+            accessibilityGranted: { permissions.state(of: .accessibility) == .granted },
+            zonesShown: { zones.everyZoneShown }, menuBarOwner: menuBarOwner,
+            displays: { Self.displayMetrics() }, ownItems: { ownItems.items },
+            presenter: {
+                SecondaryBarPanel(
+                    appIcon: { Self.appIcon($0) },
+                    reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+                    isTagged: { SyntheticEvents.isTagged($0) })
+            })
+        self.secondaryBar = secondaryBar
+        let barLog: (BarEvent) -> Void = { event in
+            let barLine = event.logLine
+            NookBarLog.bar.notice("\(barLine, privacy: .public)")
+        }
+        secondaryBar.onEvent = barLog
+        ownItems.onEvent = barLog
+        ownItems.onGroupClick = { id, anchor in secondaryBar.openGroup(id, anchor: anchor) }
+        ownItems.onWidgetClick = { action, anchor in
+            Task { @MainActor in await secondaryBar.perform(action, anchor: anchor) }
+        }
+        // HIDE-06: a click on the icon that would show a zone whose items do not fit opens the secondary bar instead.
+        statusItem.onClick = { action in
+            Task { @MainActor in await secondaryBar.iconClicked(action, anchor: statusItem.host.anchor) }
+        }
+        // HIDE-05: on a main display wider than 2560 pt where Hidden fits, auto-collapse leaves it shown.
+        zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
+        dragGuard.onSpaceChange = {
+            layout.spaceChanged()
+            secondaryBar.close(.spaceChanged)
+        }
 
         menuBar.onScan = { trigger, reading, onScreen, decision in
             let scanLine = reading.logLine(trigger: trigger, mainMenuBarOnScreen: onScreen, decision: decision)
@@ -266,6 +330,8 @@ final class NookBarRuntime {
             if trigger != .arranged {
                 layout.noteReading(reading, mainMenuBarOnScreen: onScreen, decision: decision)
             }
+            secondaryBar.noteReading(reading, mainMenuBarOnScreen: onScreen)
+            ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running)
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
         // (R8), whatever trigger carried it.
@@ -282,8 +348,10 @@ final class NookBarRuntime {
         }
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
-            permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout)
+            permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout,
+            secondaryBar: secondaryBar)
         self.diagnostics = diagnostics
+        appsChanged = { ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running) }
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
         if notice != nil {
             NookBarLog.app.notice("settings.json could not be read and was set aside; started with defaults")
@@ -306,6 +374,7 @@ final class NookBarRuntime {
                 menuBar: menuBar, zones: zones, layout: layout))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
+        secondaryBar.onOpenSettings = { section in settings.show(section: section) }
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
         welcomeModel.onOpenSettings = { settings.show(section: .general) }
         let welcome = WelcomeWindowController(model: welcomeModel, icon: NSImage(named: "MenuBarIcon"))
@@ -347,7 +416,14 @@ final class NookBarRuntime {
             MainActor.assumeIsolated {
                 menuBar.note(.displaysChanged)
                 zones.displaysChanged()
+                secondaryBar.close(.displaysChanged)
             }
+        }
+        // BAR-14: another app coming to the front closes the secondary bar.
+        appActivations = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { secondaryBar.close(.appActivated) }
         }
         // NookBar's items are placed one after another, then the version handshake, then the first scan, which so reads
         // the bar with every zone shown; all of it off the launch path (PERF-04). The zones wait through `pause`, so that
@@ -355,6 +431,8 @@ final class NookBarRuntime {
         // crashed).
         Task { @MainActor in
             await zones.start()
+            // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
+            ownItems.start()
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
             await logScannerVersion()
             menuBar.note(.launch)
@@ -375,14 +453,18 @@ final class NookBarRuntime {
     /// Quitting (HIDE-16, HIDE-34): a drag under way is released, the zones the user chose are kept, `session.lock` goes,
     /// and NookBar's five items leave the menu bar, so no item stays out of view because of NookBar.
     func stop() {
-        // HIDE-34: no run goes on, and a drag under way is released, before NookBar's items go.
+        // HIDE-34: no run goes on, and a drag under way is released, before NookBar's items go; a delegated click under
+        // way ends its lease and the secondary bar closes.
         layout.stop()
+        secondaryBar.stop()
         zones.saveState()
         settingsFile.flush()
         session.end()
+        let own = ownItems.items.spacers.count + ownItems.items.groups.count + ownItems.items.widgets.count
+        ownItems.removeAll()
         zones.removeAll()
         statusItem.remove()
-        NookBarLog.app.notice("Removed NookBar's 5 status items; quitting")
+        NookBarLog.app.notice("Removed NookBar's 5 status items and \(own) own items; quitting")
     }
 
     /// Whether the pointer is on the menu bar of the display it is on (HIDE-04).
@@ -391,16 +473,15 @@ final class NookBarRuntime {
         return MenuBarGeometry.menuBarContains(x: pointer.x, y: pointer.y, displays: displayMetrics())
     }
 
-    /// Each display as AppKit reports it, the main display first, for the menu bar's geometry.
+    /// Each display as AppKit reports it, the main display first, for the menu bar's geometry, its notch included.
     private static func displayMetrics() -> [DisplayMetrics] {
-        NSScreen.screens.map { screen in
-            DisplayMetrics(
-                frame: ScreenRect(
-                    x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: screen.frame.height),
-                visibleFrame: ScreenRect(
-                    x: screen.visibleFrame.minX, y: screen.visibleFrame.minY, width: screen.visibleFrame.width,
-                    height: screen.visibleFrame.height),
-                safeAreaTop: screen.safeAreaInsets.top)
+        NSScreen.screens.map(DisplayMetrics.init)
+    }
+
+    /// The icon of the app with `bundleIdentifier`, for a member of the secondary bar without a picture (BAR-02).
+    private static func appIcon(_ bundleIdentifier: String) -> NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier).map {
+            NSWorkspace.shared.icon(forFile: $0.path)
         }
     }
 
@@ -490,15 +571,17 @@ private final class DiagnosticsSource {
     private let menuBar: MenuBarModel
     private let zones: ZonesController
     private let layout: LayoutController
+    private let secondaryBar: SecondaryBarController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
         permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
-        layout: LayoutController
+        layout: LayoutController, secondaryBar: SecondaryBarController
     ) {
         self.zones = zones
         self.layout = layout
+        self.secondaryBar = secondaryBar
         self.store = store
         self.settingsFile = settingsFile
         self.language = language
@@ -535,7 +618,8 @@ private final class DiagnosticsSource {
                 reading: menuBar.reading, decision: menuBar.decision,
                 scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust),
             zones: zones.diagnostics,
-            layout: layout.diagnostics
+            layout: layout.diagnostics,
+            secondaryBar: secondaryBar.diagnostics
         )
     }
 }
@@ -543,11 +627,16 @@ private final class DiagnosticsSource {
 #if DEBUG || NOOKBAR_MEASURE
     /// `-NookBarDrags record` (Debug and measure builds): NookBar may not post, so that a new item goes to the unplaced
     /// list and no run drags, and a drag that reaches it anyway is logged and never posted (R7, INV4).
-    nonisolated final class RecordingDragger: ItemDragging {
+    nonisolated final class RecordingDragger: ItemDragging, ItemClicking {
         var canPost: Bool { false }
 
         func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws {
             NookBarLog.layout.notice("Recorded a drag without posting it")
+            throw DragError.unavailable
+        }
+
+        func click(at point: ScreenPoint, button: ClickButton) async throws {
+            NookBarLog.bar.notice("Recorded a click without posting it")
             throw DragError.unavailable
         }
 

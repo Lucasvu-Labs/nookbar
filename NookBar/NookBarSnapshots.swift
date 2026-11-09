@@ -133,6 +133,13 @@
                         model: arranged, section: .menuBar, appearance: .aqua, height: 1400),
                     as: "settings-menu-bar-\(scenario.rawValue)")
             }
+            // Slice 6: the secondary bar's states (R1, R3).
+            for (name, content, width) in SecondaryBarSample.pictures {
+                write(
+                    await Snapshots.secondaryBar(
+                        content, appIcon: SecondaryBarSample.icon(_:), maximumWidth: width, appearance: .aqua),
+                    as: name)
+            }
             write(
                 await Snapshots.iconStyles(logo: NSImage(named: "MenuBarIcon"), appearance: .aqua), as: "icon-styles")
             write(
@@ -326,6 +333,65 @@
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout)
+    }
+
+    /// The user's items and the secondary bar's contents in the pictures.
+    @MainActor
+    private enum SecondaryBarSample {
+        static func cell(_ bundle: String, _ name: String, width: Double = 24, picture: ItemPicture? = nil)
+            -> BarContent.Cell
+        {
+            BarContent.Cell(key: MenuBarSample.key(bundle), appName: name, width: width, picture: picture)
+        }
+
+        /// A picture of an item as the capture gives it: a 2× bitmap of a symbol.
+        static let picture: ItemPicture? = {
+            guard let symbol = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil),
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: 44, pixelsHigh: 48, bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return nil }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            symbol.draw(in: NSRect(x: 8, y: 10, width: 28, height: 28))
+            NSGraphicsContext.restoreGraphicsState()
+            guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+            return ItemPicture(png: png, pixelWidth: 44, pixelHeight: 48)
+        }()
+
+        static let members = [
+            cell("com.example.tools", "Example Tools"), cell("com.example.weather", "Example Weather"),
+            cell("com.example.music", "Example Music", width: 22, picture: picture),
+            cell("com.example.stats/CPU", "Example Stats", width: 30),
+        ]
+
+        /// Each picture's name, contents and the width of its display less its margins.
+        static var pictures: [(String, BarContent, Double)] {
+            [
+                ("secondary-bar", BarContent(cells: members), 2544),
+                (
+                    "secondary-bar-rows",
+                    BarContent(
+                        cells: (0..<24).map { index in
+                            cell("com.example.app\(index)", "Example App \(index)")
+                        }), 260
+                ),
+                ("secondary-bar-empty", BarContent(cells: []), 2544),
+                ("secondary-bar-notice", BarContent(cells: members, notice: .noAccessibility), 2544),
+            ]
+        }
+
+        /// A symbol for each sample app, as an app's icon would show.
+        static func icon(_ bundle: String) -> NSImage? {
+            let name =
+                switch bundle {
+                case "com.example.tools": "wrench.and.screwdriver"
+                case "com.example.weather": "cloud.sun"
+                case "com.example.stats": "cpu"
+                default: "app"
+                }
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        }
     }
 
     /// What Menu Bar's Hiding section shows in a picture.

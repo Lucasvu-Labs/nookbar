@@ -18,18 +18,21 @@ public struct ScannerClient: ScannerConnecting {
     public static let defaultTimeout: Duration = .seconds(2)
     /// How long a scan waits: the service replies within about 600 ms, and launching it takes a few more.
     public static let defaultScanTimeout: Duration = .seconds(1)
+    /// How long the read of the app menus' end waits, as a click on NookBar's icon waits for it (R8).
+    public static let defaultMenusTimeout: Duration = .milliseconds(300)
 
     private let timeout: Duration
     private let scanTimeout: Duration
+    private let menusTimeout: Duration
     private let makeConnection: @Sendable () -> NSXPCConnection
 
     /// The real service, whose signature must meet `requirement` (SCAN-07) for both calls.
     public init(
         serviceName: String = NookBarScannerService.name, timeout: Duration = defaultTimeout,
-        scanTimeout: Duration = defaultScanTimeout,
+        scanTimeout: Duration = defaultScanTimeout, menusTimeout: Duration = defaultMenusTimeout,
         requirement: String? = NookBarScannerService.codeSigningRequirement
     ) {
-        self.init(timeout: timeout, scanTimeout: scanTimeout) {
+        self.init(timeout: timeout, scanTimeout: scanTimeout, menusTimeout: menusTimeout) {
             let connection = NSXPCConnection(serviceName: serviceName)
             if let requirement {
                 connection.setCodeSigningRequirement(requirement)
@@ -40,11 +43,12 @@ public struct ScannerClient: ScannerConnecting {
 
     /// For tests: connect through `makeConnection`, for example to an anonymous listener's endpoint.
     public init(
-        timeout: Duration, scanTimeout: Duration = defaultScanTimeout,
+        timeout: Duration, scanTimeout: Duration = defaultScanTimeout, menusTimeout: Duration = defaultMenusTimeout,
         makeConnection: @escaping @Sendable () -> NSXPCConnection
     ) {
         self.timeout = timeout
         self.scanTimeout = scanTimeout
+        self.menusTimeout = menusTimeout
         self.makeConnection = makeConnection
     }
 
@@ -61,6 +65,14 @@ public struct ScannerClient: ScannerConnecting {
             proxy.scan(request) { answer.finish(.success($0)) }
         }
         return Self.menuBarScan(reply, targets: targets, duration: start.duration(to: .now))
+    }
+
+    public func menusEnd(of processIdentifier: Int32) async throws -> Double? {
+        try await call(timeout: menusTimeout) { proxy, answer in
+            proxy.menusEnd(ofProcess: processIdentifier) { trusted, end in
+                answer.finish(.success(trusted && end.isFinite ? end : nil))
+            }
+        }
     }
 
     /// The reply in NookBarCore's terms: each app with the bundle and name NookBar asked with, the items of the apps
