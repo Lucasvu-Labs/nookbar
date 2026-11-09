@@ -45,9 +45,12 @@
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
 # real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
-# its real defaults, which must not change. It opens nothing while another NookBar runs, because that copy would take
-# the handover. NOOKBAR_SMOKE_CANARY=public makes the first copy log its canary in public, as a
-# mistake would, to see the redaction check fail.
+# its real defaults, which must not change. It first takes the run lock (scripts/run-lock.sh), and stops with exit 2,
+# naming the holder, while smoke, snapshots, measure or probes runs from any checkout. Then, while another NookBar of
+# any build runs, it stops with exit 2 and names it before it opens anything, since that copy would take the handover.
+# It counts processes named NookBar (pgrep -x matches the last part of argv[0]), so a build, codesign or a shell that
+# only names NookBar's path does not stop it. NOOKBAR_SMOKE_CANARY=public makes the first copy log its canary in
+# public, as a mistake would, to see the redaction check fail.
 #   make smoke
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -67,8 +70,15 @@ ok() { echo "smoke: ok: $*"; }
   echo "smoke: no Debug build at $BUNDLE; run make build" >&2
   exit 2
 }
-others="$(pgrep -f '/NookBar.app/Contents/MacOS/NookBar' | tr '\n' ' ' || true)"
-[[ -z "$others" ]] || fail "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
+# shellcheck source=scripts/run-lock.sh
+source scripts/run-lock.sh
+take_run_lock smoke
+# Any other NookBar, of any build, would take the handover: stop before opening anything (see above).
+others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
+[[ -z "$others" ]] || {
+  echo "smoke: NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)" >&2
+  exit 2
+}
 
 DATA_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/nookbar-smoke.XXXXXX")"
 DATA="$DATA_ROOT/data"

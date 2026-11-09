@@ -31,7 +31,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - Agents never run `tccutil`, `killall` or `pkill`, `make reset-permissions` or `make reset-data`: they are the owner's, and `.claude/settings.json` denies them. `make kill` stops only the Debug build.
 - Granting Accessibility or Screen Recording is the owner's; NookBar asks only via `SystemPermissions` on Allow… (ADR-FURL-2026-11-07-001). A real Open at login needs the owner's word. Grants follow the code signature: an ad hoc Debug build loses them at every rebuild, one signed through `Config/Local.xcconfig` keeps them.
 - No Keychain or credential reads (the kit guard denies them). Never change other apps' preferences or items outside a check the owner asked for.
-- Tests use fakes, a defaults suite and a data folder of their own, never NookBar's real defaults or data folder; only Debug and measure builds take `-NookBarDataFolder` (ADR-FURL-2026-11-06-002). `make smoke` (about two minutes) and `make measure` (about three) run on a temporary data folder and fail if NookBar's real defaults change; `make snapshots` shows its windows near the bottom-left corner for about 45 s per language and writes none of its defaults.
+- Tests use fakes, a defaults suite and a data folder of their own, never NookBar's real ones; only Debug and measure builds take `-NookBarDataFolder` (ADR-FURL-2026-11-06-002). `make smoke` (about 2 min) and `make measure` (about 3) run on a temporary data folder and fail if NookBar's real defaults change; `make snapshots` shows its windows at the bottom left for about 45 s per language and writes no defaults.
 - `make probes` (Debug only) drags and clicks NookBar's own items and posts G8's key presses, which reach the frontmost app: run it only once the owner has said to keep the mouse and keyboard free, with no full-screen app on the main display. `PROBE=G6-activate` hides menu bar items for up to 3 s: ask the owner first, every time.
 - When a guard denies a call, never work around it: give the owner the command in a fenced `bash` block.
 
@@ -49,7 +49,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 
 ## Make targets
 - Build and run: `make build`, `make release`, `make run`, `make run-fresh` (`LANG=vi|en`, `SECOND=1`), `make kill`, `make watch`, `make clean`.
-- Checks: `make test`, `make package-test`, `make test-one FILTER=x`, `make coverage`, `make lint`, `make format`, `make strings`, `make strings-in-sync`, `make strings-check`, `make ai-config-check`, `make smoke`, `make snapshots`, `make measure` (budgets in `scripts/measure-budgets.txt`, not in CI). `make check` = `lint` + `test` + `strings-check` + `ai-config-check`.
+- Checks: `make test`, `make package-test`, `make test-one FILTER=x`, `make coverage`, `make lint`, `make format`, `make strings`, `make strings-in-sync`, `make strings-check`, `make ai-config-check`, `make smoke`, `make snapshots`, `make measure` (budgets in `scripts/measure-budgets.txt`) and `make lock-check`, neither in CI. `make check` = `lint` + `test` + `strings-check` + `ai-config-check`.
 - Debugging: `make logs`, `make logs-recent` (`LAST=2h`), `make sign-check` (`CONFIG=Release`), `make bundle-tree`, `make probes` (`PROBE=G1,G2`). The owner's only: `make probe-grants`, `make reset-permissions`, `make reset-data`.
 
 ## Verification
@@ -59,7 +59,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 | V0 | Docs or agent config | `make ai-config-check` for `.claude/`, `.agents/`, `.agent-kit/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md` and `decisions/` |
 | V1 | One type or function, or translations | `make test-one FILTER=<Suite>` while iterating, then `make check` |
 | V2 | Several files, a screen, the app target | `make check`, `make build` with zero warnings, `make smoke`, `make snapshots` when a window or menu changed |
-| V3 | `Package.swift`, the Xcode project's settings, signing, entitlements and Info.plist, the XPC contract, the single-copy check, private API adapters, event posting, shell-command rules, CI, scripts and the agent safety rules | `make check`, `make build`, `make release`, `make smoke`, `make snapshots`, `make sign-check CONFIG=Release`, and the independent review |
+| V3 | `Package.swift`, the Xcode project's settings, signing, entitlements and Info.plist, the XPC contract, the single-copy check, private API adapters, event posting, shell-command rules, CI, scripts and the agent safety rules | `make check`, `make build`, `make release`, `make smoke`, `make snapshots`, `make sign-check CONFIG=Release`, `make lock-check`, and the independent review |
 
 See the interface yourself: `make snapshots` draws each window state as `build/snapshots/<lang>/<name>.png` with a `<name>.txt` and writes the menus as text, in English and Vietnamese. Read the PNGs, and the `.txt` for labels a PNG leaves out (Liquid Glass controls). A new window, pane or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`. Ask the owner only for what no command can show, such as granting a permission.
 
