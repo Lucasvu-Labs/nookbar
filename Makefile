@@ -14,6 +14,10 @@ DERIVED_DATA := build/DerivedData
 # The arch keeps xcodebuild from picking a Rosetta destination on Apple silicon.
 DESTINATION := platform=macOS,arch=$(shell uname -m)
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA)
+# SwiftPM runs Swift Testing's tests in parallel, the NookBar scheme one at a time (parallelizable NO). NookBarUI's tests
+# share the main actor, and a timing test such as DisplayLinkTickerTests needs the main queue free while it counts
+# ticks, so every SwiftPM run here goes one test at a time, as the scheme does.
+SWIFT_TEST := swift test --package-path NookBarKit --no-parallel
 BUILD_FLAGS ?=
 SOURCES := NookBar NookBarScanner NookBarKit
 INTERMEDIATES := $(DERIVED_DATA)/Build/Intermediates.noindex
@@ -39,7 +43,7 @@ help:
 	@echo "  make build              Debug build of NookBar.app with NookBarScanner (Config/Signing.xcconfig signs it)"
 	@echo "  make release            Release build: universal, Hardened Runtime, ad hoc until a Developer ID team exists"
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
-	@echo "  make package-test       The same tests with SwiftPM alone, without building the app"
+	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
 	@echo "  make coverage           NookBarKit tests with a coverage report per file"
 	@echo "  make lint | format      swift-format: strict lint, or format in place"
@@ -80,19 +84,19 @@ test:
 	$(XCODEBUILD) -destination '$(DESTINATION)' test
 
 package-test:
-	swift test --package-path NookBarKit
+	$(SWIFT_TEST)
 
 # SwiftPM exits 0 when FILTER matches no test, so a typo would pass: the target fails on SwiftPM's warning.
 test-one:
 	@test -n "$(FILTER)" || { echo "usage: make test-one FILTER=CopyElection"; exit 2; }
-	@log="$$(mktemp)"; swift test --package-path NookBarKit --filter "$(FILTER)" 2>&1 | tee "$$log"; \
+	@log="$$(mktemp)"; $(SWIFT_TEST) --filter "$(FILTER)" 2>&1 | tee "$$log"; \
 		status=$${PIPESTATUS[0]}; \
 		if grep -q 'No matching test cases were run' "$$log"; then status=1; echo "test-one: no test matches $(FILTER)" >&2; fi; \
 		rm -f "$$log"; exit $$status
 
 # SwiftPM builds one test bundle per test target; the report merges them.
 coverage:
-	swift test --package-path NookBarKit --enable-code-coverage
+	$(SWIFT_TEST) --enable-code-coverage
 	@bin="$$(swift build --package-path NookBarKit --show-bin-path)"; objects=""; \
 	for bundle in "$$bin"/*Tests.xctest; do objects="$$objects -object $$bundle/Contents/MacOS/$$(basename $$bundle .xctest)"; done; \
 	xcrun llvm-cov report $$objects -instr-profile "$$bin/codecov/default.profdata" \
