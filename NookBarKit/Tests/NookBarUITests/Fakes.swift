@@ -91,6 +91,9 @@ extension AboutModel {
 final class FakePermissionChecker: PermissionChecking {
     var granted: Set<Permission>
     var reads = 0
+    /// Location's and Bluetooth's answers; a permission not here and not granted is not determined.
+    var answers: [Permission: PermissionAuthorization] = [:]
+    var ruleReads = 0
 
     init(granted: Set<Permission> = []) {
         self.granted = granted
@@ -99,6 +102,12 @@ final class FakePermissionChecker: PermissionChecking {
     func isGranted(_ permission: Permission) -> Bool {
         reads += 1
         return granted.contains(permission)
+    }
+
+    func authorization(_ permission: Permission) -> PermissionAuthorization {
+        guard permission.isForRules else { return isGranted(permission) ? .granted : .notGranted }
+        ruleReads += 1
+        return granted.contains(permission) ? .granted : answers[permission] ?? .notDetermined
     }
 }
 
@@ -115,9 +124,16 @@ final class FakePermissionRequester: PermissionRequesting {
 /// Records each pane System Settings would open.
 final class FakeSystemSettings: SystemSettingsOpening {
     var opened: [Permission] = []
+    var focusOpened = 0
+    var focusOpens = true
 
     func openPane(for permission: Permission) {
         opened.append(permission)
+    }
+
+    func openFocus() -> Bool {
+        focusOpened += 1
+        return focusOpens
     }
 }
 

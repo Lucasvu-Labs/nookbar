@@ -8,6 +8,8 @@ import os
 public struct SystemSettingsPanes: SystemSettingsOpening {
     /// Privacy & Security, where every permission's pane is.
     public static let privacyAndSecurity = "x-apple.systempreferences:com.apple.preference.security"
+    /// Focus, where the user adds NookBar's Focus filter and automations (RULE-13).
+    public static let focus = "x-apple.systempreferences:com.apple.Focus-Settings.extension"
 
     /// The link to `permission`'s pane: the anchors that System Settings' own search lists on macOS 27.2.
     public static func pane(of permission: Permission) -> String {
@@ -15,6 +17,8 @@ public struct SystemSettingsPanes: SystemSettingsOpening {
             switch permission {
             case .accessibility: "Privacy_Accessibility"
             case .screenRecording: "Privacy_ScreenCapture"
+            case .location: "Privacy_LocationServices"
+            case .bluetooth: "Privacy_Bluetooth"
             }
         return "\(privacyAndSecurity)?\(anchor)"
     }
@@ -34,6 +38,17 @@ public struct SystemSettingsPanes: SystemSettingsOpening {
         } else {
             NookBarLog.app.error("Could not open System Settings")
         }
+    }
+
+    /// System Settings at Focus (RULE-13, R10.a); false when nothing opened it, so that Settings says so (R10.d).
+    public func openFocus() -> Bool {
+        let opened = open(link: Self.focus)
+        if opened {
+            NookBarLog.app.notice("Opened System Settings at Focus")
+        } else {
+            NookBarLog.app.error("Could not open System Settings at Focus")
+        }
+        return opened
     }
 
     private func open(link: String) -> Bool {

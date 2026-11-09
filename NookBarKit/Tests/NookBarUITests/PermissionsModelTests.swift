@@ -343,3 +343,85 @@ struct StatusItemTests {
         #expect(button.accessibilityLabel() == "NookBar")
     }
 }
+
+extension PermissionsModelTests {
+    @Test(
+        "with no rule that needs them, Location and Bluetooth read Not needed, unread and with no Allow… (R7.c)",
+        .tags(.negative))
+    func notNeeded() {
+        let checker = FakePermissionChecker()
+        let model = PermissionsModel.fake(checker: checker)
+        model.refresh()
+        #expect(model.state(of: .location) == .notNeeded)
+        #expect(model.state(of: .bluetooth) == .notNeeded)
+        #expect(!model.offersAllow(.location))
+        #expect(checker.ruleReads == 0)
+    }
+
+    @Test("a Wi-Fi rule makes Location needed: Allow… asks macOS once, then opens System Settings (R7.a)")
+    func neededAsksOnce() {
+        let store = FakeSettingsStore()
+        let checker = FakePermissionChecker()
+        let requester = FakePermissionRequester()
+        let systemSettings = FakeSystemSettings()
+        let model = PermissionsModel.fake(
+            store: store, checker: checker, requester: requester, systemSettings: systemSettings)
+        model.setNeeded([.location])
+        #expect(model.state(of: .location) == .notDetermined)
+        #expect(model.offersAllow(.location))
+        #expect(requester.requests.isEmpty)
+        model.allow(.location)
+        #expect(requester.requests == [.location])
+        #expect(store.settings.permissions[.location].asked)
+        checker.answers[.location] = .denied
+        model.refresh()
+        #expect(model.state(of: .location) == .denied)
+        model.allow(.location)
+        #expect(requester.requests == [.location])
+        #expect(systemSettings.opened == [.location])
+    }
+
+    @Test("a restricted Location is Restricted, with no Allow…, needed or not (R7.d)", .tags(.negative))
+    func restricted() {
+        let checker = FakePermissionChecker()
+        checker.answers[.location] = .restricted
+        let model = PermissionsModel.fake(checker: checker)
+        model.setNeeded([.location])
+        #expect(model.state(of: .location) == .restricted)
+        #expect(!model.offersAllow(.location))
+    }
+
+    @Test("a granted Location reads Allowed while Settings is open even with no rule, and counts for the rules")
+    func grantedWithoutRule() {
+        let checker = FakePermissionChecker(granted: [.location, .accessibility])
+        let model = PermissionsModel.fake(checker: checker)
+        model.refresh()
+        #expect(model.state(of: .location) == .notNeeded)
+        model.setSettingsOpen(true)
+        #expect(model.state(of: .location) == .granted)
+        #expect(model.ruleGrants == [.location, .accessibility])
+    }
+
+    @Test("Bluetooth seen granted and denied now is Turned off while a rule needs it (PERM-08)")
+    func bluetoothTurnedOff() {
+        var settings = NookBarSettings.defaults
+        settings.permissions[.bluetooth].seenGranted = true
+        let checker = FakePermissionChecker()
+        checker.answers[.bluetooth] = .denied
+        let model = PermissionsModel.fake(store: FakeSettingsStore(settings), checker: checker)
+        model.setNeeded([.bluetooth])
+        #expect(model.state(of: .bluetooth) == .revoked)
+        #expect(model.offersAllow(.bluetooth))
+    }
+
+    @Test(
+        "the welcome window offers two permissions, and a granted Location does not make it say Continue",
+        .tags(.negative))
+    func welcomeKeepsTwo() {
+        let model = PermissionsModel.fake(checker: FakePermissionChecker(granted: [.location]))
+        model.setSettingsOpen(true)
+        #expect(model.welcomePermissions == [.accessibility, .screenRecording])
+        #expect(model.state(of: .location) == .granted)
+        #expect(!model.anyGranted)
+    }
+}

@@ -37,6 +37,24 @@
         }
       }
     },
+    "NSBluetoothAlwaysUsageDescription" : {
+      "comment" : "Privacy - Bluetooth Always Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar's Bluetooth rules show menu bar items when a device you name connects."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các luật Bluetooth của NookBar hiện các mục trên thanh menu khi một thiết bị bạn đặt tên kết nối."
+          }
+        }
+      }
+    },
     "NSHumanReadableCopyright" : {
       "comment" : "Copyright (human-readable)",
       "extractionState" : "extracted_with_value",
@@ -51,6 +69,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "© 2026 Lucasvu Labs. Bảo lưu mọi quyền."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "comment" : "Privacy - Location Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các luật Wi‑Fi của NookBar cần tên mạng Wi‑Fi, mà macOS chỉ đưa cho ứng dụng được dùng Vị trí. NookBar không đọc vị trí của máy."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Privacy - Location When In Use Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các luật Wi‑Fi của NookBar cần tên mạng Wi‑Fi, mà macOS chỉ đưa cho ứng dụng được dùng Vị trí. NookBar không đọc vị trí của máy."
           }
         }
       }

@@ -34,6 +34,8 @@ public final class SettingsModel {
     public let pointerReveal: PointerRevealController?
     /// Settings › Profiles (slice 8); nil where there are none, as in some tests.
     public let profiles: ProfilesController?
+    /// Settings › Rules (slice 9); nil where there are none, as in some tests.
+    public let rules: RulesController?
     /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
     @ObservationIgnored public let appIcon: (String) -> NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
@@ -49,8 +51,9 @@ public final class SettingsModel {
         layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
         ownItems: OwnItemsController? = nil, shortcuts: ShortcutsController? = nil,
         pointerReveal: PointerRevealController? = nil, profiles: ProfilesController? = nil,
-        appIcon: @escaping (String) -> NSImage? = { _ in nil }
+        rules: RulesController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
     ) {
+        self.rules = rules
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
@@ -60,10 +63,11 @@ public final class SettingsModel {
         self.pointerReveal = pointerReveal
         self.profiles = profiles
         wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
-        // SETT-01's order: General, Menu Bar, Secondary Bar, Profiles, Shortcuts, Widgets, Permissions, About.
+        // SETT-01's order: General, Menu Bar, Secondary Bar, Rules, Profiles, Shortcuts, Widgets, Permissions, About.
         let bar = secondaryBar != nil && ownItems != nil
         sections =
-            [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (profiles != nil ? [.profiles] : [])
+            [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (rules != nil ? [.rules] : [])
+            + (profiles != nil ? [.profiles] : [])
             + (shortcuts != nil ? [.shortcuts] : []) + (bar ? [.widgets] : []) + [.permissions, .about]
         self.store = store
         self.language = language
@@ -101,6 +105,8 @@ public final class SettingsModel {
     /// Permissions, NookBar reads Accessibility every second until it is allowed (HIDE-30).
     public func windowVisibilityChanged(_ visible: Bool) {
         windowVisible = visible
+        // While Settings shows, Location and Bluetooth are read too, so Permissions shows their state (R7 of slice 9).
+        permissions.setSettingsOpen(visible)
         updateWatch()
         // A recording keeps every global shortcut unregistered: it ends with the window (R5 of slice 7).
         if !visible {

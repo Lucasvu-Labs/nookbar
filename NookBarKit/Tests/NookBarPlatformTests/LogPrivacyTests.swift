@@ -32,6 +32,9 @@ struct LogPrivacyTests {
             "QuickSearchEvent.logLine: a count or a close reason, never the query or a row (QuickSearchControllerTests)",
         "profileLine":
             "ProfileEvent.logLine: case names and counts only, never a profile's name, symbol or key (ProfilesControllerTests)",
+        "ruleLine":
+            "RulesEvent.logLine: case names, counts and exit codes only, never a rule's name, an item, a network, a device, a bundle or a command (RulesEventLogTests)",
+        "command.kind.rawValue": "a Command.Kind case's name, such as toggle: never a link's profile or item name",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

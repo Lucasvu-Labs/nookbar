@@ -151,7 +151,7 @@ struct WelcomeView: View {
                 )
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                ForEach(model.permissions.permissions, id: \.self) { permission in
+                ForEach(model.permissions.welcomePermissions, id: \.self) { permission in
                     PermissionRow(model: model.permissions, permission: permission)
                 }
             }

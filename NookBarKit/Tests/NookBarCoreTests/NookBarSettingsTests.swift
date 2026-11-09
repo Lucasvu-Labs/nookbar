@@ -50,7 +50,9 @@ struct NookBarSettingsTests {
                      "names": ["a", null], "settingsWindow": {"section": "about", "sidebarWidth": 220},
                      "welcome": {"done": false, "step": "about"},
                      "permissions": {"accessibility": {"asked": false, "seenGranted": false},
-                                     "screen-recording": {"asked": false, "seenGranted": false}},
+                                     "screen-recording": {"asked": false, "seenGranted": false},
+                                     "location": {"asked": false, "seenGranted": false},
+                                     "bluetooth": {"asked": false, "seenGranted": false}},
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden", "revealOnHover": false, "revealOnClick": false,
@@ -143,6 +145,8 @@ struct NookBarSettingsTests {
             written["permissions"] as? NSDictionary == [
                 "accessibility": ["asked": true, "seenGranted": false],
                 "screen-recording": ["asked": false, "seenGranted": true],
+                "location": ["asked": false, "seenGranted": false],
+                "bluetooth": ["asked": false, "seenGranted": false],
             ])
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
     }

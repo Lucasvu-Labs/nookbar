@@ -85,6 +85,15 @@ public protocol LogExporting: Sendable {
 @MainActor
 public protocol PermissionChecking {
     func isGranted(_ permission: Permission) -> Bool
+    /// macOS's answer for `permission`: Location and Bluetooth also say whether the user was asked and whether a
+    /// configuration profile restricts them (PERM-02, R7 of slice 9).
+    func authorization(_ permission: Permission) -> PermissionAuthorization
+}
+
+extension PermissionChecking {
+    public func authorization(_ permission: Permission) -> PermissionAuthorization {
+        isGranted(permission) ? .granted : .notGranted
+    }
 }
 
 /// Asks macOS for a permission (PERM-01, ADR-FURL-2026-11-07-001): the only call that may show macOS's prompt, which
@@ -101,6 +110,14 @@ public protocol PermissionRequesting {
 public protocol SystemSettingsOpening {
     /// Opens Privacy & Security at `permission`'s pane, or at its top when that pane's link does not open.
     func openPane(for permission: Permission)
+    /// Opens System Settings at Focus (RULE-13); false when nothing opened it.
+    func openFocus() -> Bool
+}
+
+extension SystemSettingsOpening {
+    public func openFocus() -> Bool {
+        false
+    }
 }
 
 /// NookBar as a login item, which opens it when the user logs in (LOGIN-01, LOGIN-02).
@@ -234,4 +251,94 @@ public protocol ProfileFileAccessing: Sendable {
     /// The file's bytes; throws `ProfileImportError.tooLarge` for a file of more than `limit` bytes.
     func read(_ url: URL, limit: Int) throws -> Data
     func write(_ data: Data, to url: URL) throws
+}
+
+/// The apps rules watch (RULE-02, D6 of slice 9): launches and quits by bundle, from the key-value observing that scans
+/// use, and the app in front, from the workspace's activation notification, watched only between `startAppEvents` and
+/// `stopAppEvents`.
+@MainActor
+public protocol AppEventsWatching: AnyObject {
+    /// Starts reporting each change on the main thread; returns the app in front now, the source's baseline.
+    func startAppEvents(_ handler: @escaping @MainActor (AppEvent) -> Void) -> String?
+    func stopAppEvents()
+}
+
+/// The internal battery and the power adapter (RULE-03): macOS's power source notification, registered only between
+/// `start` and `stop`.
+@MainActor
+public protocol PowerSourceWatching: AnyObject {
+    /// Starts reporting each change on the main thread; returns the reading now, the source's baseline.
+    func start(_ handler: @escaping @MainActor (PowerReading) -> Void) -> PowerReading
+    func stop()
+}
+
+/// The Wi-Fi network's name (RULE-04): started only while Location is granted, since macOS gives no name without it.
+@MainActor
+public protocol WiFiWatching: AnyObject {
+    /// Starts reporting the name after each change on the main thread, nil while no network is joined; returns the
+    /// name now, the source's baseline.
+    func start(_ handler: @escaping @MainActor (String?) -> Void) -> String?
+    func stop()
+}
+
+/// Bluetooth devices connecting (RULE-05): started only while Bluetooth is allowed, so that no call raises its prompt.
+@MainActor
+public protocol BluetoothWatching: AnyObject {
+    /// Starts reporting connections and disconnections on the main thread; returns the addresses of the devices
+    /// connected now, the source's baseline.
+    func start(_ handler: @escaping @MainActor (BluetoothEvent) -> Void) -> Set<String>
+    func stop()
+}
+
+/// The changes after which the time windows are read again (RULE-06): the Mac woke, or the clock, the time zone or the
+/// day changed.
+@MainActor
+public protocol ClockChangeWatching: AnyObject {
+    func start(_ handler: @escaping @MainActor () -> Void)
+    func stop()
+}
+
+/// Runs approved commands (RULE-12, R5 of slice 9): `zsh -f -c` with a fixed environment, in a process group of
+/// its own, ended after 10 s.
+public protocol ShellCommandRunning: Sendable {
+    func run(_ command: String) async -> ShellOutcome
+    /// Kills every check still running, as NookBar quits.
+    func stopAll()
+}
+
+/// Why an approval could not be made (RULE-11).
+public enum ApprovalError: Error, Equatable, Sendable {
+    /// The keychain refused, with its status code.
+    case keychain(Int32)
+}
+
+/// Approves commands and checks approvals (RULE-11, ADR-FURL-2026-10-22-005): HMAC-SHA256 of
+/// `CommandText.signedMessage` under the key in NookBar's login-keychain item.
+public protocol CommandApproving: Sendable {
+    /// NookBar's approval of exactly `command`; makes NookBar's key the first time. Throws `ApprovalError`.
+    func approve(_ command: String) async throws -> Data
+    /// Whether `approval` is NookBar's approval of exactly `command`; reads no key for a nil approval and never makes
+    /// one.
+    func verify(_ command: String, approval: Data?) async -> Bool
+}
+
+/// `rules.json` (RULE-18).
+@MainActor
+public protocol RulesStoring: AnyObject {
+    /// The rules read at launch and saved since; empty when the file holds none or could not be read.
+    var rules: RuleSet { get }
+    /// The file name of the copy an unreadable `rules.json` was set aside as at launch.
+    var setAsideName: String? { get }
+    /// Writes `rules` at once when they differ from what the file holds.
+    func save(_ rules: RuleSet)
+}
+
+/// `rule-log.json` (RULE-10).
+@MainActor
+public protocol RuleLogStoring: AnyObject {
+    var log: RuleLog { get }
+    /// Takes a change; it is written once 300 ms pass without another, and never when nothing changed.
+    func update(_ log: RuleLog)
+    /// Writes a change that is still waiting, as NookBar quits.
+    func flush()
 }

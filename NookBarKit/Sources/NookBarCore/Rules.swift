@@ -76,6 +76,8 @@ public enum RuleLimits {
     public static let shellIntervalSeconds = 60...86_400
     public static let iconIntervalSeconds = 10...600
     public static let showSeconds = 1...3600
+    /// How long a show lasts when a rule that is not a time window gives no length.
+    public static let defaultShowSeconds = 10
     public static let minuteOfDay = 0...1439
 }
 
@@ -104,11 +106,18 @@ extension Rule {
         case .appLaunched, .appQuit, .appActivated, .powerAdapter, .wifiJoined, .bluetoothConnected:
             break
         }
+        // No length means "until the window ends" only for a time window; any other trigger shows for 10 s (Q5 of
+        // slice 9).
+        let isWindow = if case .timeWindow = trigger { true } else { false }
+        func length(_ seconds: Int?) -> Int? {
+            guard let seconds else { return isWindow ? nil : RuleLimits.defaultShowSeconds }
+            return clamp(seconds, RuleLimits.showSeconds)
+        }
         switch action {
         case .showItem(let item, let seconds):
-            rule.action = .showItem(item, seconds: seconds.map { clamp($0, RuleLimits.showSeconds) })
+            rule.action = .showItem(item, seconds: length(seconds))
         case .showZone(let zone, let seconds):
-            rule.action = .showZone(zone, seconds: seconds.map { clamp($0, RuleLimits.showSeconds) })
+            rule.action = .showZone(zone, seconds: length(seconds))
         case .switchProfile:
             break
         }
@@ -242,15 +251,25 @@ extension RuleAction: Codable {
     }
 }
 
-/// The rules a document holds, as `rules.json` will (RULE-17, D4): at most `RuleLimits.rules`, clamped, with a count of
-/// the rules that did not load because their trigger or action is unknown or incomplete, or they came past the limit.
+/// The rules a document holds, as `rules.json` keeps them (RULE-17, D4): at most `RuleLimits.rules`, clamped, one per
+/// ID. The rules it could not load, because their trigger or action is unknown or incomplete, their ID came before, or
+/// they came past the limit, are
+/// kept as they were written and written back after the others, so a later build's rules survive a save (R1 of
+/// slice 9).
 public struct RuleSet: Equatable, Sendable {
-    public var rules: [Rule]
-    public var notLoaded: Int
+    public static let schemaVersion = 1
 
-    public init(rules: [Rule] = [], notLoaded: Int = 0) {
+    public var rules: [Rule]
+    public var keptAsWritten: [JSONValue]
+
+    public init(rules: [Rule] = [], keptAsWritten: [JSONValue] = []) {
         self.rules = rules
-        self.notLoaded = notLoaded
+        self.keptAsWritten = keptAsWritten
+    }
+
+    /// How many rules of the document did not load.
+    public var notLoaded: Int {
+        keptAsWritten.count
     }
 }
 
@@ -259,25 +278,43 @@ extension RuleSet: Codable {
         case rules
     }
 
-    /// One element of the document's list, or nil when it is not a rule this NookBar reads.
+    /// One element of the document's list: the rule this NookBar reads from it, if any, and the element as written.
     private struct LossyRule: Decodable {
         let rule: Rule?
+        let written: JSONValue?
 
         init(from decoder: any Decoder) throws {
             rule = try? Rule(from: decoder)
+            written = try? JSONValue(from: decoder)
         }
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let listed = try container.decodeIfPresent([LossyRule].self, forKey: .rules) ?? []
-        let readable = listed.compactMap { $0.rule?.clamped() }
-        rules = Array(readable.prefix(RuleLimits.rules))
-        notLoaded = listed.count - rules.count
+        var rules: [Rule] = []
+        var kept: [JSONValue] = []
+        var ids: Set<UUID> = []
+        for element in listed {
+            // A second rule with an ID already loaded is not loaded: an approval is kept per rule (review F1 of
+            // slice 9).
+            if let rule = element.rule, rules.count < RuleLimits.rules, ids.insert(rule.id).inserted {
+                rules.append(rule.clamped())
+            } else if let written = element.written {
+                kept.append(written)
+            }
+        }
+        self.init(rules: rules, keptAsWritten: kept)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(rules, forKey: .rules)
+        var list = container.nestedUnkeyedContainer(forKey: .rules)
+        for rule in rules {
+            try list.encode(rule)
+        }
+        for written in keptAsWritten {
+            try list.encode(written)
+        }
     }
 }

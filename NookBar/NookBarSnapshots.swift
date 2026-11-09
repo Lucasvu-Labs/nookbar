@@ -152,6 +152,19 @@
                 await Snapshots.settingsWindow(
                     model: profilesDark, section: .profiles, appearance: .darkAqua, height: 1400),
                 as: "settings-profiles-dark")
+            // Slice 9: Settings › Rules in each state, and Permissions with the rules' two (R1, R4, R7, R8, R10 of
+            // SPEC-FURL-2026-11-09-013).
+            for scenario in RulesScenario.allCases {
+                let rules = rulesSettings(language: language, scenario: scenario)
+                write(
+                    await Snapshots.settingsWindow(model: rules, section: .rules, appearance: .aqua, height: 1400),
+                    as: scenario.rawValue)
+            }
+            let rulePermissions = rulePermissionsSettings(language: language)
+            write(
+                await Snapshots.settingsWindow(
+                    model: rulePermissions, section: .permissions, appearance: .aqua, height: 1100),
+                as: "settings-permissions-rules")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -511,6 +524,186 @@
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
             pointerReveal: pointerReveal(store: store), profiles: profiles, appIcon: { SecondaryBarSample.icon($0) })
+    }
+
+    /// What Settings › Rules shows in a picture (slice 9).
+    private enum RulesScenario: String, CaseIterable {
+        /// Five rules, each in another state, with a log and the links.
+        case plain = "settings-rules"
+        case empty = "settings-rules-empty"
+        /// rules.json was set aside, and a rule of a later build was kept.
+        case unreadable = "settings-rules-unreadable"
+        /// The editor on a Wi-Fi rule, with Location's note.
+        case editor = "settings-rules-editor"
+        /// The editor on a shell rule.
+        case editorShell = "settings-rules-editor-shell"
+        /// Approve… on a command another program wrote.
+        case approve = "settings-rules-approve"
+    }
+
+    private enum RuleSample {
+        static let work = uuid("00000000-0000-4000-8000-0000000000A1")
+        static let home = uuid("00000000-0000-4000-8000-0000000000A2")
+
+        static func uuid(_ text: String) -> UUID {
+            guard let id = UUID(uuidString: text) else { preconditionFailure("not a UUID: \(text)") }
+            return id
+        }
+
+        static func rule(_ id: Int, _ name: String, _ trigger: RuleTrigger, _ action: RuleAction) -> Rule {
+            Rule(
+                id: uuid(String(format: "00000000-0000-4000-8000-%012d", id)), name: name, trigger: trigger,
+                action: action)
+        }
+
+        static let office = rule(1, "Office", .wifiJoined(networkName: "Office"), .showZone(.hidden, seconds: 30))
+        static let slack = rule(
+            2, "Slack running",
+            .shellCommand(ShellCheck(command: "pgrep -x Slack", intervalSeconds: 300, approval: Data([1]))),
+            .showZone(.alwaysHidden, seconds: 60))
+        static let workHours = rule(
+            3, "Work hours", .timeWindow(TimeWindow(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4, 5, 6])),
+            .showZone(.hidden, seconds: nil))
+        static let battery = rule(4, "Low battery", .batteryBelow(percent: 20), .showZone(.hidden, seconds: 10))
+        static let presenting = rule(
+            5, "Presenting", .appActivated(bundleIdentifier: "com.apple.iWork.Keynote"), .switchProfile(work))
+        static let all = [office, slack, workHours, battery, presenting]
+
+        static var log: RuleLog {
+            let start = Date(timeIntervalSince1970: 1_794_211_200)
+            return RuleLog(entries: [
+                RuleLogEntry(date: start.addingTimeInterval(3600), rule: presenting.id, outcome: .switchedProfile),
+                RuleLogEntry(date: start.addingTimeInterval(1800), rule: office.id, outcome: .skipped(.needsLocation)),
+                RuleLogEntry(date: start.addingTimeInterval(600), rule: slack.id, outcome: .skipped(.notApproved)),
+                RuleLogEntry(
+                    date: start, rule: workHours.id, outcome: .showedZone(.hidden, seconds: nil)),
+            ])
+        }
+    }
+
+    /// Settings › Rules over stores in memory and sources that watch nothing, in `scenario`. The rules do not start,
+    /// so no source, timer or check runs, and the picture is the same whenever it is taken.
+    @MainActor
+    private func rulesSettings(language: LanguageModel, scenario: RulesScenario) -> SettingsModel {
+        let store = MemorySettingsStore()
+        let access = permissions(store: store, granted: [.accessibility])
+        let rules = RulesController(
+            store: MemoryRulesStore(
+                rules: scenario == .empty || scenario == .unreadable ? [] : RuleSample.all,
+                kept: scenario == .unreadable ? [.object(["name": .string("Lunar"), "trigger": .object([:])])] : [],
+                setAsideName: scenario == .unreadable ? "rules.unreadable-20261109-101500.json" : nil),
+            logStore: MemoryRuleLog(scenario == .plain ? RuleSample.log : RuleLog()),
+            sources: RuleSourceSet(
+                apps: QuietSource(), power: QuietSource(), wifi: QuietSource(), bluetooth: QuietSource(),
+                clock: QuietSource()),
+            runner: NoShellRunner(), approvals: NoApprovals(), holder: NoRuleHolder(), profiles: SampleRuleProfiles(),
+            copier: NoCopy(), systemSettings: NoSystemSettings())
+        rules.onNeedsChange = { access.setNeeded($0) }
+        switch scenario {
+        case .editor:
+            rules.openEditor(RuleSample.office)
+        case .editorShell:
+            rules.openEditor(RuleSample.slack)
+        case .approve:
+            rules.approving = RuleSample.slack
+        case .plain, .empty, .unreadable:
+            break
+        }
+        access.refresh()
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), rules: rules)
+    }
+
+    /// Settings › Permissions while a Wi-Fi and a Bluetooth rule need Location, not asked yet, and Bluetooth, which a
+    /// configuration profile restricts.
+    @MainActor
+    private func rulePermissionsSettings(language: LanguageModel) -> SettingsModel {
+        let store = MemorySettingsStore()
+        let access = PermissionsModel(
+            checker: RulePermissions(), requester: RulePermissions(), systemSettings: NoSystemSettings(), store: store)
+        access.setNeeded([.location, .bluetooth])
+        access.refresh()
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access))
+    }
+
+    private struct RulePermissions: PermissionChecking, PermissionRequesting {
+        func isGranted(_ permission: Permission) -> Bool { permission == .accessibility }
+        func authorization(_ permission: Permission) -> PermissionAuthorization {
+            switch permission {
+            case .accessibility: .granted
+            case .screenRecording: .notGranted
+            case .location: .notDetermined
+            case .bluetooth: .restricted
+            }
+        }
+        func request(_ permission: Permission) -> Bool { false }
+    }
+
+    private final class MemoryRulesStore: RulesStoring {
+        var rules: RuleSet
+        let setAsideName: String?
+
+        init(rules: [Rule], kept: [JSONValue], setAsideName: String?) {
+            self.rules = RuleSet(rules: rules, keptAsWritten: kept)
+            self.setAsideName = setAsideName
+        }
+
+        func save(_ rules: RuleSet) {
+            self.rules = rules
+        }
+    }
+
+    private final class MemoryRuleLog: RuleLogStoring {
+        var log: RuleLog
+
+        init(_ log: RuleLog) {
+            self.log = log
+        }
+
+        func update(_ log: RuleLog) {
+            self.log = log
+        }
+
+        func flush() {}
+    }
+
+    /// A source of every kind that reports nothing.
+    private final class QuietSource: AppEventsWatching, PowerSourceWatching, WiFiWatching, BluetoothWatching,
+        ClockChangeWatching
+    {
+        func startAppEvents(_ handler: @escaping @MainActor (AppEvent) -> Void) -> String? { nil }
+        func stopAppEvents() {}
+        func start(_ handler: @escaping @MainActor (PowerReading) -> Void) -> PowerReading {
+            PowerReading(batteryPercent: 80, onAdapter: true)
+        }
+        func start(_ handler: @escaping @MainActor (String?) -> Void) -> String? { nil }
+        func start(_ handler: @escaping @MainActor (BluetoothEvent) -> Void) -> Set<String> { [] }
+        func start(_ handler: @escaping @MainActor () -> Void) {}
+        func stop() {}
+    }
+
+    nonisolated private final class NoShellRunner: ShellCommandRunning {
+        func run(_ command: String) async -> ShellOutcome { .notStarted(ECANCELED) }
+        func stopAll() {}
+    }
+
+    nonisolated private final class NoApprovals: CommandApproving {
+        func approve(_ command: String) async throws -> Data { throw ApprovalError.keychain(-1) }
+        func verify(_ command: String, approval: Data?) async -> Bool { false }
+    }
+
+    private final class NoRuleHolder: RuleLeaseHolding {
+        func beginRuleLease(_ zone: Zone) -> UUID { UUID() }
+        func endLease(_ id: UUID) {}
+        func holdsLease(_ id: UUID) -> Bool { false }
+    }
+
+    private final class SampleRuleProfiles: RuleProfileSwitching {
+        var ruleProfiles: [(id: UUID, name: String)] { [(RuleSample.work, "Work"), (RuleSample.home, "Home")] }
+        func requestForRule(_ id: UUID) -> ProfileRequestResult { .refused(.noAccessibility) }
     }
 
     /// A file of profiles whose second profile lists Notes in two zones, which Import… refuses whole.

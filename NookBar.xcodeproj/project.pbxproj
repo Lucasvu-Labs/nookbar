@@ -443,7 +443,10 @@
 				INFOPLIST_KEY_CFBundleDisplayName = NookBar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "NookBar's Bluetooth rules show menu bar items when a device you name connects.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Lucasvu Labs. All rights reserved.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -469,7 +472,10 @@
 				INFOPLIST_KEY_CFBundleDisplayName = NookBar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "NookBar's Bluetooth rules show menu bar items when a device you name connects.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Lucasvu Labs. All rights reserved.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "NookBar's Wi-Fi rules need the name of the Wi-Fi network, which macOS gives only to apps it lets use Location. NookBar reads no position.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -127,6 +127,7 @@ final class NookBarRuntime {
     private let quickSearch: QuickSearchController
     private let pointerReveal: PointerRevealController
     private let profiles: ProfilesController
+    private let rules: RulesController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -355,6 +356,37 @@ final class NookBarRuntime {
             shortcuts.pruneProfiles(keeping: Set(profiles.profiles.map(\.id)), profilesWereRead: true)
         }
         statusItem.profileMenu = { profiles.menu }
+        // Slice 9 (SPEC-FURL-2026-11-09-013): rules, approvals and leases. A rule shows zones through the zones' holds,
+        // never a drag; a Switch profile is a run of the layout controller; a shell command runs only with its approval,
+        // as zsh -f with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006).
+        let rulesFile = RulesFile(store: store) { error in
+            NookBarLog.app.error("Could not save rules.json: \(NookBarLog.describe(error), privacy: .public)")
+        }
+        let ruleLogFile = RuleLogFile(store: store) { error in
+            NookBarLog.app.error("Could not save rule-log.json: \(NookBarLog.describe(error), privacy: .public)")
+        }
+        let rules = RulesController(
+            store: rulesFile, logStore: ruleLogFile,
+            sources: RuleSourceSet(
+                apps: runningApps, power: PowerSources(), wifi: WiFiNetwork(), bluetooth: BluetoothDevices(),
+                clock: ClockChanges()),
+            runner: ShellCommandRunner(), approvals: CommandApprovals(), holder: zones, profiles: profiles,
+            copier: Pasteboard(), systemSettings: SystemSettingsPanes())
+        self.rules = rules
+        rules.onEvent = { event in
+            let ruleLine = event.logLine
+            NookBarLog.rules.notice("\(ruleLine, privacy: .public)")
+        }
+        // PERM-05: Location and Bluetooth are read, and offered, only while a rule needs them.
+        rules.onNeedsChange = { needs in permissions.setNeeded(needs) }
+        rules.appChoices = { Self.appChoices() }
+        let logPermission = permissions.onChange
+        permissions.onChange = { permission, state in
+            logPermission?(permission, state)
+            rules.permissionsChanged(granted: permissions.ruleGrants)
+        }
+        // R7.b: macOS's answer to a Location or Bluetooth prompt reaches the rules without a relaunch.
+        permissionsAccess.onAuthorizationChange = { permissions.refresh() }
         secondaryBar.onFocusMode = { profiles.toggleFocusMode(from: .menu) }
         FocusFilterBridge.listProfiles {
             profiles.profiles.map { ProfileEntity(id: $0.id, name: $0.name, symbol: $0.symbol) }
@@ -440,6 +472,7 @@ final class NookBarRuntime {
                 layout.noteReading(reading, mainMenuBarOnScreen: onScreen, decision: decision)
             }
             secondaryBar.noteReading(reading, mainMenuBarOnScreen: onScreen)
+            rules.noteReading(reading, mainMenuBarOnScreen: onScreen)
             ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running)
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
@@ -478,7 +511,7 @@ final class NookBarRuntime {
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
             permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout,
-            secondaryBar: secondaryBar, shortcuts: shortcuts, profiles: profiles)
+            secondaryBar: secondaryBar, shortcuts: shortcuts, profiles: profiles, rules: rules)
         self.diagnostics = diagnostics
         appsChanged = { ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running) }
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
@@ -501,9 +534,43 @@ final class NookBarRuntime {
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
                 menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
-                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, appIcon: { Self.appIcon($0) }))
+                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules,
+                appIcon: { Self.appIcon($0) }))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
+        rules.onOpenPermissions = { settings.show(section: .permissions) }
+        // R10: Run of a link in Settings › Rules runs its command through the paths the icon, the shortcuts and the
+        // profiles take; the URL scheme brings links here with slice 12.
+        rules.onRunCommand = { command in
+            NookBarLog.app.notice("Ran a link from Settings › Rules: \(command.kind.rawValue, privacy: .public)")
+            switch command {
+            case .toggle(let zone):
+                Task { @MainActor in
+                    await secondaryBar.iconClicked(
+                        zone == .alwaysHidden ? .toggleAlwaysHidden : .toggleHidden, anchor: shortcutAnchor())
+                }
+            case .show(let zone, let seconds):
+                rules.show(zone, seconds: seconds)
+            case .hide:
+                zones.hideItems()
+            case .openSecondaryBar:
+                Task { @MainActor in await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor()) }
+            case .openQuickSearch:
+                quickSearch.open()
+            case .openSettings(let section):
+                settings.show(section: section)
+            case .toggleFocusMode:
+                profiles.toggleFocusMode(from: .settings)
+            case .switchProfile(.id(let id)):
+                profiles.request(id, source: .settings)
+            case .switchProfile(.name(let name)):
+                if let id = NameMatch.choose(name, among: profiles.profiles.map { ($0.id, $0.name) }) {
+                    profiles.request(id, source: .settings)
+                }
+            case .clickItem, .listItems:
+                break
+            }
+        }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
         welcomeModel.onOpenSettings = { settings.show(section: .general) }
@@ -573,6 +640,8 @@ final class NookBarRuntime {
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
             await logScannerVersion()
             menuBar.note(.launch)
+            // Slice 9: the rules start once NookBar's items are placed, so that a hold shows its zone at once.
+            await rules.start(granted: permissions.ruleGrants)
         }
         #if DEBUG
             Self.logRedactionCheck()
@@ -590,6 +659,9 @@ final class NookBarRuntime {
     /// Quitting (HIDE-16, HIDE-34): a drag under way is released, the zones the user chose are kept, `session.lock` goes,
     /// and NookBar's five items leave the menu bar, so no item stays out of view because of NookBar.
     func stop() {
+        // R5.e, R6.e of slice 9: no source, timer or check is left, every check's process group is killed and every
+        // hold ends, before the zones go.
+        rules.stop()
         // HIDE-34: no run goes on, and a drag under way is released, before NookBar's items go; a delegated click under
         // way ends its lease and the secondary bar closes.
         layout.stop()
@@ -607,6 +679,14 @@ final class NookBarRuntime {
         zones.removeAll()
         statusItem.remove()
         NookBarLog.app.notice("Removed NookBar's 5 status items and \(own) own items; quitting")
+    }
+
+    /// The regular apps that run, by name, for the rule editor's app menu.
+    private static func appChoices() -> [(name: String, bundle: String)] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
+            .compactMap { app in app.bundleIdentifier.map { (name: app.localizedName ?? $0, bundle: $0) } }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// Whether the pointer is on the menu bar of the display it is on (HIDE-04).
@@ -736,15 +816,17 @@ private final class DiagnosticsSource {
     private let secondaryBar: SecondaryBarController
     private let shortcuts: ShortcutsController
     private let profiles: ProfilesController
+    private let rules: RulesController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
         permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
         layout: LayoutController, secondaryBar: SecondaryBarController, shortcuts: ShortcutsController,
-        profiles: ProfilesController
+        profiles: ProfilesController, rules: RulesController
     ) {
         self.zones = zones
+        self.rules = rules
         self.shortcuts = shortcuts
         self.profiles = profiles
         self.layout = layout
@@ -788,7 +870,8 @@ private final class DiagnosticsSource {
             layout: layout.diagnostics,
             secondaryBar: secondaryBar.diagnostics,
             shortcuts: shortcuts.diagnostics,
-            profiles: profiles.diagnostics
+            profiles: profiles.diagnostics,
+            rules: rules.diagnostics
         )
     }
 }

@@ -38,11 +38,14 @@ struct DiagnosticsReportTests {
                 "Profiles: not set up yet",
                 "Secondary bar: not set up yet",
                 "Shortcuts: not set up yet",
+                "Rules: not set up yet",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
                 "Accessibility: granted",
                 "Screen Recording: revoked",
+                "Location: not read",
+                "Bluetooth: not read",
                 "Open at login: not registered",
                 "Welcome: done",
                 "Settings window section: about",
@@ -180,6 +183,21 @@ struct DiagnosticsReportTests {
         #expect(lines.contains("Profiles: 3, active locked, switching no, mode focus-mode, Focus filter return none"))
         let index = lines.firstIndex { $0.hasPrefix("Profiles:") }
         #expect(index.map { lines[$0 - 1].hasPrefix("Drags this session:") } == true)
+    }
+
+    @Test("the rules' line counts rules after the shortcuts, and Location and Bluetooth follow Screen Recording (R8.f)")
+    func rulesLine() {
+        var other = facts
+        other.rules = RuleDiagnostics(rules: 3, enabled: 2, notApproved: 1, waiting: 1, leases: 1)
+        other.permissions[.location] = .notNeeded
+        other.permissions[.bluetooth] = .restricted
+        let lines = DiagnosticsReport.text(other).split(separator: "\n").map(String.init)
+        let index = lines.firstIndex(of: "Rules: 3, enabled 2, not approved 1, waiting 1, leases 1")
+        #expect(index.map { lines[$0 - 1].hasPrefix("Shortcuts:") } == true)
+        let location = lines.firstIndex(of: "Location: not needed")
+        #expect(
+            location.map { lines[$0 - 1].hasPrefix("Screen Recording:") && lines[$0 + 1] == "Bluetooth: restricted" }
+                == true)
     }
 
     @Test("the layout lines name no key of the saved layout (R9.c)", .tags(.negative))

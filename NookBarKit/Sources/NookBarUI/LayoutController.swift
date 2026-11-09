@@ -23,6 +23,8 @@ public enum ProfileRequestSource: String, Sendable {
     case menu
     case shortcut
     case focusFilter = "focus-filter"
+    /// A rule's Switch profile (R6 of slice 9): a refusal opens no window, as the Focus filter's does not.
+    case rule
 }
 
 /// What became of a request for a profile (R2 of slice 8).

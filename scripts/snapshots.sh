@@ -43,7 +43,9 @@ for picture in settings-general-light settings-general-dark settings-about-light
   secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access settings-shortcuts \
   settings-shortcuts-recording settings-shortcuts-problems settings-profiles settings-profiles-dark \
   settings-profiles-switching settings-profiles-focus-mode settings-profiles-clean-setup settings-profiles-problems \
-  settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark; do
+  settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark settings-rules settings-rules-empty \
+  settings-rules-unreadable settings-rules-editor settings-rules-editor-shell settings-rules-approve \
+  settings-permissions-rules; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 
