@@ -25,6 +25,30 @@ struct SettingsModelTests {
         #expect(model.selection == .general)
     }
 
+    @Test("with the secondary bar and its items, the sidebar adds Secondary Bar and Widgets in SETT-01's order (R7)")
+    func secondaryBarSections() {
+        let store = FakeSettingsStore()
+        let rig = SecondaryBarControllerTests.Rig()
+        let own = OwnItemsController(
+            store: FakeOwnItemsStore(), makeItem: { FakeOwnItem($0, id: $1) }, mover: FakeMover(), showEveryZone: {})
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            secondaryBar: rig.controller, ownItems: own)
+        #expect(model.sections == [.general, .menuBar, .secondaryBar, .widgets, .permissions, .about])
+        model.open(at: .widgets)
+        #expect(model.selection == .widgets)
+    }
+
+    @Test("without the secondary bar, a remembered Secondary Bar section opens at General", .tags(.negative))
+    func secondaryBarMissing() {
+        let store = FakeSettingsStore(NookBarSettings(settingsWindow: SettingsWindowState(section: .secondaryBar)))
+        let model = model(store)
+        #expect(!model.sections.contains(.secondaryBar))
+        #expect(model.selection == .general)
+    }
+
     @Test("the section and frame chosen last come back after a restart")
     func remembers() {
         let store = FakeSettingsStore()

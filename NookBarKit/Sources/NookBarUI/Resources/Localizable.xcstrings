@@ -43,12 +43,42 @@
         }
       }
     },
+    "%lld pt" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld pt"
+          }
+        }
+      }
+    },
     "A layout would not be saved now:" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lúc này bố cục sẽ không được lưu, vì:"
+          }
+        }
+      }
+    },
+    "A new item appears at the left end of the menu bar, so every zone shows: ⌘-drag it where you want it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục mới hiện ở đầu trái thanh menu, nên mọi vùng sẽ hiện ra: hãy ⌘-kéo nó tới chỗ muốn đặt."
+          }
+        }
+      }
+    },
+    "A widget is a menu bar item of your own that shows or hides the hidden items, opens the secondary bar or opens Settings." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget là một mục riêng trên thanh menu để hiện hay ẩn các mục bị ẩn, mở thanh phụ hoặc mở Cài đặt."
           }
         }
       }
@@ -89,6 +119,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trợ năng không còn được cho phép với bản NookBar này. NookBar không đọc, di chuyển hay bấm được các mục trên thanh menu cho tới khi được cho phép lại; nếu Cài đặt hệ thống vẫn hiện NookBar đang bật, hãy tắt rồi bật lại."
+          }
+        }
+      }
+    },
+    "Action" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hành động"
+          }
+        }
+      }
+    },
+    "Add Group" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm nhóm"
+          }
+        }
+      }
+    },
+    "Add Item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm mục"
+          }
+        }
+      }
+    },
+    "Add Spacer" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm khoảng trống"
+          }
+        }
+      }
+    },
+    "Add Widget" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm widget"
           }
         }
       }
@@ -139,6 +219,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Luôn ẩn"
+          }
+        }
+      }
+    },
+    "An item in a group waits in Hidden, and the group's button opens the secondary bar with it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục trong một nhóm nằm chờ ở vùng Ẩn, và nút của nhóm mở thanh phụ cùng với nó."
           }
         }
       }
@@ -313,6 +403,26 @@
         }
       }
     },
+    "Delete" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá"
+          }
+        }
+      }
+    },
+    "Delete Group" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá nhóm"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "vi" : {
@@ -397,6 +507,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nhóm"
+          }
+        }
+      }
+    },
+    "Groups" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các nhóm"
           }
         }
       }
@@ -587,6 +707,16 @@
         }
       }
     },
+    "Name" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên"
+          }
+        }
+      }
+    },
     "Named" : {
       "localizations" : {
         "vi" : {
@@ -627,6 +757,16 @@
         }
       }
     },
+    "No item to add" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có mục nào để thêm"
+          }
+        }
+      }
+    },
     "No items" : {
       "localizations" : {
         "vi" : {
@@ -663,6 +803,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar có thể tự mở mỗi khi đăng nhập. Có thể đổi lại sau trong Cài đặt › Chung."
+          }
+        }
+      }
+    },
+    "NookBar cannot move items now: an item in the menu bar is known only by its place." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chưa chuyển được các mục: một mục trên thanh menu chỉ được biết theo vị trí."
+          }
+        }
+      }
+    },
+    "NookBar cannot move that item." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không thể chuyển mục đó."
           }
         }
       }
@@ -903,6 +1063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar cần Trợ năng để bấm các mục bị ẩn."
+          }
+        }
+      }
+    },
+    "NookBar needs Accessibility to move items into a group." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để chuyển các mục vào nhóm."
           }
         }
       }
@@ -1177,6 +1347,16 @@
         }
       }
     },
+    "Pictures need Screen Recording. NookBar keeps them in memory only and never saves them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hình cần quyền Ghi màn hình. NookBar chỉ giữ hình trong bộ nhớ và không bao giờ lưu lại."
+          }
+        }
+      }
+    },
     "Quit NookBar" : {
       "localizations" : {
         "vi" : {
@@ -1223,6 +1403,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Việc ghi bố cục đang tạm dừng."
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bỏ ra"
           }
         }
       }
@@ -1377,6 +1567,16 @@
         }
       }
     },
+    "Show Secondary Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện thanh phụ"
+          }
+        }
+      }
+    },
     "Show Welcome" : {
       "localizations" : {
         "vi" : {
@@ -1393,6 +1593,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện đường trên vạch chia"
+          }
+        }
+      }
+    },
+    "Show item pictures" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hình của các mục"
           }
         }
       }
@@ -1467,6 +1677,16 @@
         }
       }
     },
+    "Spacers" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các khoảng trống"
+          }
+        }
+      }
+    },
     "Sparkles" : {
       "localizations" : {
         "vi" : {
@@ -1489,6 +1709,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bước %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Symbol" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu tượng"
           }
         }
       }
@@ -1529,6 +1759,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mục hệ thống"
+          }
+        }
+      }
+    },
+    "Text" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chữ"
+          }
+        }
+      }
+    },
+    "That item is already in a group." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục đó đã ở trong một nhóm."
           }
         }
       }
@@ -1643,6 +1893,16 @@
         }
       }
     },
+    "This copy of NookBar records its drags, so it cannot move items into a group." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản NookBar này chỉ ghi lại các cú kéo, nên không thể chuyển mục vào nhóm."
+          }
+        }
+      }
+    },
     "This reading could become a saved layout." : {
       "localizations" : {
         "vi" : {
@@ -1693,6 +1953,36 @@
         }
       }
     },
+    "When the hidden items do not fit beside the app's menus, a click on NookBar's icon shows them in a bar below the menu bar. Click an item there to open it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi các mục bị ẩn không đủ chỗ cạnh menu của ứng dụng, bấm biểu tượng NookBar sẽ hiện chúng trong một thanh ngay dưới thanh menu. Bấm một mục ở đó để mở nó."
+          }
+        }
+      }
+    },
+    "Widgets" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget"
+          }
+        }
+      }
+    },
+    "Width" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Độ rộng"
+          }
+        }
+      }
+    },
     "Window" : {
       "localizations" : {
         "vi" : {
@@ -1719,6 +2009,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS hiện không cho NookBar bấm các mục."
+          }
+        }
+      }
+    },
+    "macOS does not let NookBar move items right now." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hiện không cho NookBar chuyển các mục."
           }
         }
       }

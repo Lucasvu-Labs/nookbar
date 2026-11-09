@@ -6,8 +6,9 @@ import Observation
 /// General's Reset All Settings.
 @Observable
 public final class SettingsModel {
-    /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01).
-    public let sections: [SettingsSection] = [.general, .menuBar, .permissions, .about]
+    /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01): Secondary
+    /// Bar and Widgets with slice 6, where the bar and the user's items exist.
+    public let sections: [SettingsSection]
     public private(set) var selection: SettingsSection = .general
     /// The "reset all settings?" question is showing.
     public var isAskingToReset = false
@@ -20,6 +21,10 @@ public final class SettingsModel {
     public let zones: ZonesController?
     /// The saved layout and the arrangement; nil where nothing arranges, as in some tests.
     public let layout: LayoutController?
+    /// The secondary bar; nil where there is none, as in some tests.
+    public let secondaryBar: SecondaryBarController?
+    /// The user's spacers, groups and widgets; nil where there are none, as in some tests.
+    public let ownItems: OwnItemsController?
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
@@ -30,10 +35,16 @@ public final class SettingsModel {
     public init(
         store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
         loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil,
-        layout: LayoutController? = nil
+        layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
+        ownItems: OwnItemsController? = nil
     ) {
         self.zones = zones
         self.layout = layout
+        self.secondaryBar = secondaryBar
+        self.ownItems = ownItems
+        sections =
+            [.general, .menuBar] + (secondaryBar != nil && ownItems != nil ? [.secondaryBar, .widgets] : [])
+            + [.permissions, .about]
         self.store = store
         self.language = language
         self.about = about
@@ -103,6 +114,7 @@ public final class SettingsModel {
         store.update(reset)
         zones?.reloadSettings()
         layout?.reloadSettings()
+        secondaryBar?.reloadSettings()
         selection = .general
         updateWatch()
         onReset?()
