@@ -198,10 +198,11 @@ public struct MenuBarReading: Equatable, Sendable {
         scan.apps.count { $0.outcome == outcome }
     }
 
-    /// HIDE-19's decision for this reading at the time it was taken. Slice 3 records nothing, so recording is never
-    /// paused and NookBar never arranges.
+    /// HIDE-19's decision for this reading at the time it was taken: recording is paused while the layout is unsettled
+    /// (HIDE-22), and nothing is recorded while NookBar arranges (R4).
     public func decision(
-        itemSetChangedAt: ContinuousClock.Instant, mainMenuBarOnScreen: Bool, recordingPaused: Bool = false
+        itemSetChangedAt: ContinuousClock.Instant, mainMenuBarOnScreen: Bool, recordingPaused: Bool = false,
+        isArranging: Bool = false
     ) -> LayoutSaveGate.Decision {
         LayoutSaveGate.decide(
             LayoutSaveGate.Facts(
@@ -211,9 +212,21 @@ public struct MenuBarReading: Equatable, Sendable {
                 readingIsComplete: isComplete,
                 mainMenuBarOnScreen: mainMenuBarOnScreen,
                 recordingPaused: recordingPaused,
+                isArranging: isArranging,
                 itemSetChangedAt: itemSetChangedAt,
                 now: readAt
             ))
+    }
+
+    /// Whether this is a full reading (slice 5): taken with every zone shown, complete, with no item known only by its
+    /// position, NookBar's icon and both dividers found in order, and the main display's menu bar on screen. It needs no
+    /// settled set of items.
+    public func isFull(mainMenuBarOnScreen: Bool) -> Bool {
+        guard zonesShown, isComplete, ownItemsFound, mainMenuBarOnScreen else { return false }
+        if case .success = ArrangementPlanner.read(identities, zonesShown: zonesShown) {
+            return true
+        }
+        return false
     }
 
     /// The reading in counts and case names, for the log and Copy Diagnostics (DIAG-03): never a name, a title or a

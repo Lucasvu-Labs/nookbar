@@ -518,6 +518,101 @@ struct ZonesControllerTests {
         controller.removeAll()
         #expect(bar.items.map(\.control) == [.icon])
     }
+
+    // MARK: Arranging (slice 5, D9, R10)
+
+    @Test("a run's hold shows every zone with cause arranging, and goes back to the zones chosen before it")
+    func arrangingHold() async {
+        let (controller, _, events) = await ready()
+        #expect(controller.visibility == .collapsed)
+        #expect(controller.canArrange)
+        controller.beginArranging()
+        #expect(controller.visibility == .allShown)
+        #expect(await wait { controller.everyZoneShown })
+        #expect(
+            events.contains(where: { if case .changed(.allShown, cause: .arranging, _, _) = $0 { true } else { false } }
+            ))
+        controller.endArranging()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(controller.diagnostics.visibility == .collapsed)
+    }
+
+    @Test("a click while a run holds the zones waits for the run, then takes effect")
+    func clickDuringHold() async {
+        let (controller, _, _) = await ready()
+        controller.beginArranging()
+        #expect(await wait { controller.everyZoneShown })
+        controller.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(controller.visibility == .allShown)
+        controller.endArranging()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        controller.saveState()
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown })
+    }
+
+    @Test("the launch's restore waits for a run that holds the zones", .tags(.negative))
+    func restoreWaitsForHold() async {
+        let store = FakeSettingsStore(.zones())
+        let (controller, _) = ZonesController.fake(store: store)
+        await controller.start()
+        controller.beginArranging()
+        controller.noteLaunchScanEnded()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        controller.endArranging()
+        #expect(await wait { controller.visibility == .collapsed })
+    }
+
+    @Test("a problem, or items not placed yet, keep NookBar from arranging", .tags(.negative))
+    func cannotArrange() async {
+        let (controller, _) = ZonesController.fake()
+        #expect(!controller.canArrange)
+        let (outOfOrder, bar, _) = await ready()
+        bar.move(bar.item(.alwaysHiddenDivider)!, to: 4)
+        #expect(await wait { outOfOrder.problem == .outOfOrder })
+        #expect(!outOfOrder.canArrange)
+    }
+
+    @Test("NookBar's items' spans are their windows' frames as AppKit reports them, length plus 16 pt")
+    func ownSpans() async {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let spans = controller.ownSpans
+        #expect(spans.count == 5)
+        for control in ControlItem.allCases {
+            let frame = bar.item(control)!.frame
+            #expect(spans[control] == frame.minX...frame.maxX)
+        }
+        #expect(spans[.hiddenExtension].map { $0.upperBound - $0.lowerBound } == 16)
+    }
+
+    @Test("every zone shown at the user's request is told once it has settled (R10.a)")
+    func everyZoneShownTold() async {
+        let (controller, _, _) = await ready()
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { told == 1 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 1)
+    }
+
+    @Test("every zone shown for a run, at launch, or with Hidden alone, is not told (R10.b)", .tags(.negative))
+    func everyZoneShownNotTold() async {
+        let (controller, _, _) = await ready()
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        controller.beginArranging()
+        #expect(await wait { controller.everyZoneShown })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 0)
+        controller.endArranging()
+    }
 }
 
 /// Whether the code runs on the main thread, which an async context may not ask `Thread` directly.

@@ -36,19 +36,22 @@ public struct MenuBarSettings: Equatable, Sendable {
     /// the user first collapses one: on a first launch NookBar's items sit left of every other item, so nothing would
     /// hide.
     public var zonesAtQuit: ZoneVisibility
+    /// The zone a new item goes to (HIDE-07): first in Hidden by default.
+    public var newItemZone: Zone
     /// The fields this build does not know, written back as they were.
     public var otherFields: [String: JSONValue]
 
     public init(
         iconStyle: IconStyle = .default, dividerLines: Bool = true, autoCollapse: Bool = true,
         autoCollapseDelay: Int = AutoCollapse.defaultDelay, zonesAtQuit: ZoneVisibility = .allShown,
-        otherFields: [String: JSONValue] = [:]
+        newItemZone: Zone = .hidden, otherFields: [String: JSONValue] = [:]
     ) {
         self.iconStyle = iconStyle
         self.dividerLines = dividerLines
         self.autoCollapse = autoCollapse
         self.autoCollapseDelay = autoCollapseDelay
         self.zonesAtQuit = zonesAtQuit
+        self.newItemZone = newItemZone
         self.otherFields = otherFields
     }
 }
@@ -115,7 +118,7 @@ extension SettingsWindowState: Codable {
 
 extension MenuBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit
+        case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit, newItemZone
     }
 
     /// A missing or unreadable value reads as its default, and the delay is kept within `AutoCollapse.delays`, so a
@@ -127,14 +130,19 @@ extension MenuBarSettings: Codable {
         let autoCollapse = try? container.decodeIfPresent(Bool.self, forKey: .autoCollapse)
         let delay = try? container.decodeIfPresent(Int.self, forKey: .autoCollapseDelay)
         let zones = try? container.decodeIfPresent(ZoneVisibility.self, forKey: .zonesAtQuit)
+        let newItemZone = try? container.decodeIfPresent(Zone.self, forKey: .newItemZone)
         self.init(
             iconStyle: style ?? .default,
             dividerLines: lines ?? true,
             autoCollapse: autoCollapse ?? true,
             autoCollapseDelay: AutoCollapse.clamped(delay ?? AutoCollapse.defaultDelay),
             zonesAtQuit: zones ?? .allShown,
+            newItemZone: newItemZone ?? .hidden,
             otherFields: JSONValue.otherFields(
-                in: decoder, besides: ["iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit"])
+                in: decoder,
+                besides: [
+                    "iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit", "newItemZone",
+                ])
         )
     }
 
@@ -146,6 +154,7 @@ extension MenuBarSettings: Codable {
         try container.encode(autoCollapse, forKey: .autoCollapse)
         try container.encode(autoCollapseDelay, forKey: .autoCollapseDelay)
         try container.encode(zonesAtQuit, forKey: .zonesAtQuit)
+        try container.encode(newItemZone, forKey: .newItemZone)
     }
 }
 

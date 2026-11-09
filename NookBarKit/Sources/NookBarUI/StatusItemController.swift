@@ -10,7 +10,14 @@ public final class StatusItemController: NSObject {
     public static let autosaveName = StatusBarItem.autosaveName(of: .icon, suffix: "")
 
     private let item: NSStatusItem
-    private let menu: NSMenu
+    private let openSettings: () -> Void
+    private let quit: () -> Void
+    /// Whether Accessibility is missing, so that the menu starts with Allow Accessibility… (PERM-10).
+    private let accessibilityMissing: () -> Bool
+    /// Opens Settings at Permissions.
+    private let allowAccessibility: () -> Void
+    /// Whether an event is one NookBar posted itself, which a click ignores (HIDE-29).
+    private let isTagged: (NSEvent) -> Bool
     private let logo: NSImage?
     /// What a click asks for, unless it opens the menu; the composition root sets it to the zones' click.
     public var onClick: (IconClick.Action) -> Void
@@ -23,13 +30,19 @@ public final class StatusItemController: NSObject {
     public init(
         image: NSImage?, style: IconStyle = .default, nameSuffix: String = "",
         openSettings: @escaping () -> Void, quit: @escaping () -> Void,
-        onClick: @escaping (IconClick.Action) -> Void = { _ in }
+        onClick: @escaping (IconClick.Action) -> Void = { _ in },
+        accessibilityMissing: @escaping () -> Bool = { false }, allowAccessibility: @escaping () -> Void = {},
+        isTagged: @escaping (NSEvent) -> Bool = { _ in false }
     ) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = StatusBarItem.autosaveName(of: .icon, suffix: nameSuffix)
         logo = image
         self.onClick = onClick
-        menu = Self.makeMenu(openSettings: openSettings, quit: quit)
+        self.openSettings = openSettings
+        self.quit = quit
+        self.accessibilityMissing = accessibilityMissing
+        self.allowAccessibility = allowAccessibility
+        self.isTagged = isTagged
         host = StatusBarItem(icon: item)
         super.init()
         if let button = item.button {
@@ -51,9 +64,18 @@ public final class StatusItemController: NSObject {
         button.setAccessibilityIdentifier(ControlItem.icon.identifier)
     }
 
-    /// Settings… (⌘,) and Quit NookBar (⌘Q).
-    public static func makeMenu(openSettings: @escaping () -> Void, quit: @escaping () -> Void) -> NSMenu {
+    /// Settings… (⌘,) and Quit NookBar (⌘Q), after Allow Accessibility… while Accessibility is missing (PERM-10).
+    public static func makeMenu(
+        allowAccessibility: (() -> Void)? = nil, openSettings: @escaping () -> Void, quit: @escaping () -> Void
+    ) -> NSMenu {
         let menu = NSMenu()
+        if let allowAccessibility {
+            menu.addItem(
+                MenuAction.item(
+                    title: String(localized: "Allow Accessibility…", bundle: .module), keyEquivalent: "",
+                    handler: allowAccessibility))
+            menu.addItem(.separator())
+        }
         menu.addItem(
             MenuAction.item(
                 title: String(localized: "Settings…", bundle: .module),
@@ -69,22 +91,29 @@ public final class StatusItemController: NSObject {
         return menu
     }
 
-    /// What a click asks for, from the event AppKit delivers it with (R2).
-    static func action(for event: NSEvent?) -> IconClick.Action {
+    /// What a click asks for, from the event AppKit delivers it with (R2); nil for an event NookBar posted itself, which
+    /// it ignores (HIDE-29).
+    static func action(for event: NSEvent?, isTagged: (NSEvent) -> Bool = { _ in false }) -> IconClick.Action? {
         guard let event else { return .toggleHidden }
+        if isTagged(event) {
+            return nil
+        }
         let button: IconClick.Button = [.rightMouseUp, .rightMouseDown].contains(event.type) ? .right : .left
         let flags = event.modifierFlags
         return IconClick.action(button: button, option: flags.contains(.option), control: flags.contains(.control))
     }
 
     @objc private func clicked(_ sender: Any?) {
-        let action = Self.action(for: NSApplication.shared.currentEvent)
+        guard let action = Self.action(for: NSApplication.shared.currentEvent, isTagged: isTagged) else { return }
         guard action == .openMenu else {
             onClick(action)
             return
         }
-        // Lent to the item for one click, so that AppKit opens it as it opens a status item's menu.
-        item.menu = menu
+        // Made anew and lent to the item for one click, so that AppKit opens it as it opens a status item's menu, with
+        // Allow Accessibility… only while Accessibility is missing.
+        item.menu = Self.makeMenu(
+            allowAccessibility: accessibilityMissing() ? allowAccessibility : nil, openSettings: openSettings,
+            quit: quit)
         item.button?.performClick(nil)
         item.menu = nil
     }

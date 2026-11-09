@@ -1,8 +1,9 @@
 import Foundation
 import Testing
 
-/// Where NookBar may read other apps through Accessibility, and that nothing acts on them (SCAN-01, INV1, INV2,
-/// ADR-FURL-2026-11-08-001). S0's Debug-only probes in `NookBar/Probes/` stay apart.
+/// Where NookBar may read other apps through Accessibility, that nothing presses or changes another app's element, and
+/// that only EventDragger posts events (SCAN-01, HIDE-29, ADR-FURL-2026-11-08-001, ADR-FURL-2026-11-08-003). S0's
+/// Debug-only probes in `NookBar/Probes/` stay apart.
 @Suite("Scan boundaries")
 struct ScanBoundaryTests {
     @Test("the scanner finds Accessibility reads, actions and event posts in planted lines", .tags(.negative))
@@ -30,12 +31,34 @@ struct ScanBoundaryTests {
         #expect(outside.isEmpty, "Accessibility reads outside NookBarScanning:\n\(outside.joined(separator: "\n"))")
     }
 
-    @Test("no shipped code presses, changes or posts events to another app's items")
-    func nothingActs() throws {
-        var problems: [String] = []
-        for file in try SourceScan.shippedFiles() {
-            problems += SourceScan.actions(in: file.text).map { "\(file.path): \($0)" }
-        }
-        #expect(problems.isEmpty, "Slice 3 only reads:\n\(problems.joined(separator: "\n"))")
+    @Test(
+        "an event posted outside EventDragger, or an Accessibility action anywhere, is found (R7.c)", .tags(.negative))
+    func scannerFindsMisplacedActions() {
+        let planted: [(path: String, text: String)] = [
+            (
+                "NookBarKit/Sources/NookBarUI/Elsewhere.swift",
+                "let e = CGEvent(mouseEventSource: nil,\ne.post(tap: .cghidEventTap)"
+            ),
+            (SourceScan.eventAdapter, "let e = CGEvent(mouseEventSource: nil,\ne.post(tap: .cghidEventTap)"),
+            (SourceScan.eventAdapter, "AXUIElementPerformAction(item, kAXPressAction as CFString)"),
+        ]
+        #expect(
+            SourceScan.misplacedActions(in: planted) == [
+                "NookBarKit/Sources/NookBarUI/Elsewhere.swift: CGEvent(",
+                "NookBarKit/Sources/NookBarUI/Elsewhere.swift: .post(tap:",
+                "\(SourceScan.eventAdapter): AXUIElementPerformAction",
+            ])
+    }
+
+    @Test("only EventDragger creates or posts events, and no shipped code presses or changes another app's element")
+    func onlyTheDraggerActs() throws {
+        let files = try SourceScan.shippedFiles()
+        let problems = SourceScan.misplacedActions(in: files)
+        #expect(
+            problems.isEmpty,
+            "Only EventDragger posts, and nothing acts on another app:\n\(problems.joined(separator: "\n"))")
+        let adapter = try #require(files.first { $0.path == SourceScan.eventAdapter })
+        #expect(adapter.text.contains(".eventSourceUserData, value: SyntheticEvent.tag"))
+        #expect(adapter.text.contains("CGPreflightPostEventAccess()"))
     }
 }

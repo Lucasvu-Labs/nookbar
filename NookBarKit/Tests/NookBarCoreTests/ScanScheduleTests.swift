@@ -19,7 +19,7 @@ struct ScanScheduleTests {
     /// A reading taken at `instant`: NookBar's dividers and icon, and one app with one item per title.
     private func reading(
         at instant: ContinuousClock.Instant, titles: [String] = ["A"], trusted: Bool = true,
-        outcome: ScanOutcome = .read
+        outcome: ScanOutcome = .read, zonesShown: Bool = true
     ) -> ScanSchedule.Result {
         let nookBar = ScanTarget(processIdentifier: 3, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar")
         let target = ScanTarget(processIdentifier: 7, bundleIdentifier: "com.example.stats", name: "Stats")
@@ -42,7 +42,7 @@ struct ScanScheduleTests {
             trusted: trusted,
             apps: [AppScan(target: nookBar, outcome: .read), AppScan(target: target, outcome: outcome)],
             items: own + items)
-        return .reply(MenuBarReading(scan: scan, readAt: instant, readDate: Date()))
+        return .reply(MenuBarReading(scan: scan, readAt: instant, readDate: Date(), zonesShown: zonesShown))
     }
 
     @Test("the constants: 500 ms window, settle 25 s later, two settle scans in a row, a pause after three failures")
@@ -268,5 +268,38 @@ struct ScanScheduleTests {
         _ = schedule.note(.displaysChanged, at: at(seconds: 50))
         _ = schedule.finished(reading(at: at(seconds: 50), titles: ["A", "B"]), at: at(seconds: 50))
         #expect(schedule.itemSetChangedAt == at(seconds: 50))
+    }
+
+    @Test("a reading taken while a zone was collapsed does not count as the set changing (R3.c)", .tags(.negative))
+    func collapsedReadingKeepsTheClock() {
+        var schedule = ScanSchedule()
+        _ = schedule.note(.launch, at: t)
+        _ = schedule.finished(reading(at: t, titles: ["A", "B"]), at: t)
+        #expect(schedule.itemSetChangedAt == t)
+        _ = schedule.note(.readAgain, at: at(seconds: 10))
+        _ = schedule.finished(reading(at: at(seconds: 10), titles: ["B"], zonesShown: false), at: at(seconds: 10))
+        #expect(schedule.itemSetChangedAt == t)
+        _ = schedule.note(.readAgain, at: at(seconds: 30))
+        _ = schedule.finished(reading(at: at(seconds: 30), titles: ["A", "B"]), at: at(seconds: 30))
+        #expect(schedule.itemSetChangedAt == t)
+        _ = schedule.note(.readAgain, at: at(seconds: 40))
+        _ = schedule.finished(reading(at: at(seconds: 40), titles: ["A"]), at: at(seconds: 40))
+        #expect(schedule.itemSetChangedAt == at(seconds: 40))
+    }
+
+    @Test("every zone shown at the user's request scans once, and with the same set no settle scan follows (R10)")
+    func zonesShownScan() {
+        #expect(ScanTrigger.zonesShown.rawValue == "zones-shown")
+        #expect(ScanTrigger.arranged.rawValue == "arranged")
+        var schedule = ScanSchedule()
+        _ = schedule.note(.launch, at: t)
+        _ = schedule.finished(reading(at: t), at: t)
+        #expect(schedule.due(at: at(seconds: 25)) == .settle)
+        _ = schedule.finished(reading(at: at(seconds: 25)), at: at(seconds: 25))
+        #expect(schedule.nextWake == nil)
+        #expect(schedule.note(.zonesShown, at: at(seconds: 60)) == .zonesShown)
+        let finish = schedule.finished(reading(at: at(seconds: 60)), at: at(seconds: 60))
+        #expect(finish.next == nil)
+        #expect(schedule.nextWake == nil)
     }
 }

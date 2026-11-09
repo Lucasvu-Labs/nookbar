@@ -21,6 +21,15 @@ struct StatusItemControllerTests {
         #expect(StatusItemController.action(for: event(.leftMouseUp, .option)) == .toggleAlwaysHidden)
     }
 
+    @Test(
+        "a click NookBar posted itself, carrying its tag, is ignored; an untagged one is not (R7.b)", .tags(.negative))
+    func taggedClicks() {
+        let tagged = event(.leftMouseUp)
+        #expect(StatusItemController.action(for: tagged, isTagged: { $0 === tagged }) == nil)
+        #expect(StatusItemController.action(for: event(.rightMouseUp), isTagged: { _ in true }) == nil)
+        #expect(StatusItemController.action(for: event(.leftMouseUp), isTagged: { _ in false }) == .toggleHidden)
+    }
+
     @Test("a right click or a Control-click opens the menu", .tags(.negative))
     func menuClicks() {
         #expect(StatusItemController.action(for: event(.rightMouseUp)) == .openMenu)

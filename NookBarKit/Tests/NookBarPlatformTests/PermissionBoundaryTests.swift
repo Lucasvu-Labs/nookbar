@@ -16,6 +16,15 @@ struct PermissionBoundaryTests {
         #expect(askers.map(\.path) == [Self.adapter])
     }
 
+    @Test("no shipped code asks macOS for leave to post or listen to events (R7.c)", .tags(.negative))
+    func noEventAccessRequests() throws {
+        let askers = try SourceScan.shippedFiles().filter { file in
+            SourceScan.eventAccessRequests.contains(where: file.text.contains)
+        }
+        #expect(askers.isEmpty, "\(askers.map(\.path))")
+        #expect(SourceScan.eventAccessRequests.contains(where: "if !CGRequestPostEventAccess() {".contains))
+    }
+
     @Test("the scanner finds event taps, HID managers and key monitors", .tags(.negative))
     func scannerFindsInputMonitoring() {
         #expect(

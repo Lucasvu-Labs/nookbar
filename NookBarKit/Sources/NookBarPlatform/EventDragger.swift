@@ -1,0 +1,184 @@
+import CoreGraphics
+import NookBarCore
+import Synchronization
+import os
+
+/// NookBar's ⌘-drags of other apps' status items (HIDE-01, HIDE-25, HIDE-29, ADR-FURL-2026-11-08-003): the one file of
+/// the shipped code that creates and posts events (`ScanBoundaryTests`). Every event is a left mouse event tagged with
+/// `SyntheticEvent.tag`. It posts nothing unless macOS lets NookBar post events (`CGPreflightPostEventAccess`, a check
+/// that never prompts), and it never leaves the button down on purpose: a Space change, an error or quit releases a
+/// drag under way at its start point, with ⌘, and puts the pointer back (`releaseHeld()`), once.
+public final class EventDragger: ItemDragging {
+    /// How many dragged events a drag posts between the button going down and up (S0, G2).
+    public static let moves = 20
+
+    /// One event as the dragger makes it.
+    public enum Kind: Sendable {
+        case moved
+        case down
+        case dragged
+        case up
+    }
+
+    /// What the dragger needs of macOS; tests replace each call, so that no test posts an event.
+    public struct System: Sendable {
+        public var mayPost: @Sendable () -> Bool
+        /// Posts an event the dragger made and tagged.
+        public var send: @Sendable (CGEvent) -> Void
+        /// Where the pointer is, in the coordinates of events.
+        public var pointer: @Sendable () -> ScreenPoint
+        public var buttonDown: @Sendable () -> Bool
+        public var sleep: @Sendable (Duration) async throws -> Void
+
+        public init(
+            mayPost: @escaping @Sendable () -> Bool, send: @escaping @Sendable (CGEvent) -> Void,
+            pointer: @escaping @Sendable () -> ScreenPoint, buttonDown: @escaping @Sendable () -> Bool,
+            sleep: @escaping @Sendable (Duration) async throws -> Void
+        ) {
+            self.mayPost = mayPost
+            self.send = send
+            self.pointer = pointer
+            self.buttonDown = buttonDown
+            self.sleep = sleep
+        }
+
+        /// macOS itself: events go in at the HID level, as a mouse's would, and the drag sleeps between them.
+        public static let macOS = System(
+            mayPost: { CGPreflightPostEventAccess() },
+            send: { $0.post(tap: .cghidEventTap) },
+            pointer: {
+                let location = CGEvent(source: nil)?.location ?? .zero
+                return ScreenPoint(x: Double(location.x), y: Double(location.y))
+            },
+            buttonDown: { CGEventSource.buttonState(.combinedSessionState, button: .left) },
+            sleep: { try await Task.sleep(for: $0) })
+    }
+
+    /// A drag with its button down: where it started, and where the pointer was before it.
+    private struct Held {
+        var start: ScreenPoint
+        var origin: ScreenPoint
+    }
+
+    private struct State {
+        /// A drag is under way, from its first event to its last.
+        var active = false
+        var held: Held?
+        /// Set when `releaseHeld()` released the drag under way, so that the drag posts nothing more.
+        var released = false
+    }
+
+    private let system: System
+    private let state = Mutex(State())
+
+    public init(system: System = .macOS) {
+        self.system = system
+    }
+
+    public var canPost: Bool {
+        system.mayPost()
+    }
+
+    /// A left mouse event of `kind` at `point`, with ⌘ when `command`, tagged with `SyntheticEvent.tag`; nil when macOS
+    /// makes none.
+    public static func event(_ kind: Kind, at point: ScreenPoint, command: Bool) -> CGEvent? {
+        let type: CGEventType =
+            switch kind {
+            case .moved: .mouseMoved
+            case .down: .leftMouseDown
+            case .dragged: .leftMouseDragged
+            case .up: .leftMouseUp
+            }
+        guard
+            let event = CGEvent(
+                mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
+                mouseCursorPosition: CGPoint(x: point.x, y: point.y), mouseButton: .left)
+        else { return nil }
+        event.flags = command ? .maskCommand : []
+        event.setIntegerValueField(.eventSourceUserData, value: SyntheticEvent.tag)
+        return event
+    }
+
+    public func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws {
+        guard canPost else { throw DragError.unavailable }
+        // A cancelled task, as when NookBar quits, posts nothing at all.
+        guard !Task.isCancelled else { throw DragError.interrupted }
+        let origin = system.pointer()
+        state.withLock { $0 = State(active: true) }
+        defer { state.withLock { $0.active = false } }
+        try post(.moved, at: start, command: false)
+        do {
+            try await system.sleep(.milliseconds(30))
+        } catch {
+            // A cancelled task, as when NookBar quits: nothing is pressed yet, and the pointer goes back.
+            try? post(.moved, at: origin, command: false)
+            throw DragError.interrupted
+        }
+        // Right before the button goes down: the pointer is still where NookBar put it and no button is down, or
+        // someone is using the mouse (S0's probes did the same).
+        let now = system.pointer()
+        guard abs(now.x - start.x) <= 1, abs(now.y - start.y) <= 1, !system.buttonDown() else {
+            try? post(.moved, at: origin, command: false)
+            throw DragError.mouseInUse
+        }
+        do {
+            try state.withLock { state in
+                // A Space change or quit before the button went down: nothing is pressed (R6).
+                guard !state.released else { throw DragError.interrupted }
+                try post(.down, at: start, command: true)
+                state.held = Held(start: start, origin: origin)
+            }
+        } catch {
+            try? post(.moved, at: origin, command: false)
+            throw DragError.interrupted
+        }
+        do {
+            if pace == .held {
+                try await system.sleep(.milliseconds(300))
+            }
+            let step: Duration = pace == .held ? .milliseconds(25) : .milliseconds(6)
+            for index in 1...Self.moves {
+                let share = Double(index) / Double(Self.moves)
+                let point = ScreenPoint(x: start.x + (end.x - start.x) * share, y: start.y + (end.y - start.y) * share)
+                try state.withLock { state in
+                    guard state.held != nil, !state.released else { throw DragError.interrupted }
+                    try post(.dragged, at: point, command: true)
+                }
+                try await system.sleep(step)
+            }
+            try state.withLock { state in
+                guard state.held != nil, !state.released else { throw DragError.interrupted }
+                try post(.up, at: end, command: true)
+                state.held = nil
+            }
+            try? post(.moved, at: origin, command: false)
+            NookBarLog.layout.notice("Posted a drag of \(Self.moves) moves")
+        } catch {
+            // An error, a cancelled task or `releaseHeld()` from a Space change or quit: the button never stays down.
+            releaseHeld()
+            throw DragError.interrupted
+        }
+    }
+
+    public func releaseHeld() {
+        state.withLock { state in
+            guard let held = state.held else {
+                // A drag whose button is not down yet stops before pressing it.
+                if state.active {
+                    state.released = true
+                }
+                return
+            }
+            state.held = nil
+            state.released = true
+            try? post(.dragged, at: held.start, command: true)
+            try? post(.up, at: held.start, command: true)
+            try? post(.moved, at: held.origin, command: false)
+        }
+    }
+
+    private func post(_ kind: Kind, at point: ScreenPoint, command: Bool) throws {
+        guard let event = Self.event(kind, at: point, command: command) else { throw DragError.unavailable }
+        system.send(event)
+    }
+}

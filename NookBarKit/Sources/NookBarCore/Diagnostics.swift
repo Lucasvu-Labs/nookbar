@@ -43,6 +43,48 @@ public struct ZoneDiagnostics: Equatable, Sendable {
     }
 }
 
+/// How many keys the saved layout holds in each zone, and how many new items wait to be placed (HIDE-07, HIDE-19).
+public struct LayoutCounts: Equatable, Sendable {
+    public var visible: Int
+    public var hidden: Int
+    public var alwaysHidden: Int
+    public var unplaced: Int
+
+    public init(visible: Int, hidden: Int, alwaysHidden: Int, unplaced: Int) {
+        self.visible = visible
+        self.hidden = hidden
+        self.alwaysHidden = alwaysHidden
+        self.unplaced = unplaced
+    }
+
+    /// The counts of `profile`, the saved layout.
+    public init(_ profile: Profile) {
+        self.init(
+            visible: profile.arrangement.visible.count, hidden: profile.arrangement.hidden.count,
+            alwaysHidden: profile.arrangement.alwaysHidden.count, unplaced: profile.unplaced.count)
+    }
+
+    /// The counts in words, for the log and Copy Diagnostics.
+    public var description: String {
+        "\(visible) visible, \(hidden) hidden, \(alwaysHidden) always hidden, \(unplaced) unplaced"
+    }
+}
+
+/// What Copy Diagnostics says of the saved layout and of NookBar's arranging (R9): counts and case names only.
+public struct LayoutDiagnostics: Equatable, Sendable {
+    /// The saved layout's counts; nil while nothing is saved.
+    public var saved: LayoutCounts?
+    /// The last run's kind and result in case names, nil before the first.
+    public var lastArrangement: String?
+    public var dragsThisSession: Int
+
+    public init(saved: LayoutCounts? = nil, lastArrangement: String? = nil, dragsThisSession: Int = 0) {
+        self.saved = saved
+        self.lastArrangement = lastArrangement
+        self.dragsThisSession = dragsThisSession
+    }
+}
+
 public struct DiagnosticsFacts: Equatable, Sendable {
     public var appVersion: String
     public var appBuild: String
@@ -65,14 +107,18 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var menuBar: MenuBarDiagnostics
     /// Nil before the zones exist, as in tests of other lines.
     public var zones: ZoneDiagnostics?
+    /// Nil before the saved layout is set up, as in tests of other lines.
+    public var layout: LayoutDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
         languageChoice: String, scanner: ScannerHealth, displays: Int, notch: Bool, settings: NookBarSettings,
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
-        loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil
+        loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
+        layout: LayoutDiagnostics? = nil
     ) {
         self.zones = zones
+        self.layout = layout
         self.permissions = permissions
         self.loginItem = loginItem
         self.menuBar = menuBar
@@ -141,6 +187,8 @@ public enum DiagnosticsReport {
                     + "on a \(Int(zones.mainDisplayWidth)) pt main display"
             } ?? "Zones: not set up yet"
         let hiding = facts.settings.menuBar
+        let saved =
+            facts.layout.map { layout in layout.saved.map(\.description) ?? "none" } ?? "not set up yet"
         return [
             "NookBar \(facts.appVersion) (\(facts.appBuild))",
             "macOS \(facts.macOSVersion), \(facts.architecture)",
@@ -153,6 +201,10 @@ public enum DiagnosticsReport {
             "Hiding: icon \(hiding.iconStyle.rawValue), divider lines \(hiding.dividerLines ? "on" : "off"), "
                 + "collapse automatically \(hiding.autoCollapse ? "on" : "off") after \(hiding.autoCollapseDelay) s",
             "Layout unsettled: \(facts.settings.layoutUnsettled ? "yes" : "no")",
+            "Saved layout: \(saved)",
+            "New items go to: \(hiding.newItemZone.rawValue)",
+            "Last arrangement: \(facts.layout?.lastArrangement ?? "none")",
+            "Drags this session: \(facts.layout?.dragsThisSession ?? 0)",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",

@@ -81,6 +81,8 @@ public final class MenuBarModel {
     @ObservationIgnored private let recordingPaused: () -> Bool
     /// Whether every zone shows and none is changing, as `ZonesController` knows it (HIDE-31).
     @ObservationIgnored private let zonesShown: () -> Bool
+    /// Whether NookBar is arranging items, so that nothing is recorded from readings taken meanwhile (R4).
+    @ObservationIgnored private let isArranging: () -> Bool
     @ObservationIgnored private var schedule = ScanSchedule()
     /// The wait for the next due scan: the end of an app window, or a settle scan.
     @ObservationIgnored private var wake: Task<Void, Never>?
@@ -94,10 +96,12 @@ public final class MenuBarModel {
         date: @escaping () -> Date = { Date() },
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         recordingPaused: @escaping () -> Bool = { false },
-        zonesShown: @escaping () -> Bool = { true }
+        zonesShown: @escaping () -> Bool = { true },
+        isArranging: @escaping () -> Bool = { false }
     ) {
         self.recordingPaused = recordingPaused
         self.zonesShown = zonesShown
+        self.isArranging = isArranging
         self.scanner = scanner
         self.apps = apps
         self.windows = windows
@@ -181,7 +185,7 @@ public final class MenuBarModel {
             let onScreen = windows.mainMenuBarOnScreen
             let decision = reading.decision(
                 itemSetChangedAt: schedule.itemSetChangedAt ?? reading.readAt, mainMenuBarOnScreen: onScreen,
-                recordingPaused: recordingPaused())
+                recordingPaused: recordingPaused(), isArranging: isArranging())
             self.reading = reading
             if reading.isComplete {
                 lastComplete = reading
@@ -246,5 +250,22 @@ public final class MenuBarModel {
     /// Read Again.
     public func readAgain() {
         note(.readAgain)
+    }
+
+    /// Takes the last reading of a run of NookBar's arranging, which it took itself (`arranged`), so that the list and
+    /// the log show the bar as the run left it; the schedule is not involved.
+    public func take(arranged reading: MenuBarReading) {
+        let onScreen = windows.mainMenuBarOnScreen
+        let decision = reading.decision(
+            itemSetChangedAt: schedule.itemSetChangedAt ?? reading.readAt, mainMenuBarOnScreen: onScreen,
+            recordingPaused: recordingPaused(), isArranging: isArranging())
+        self.reading = reading
+        if reading.isComplete {
+            lastComplete = reading
+        }
+        self.decision = decision
+        mainMenuBarOnScreen = onScreen
+        scannerState = .answered
+        onScan?(.arranged, reading, onScreen, decision)
     }
 }

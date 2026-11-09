@@ -32,8 +32,14 @@
 #      with their five items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
 #      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8);
-#  12. AppKit never logged "attempt to set length" in any copy (HIDE-31).
+#  12. AppKit never logged "attempt to set length" in any copy (HIDE-31);
+#  13. every copy that added its status item, the restarted one included, logged that its drags are recorded, not
+#      posted (-NookBarDrags record, Debug only), and no copy logged a posted drag (slice 5, R7, INV4);
+#  14. the first copy, with every zone shown, saved the layout as Everyday in profiles.json (mode 0600, schemaVersion 1)
+#      once the bar had been the same for 25 s, and logged NookBar's items as Accessibility frames them; after kill -9
+#      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
+# Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
 # real data folder must look the same before and after (DATA-07). The copies run under NookBar's bundle ID, so they read
 # its real defaults, which must not change. It opens nothing while another NookBar runs, because that copy would take
@@ -169,7 +175,7 @@ lock_pid() {
 start_copy() {
   local before pid
   before="$(copies | tr '\n' ' ')"
-  open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip "$@"
+  open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record "$@"
   for ((i = 0; i < 100; i++)); do
     pid="$(copies | grep -vxF -f <(tr ' ' '\n' <<<"$before" | grep .) || true)"
     [[ -n "$pid" ]] && break
@@ -177,7 +183,18 @@ start_copy() {
   done
   [[ -n "$pid" ]] || fail "no new copy started within 10 s"
   logged "$pid" "Added the status item" || fail "process $pid did not log that it added its status item"
+  recorded_drags "$pid"
   echo "$pid"
+}
+
+# Fails unless process $1 logged that its drags are recorded, not posted (R7, INV4).
+recorded_drags() {
+  logged "$1" "Drags are recorded, not posted" || fail "process $1 did not log that its drags are recorded, not posted"
+}
+
+# The value at key path $2 of the JSON file $1, as plutil prints it (an array's count), or nothing.
+json_value() {
+  plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
 }
 
 # Whatever happens, no copy this test opened keeps running, and its data folder goes.
@@ -190,7 +207,8 @@ trap cleanup EXIT
 
 START="$(date '+%Y-%m-%d %H:%M:%S')"
 
-open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" "${CANARY_ARGS[@]}"
+open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" -NookBarDrags record "${CANARY_ARGS[@]}"
+FIRST_STARTED=$SECONDS
 sleep 5
 [[ "$(count)" == 1 ]] || fail "expected one NookBar process after 5 s, found: $(copies | tr '\n' ' ')"
 first="$(copies)"
@@ -199,6 +217,7 @@ logged "$first" "Added the status item" || fail "process $first did not log that
 logged "$first" "answered" || fail "NookBarScanner did not answer process $first"
 [[ "$(lock_pid)" == "$first" ]] || fail "session.lock does not name process $first: '$(lock_pid)'"
 ok "one UIElement process ($first) added its status item, NookBarScanner answered, and session.lock names it"
+recorded_drags "$first"
 logged "$first" "Showed the welcome window at step 1 of 4" ||
   fail "process $first did not open the welcome window at step 1 on a first launch"
 logged "$first" "Permission accessibility is" || fail "process $first did not log the state of Accessibility"
@@ -233,6 +252,22 @@ logged "$first" "Restored the zones as saved: hidden shown, always hidden shown"
   fail "process $first did not keep every zone shown on a first launch"
 ok "process $first placed its five items left to right ($xs), saw no menu open, and kept every zone shown"
 first_scan="$scan_line"
+frames="$(log_text "$first" "Accessibility frames of NookBar's items")"
+[[ -n "$frames" ]] || fail "process $first did not log NookBar's items as Accessibility frames them"
+ok "${frames#*] }"
+
+# R3: with every zone shown and the bar the same for 25 s, the settle scan saves the layout as Everyday.
+for ((i = 0; i < 60; i++)); do
+  (($(pid_log_count "$first" "Created the layout:") > 0)) && break
+  ((SECONDS - FIRST_STARTED > 60)) && break
+  sleep 1
+done
+logged "$first" "Created the layout:" || fail "process $first did not save the layout within 60 s of its start"
+[[ "$(stat -f %Lp "$DATA/profiles.json" 2>/dev/null)" == 600 ]] || fail "profiles.json is missing or not mode 0600"
+[[ "$(json_value "$DATA/profiles.json" schemaVersion)" == 1 ]] || fail "profiles.json has no schemaVersion 1"
+[[ "$(json_value "$DATA/profiles.json" profiles)" == 1 && "$(json_value "$DATA/profiles.json" profiles.0.name)" == Everyday ]] ||
+  fail "profiles.json does not hold the one profile Everyday"
+ok "process $first saved the layout: $(log_text "$first" "Created the layout:" | sed 's/.*Created the layout: //')"
 
 logged "$first" "$MARKER" || fail "process $first did not log the public marker of the redaction check"
 check="$(/usr/bin/log show --start "$START" --style compact \
@@ -246,7 +281,7 @@ else
 fi
 
 names_before="$(ls -A "$DATA")"
-open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA"
+open -g -n "$BUNDLE" --args -NookBarDataFolder "$DATA" -NookBarDrags record
 sleep 5
 [[ "$(copies)" == "$first" ]] || fail "after a second open, expected only $first, found: $(copies | tr '\n' ' ')"
 logged "$first" "opened Settings" || fail "process $first did not log that it opened Settings"
@@ -269,10 +304,11 @@ scans_before="$(pid_log_count "$first" "] Scan ")"
 # shellcheck disable=SC2086 # one or more process IDs
 kill -KILL $killed
 
-open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip
+open -g -n "$BUNDLE" --args -NookBarSecondCopy YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record
 wait_for_count 2 50 || fail "a copy started with -NookBarSecondCopy YES did not run next to $first"
 second="$(copies | grep -vx "$first")"
 logged "$second" "Added the status item" || fail "process $second did not log that it added its status item"
+recorded_drags "$second"
 for ((i = 0; i < 50; i++)); do
   (($(pid_log_count "$first" "] Scan ") > scans_before)) && break
   sleep 0.2
@@ -326,11 +362,16 @@ grep -qF ", 5 NookBar's" <<<"$after_scan" ||
 [[ "$(others_in "$after_scan")" == "$(others_in "$first_scan")" ]] ||
   fail "process $after read $(others_in "$after_scan") items of other apps, the first copy $(others_in "$first_scan"): an item may be out of view"
 ok "after kill -9 of $crashed with its zones collapsed, $after kept every zone shown and read its 5 items and the same $(others_in "$after_scan") items of other apps"
+logged "$after" "Layout matches the saved one; recording resumes" ||
+  fail "process $after did not find the bar as saved and clear the unsettled layout (R4.b)"
 kill -HUP "$after"
 wait_for_count 0 20 || fail "process $after did not quit within 2 s of SIGHUP"
 logged "$after" "Received SIGHUP; quitting" || fail "process $after did not log SIGHUP"
 logged "$after" "Removed NookBar's 5 status items" || fail "process $after did not remove its items on SIGHUP"
 [[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after SIGHUP quit process $after"
+[[ "$(json_value "$DATA/settings.json" layoutUnsettled)" == false ]] ||
+  fail "settings.json still marks the layout unsettled after process $after found the bar as saved"
+ok "process $after found the bar as saved and cleared the unsettled layout"
 clean="$(start_copy -NookBarCollapseAfterLaunch YES)"
 logged "$clean" "ended abnormally" && fail "process $clean logged an unclean session after a normal quit"
 logged "$clean" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
@@ -360,7 +401,8 @@ kill -TERM "$restorer"
 wait_for_count 0 20 || fail "process $restorer did not quit within 2 s of SIGTERM"
 
 # Started directly, so that its process ID is known; the restart helper opens the new copy the way Finder does.
-"$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip >/dev/null 2>&1 &
+"$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record \
+  >/dev/null 2>&1 &
 restarting=$!
 restarted=""
 for ((i = 0; i < 300; i++)); do
@@ -374,6 +416,8 @@ kill -0 "$restarting" 2>/dev/null && fail "process $restarting did not quit with
 [[ -n "$restarted" ]] || fail "no new copy started within 30 s of process $restarting restarting"
 logged "$restarting" "Restarting for a new interface language" || fail "process $restarting did not log its restart"
 logged "$restarted" "Added the status item" || fail "the restarted copy $restarted did not log that it added its status item"
+recorded_drags "$restarting"
+recorded_drags "$restarted"
 [[ "$(lock_pid)" == "$restarted" ]] || fail "the restarted copy $restarted did not use the smoke test's data folder"
 logged "$restarted" "Showed the welcome window at step 1 of 4" ||
   fail "the restarted copy $restarted did not open the welcome window again, as if quitting had finished it"
@@ -387,14 +431,17 @@ warnings="$(/usr/bin/log show --start "$START" --style compact \
 [[ "$warnings" == 0 ]] || fail "AppKit logged \"attempt to set length\" $warnings times"
 ok "AppKit never logged a status item length past its maximum"
 
+[[ "$(log_count "Posted a drag")" == 0 ]] || fail "a copy posted a drag: $(log_count "Posted a drag") in all"
+ok "no copy posted a drag"
+
 [[ "$(log_count "Asked macOS for")" == 0 ]] || fail "a copy asked macOS for a permission without a press of Allow…"
 [[ "$(log_count "Registered NookBar as a login item")" == 0 && "$(log_count "register NookBar as a login item")" == 0 ]] ||
   fail "a copy registered NookBar as a login item, or tried to, without the user's action"
 ok "no copy asked macOS for a permission or registered NookBar as a login item"
 
-written="$(ls -A "$DATA" | grep -vxE 'settings\.json|session\.lock' | tr '\n' ' ' || true)"
-[[ -z "${written// /}" ]] || fail "a copy wrote a data file besides settings.json and session.lock: $written"
-ok "no copy wrote a data file besides settings.json and session.lock"
+written="$(ls -A "$DATA" | grep -vxE 'settings\.json|session\.lock|profiles\.json' | tr '\n' ' ' || true)"
+[[ -z "${written// /}" ]] || fail "a copy wrote a data file besides settings.json, session.lock and profiles.json: $written"
+ok "no copy wrote a data file besides settings.json, session.lock and profiles.json"
 
 [[ "$(real_listing)" == "$REAL_BEFORE" ]] || fail "the real data folder changed during the smoke test"
 [[ "$(defaults_hash)" == "$DEFAULTS_BEFORE" ]] || fail "NookBar's real defaults changed during the smoke test"

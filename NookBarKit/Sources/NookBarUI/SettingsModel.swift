@@ -18,6 +18,8 @@ public final class SettingsModel {
     public let menuBar: MenuBarModel
     /// The zones and the hiding settings; nil where nothing hides, as in some tests.
     public let zones: ZonesController?
+    /// The saved layout and the arrangement; nil where nothing arranges, as in some tests.
+    public let layout: LayoutController?
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
@@ -27,9 +29,11 @@ public final class SettingsModel {
 
     public init(
         store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
-        loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil
+        loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil,
+        layout: LayoutController? = nil
     ) {
         self.zones = zones
+        self.layout = layout
         self.store = store
         self.language = language
         self.about = about
@@ -94,10 +98,11 @@ public final class SettingsModel {
         var reset = NookBarSettings.defaults
         reset.welcome = store.settings.welcome
         reset.permissions = store.settings.permissions
-        // Not a setting: the layout stays unsettled after an unclean session until slice 5 sees the bar match (HIDE-22).
+        // Not a setting: the layout stays unsettled until the bar matches the saved layout again (HIDE-22).
         reset.layoutUnsettled = store.settings.layoutUnsettled
         store.update(reset)
         zones?.reloadSettings()
+        layout?.reloadSettings()
         selection = .general
         updateWatch()
         onReset?()

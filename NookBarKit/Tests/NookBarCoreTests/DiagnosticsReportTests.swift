@@ -31,6 +31,10 @@ struct DiagnosticsReportTests {
                 "Zones: not set up yet",
                 "Hiding: icon nookbar, divider lines on, collapse automatically on after 5 s",
                 "Layout unsettled: no",
+                "Saved layout: not set up yet",
+                "New items go to: hidden",
+                "Last arrangement: none",
+                "Drags this session: 0",
                 "Displays: 2, notch: yes",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -146,5 +150,34 @@ struct DiagnosticsReportTests {
         #expect(!text.contains(ProcessInfo.processInfo.hostName))
         #expect(!text.contains("com."))
         #expect(!text.contains("/"))
+    }
+
+    @Test("the saved layout, the zone for new items, the last arrangement and the drags read as counts and case names")
+    func layout() {
+        var laidOut = facts
+        laidOut.settings.menuBar.newItemZone = .alwaysHidden
+        laidOut.layout = LayoutDiagnostics(
+            saved: LayoutCounts(visible: 3, hidden: 2, alwaysHidden: 1, unplaced: 1),
+            lastArrangement: "settings, done after 1 drag", dragsThisSession: 1)
+        let lines = DiagnosticsReport.text(laidOut).split(separator: "\n").map(String.init)
+        #expect(lines.contains("Saved layout: 3 visible, 2 hidden, 1 always hidden, 1 unplaced"))
+        #expect(lines.contains("New items go to: always-hidden"))
+        #expect(lines.contains("Last arrangement: settings, done after 1 drag"))
+        #expect(lines.contains("Drags this session: 1"))
+        laidOut.layout = LayoutDiagnostics()
+        #expect(DiagnosticsReport.text(laidOut).contains("Saved layout: none\n"))
+    }
+
+    @Test("the layout lines name no key of the saved layout (R9.c)", .tags(.negative))
+    func layoutHoldsNoKey() {
+        let profile = Profile(
+            name: "Everyday", arrangement: Arrangement(visible: [ItemKey(text: "com.example.notes")!]))
+        var laidOut = facts
+        laidOut.layout = LayoutDiagnostics(saved: LayoutCounts(profile), lastArrangement: "restore, done after 0 drags")
+        let text = DiagnosticsReport.text(laidOut)
+        #expect(text.contains("Saved layout: 1 visible, 0 hidden, 0 always hidden, 0 unplaced"))
+        #expect(!text.contains("com."))
+        #expect(!text.contains("notes"))
+        #expect(!text.contains("Everyday"))
     }
 }

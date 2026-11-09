@@ -52,7 +52,8 @@ struct NookBarSettingsTests {
                      "permissions": {"accessibility": {"asked": false, "seenGranted": false},
                                      "screen-recording": {"asked": false, "seenGranted": false}},
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
-                                 "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true}},
+                                 "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
+                                 "newItemZone": "hidden"},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -75,6 +76,7 @@ struct NookBarSettingsTests {
         #expect(settings.menuBar.autoCollapse)
         #expect(settings.menuBar.autoCollapseDelay == 5)
         #expect(settings.menuBar.zonesAtQuit == .allShown)
+        #expect(settings.menuBar.newItemZone == .hidden)
         #expect(!settings.layoutUnsettled)
     }
 
@@ -83,7 +85,8 @@ struct NookBarSettingsTests {
         let settings = try decode(
             #"""
             {"schemaVersion": 1, "layoutUnsettled": true, "menuBar": {"iconStyle": "bogus", "autoCollapseDelay": 999,
-            "dividerLines": false, "autoCollapse": false, "zonesAtQuit": {"hidden": true}, "pills": 3}}
+            "dividerLines": false, "autoCollapse": false, "zonesAtQuit": {"hidden": true}, "pills": 3,
+            "newItemZone": "bogus"}}
             """#)
         var hiddenShown = ZoneVisibility.collapsed
         hiddenShown.show(.hidden)
@@ -93,6 +96,7 @@ struct NookBarSettingsTests {
         #expect(!settings.menuBar.autoCollapse)
         #expect(settings.menuBar.zonesAtQuit == hiddenShown)
         #expect(settings.menuBar.otherFields == ["pills": .integer(3)])
+        #expect(settings.menuBar.newItemZone == .hidden)
         #expect(settings.layoutUnsettled)
         let low = try decode(#"{"menuBar": {"autoCollapseDelay": 0}}"#)
         #expect(low.menuBar.autoCollapseDelay == 1)
@@ -105,13 +109,14 @@ struct NookBarSettingsTests {
         settings.menuBar.dividerLines = false
         settings.menuBar.autoCollapseDelay = 12
         settings.menuBar.zonesAtQuit = .allShown
+        settings.menuBar.newItemZone = .alwaysHidden
         settings.layoutUnsettled = true
         let data = try JSONEncoder().encode(settings)
         let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
         #expect(
             written["menuBar"] as? NSDictionary == [
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
-                "zonesAtQuit": ["hidden": true, "alwaysHidden": true],
+                "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
