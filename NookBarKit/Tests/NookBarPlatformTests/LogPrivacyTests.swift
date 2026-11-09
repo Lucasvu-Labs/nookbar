@@ -30,6 +30,8 @@ struct LogPrivacyTests {
         "latencyLine": "LatencySummary.line(for:label:): an action's case name and numbers only (HotkeyLatencyTests)",
         "searchLine":
             "QuickSearchEvent.logLine: a count or a close reason, never the query or a row (QuickSearchControllerTests)",
+        "profileLine":
+            "ProfileEvent.logLine: case names and counts only, never a profile's name, symbol or key (ProfilesControllerTests)",
     ]
 
     @Test("the scanner finds what a line logs in public, nested calls included")

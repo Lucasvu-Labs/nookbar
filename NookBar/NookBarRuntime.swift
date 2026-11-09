@@ -126,6 +126,7 @@ final class NookBarRuntime {
     private let shortcuts: ShortcutsController
     private let quickSearch: QuickSearchController
     private let pointerReveal: PointerRevealController
+    private let profiles: ProfilesController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -339,6 +340,25 @@ final class NookBarRuntime {
             display: { BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics()) },
             presenter: { QuickSearchPanel(appIcon: { Self.appIcon($0) }) })
         self.quickSearch = quickSearch
+        // Slice 8 (SPEC-FURL-2026-11-09-010): profiles, Focus Mode, Clean Setup and the Focus filter. Every switch is a
+        // run of the layout controller, so only EventDragger posts its drags (ADR-FURL-2026-11-08-003).
+        let profiles = ProfilesController(layout: layout, settings: settingsFile, files: ProfileFileAccess())
+        self.profiles = profiles
+        profiles.onEvent = { event in
+            let profileLine = event.logLine
+            NookBarLog.layout.notice("\(profileLine, privacy: .public)")
+        }
+        // Q9: a request from the menu or a shortcut that is refused opens Settings › Profiles, which says why.
+        profiles.onNeedsAttention = { showSettings?(.profiles) }
+        // SEARCH-09: a deleted profile's shortcut goes with it.
+        profiles.onDeleted = { _ in
+            shortcuts.pruneProfiles(keeping: Set(profiles.profiles.map(\.id)), profilesWereRead: true)
+        }
+        statusItem.profileMenu = { profiles.menu }
+        secondaryBar.onFocusMode = { profiles.toggleFocusMode(from: .menu) }
+        FocusFilterBridge.listProfiles {
+            profiles.profiles.map { ProfileEntity(id: $0.id, name: $0.name, symbol: $0.symbol) }
+        }
         // R1: opening Quick Search closes the secondary bar, and opening the bar closes Quick Search.
         quickSearch.onOpen = { secondaryBar.close(.quickSearch) }
         secondaryBar.onOpen = { quickSearch.close(.secondaryBar) }
@@ -371,6 +391,10 @@ final class NookBarRuntime {
                 quickSearch.toggle()
             case .hideIcon:
                 shortcuts.toggleIconHidden()
+            case .focusMode:
+                profiles.toggleFocusMode(from: .shortcut)
+            case .profile(let id):
+                profiles.request(id, source: .shortcut)
             case .item(let key):
                 // R6: Quick Search's press, which counts once its lease began (Q10) or it ended without one.
                 let ended = Flag()
@@ -420,8 +444,23 @@ final class NookBarRuntime {
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
         // (R8), whatever trigger carried it.
+        let focusFilterConnected = Flag()
         menuBar.onLaunchScanEnded = {
             zones.noteLaunchScanEnded()
+            // PROF-03: the Focus filter acts once launching has ended, and a Focus already on is read once.
+            if !focusFilterConnected.isSet {
+                focusFilterConnected.isSet = true
+                FocusFilterBridge.connect { profiles.focusFilter($0) }
+                Task { @MainActor in
+                    let current = await FocusFilterBridge.current()
+                    let state = current == nil ? "unavailable" : current == .some(nil) ? "no profile" : "a profile"
+                    let profileLine = ProfileEvent.focusFilter("at launch, \(state)").logLine
+                    NookBarLog.layout.notice("\(profileLine, privacy: .public)")
+                    if let current {
+                        profiles.focusFilter(current)
+                    }
+                }
+            }
             #if DEBUG
                 HotkeyBench.startOnce(shortcuts: shortcuts, quickSearch: quickSearch)
             #endif
@@ -439,7 +478,7 @@ final class NookBarRuntime {
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
             permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout,
-            secondaryBar: secondaryBar, shortcuts: shortcuts)
+            secondaryBar: secondaryBar, shortcuts: shortcuts, profiles: profiles)
         self.diagnostics = diagnostics
         appsChanged = { ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running) }
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
@@ -462,7 +501,7 @@ final class NookBarRuntime {
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
                 menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
-                shortcuts: shortcuts, pointerReveal: pointerReveal, appIcon: { Self.appIcon($0) }))
+                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, appIcon: { Self.appIcon($0) }))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
@@ -526,6 +565,9 @@ final class NookBarRuntime {
             // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
             ownItems.start()
             // SEARCH-10: the shortcuts register at launch; the pointer's monitors start only for a gesture that is on.
+            // A profile's shortcut whose profile is gone goes first, unless profiles.json could not be read (R8.e).
+            shortcuts.pruneProfiles(
+                keeping: Set(profiles.profiles.map(\.id)), profilesWereRead: profilesFile.wasRead)
             shortcuts.start()
             pointerReveal.start()
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
@@ -693,15 +735,18 @@ private final class DiagnosticsSource {
     private let layout: LayoutController
     private let secondaryBar: SecondaryBarController
     private let shortcuts: ShortcutsController
+    private let profiles: ProfilesController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
         permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
-        layout: LayoutController, secondaryBar: SecondaryBarController, shortcuts: ShortcutsController
+        layout: LayoutController, secondaryBar: SecondaryBarController, shortcuts: ShortcutsController,
+        profiles: ProfilesController
     ) {
         self.zones = zones
         self.shortcuts = shortcuts
+        self.profiles = profiles
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.store = store
@@ -742,7 +787,8 @@ private final class DiagnosticsSource {
             zones: zones.diagnostics,
             layout: layout.diagnostics,
             secondaryBar: secondaryBar.diagnostics,
-            shortcuts: shortcuts.diagnostics
+            shortcuts: shortcuts.diagnostics,
+            profiles: profiles.diagnostics
         )
     }
 }

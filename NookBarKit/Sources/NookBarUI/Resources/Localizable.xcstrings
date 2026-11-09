@@ -79,6 +79,26 @@
         }
       }
     },
+    "A Focus asked for a profile that no longer exists, so nothing changed." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một chế độ Tập trung yêu cầu một hồ sơ không còn nữa, nên không có gì thay đổi."
+          }
+        }
+      }
+    },
+    "A file of profiles holds their names, symbols, locks, Focus Mode lists and arrangements, never your settings or rules." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp hồ sơ chứa tên, biểu tượng, trạng thái khoá, danh sách của Chế độ tập trung và cách sắp xếp của các hồ sơ, không bao giờ chứa cài đặt hay quy tắc của bạn."
+          }
+        }
+      }
+    },
     "A layout would not be saved now:" : {
       "localizations" : {
         "vi" : {
@@ -105,6 +125,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mục mới hiện ở đầu trái thanh menu, nên mọi vùng sẽ hiện ra: hãy ⌘-kéo nó tới chỗ muốn đặt."
+          }
+        }
+      }
+    },
+    "A profile is a saved arrangement of your menu bar. Switch profiles here, from NookBar's menu, with a shortcut, or with a Focus filter in System Settings › Focus." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ là một cách sắp xếp thanh menu đã lưu. Đổi hồ sơ ở đây, từ menu của NookBar, bằng phím tắt, hoặc bằng bộ lọc Tập trung trong Cài đặt hệ thống › Tập trung."
+          }
+        }
+      }
+    },
+    "A profile's name cannot hold tabs or line breaks." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên hồ sơ không được chứa ký tự tab hay xuống dòng."
+          }
+        }
+      }
+    },
+    "A profile's name has at most 64 characters." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên hồ sơ dài tối đa 64 ký tự."
           }
         }
       }
@@ -349,6 +399,36 @@
         }
       }
     },
+    "Clean Setup" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dọn gọn"
+          }
+        }
+      }
+    },
+    "Clean Setup is on: every item NookBar can move is in Always Hidden. Done brings back the profile in use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dọn gọn đang bật: mọi mục NookBar chuyển được đều ở Luôn ẩn. Xong sẽ đưa hồ sơ đang dùng trở lại."
+          }
+        }
+      }
+    },
+    "Clean Setup moves every item NookBar can move into Always Hidden, for a screen recording or a fresh start. Done brings back the profile in use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dọn gọn chuyển mọi mục NookBar chuyển được vào Luôn ẩn, để quay màn hình hay bắt đầu lại từ đầu. Xong sẽ đưa hồ sơ đang dùng trở lại."
+          }
+        }
+      }
+    },
     "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too." : {
       "localizations" : {
         "vi" : {
@@ -479,6 +559,26 @@
         }
       }
     },
+    "Delete the profile “%@”?" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá hồ sơ “%@”?"
+          }
+        }
+      }
+    },
+    "Delete…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá…"
+          }
+        }
+      }
+    },
     "Details" : {
       "localizations" : {
         "vi" : {
@@ -539,6 +639,16 @@
         }
       }
     },
+    "End Clean Setup" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết thúc dọn gọn"
+          }
+        }
+      }
+    },
     "Export Logs…" : {
       "localizations" : {
         "vi" : {
@@ -577,6 +687,46 @@
         }
       }
     },
+    "Export…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xuất…"
+          }
+        }
+      }
+    },
+    "Focus Mode" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ tập trung"
+          }
+        }
+      }
+    },
+    "Focus Mode is on: only the items you keep visible show, and NookBar saves no layout until you turn it off." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ tập trung đang bật: chỉ các mục bạn giữ hiện mới hiện, và NookBar không lưu bố cục nào cho tới khi bạn tắt nó."
+          }
+        }
+      }
+    },
+    "Focus Mode keeps only the items you pick visible and moves the others to Hidden, until you turn it off." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ tập trung chỉ giữ hiện các mục bạn chọn và chuyển các mục khác vào Ẩn, cho tới khi bạn tắt nó."
+          }
+        }
+      }
+    },
     "General" : {
       "localizations" : {
         "vi" : {
@@ -593,6 +743,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang chuẩn bị chuyển các mục…"
+          }
+        }
+      }
+    },
+    "Give the profile a name." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy đặt tên cho hồ sơ."
           }
         }
       }
@@ -687,6 +847,26 @@
         }
       }
     },
+    "Importing would make %lld profiles; NookBar keeps at most 50." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập tệp này sẽ thành %lld hồ sơ; NookBar giữ tối đa 50 hồ sơ."
+          }
+        }
+      }
+    },
+    "Import…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập…"
+          }
+        }
+      }
+    },
     "Items" : {
       "localizations" : {
         "vi" : {
@@ -707,12 +887,32 @@
         }
       }
     },
+    "Its shortcut goes too. This cannot be undone." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt của nó cũng bị xoá. Không hoàn tác được."
+          }
+        }
+      }
+    },
     "Keep This Layout" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Giữ bố cục này"
+          }
+        }
+      }
+    },
+    "Keep visible in Focus Mode" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ hiện trong Chế độ tập trung"
           }
         }
       }
@@ -773,6 +973,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ba gạch"
+          }
+        }
+      }
+    },
+    "Lock" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoá"
           }
         }
       }
@@ -873,6 +1083,16 @@
         }
       }
     },
+    "New Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ mới"
+          }
+        }
+      }
+    },
     "New items" : {
       "localizations" : {
         "vi" : {
@@ -939,6 +1159,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa có mục nào trên thanh menu để hiện"
+          }
+        }
+      }
+    },
+    "No profile is in use, and NookBar keeps at most 50 profiles, so it saves no Everyday: switch to a profile or delete one." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không hồ sơ nào đang dùng, và NookBar giữ tối đa 50 hồ sơ nên không lưu Everyday: hãy chuyển sang một hồ sơ hoặc xoá bớt một hồ sơ."
           }
         }
       }
@@ -1063,6 +1293,16 @@
         }
       }
     },
+    "NookBar could not read or write that file." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không đọc hay ghi được tệp đó."
+          }
+        }
+      }
+    },
     "NookBar did not click: Zoom, Mission Control, Spotlight or a change of Space was in the way." : {
       "localizations" : {
         "vi" : {
@@ -1089,6 +1329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không tìm thấy biểu tượng và các vạch chia của mình."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: Focus Mode or Clean Setup is on." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: Chế độ tập trung hoặc Dọn gọn đang bật."
           }
         }
       }
@@ -1163,6 +1413,16 @@
         }
       }
     },
+    "NookBar did not move items: the profile in use is locked." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: hồ sơ đang dùng bị khoá."
+          }
+        }
+      }
+    },
     "NookBar did not quit normally last time, so every zone is shown. Click NookBar's icon to hide them again." : {
       "localizations" : {
         "vi" : {
@@ -1209,6 +1469,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar đang chuyển các mục. Hãy bấm lại sau giây lát."
+          }
+        }
+      }
+    },
+    "NookBar keeps at most 50 profiles. Delete one first." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar giữ tối đa 50 hồ sơ. Hãy xoá bớt một hồ sơ trước."
           }
         }
       }
@@ -1299,6 +1569,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar chỉ lưu bố cục từ một lần đọc khi mọi vùng đang hiện."
+          }
+        }
+      }
+    },
+    "NookBar saves the menu bar as Everyday the first time it reads it with every zone shown and every item named." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar lưu thanh menu thành hồ sơ Everyday vào lần đầu đọc được nó khi mọi vùng đều hiện và mọi mục đều có tên."
+          }
+        }
+      }
+    },
+    "NookBar stopped moving items because you pressed Stop." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đã ngừng chuyển các mục vì bạn bấm Dừng."
           }
         }
       }
@@ -1613,6 +1903,106 @@
         }
       }
     },
+    "Profile %lld in the file has a name NookBar cannot use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thứ %lld trong tệp có tên mà NookBar không dùng được."
+          }
+        }
+      }
+    },
+    "Profile %lld in the file has a symbol NookBar does not offer." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thứ %lld trong tệp có biểu tượng mà NookBar không có."
+          }
+        }
+      }
+    },
+    "Profile %lld in the file lists an item twice." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thứ %lld trong tệp ghi một mục hai lần."
+          }
+        }
+      }
+    },
+    "Profile %lld in the file lists more than 500 items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thứ %lld trong tệp ghi hơn 500 mục."
+          }
+        }
+      }
+    },
+    "Profile %lld in the file names an item NookBar cannot read." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thứ %lld trong tệp ghi một mục mà NookBar không đọc được."
+          }
+        }
+      }
+    },
+    "Profiles" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Profiles exported: %lld." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã xuất %lld hồ sơ."
+          }
+        }
+      }
+    },
+    "Profiles imported: %lld." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã nhập %lld hồ sơ."
+          }
+        }
+      }
+    },
+    "Profiles show here once NookBar has saved one." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các hồ sơ sẽ hiện ở đây khi NookBar đã lưu một hồ sơ."
+          }
+        }
+      }
+    },
+    "Profiles…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ…"
+          }
+        }
+      }
+    },
     "Quick Search" : {
       "localizations" : {
         "vi" : {
@@ -1713,6 +2103,16 @@
         }
       }
     },
+    "Rename…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đổi tên…"
+          }
+        }
+      }
+    },
     "Reset" : {
       "localizations" : {
         "vi" : {
@@ -1809,6 +2209,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Giống macOS"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu"
+          }
+        }
+      }
+    },
+    "Save Current Layout" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu bố cục hiện tại"
+          }
+        }
+      }
+    },
+    "Saves the menu bar as it is now and makes it the profile in use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu thanh menu như hiện tại thành một hồ sơ và chuyển sang dùng hồ sơ đó."
           }
         }
       }
@@ -2083,6 +2513,16 @@
         }
       }
     },
+    "Start Clean Setup" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bắt đầu dọn gọn"
+          }
+        }
+      }
+    },
     "Step %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -2095,6 +2535,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bước %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dừng"
+          }
+        }
+      }
+    },
+    "Switch" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang"
+          }
+        }
+      }
+    },
+    "Switching to “%@”: moving %lld of %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Switching to “%1$@”: moving %2$lld of %3$lld…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang chuyển sang “%1$@”: mục %2$lld trên %3$lld…"
+          }
+        }
+      }
+    },
+    "Switching…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang chuyển…"
           }
         }
       }
@@ -2179,6 +2665,46 @@
         }
       }
     },
+    "The file comes from a newer NookBar (version %lld). Update NookBar to import it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp này đến từ một bản NookBar mới hơn (phiên bản %lld). Hãy cập nhật NookBar để nhập nó."
+          }
+        }
+      }
+    },
+    "The file holds no profile." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp không có hồ sơ nào."
+          }
+        }
+      }
+    },
+    "The file is larger than 1 MB, so NookBar did not read it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp lớn hơn 1 MB, nên NookBar không đọc nó."
+          }
+        }
+      }
+    },
+    "The file is not a file of NookBar profiles." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp này không phải tệp hồ sơ của NookBar."
+          }
+        }
+      }
+    },
     "The items NookBar can name show here once it has read the menu bar with every zone shown." : {
       "localizations" : {
         "vi" : {
@@ -2245,6 +2771,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh menu không còn như NookBar đã lưu, nên lúc này NookBar không lưu bố cục nào. Khôi phục chuyển các mục về chỗ cũ; Giữ bố cục này lưu thanh menu như hiện tại."
+          }
+        }
+      }
+    },
+    "The profile in use cannot be deleted. Switch to another profile first." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không xoá được hồ sơ đang dùng. Hãy chuyển sang hồ sơ khác trước."
+          }
+        }
+      }
+    },
+    "The profile in use has no visible item NookBar can name." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ đang dùng không có mục hiện nào mà NookBar gọi được tên."
+          }
+        }
+      }
+    },
+    "The profile in use is locked, so groups cannot change. Unlock it in Settings › Profiles." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ đang dùng bị khoá, nên không đổi được nhóm. Hãy mở khoá nó trong Cài đặt › Hồ sơ."
+          }
+        }
+      }
+    },
+    "The profile to return to after the Focus was deleted, so NookBar switched to “%@”, the first profile." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ để quay về sau chế độ Tập trung đã bị xoá, nên NookBar chuyển sang “%@”, hồ sơ đầu tiên."
+          }
+        }
+      }
+    },
+    "The profile “%@” is locked, so NookBar moved the menu bar back to it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ “%@” bị khoá, nên NookBar đã đưa thanh menu về như hồ sơ đó."
+          }
+        }
+      }
+    },
+    "The profile “%@” is locked, so items cannot be arranged here. Unlock it in Settings › Profiles." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ “%@” bị khoá, nên không sắp xếp được các mục ở đây. Hãy mở khoá nó trong Cài đặt › Hồ sơ."
           }
         }
       }
@@ -2339,6 +2925,26 @@
         }
       }
     },
+    "Turn Off" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tắt"
+          }
+        }
+      }
+    },
+    "Turn off Focus Mode or finish Clean Setup before you change a group." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy tắt Chế độ tập trung hoặc kết thúc Dọn gọn trước khi đổi nhóm."
+          }
+        }
+      }
+    },
     "Type a shortcut…" : {
       "localizations" : {
         "vi" : {
@@ -2355,6 +2961,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không dùng được"
+          }
+        }
+      }
+    },
+    "Unlock" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở khoá"
           }
         }
       }

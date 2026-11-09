@@ -58,7 +58,8 @@ struct NookBarSettingsTests {
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
-                                   "hideIcon": null, "items": []},
+                                   "hideIcon": null, "focusMode": null, "items": [], "profiles": []},
+                     "profiles": {},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -164,5 +165,30 @@ struct NookBarSettingsTests {
         #expect(odd.secondaryBar.otherFields == ["rows": .integer(2)])
         let on = try decode(#"{"secondaryBar": {"itemPictures": true}}"#)
         #expect(on.secondaryBar.itemPictures)
+    }
+
+    @Test("the profile to return to after a Focus and the mode on are written and read back (R3, R10)")
+    func profileState() throws {
+        #expect(NookBarSettings.defaults.profiles.focusFilterReturn == nil)
+        #expect(NookBarSettings.defaults.profiles.mode == nil)
+        var settings = NookBarSettings.defaults
+        let everyday = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+        settings.profiles.focusFilterReturn = everyday
+        settings.profiles.mode = .cleanSetup
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect(
+            written["profiles"] as? NSDictionary == [
+                "focusFilterReturn": everyday.uuidString, "mode": "clean-setup",
+            ])
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test("a hand-edited profile state reads as none and keeps what this build does not know", .tags(.negative))
+    func profileStateHandEdited() throws {
+        let odd = try decode(#"{"profiles": {"focusFilterReturn": "nope", "mode": "party", "note": 1}}"#)
+        #expect(odd.profiles.focusFilterReturn == nil)
+        #expect(odd.profiles.mode == nil)
+        #expect(odd.profiles.otherFields == ["note": .integer(1)])
     }
 }

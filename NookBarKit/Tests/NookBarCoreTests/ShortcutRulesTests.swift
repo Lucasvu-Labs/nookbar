@@ -133,14 +133,60 @@ struct ShortcutBindingsTests {
              "items": [{"key": "com.vendor.app/Name", "keyCode": 18, "modifiers": ["option", "control"]},
                        {"key": 5, "keyCode": 19, "modifiers": ["control"]},
                        {"key": "com.other.app", "keyCode": 19, "modifiers": ["control"]}],
-             "focusMode": {"keyCode": 3, "modifiers": ["control"]}}
+             "focusMode": {"keyCode": 3, "modifiers": ["control"]}, "navigation": {"keyCode": 45, "modifiers": ["control"]}}
             """#
         let bindings = try decode(json)
         #expect(bindings.combo(for: .toggleHidden) == KeyCombo(keyCode: 4, modifiers: [.control, .option]))
         #expect(bindings.items.map(\.key.text) == ["com.vendor.app/Name", "com.other.app"])
-        #expect(bindings.otherFields["focusMode"] != nil)
+        #expect(bindings.combo(for: .focusMode) == KeyCombo(keyCode: 3, modifiers: [.control]))
+        #expect(bindings.otherFields["focusMode"] == nil)
+        #expect(bindings.otherFields["navigation"] != nil)
         let again = try JSONDecoder().decode(ShortcutBindings.self, from: JSONEncoder().encode(bindings))
         #expect(again == bindings)
+    }
+
+    @Test("Focus Mode is the sixth action, and profiles keep their shortcuts by ID (R6, R8)")
+    func profilesAndFocusMode() throws {
+        #expect(
+            ShortcutAction.actions == [
+                .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode,
+            ])
+        #expect(ShortcutAction.focusMode.logName == "focus-mode")
+        let json = #"""
+            {"profiles": [{"profile": "00000000-0000-0000-0000-000000000007", "keyCode": 13, "modifiers": ["control", "option"]},
+                          {"profile": "not an id", "keyCode": 14, "modifiers": ["control"]},
+                          {"profile": "00000000-0000-0000-0000-000000000008", "keyCode": 200, "modifiers": ["control"]}]}
+            """#
+        let bindings = try decode(json)
+        let work = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000007"))
+        #expect(bindings.profiles.map(\.id) == [work])
+        #expect(bindings.combo(for: .profile(work)) == KeyCombo(keyCode: 13, modifiers: [.control, .option]))
+        #expect(ShortcutAction.profile(work).logName == "profile")
+        let written = try JSONEncoder().encode(bindings)
+        let object = try #require(try JSONSerialization.jsonObject(with: written) as? NSDictionary)
+        let first = try #require((object["profiles"] as? [NSDictionary])?.first)
+        #expect(first["profile"] as? String == work.uuidString)
+        #expect(try JSONDecoder().decode(ShortcutBindings.self, from: written) == bindings)
+        var cleared = bindings
+        cleared.set(nil, for: .profile(work))
+        #expect(cleared.profiles.isEmpty)
+        var pruned = bindings
+        pruned.removeProfiles(notIn: [])
+        #expect(pruned.profiles.isEmpty)
+    }
+
+    @Test("of equal shortcuts the six actions come first, then profiles, then items (R8)")
+    func duplicateOrder() throws {
+        var bindings = ShortcutBindings()
+        let combo = KeyCombo(keyCode: 13, modifiers: [.control, .option])
+        let key = try #require(ItemKey(text: "com.vendor.app/Name"))
+        let work = UUID()
+        bindings.set(combo, for: .item(key))
+        bindings.set(combo, for: .profile(work))
+        bindings.set(combo, for: .focusMode)
+        #expect(bindings.duplicates == [.profile(work): .focusMode, .item(key): .focusMode])
+        bindings.set(nil, for: .focusMode)
+        #expect(bindings.duplicates == [.item(key): .profile(work)])
     }
 
     @Test("of two equal shortcuts the first in Settings' order works (R8.a)")
@@ -174,12 +220,12 @@ struct ShortcutBindingsTests {
     @Test("Copy Diagnostics' line counts shortcuts and names the reveal settings (R9.c)")
     func diagnostics() {
         let line = ShortcutDiagnostics(
-            actionsBound: 2, itemShortcuts: 1, notRegistered: 0, hover: false, click: false, scroll: false,
-            iconHidden: false
+            actionsBound: 2, itemShortcuts: 1, profileShortcuts: 1, notRegistered: 0, hover: false, click: false,
+            scroll: false, iconHidden: false
         ).line
         #expect(
             line
-                == "Shortcuts: 2 of 5 actions bound, 1 item shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
+                == "Shortcuts: 2 of 6 actions bound, 1 item shortcuts, 1 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
         )
     }
 }

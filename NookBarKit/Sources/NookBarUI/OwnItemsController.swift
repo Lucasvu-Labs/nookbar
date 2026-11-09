@@ -26,6 +26,8 @@ public protocol ItemMoving: AnyObject {
     var accessibilityAllowed: Bool { get }
     /// A Debug or measure copy that records its events.
     var recordsDrags: Bool { get }
+    /// `locked` or `modeOn` while Settings may not arrange the profile in use (R5, R6 of slice 8), else nil.
+    var editBlock: ArrangeReason? { get }
     /// Queues a move of `key` to the front of `zone`, as Settings › Menu Bar's arrangement does.
     func move(_ key: ItemKey, to zone: Zone)
 }
@@ -60,6 +62,10 @@ public final class OwnItemsController {
         case inAnotherGroup = "in-another-group"
         /// An item on the bar is known only by its place, so the arrangement cannot plan a move (HIDE-32).
         case cannotPlan = "cannot-plan"
+        /// The profile in use is locked (R5 of slice 8).
+        case locked
+        /// Focus Mode or Clean Setup is on (R6 of slice 8).
+        case modeOn = "mode-on"
     }
 
     /// The symbol of a group's button.
@@ -152,9 +158,13 @@ public final class OwnItemsController {
         draw(items.groups[index])
     }
 
-    /// Removes a group; its members go back to their zones.
-    public func removeGroup(_ id: UUID) {
-        guard let group = items.groups.first(where: { $0.id == id }) else { return }
+    /// Removes a group; its members go back to their zones. Refused while the profile in use is held (R5, R6 of slice 8).
+    @discardableResult
+    public func removeGroup(_ id: UUID) -> Refusal? {
+        if let held = heldRefusal() {
+            return refuse(held)
+        }
+        guard let group = items.groups.first(where: { $0.id == id }) else { return nil }
         items.groups.removeAll { $0.id == id }
         save()
         for member in group.members {
@@ -162,6 +172,7 @@ public final class OwnItemsController {
         }
         removeHost(id)
         titles[id] = nil
+        return nil
     }
 
     /// The items the user may add to a group now (R6.e).
@@ -196,7 +207,23 @@ public final class OwnItemsController {
         return nil
     }
 
+    /// Why the profile in use takes no move from a group now (R5, R6 of slice 8), or nil.
+    private func heldRefusal() -> Refusal? {
+        switch mover.editBlock {
+        case .locked: .locked
+        case .some: .modeOn
+        case nil: nil
+        }
+    }
+
+    private func refuse(_ refusal: Refusal) -> Refusal {
+        self.refusal = refusal
+        onEvent?(.memberRefused(refusal))
+        return refusal
+    }
+
     private func memberRefusal(_ key: ItemKey, reading: MenuBarReading?, running: Set<String>) -> Refusal? {
+        if let held = heldRefusal() { return held }
         if !mover.accessibilityAllowed { return .noAccessibility }
         if mover.recordsDrags { return .recording }
         if !mover.canDrag { return .cannotPost }
@@ -208,15 +235,21 @@ public final class OwnItemsController {
         return nil
     }
 
-    /// Takes `key` out of its group and moves it back to the zone it came from (R6.c).
-    public func removeMember(_ key: ItemKey) {
+    /// Takes `key` out of its group and moves it back to the zone it came from (R6.c); refused while the profile in use
+    /// is held (R5, R6 of slice 8).
+    @discardableResult
+    public func removeMember(_ key: ItemKey) -> Refusal? {
+        if let held = heldRefusal() {
+            return refuse(held)
+        }
         guard let index = items.groups.firstIndex(where: { $0.members.contains { $0.key == key } }),
             let member = items.groups[index].members.first(where: { $0.key == key })
-        else { return }
+        else { return nil }
         items.groups[index].members.removeAll { $0.key == key }
         save()
         mover.move(key, to: member.previousZone)
         retitle()
+        return nil
     }
 
     @discardableResult
@@ -334,6 +367,7 @@ extension WidgetAction {
         switch self.effective {
         case .toggleHidden: String(localized: "Show or Hide Hidden Items", bundle: .module)
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
+        case .focusMode: String(localized: "Focus Mode", bundle: .module)
         default: String(localized: "Settings", bundle: .module)
         }
     }

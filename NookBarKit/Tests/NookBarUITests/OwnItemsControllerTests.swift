@@ -131,6 +131,26 @@ struct OwnItemsControllerTests {
     }
 
     @Test(
+        "while the profile in use is locked or a mode is on, a member is neither added nor removed (R5, R6 of slice 8)",
+        .tags(.negative))
+    func heldProfile() {
+        var items = stored()
+        items.groups[0].members = [GroupMember(key: BarFixture.key("b"), previousZone: .visible)]
+        let rig = Rig(items)
+        rig.controller.start()
+        rig.mover.editBlock = .locked
+        #expect(
+            rig.controller.addMember(
+                BarFixture.key("a"), toGroup: groupID, reading: BarFixture.namedReading(), running: BarFixture.running)
+                == .locked)
+        #expect(rig.controller.removeMember(BarFixture.key("b")) == .locked)
+        rig.mover.editBlock = .modeOn
+        #expect(rig.controller.removeGroup(groupID) == .modeOn)
+        #expect(rig.store.items.groups.first?.members.map(\.key) == [BarFixture.key("b")])
+        #expect(rig.mover.moves.isEmpty)
+    }
+
+    @Test(
         "with an item known only by position on the bar, a member is refused, not saved unmoved (review F8)",
         .tags(.negative))
     func cannotPlan() {

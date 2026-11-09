@@ -74,6 +74,52 @@ struct ShortcutsControllerTests {
     }
 
     private let controlOptionH = KeyCombo(keyCode: 4, modifiers: [.control, .option])
+    private let controlOptionF = KeyCombo(keyCode: 3, modifiers: [.control, .option])
+    private let controlOptionW = KeyCombo(keyCode: 13, modifiers: [.control, .option])
+
+    @Test(
+        "Focus Mode's shortcut and a profile's register, and their presses run Focus Mode and request it (R6.e, R8.a)")
+    func focusModeAndProfile() async {
+        let work = ProfileSample.workID
+        let rig = Rig { settings in
+            settings.shortcuts.set(self.controlOptionF, for: .focusMode)
+            settings.shortcuts.set(self.controlOptionW, for: .profile(work))
+        }
+        rig.controller.start()
+        #expect(rig.hotkeys.press(controlOptionF))
+        #expect(rig.hotkeys.press(controlOptionW))
+        await rig.settle(2)
+        #expect(rig.performed == [.focusMode, .profile(work)])
+        #expect(rig.controller.statuses[.profile(work)] == .registered)
+        #expect(rig.controller.diagnostics.profileShortcuts == 1)
+        #expect(rig.controller.diagnostics.actionsBound == 2)
+    }
+
+    @Test(
+        "a deleted profile's shortcut goes with no warning, and none goes while profiles.json could not be read (R8.c, R8.e)",
+        .tags(.negative))
+    func pruneProfiles() {
+        let work = ProfileSample.workID
+        let rig = Rig { settings in settings.shortcuts.set(self.controlOptionW, for: .profile(work)) }
+        rig.controller.start()
+        rig.controller.pruneProfiles(keeping: [], profilesWereRead: false)
+        #expect(rig.settings.settings.shortcuts.profiles.count == 1)
+        rig.controller.pruneProfiles(keeping: [work], profilesWereRead: true)
+        #expect(rig.settings.settings.shortcuts.profiles.count == 1)
+        rig.controller.pruneProfiles(keeping: [], profilesWereRead: true)
+        #expect(rig.settings.settings.shortcuts.profiles.isEmpty)
+        #expect(rig.controller.statuses[.profile(work)] == nil)
+        #expect(!rig.hotkeys.registered.values.contains(controlOptionW))
+    }
+
+    @Test("profile B may not take profile A's keys; the refusal names A (R8.d)", .tags(.negative))
+    func profileDuplicate() {
+        let rig = Rig { settings in settings.shortcuts.set(self.controlOptionW, for: .profile(ProfileSample.workID)) }
+        rig.controller.start()
+        rig.controller.beginRecording(.profile(ProfileSample.homeID))
+        #expect(rig.controller.record(controlOptionW) == .taken(.profile(ProfileSample.workID)))
+        #expect(rig.settings.settings.shortcuts.combo(for: .profile(ProfileSample.homeID)) == nil)
+    }
 
     @Test("Quick Search's ⌘⇧Space is registered at launch and its press runs Quick Search (R1.a)")
     func quickSearchDefault() async {
@@ -312,7 +358,7 @@ struct ShortcutsControllerTests {
         rig.controller.start()
         #expect(
             rig.controller.diagnostics.line
-                == "Shortcuts: 2 of 5 actions bound, 1 item shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
+                == "Shortcuts: 2 of 6 actions bound, 1 item shortcuts, 0 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
         )
     }
 }

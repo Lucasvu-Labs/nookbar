@@ -250,6 +250,13 @@ extension OwnItemsController.Refusal {
             String(
                 localized: "NookBar cannot move items now: an item in the menu bar is known only by its place.",
                 bundle: .module)
+        case .locked:
+            String(
+                localized: "The profile in use is locked, so groups cannot change. Unlock it in Settings › Profiles.",
+                bundle: .module)
+        case .modeOn:
+            String(
+                localized: "Turn off Focus Mode or finish Clean Setup before you change a group.", bundle: .module)
         }
     }
 

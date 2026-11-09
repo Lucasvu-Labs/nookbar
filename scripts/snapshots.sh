@@ -7,9 +7,10 @@
 # Menu Bar's arrangement by zone, arranging, failed, unsettled with Restore and Keep This Layout and without leave to
 # move items, Settings › Secondary Bar in light and dark and without Screen Recording or Accessibility, Settings ›
 # Widgets, the secondary bar with members, in rows, empty and with its Accessibility notice, Quick Search with rows, with
-# none matching and without Accessibility, Settings › Shortcuts plain, recording and with its problems, the six icon
-# styles in light and dark, and Permissions naming NookBarScanner; the status menu with and without Allow
-# Accessibility…. Read
+# none matching and without Accessibility, Settings › Shortcuts plain, recording and with its problems, Settings ›
+# Profiles plain in light and dark, switching, in Focus Mode, in Clean Setup, with its problems and with no profile
+# yet, Settings › Menu Bar while the profile in use is locked, the six icon styles in light and dark, and Permissions
+# naming NookBarScanner; the status menu with and without Allow Accessibility…, and with profiles. Read
 # the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
@@ -27,7 +28,7 @@ cd -P "$(dirname "$0")/.."
 
 APP_ID="com.lucasvu-labs.nookbar"
 EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
-EXPECTED=(status-menu.txt status-menu-no-accessibility.txt main-menu.txt)
+EXPECTED=(status-menu.txt status-menu-no-accessibility.txt status-menu-profiles.txt main-menu.txt)
 for picture in settings-general-light settings-general-dark settings-about-light settings-about-dark \
   settings-reset-question settings-restart-question settings-general-restart settings-about-notice \
   settings-permissions-light settings-permissions-dark settings-permissions-states settings-general-login-on \
@@ -40,7 +41,9 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
   settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \
   secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access settings-shortcuts \
-  settings-shortcuts-recording settings-shortcuts-problems icon-styles icon-styles-dark; do
+  settings-shortcuts-recording settings-shortcuts-problems settings-profiles settings-profiles-dark \
+  settings-profiles-switching settings-profiles-focus-mode settings-profiles-clean-setup settings-profiles-problems \
+  settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

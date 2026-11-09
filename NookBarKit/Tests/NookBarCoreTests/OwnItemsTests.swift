@@ -56,15 +56,16 @@ struct OwnItemsTests {
     }
 
     @Test(
-        "a widget's symbol outside the list draws as star; Quick Search, Focus Mode and unknown actions open Settings")
+        "a widget's symbol outside the list draws as star; Focus Mode runs (R11 of slice 8); Quick Search and unknown actions open Settings"
+    )
     func widgetFallbacks() {
         #expect(Widget(symbol: "bolt").drawnSymbol == "bolt")
         #expect(Widget(symbol: "rocket").drawnSymbol == "star")
         #expect(WidgetAction.secondaryBar.effective == .secondaryBar)
         #expect(WidgetAction.quickSearch.effective == .settings)
-        #expect(WidgetAction.focusMode.effective == .settings)
+        #expect(WidgetAction.focusMode.effective == .focusMode)
         #expect(WidgetAction(rawValue: "launch-rocket").effective == .settings)
-        #expect(WidgetAction.offered == [.toggleHidden, .secondaryBar, .settings])
+        #expect(WidgetAction.offered == [.toggleHidden, .secondaryBar, .focusMode, .settings])
     }
 
     @Test("an item is in one group at most, and the groups count their members together")

@@ -95,6 +95,19 @@ public final class ShortcutsController {
         }
     }
 
+    /// Drops the shortcuts of profiles not in `ids`, as when a profile is deleted, with no warning (SEARCH-09, R8.c);
+    /// nothing goes while `profiles.json` could not be read, so that a file set aside costs no shortcut (R8.e).
+    public func pruneProfiles(keeping ids: Set<UUID>, profilesWereRead: Bool) {
+        guard profilesWereRead else { return }
+        var changed = settings.settings
+        changed.shortcuts.removeProfiles(notIn: ids)
+        guard changed != settings.settings else { return }
+        settings.update(changed)
+        if started {
+            registerAll()
+        }
+    }
+
     // MARK: - Recording (R5)
 
     /// Starts recording `action`'s shortcut: every global shortcut is unregistered until the recording ends, so that
@@ -292,7 +305,7 @@ public final class ShortcutsController {
         let menuBar = settings.settings.menuBar
         return ShortcutDiagnostics(
             actionsBound: ShortcutAction.actions.count { bindings.combo(for: $0) != nil },
-            itemShortcuts: bindings.items.count,
+            itemShortcuts: bindings.items.count, profileShortcuts: bindings.profiles.count,
             notRegistered: statuses.values.count { !$0.works },
             hover: menuBar.revealOnHover, click: menuBar.revealOnClick, scroll: menuBar.revealOnScroll,
             iconHidden: iconHidden)

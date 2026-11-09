@@ -56,20 +56,41 @@ struct ProfileTests {
         #expect(recorded.active?.name == "Everyday")
     }
 
-    @Test("the profile in use is the one activeProfile names, else the first")
+    @Test("the profile in use is the one activeProfile names, or none (R1, slice 5's R3 modified)")
     func activeProfile() {
         let first = Profile(id: id, name: "Everyday")
         let second = Profile(id: UUID(), name: "Work")
         #expect(ProfileSet(profiles: [first, second], activeProfile: second.id).active == second)
-        #expect(ProfileSet(profiles: [first, second], activeProfile: UUID()).active == first)
+        #expect(ProfileSet(profiles: [first, second], activeProfile: UUID()).active == nil)
+        #expect(ProfileSet(profiles: [first, second]).active == nil)
         #expect(ProfileSet(profiles: []).active == nil)
+    }
+
+    @Test("while no profile is in use, a recorded reading adds Everyday beside the others and uses it (R1)")
+    func everydayBesideImported() {
+        let imported = Profile(id: UUID(), name: "Work", arrangement: Arrangement(visible: [key("b")]))
+        let observed = Arrangement(visible: [key("a")], hidden: [key("h")])
+        let set = ProfileSet.recording(observed, into: ProfileSet(profiles: [imported]), newID: id)
+        #expect(set.profiles.map(\.name) == ["Work", "Everyday"])
+        #expect(set.activeProfile == id)
+        #expect(set.active?.arrangement == observed)
+        #expect(set.profile(imported.id) == imported)
+    }
+
+    @Test("with 50 profiles and none in use, a recorded reading makes no 51st (R1.g)", .tags(.negative))
+    func noFiftyFirst() {
+        let full = ProfileSet(profiles: (0..<50).map { Profile(name: "P\($0)") })
+        let set = ProfileSet.recording(Arrangement(visible: [key("a")]), into: full, newID: id)
+        #expect(set == full)
+        #expect(set.active == nil)
     }
 
     @Test("profiles.json's fields are written and read back, with fields this build does not know at both levels")
     func roundTrip() throws {
         let json = """
             {"activeProfile": "00000000-0000-0000-0000-000000000001", "locked": true, "profiles": [
-            {"id": "00000000-0000-0000-0000-000000000001", "name": "Everyday", "symbol": "star",
+            {"id": "00000000-0000-0000-0000-000000000001", "name": "Everyday", "symbol": "star", "locked": true,
+             "focusAllowlist": ["com.example.a"], "color": "teal",
              "arrangement": {"visible": ["com.example.a"], "hidden": ["com.example.h"], "alwaysHidden": []},
              "unplaced": ["com.example.h"]}]}
             """
@@ -78,13 +99,36 @@ struct ProfileTests {
         #expect(set.otherFields == ["locked": .bool(true)])
         let profile = try #require(set.active)
         #expect(profile.name == "Everyday")
+        #expect(profile.symbol == "star")
+        #expect(profile.locked)
+        #expect(profile.focusAllowlist == [key("a")])
         #expect(profile.arrangement == Arrangement(visible: [key("a")], hidden: [key("h")]))
         #expect(profile.unplaced == [key("h")])
-        #expect(profile.otherFields == ["symbol": .string("star")])
+        #expect(profile.otherFields == ["color": .string("teal")])
         let written = try JSONEncoder().encode(set)
         #expect(try JSONDecoder().decode(ProfileSet.self, from: written) == set)
         let object = try #require(try JSONSerialization.jsonObject(with: written) as? NSDictionary)
         #expect(object["locked"] as? Bool == true)
+        let first = try #require((object["profiles"] as? [NSDictionary])?.first)
+        #expect(first["symbol"] as? String == "star")
+        #expect(first["locked"] as? Bool == true)
+        #expect(first["focusAllowlist"] as? [String] == ["com.example.a"])
+    }
+
+    @Test(
+        "a profile from slice 5 reads with the standard symbol, unlocked and no Focus Mode list; a symbol outside the list reads as the standard one, and a bad list key is dropped",
+        .tags(.negative))
+    func lenientFields() throws {
+        let json = """
+            {"profiles": [
+            {"id": "00000000-0000-0000-0000-000000000001", "name": "Everyday", "arrangement": {"visible": []}},
+            {"id": "00000000-0000-0000-0000-000000000002", "name": "Work", "symbol": "trash", "locked": "yes",
+             "focusAllowlist": ["com.example.a", "com.example/\\u0007", 4]}]}
+            """
+        let set = try JSONDecoder().decode(ProfileSet.self, from: Data(json.utf8))
+        #expect(set.profiles.map(\.symbol) == ["menubar.rectangle", "menubar.rectangle"])
+        #expect(set.profiles.map(\.locked) == [false, false])
+        #expect(set.profiles.map(\.focusAllowlist) == [[], [key("a")]])
     }
 
     @Test("a key that is no key makes profiles.json unreadable, so the store sets it aside", .tags(.negative))

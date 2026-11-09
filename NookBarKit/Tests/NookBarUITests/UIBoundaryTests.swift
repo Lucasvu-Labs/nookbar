@@ -19,6 +19,8 @@ nonisolated struct UIBoundaryTests {
         "NSXPCConnection", "DistributedNotificationCenter", "UserDefaults.standard",
         // Global shortcuts are Carbon's, in NookBarPlatform's adapter alone (slice 7, INV1).
         "import Carbon", "RegisterEventHotKey", "InstallEventHandler", "SendEventToEventTarget",
+        // The files of Export… and Import… go through `ProfileFileAccessing` (slice 8, D4).
+        "FileManager", "Data(contentsOf:",
     ]
 
     @Test("NookBarUI calls no system service directly")

@@ -1,3 +1,5 @@
+import Foundation
+
 /// One change the user makes in Settings › Menu Bar's arrangement (HIDE-01, R1): applied, in order, to the bar as
 /// NookBar reads it when the run starts, so that an item the user moved by hand meanwhile stays where they put it.
 public enum ArrangementEdit: Equatable, Sendable {
@@ -72,22 +74,48 @@ extension Arrangement {
     }
 }
 
-/// What a run of NookBar's arranging moves toward (R1, R2, R4).
+/// A profile New Profile makes from the bar as it is (PROF-01, R1 of slice 8): its name, already checked, and symbol.
+public struct ProfileDraft: Equatable, Sendable {
+    public var name: String
+    public var symbol: String
+
+    public init(name: String, symbol: String) {
+        self.name = name
+        self.symbol = symbol
+    }
+}
+
+/// What a run of NookBar's arranging moves toward (R1, R2, R4; slice 8's profiles, R1, R2, R5 to R7).
 public enum ArrangeJob: Equatable, Sendable {
     /// The user's edits in Settings, applied to the bar read when the run starts.
     case apply([ArrangementEdit])
     /// New items, into the zone for new items (HIDE-07).
     case place([ItemKey])
-    /// Back to the saved layout (HIDE-22).
+    /// Back to the saved layout (HIDE-22), which also ends Focus Mode and Clean Setup.
     case restore
     /// No drag: the bar as it is becomes the saved layout (HIDE-22's Keep This Layout).
     case keep
+    /// To the profile with this ID, which is in use once the last reading matches it (PROF-02, PROF-07).
+    case switchTo(UUID)
+    /// The active profile with only its Focus Mode list visible (HIDE-14).
+    case focusMode
+    /// Every movable item into Always Hidden (HIDE-15).
+    case cleanSetup
+    /// No drag: the bar as it is becomes a new profile, which is in use (PROF-01, New Profile).
+    case capture(ProfileDraft)
+    /// Back to the locked profile in use after the user moved an item (PROF-06).
+    case moveBack
 
     public enum Kind: String, CaseIterable, Sendable {
         case settings
         case placement
         case restore
         case keep
+        case profile
+        case focusMode = "focus-mode"
+        case cleanSetup = "clean-setup"
+        case newProfile = "new-profile"
+        case moveBack = "move-back"
     }
 
     public var kind: Kind {
@@ -96,12 +124,20 @@ public enum ArrangeJob: Equatable, Sendable {
         case .place: .placement
         case .restore: .restore
         case .keep: .keep
+        case .switchTo: .profile
+        case .focusMode: .focusMode
+        case .cleanSetup: .cleanSetup
+        case .capture: .newProfile
+        case .moveBack: .moveBack
         }
     }
 
     /// Whether the run drags, and so needs Accessibility and macOS's leave to post events.
     public var drags: Bool {
-        self != .keep
+        switch self {
+        case .keep, .capture: false
+        default: true
+        }
     }
 }
 
@@ -130,6 +166,12 @@ public enum ArrangeReason: Equatable, Sendable {
     case notReached
     /// A Space change, an error or quit released the drag under way (HIDE-25).
     case interrupted
+    /// The profile in use is locked, so Settings may not arrange it (PROF-06).
+    case locked
+    /// Focus Mode or Clean Setup is on, so Settings may not arrange the profile (R6 of slice 8).
+    case modeOn
+    /// The user pressed Stop (PROF-07).
+    case cancelled
 
     /// The reason in case names, for the log and Copy Diagnostics.
     public var name: String {
@@ -146,6 +188,9 @@ public enum ArrangeReason: Equatable, Sendable {
         case .notFound: "not-found"
         case .notReached: "not-reached"
         case .interrupted: "interrupted"
+        case .locked: "locked"
+        case .modeOn: "mode-on"
+        case .cancelled: "cancelled"
         }
     }
 

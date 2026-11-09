@@ -32,6 +32,8 @@ public final class SettingsModel {
     public let shortcuts: ShortcutsController?
     /// Hover, a click and scrolling in the menu bar's empty stretch (slice 7, HIDE-03).
     public let pointerReveal: PointerRevealController?
+    /// Settings › Profiles (slice 8); nil where there are none, as in some tests.
+    public let profiles: ProfilesController?
     /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
     @ObservationIgnored public let appIcon: (String) -> NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
@@ -46,7 +48,8 @@ public final class SettingsModel {
         loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil,
         layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
         ownItems: OwnItemsController? = nil, shortcuts: ShortcutsController? = nil,
-        pointerReveal: PointerRevealController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
+        pointerReveal: PointerRevealController? = nil, profiles: ProfilesController? = nil,
+        appIcon: @escaping (String) -> NSImage? = { _ in nil }
     ) {
         self.zones = zones
         self.layout = layout
@@ -55,12 +58,13 @@ public final class SettingsModel {
         self.appIcon = appIcon
         self.shortcuts = shortcuts
         self.pointerReveal = pointerReveal
+        self.profiles = profiles
         wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
-        // SETT-01's order: General, Menu Bar, Secondary Bar, Shortcuts, Widgets, Permissions, About.
+        // SETT-01's order: General, Menu Bar, Secondary Bar, Profiles, Shortcuts, Widgets, Permissions, About.
         let bar = secondaryBar != nil && ownItems != nil
         sections =
-            [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (shortcuts != nil ? [.shortcuts] : [])
-            + (bar ? [.widgets] : []) + [.permissions, .about]
+            [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (profiles != nil ? [.profiles] : [])
+            + (shortcuts != nil ? [.shortcuts] : []) + (bar ? [.widgets] : []) + [.permissions, .about]
         self.store = store
         self.language = language
         self.about = about
@@ -105,7 +109,8 @@ public final class SettingsModel {
     }
 
     private func updateWatch() {
-        permissions.setWatching(windowVisible && [.menuBar, .permissions].contains(selection), for: .settings)
+        permissions.setWatching(
+            windowVisible && [.menuBar, .profiles, .permissions].contains(selection), for: .settings)
     }
 
     /// Remembers where the window is, as the user moves or resizes it.
@@ -129,8 +134,10 @@ public final class SettingsModel {
         var reset = NookBarSettings.defaults
         reset.welcome = store.settings.welcome
         reset.permissions = store.settings.permissions
-        // Not a setting: the layout stays unsettled until the bar matches the saved layout again (HIDE-22).
+        // Not a setting: the layout stays unsettled until the bar matches the saved layout again (HIDE-22), and the
+        // Focus filter's profile to return to and the mode on are state too (R10 of slice 8).
         reset.layoutUnsettled = store.settings.layoutUnsettled
+        reset.profiles = store.settings.profiles
         store.update(reset)
         zones?.reloadSettings()
         layout?.reloadSettings()

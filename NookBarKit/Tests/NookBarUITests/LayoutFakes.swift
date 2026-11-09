@@ -299,10 +299,15 @@ struct LayoutRig {
         visible: [FakeArrangeBar.key("a"), FakeArrangeBar.key("b")], hidden: [FakeArrangeBar.key("h")],
         alwaysHidden: [FakeArrangeBar.key("x")])
 
+    /// The ID of the profile `saved` makes, Everyday.
+    static let everydayID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5))
+
+    /// `profiles`, when given, is what `profiles.json` holds instead of Everyday with `saved` (slice 8).
     init(
         bar: FakeArrangeBar = .standard(), saved: Arrangement? = LayoutRig.standardLayout,
-        settings: NookBarSettings = .defaults, accessibility: Bool = true, displays: [DisplayMetrics]? = nil,
-        realTime: Bool = false, recordsDrags: Bool = false, unplaced: [ItemKey] = []
+        profiles: ProfileSet? = nil, settings: NookBarSettings = .defaults, accessibility: Bool = true,
+        displays: [DisplayMetrics]? = nil, realTime: Bool = false, recordsDrags: Bool = false,
+        unplaced: [ItemKey] = []
     ) {
         self.bar = bar
         scanner = FakeBarScanner(bar)
@@ -310,11 +315,10 @@ struct LayoutRig {
         zones = FakeZoneHolding(bar)
         conditions = FakeDragConditions()
         store = FakeLayoutStore(
-            saved.map {
-                ProfileSet.recording(
-                    $0, unplaced: unplaced, into: nil,
-                    newID: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5)))
-            })
+            profiles
+                ?? saved.map {
+                    ProfileSet.recording($0, unplaced: unplaced, into: nil, newID: LayoutRig.everydayID)
+                })
         self.settings = FakeSettingsStore(settings)
         let time = FakeTime()
         self.time = time
