@@ -196,7 +196,29 @@ struct ZonesControllerTests {
         bar.layout()
         bar.boundary = 2010
         bar.layout()
-        #expect(await wait { controller.iconWithoutRoom })
+        #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
+    }
+
+    @Test(
+        "an icon that stops being drawn just before a full-screen Space hides the menu bar is not taken for no room (finding 28)",
+        .tags(.negative))
+    func iconHiddenAsSpaceChanges() async {
+        let windows = FakeMenuBarWindows()
+        let (controller, bar, _) = await ready(windows: windows)
+        // The icon's window stops being drawn while the Window Server still shows the main menu bar, which it takes off
+        // screen before NookBar's second look, as a switch to a full-screen app's Space does.
+        bar.boundary = 2010
+        bar.layout()
+        windows.mainMenuBarOnScreen = false
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(!controller.iconWithoutRoom)
+        // With the menu bar still on screen at the second look, the icon has no room.
+        windows.mainMenuBarOnScreen = true
+        bar.boundary = 396
+        bar.layout()
+        bar.boundary = 2010
+        bar.layout()
+        #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
     }
 
     @Test("a plain click shows Hidden and leaves Always hidden collapsed, with no permission needed")
@@ -415,7 +437,7 @@ struct ZonesControllerTests {
         let (controller, bar, _) = await ready()
         bar.boundary = 2010
         bar.layout()
-        #expect(await wait { controller.iconWithoutRoom })
+        #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
         #expect(controller.visibility == .collapsed)
         #expect(controller.problem == nil)
     }
