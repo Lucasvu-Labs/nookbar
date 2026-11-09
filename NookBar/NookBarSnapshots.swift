@@ -126,6 +126,13 @@
                     await Snapshots.settingsWindow(model: zoned, section: .menuBar, appearance: .aqua),
                     as: "settings-menu-bar-\(name)")
             }
+            for scenario in ArrangementScenario.allCases {
+                let arranged = await arrangementSettings(language: language, scenario: scenario)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: arranged, section: .menuBar, appearance: .aqua, height: 1400),
+                    as: "settings-menu-bar-\(scenario.rawValue)")
+            }
             write(
                 await Snapshots.iconStyles(logo: NSImage(named: "MenuBarIcon"), appearance: .aqua), as: "icon-styles")
             write(
@@ -171,6 +178,12 @@
             write(
                 Data(Snapshots.describe(StatusItemController.makeMenu(openSettings: {}, quit: {})).utf8),
                 as: "status-menu.txt")
+            write(
+                Data(
+                    Snapshots.describe(
+                        StatusItemController.makeMenu(allowAccessibility: {}, openSettings: {}, quit: {})
+                    ).utf8),
+                as: "status-menu-no-accessibility.txt")
             write(Data(Snapshots.describe(MainMenu.make(openSettings: {})).utf8), as: "main-menu.txt")
             if !failed.isEmpty {
                 print("snapshots failed: \(failed.joined(separator: ", "))")
@@ -239,6 +252,80 @@
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones)
+    }
+
+    /// What Menu Bar's arrangement shows in a picture (R9).
+    private enum ArrangementScenario: String, CaseIterable {
+        /// The items by zone, nothing to say.
+        case arrangement
+        /// A run that moves an item, under way.
+        case arranging
+        /// A run macOS did not take, after two passes.
+        case arrangeFailed = "arrange-failed"
+        /// The bar away from the saved layout: Restore and Keep This Layout.
+        case unsettled
+        /// macOS does not let NookBar post events.
+        case arrangeNoAccess = "arrange-no-access"
+        /// A Debug copy that records its drags instead of posting them.
+        case arrangeRecorded = "arrange-recorded"
+    }
+
+    /// Settings › Menu Bar over the arrangeable sample bar, with a layout controller whose drags happen in memory, in
+    /// `scenario`: nothing is posted, saved or opened.
+    @MainActor
+    private func arrangementSettings(language: LanguageModel, scenario: ArrangementScenario) async -> SettingsModel {
+        var settings = NookBarSettings.defaults
+        settings.layoutUnsettled = scenario == .unsettled
+        let store = MemorySettingsStore(settings)
+        let zones = await zones(store: store, scenario: .plain)
+        let access = permissions(store: store, granted: [.accessibility])
+        access.refresh()
+        let menuBar = menuBar(permissions: access, replies: [MenuBarSample.arrangeable])
+        var answered = false
+        menuBar.onScan = { _, _, _, _ in answered = true }
+        menuBar.readAgain()
+        for _ in 0..<200 where !answered {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        var saved = MenuBarSample.arrangeableLayout
+        if scenario == .unsettled {
+            // The saved layout keeps Weather visible, while the bar has it in Hidden.
+            saved = saved.applying(.move(MenuBarSample.key("com.example.weather"), to: .visible))
+        }
+        let layout = LayoutController(
+            store: MemoryLayoutStore(ProfileSet.recording(saved, into: nil)), settings: store,
+            scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(), zones: zones,
+            dragger: MemoryDragger(
+                canPost: scenario != .arrangeNoAccess && scenario != .arrangeRecorded, waits: scenario == .arranging),
+            conditions: MemoryConditions(),
+            displays: {
+                [
+                    DisplayMetrics(
+                        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+                ]
+            },
+            accessibilityGranted: { true }, sleep: { _ in await Task.yield() },
+            recordsDrags: scenario == .arrangeRecorded)
+        if let reading = menuBar.reading {
+            layout.noteReading(
+                reading, mainMenuBarOnScreen: true,
+                decision: scenario == .unsettled ? .hold([.recordingPaused]) : .hold([.unsettled]))
+        }
+        switch scenario {
+        case .arrangement, .unsettled, .arrangeNoAccess, .arrangeRecorded:
+            break
+        case .arranging, .arrangeFailed:
+            layout.move(MenuBarSample.key("com.example.notes"), to: .hidden)
+            for _ in 0..<300 {
+                if scenario == .arranging, case .running(_, _, let total) = layout.activity, total > 0 { break }
+                if scenario == .arrangeFailed, layout.lastArrangement != nil, layout.activity == .idle { break }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout)
     }
 
     /// What Menu Bar's Hiding section shows in a picture.
@@ -383,6 +470,38 @@
             ],
             duration: .milliseconds(38))
 
+        /// A bar NookBar can arrange: every item named, Tools always hidden, Weather hidden, Notes, Stats' CPU and
+        /// Memory visible, and Control Center's clock, which is locked.
+        static let arrangeable = MenuBarScan(
+            trusted: true,
+            apps: targets.map { AppScan(target: $0, outcome: .read) },
+            items: [
+                item(4, x: 1780),
+                item(0, x: 1810, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item(0, x: 1827, identifier: ControlItem.alwaysHiddenExtension.identifier),
+                item(2, x: 1843),
+                item(0, x: 1867, identifier: ControlItem.hiddenDivider.identifier),
+                item(0, x: 1884, identifier: ControlItem.hiddenExtension.identifier),
+                item(0, x: 1900, identifier: ControlItem.icon.identifier),
+                item(1, x: 1930), item(3, x: 1960, title: "CPU"), item(3, x: 1990, title: "Memory"),
+                item(7, x: 2460, identifier: "com.apple.menuextra.clock"),
+            ],
+            duration: .milliseconds(36))
+
+        /// The key `text` names; every text here is one.
+        static func key(_ text: String) -> ItemKey {
+            guard let key = ItemKey(text: text) else { preconditionFailure("not an item key: \(text)") }
+            return key
+        }
+
+        /// The arrangement `arrangeable` shows.
+        static let arrangeableLayout = Arrangement(
+            visible: [
+                MenuBarSample.key("com.example.notes"), MenuBarSample.key("com.example.stats/CPU"),
+                MenuBarSample.key("com.example.stats/Memory"),
+            ],
+            hidden: [MenuBarSample.key("com.example.weather")], alwaysHidden: [MenuBarSample.key("com.example.tools")])
+
         /// The same bar, with one app that did not answer in time.
         static let partial = MenuBarScan(
             trusted: true,
@@ -415,6 +534,45 @@
 
     private struct MemoryApps: RunningAppsListing {
         func scanTargets() -> [ScanTarget] { MenuBarSample.targets }
+    }
+
+    /// The saved layout in memory: nothing is written.
+    private final class MemoryLayoutStore: LayoutStoring {
+        var profiles: ProfileSet?
+
+        init(_ profiles: ProfileSet?) {
+            self.profiles = profiles
+        }
+
+        func save(_ profiles: ProfileSet) {
+            self.profiles = profiles
+        }
+    }
+
+    /// Drags that post nothing: each one changes nothing, or waits as long as the picture takes.
+    nonisolated private final class MemoryDragger: ItemDragging {
+        let canPost: Bool
+        let waits: Bool
+
+        init(canPost: Bool, waits: Bool) {
+            self.canPost = canPost
+            self.waits = waits
+        }
+
+        func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws {
+            if waits {
+                try await Task.sleep(for: .seconds(3600))
+            }
+        }
+
+        func releaseHeld() {}
+    }
+
+    /// Nothing in the way of a drag.
+    private final class MemoryConditions: DragConditionsReading {
+        var onSpaceChange: (() -> Void)?
+
+        func conditions() -> DragConditions { DragConditions() }
     }
 
     private struct MemoryWindows: MenuBarWindowChecking {

@@ -1,12 +1,13 @@
 import NookBarCore
 import SwiftUI
 
-/// Settings › Menu Bar: the hiding settings and the zones' notices (slice 4, R12), then what NookBar read from the menu
-/// bar, read-only (slice 3, R8). Nothing here moves an item; later slices arrange the zones here.
+/// Settings › Menu Bar: the hiding settings and the zones' notices (slice 4, R12), what NookBar read from the menu bar
+/// (slice 3, R8), and the arrangement, where the user moves items between zones (slice 5, R9).
 struct MenuBarPane: View {
     @Bindable var model: MenuBarModel
     @Bindable var permissions: PermissionsModel
     var zones: ZonesController?
+    var layout: LayoutController?
 
     var body: some View {
         Form {
@@ -25,6 +26,9 @@ struct MenuBarPane: View {
             } else {
                 Section {
                     MenuBarStatus(model: model)
+                }
+                if let layout, layout.lastFullReading != nil || !layout.notices.isEmpty {
+                    ArrangementSection(layout: layout, permissions: permissions)
                 }
                 if !model.rows.isEmpty {
                     Section(String(localized: "Items, left to right", bundle: .module)) {
@@ -240,7 +244,7 @@ struct LayoutDecisionView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text("NookBar does not save layouts yet.", bundle: .module)
+            Text("NookBar saves a layout only from a reading taken with every zone shown.", bundle: .module)
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
