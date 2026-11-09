@@ -426,7 +426,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given Reduce Motion on, Then no animation is added
   - (neg) Given a non-chevron style, Then no rotation
   - Draft: implemented. Check: unit (`StatusItemControllerTests`).
-- **HIDE-29** [MUST] NookBar tags every synthetic event it posts with one fixed 64-bit value in kCGEventSourceUserData (proposed 0x4E4F4F4B, ASCII NOOK), defined once in NookBarCore, and ignores events that carry it. Slice 5: only `EventDragger` creates and posts events, left mouse events only, with Accessibility (ADR-FURL-2026-11-08-003); NookBar's icon ignores a tagged click; Debug and measure builds record drags and post nothing unless started with `-NookBarDrags post`, which only the owner passes while watching, and `make smoke` and `make measure` pass `-NookBarDrags record`. Slice 6 (ADR-FURL-2026-11-09-001, proposed): `EventDragger` also posts delegated clicks, a left or right mouse down and up with no modifier flags; Debug and measure builds record them too unless started with `-NookBarDrags post`.
+- **HIDE-29** [MUST] NookBar tags every synthetic event it posts with one fixed 64-bit value in kCGEventSourceUserData (proposed 0x4E4F4F4B, ASCII NOOK), defined once in NookBarCore, and ignores events that carry it. Slice 5: only `EventDragger` creates and posts events, left mouse events only, with Accessibility (ADR-FURL-2026-11-08-003); NookBar's icon ignores a tagged click; Debug and measure builds record drags and post nothing unless started with `-NookBarDrags post`, which only the owner passes while watching, and `make smoke` and `make measure` pass `-NookBarDrags record`. Slice 6 (ADR-FURL-2026-11-09-001): `EventDragger` also posts delegated clicks, a left or right mouse down and up with no modifier flags; Debug and measure builds record them too unless started with `-NookBarDrags post`.
   - Given a posted drag event, Then its eventSourceUserData equals the tag
   - Given a monitor receives an event with the tag, Then it is dropped
   - (neg) Given an untagged event, Then it is processed normally
@@ -469,7 +469,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Given an item is known only by position, When its icon is chosen, Then a generic symbol shows, never Control Center's icon (neg)
   - Given capture fails for one item, When the bar draws, Then the other items keep their pictures (neg)
   - Draft: implemented (crop maths tested only; scale hard-coded at 2.0). Check: owner, unit. Gate: G7.
-- **BAR-03** [MUST] WHEN the user clicks an item in the bar, NookBar closes the bar, reveals the item's zone through a lease, waits until the item's frame is on screen and clear of the front app's menus and the notch, then posts a left (or right) mouse down and up at its centre carrying NookBar's fixed event tag, so that the item's menu opens under the item in the menu bar. Slice 6 split it (D9, ADR-FURL-2026-11-09-001, proposed): a click is refused first, posting nothing and showing no zone, without Accessibility or macOS's leave to post, in a copy that records, while NookBar's items are not placed or in order, while NookBar is moving items, or under a drag block that does not pass, and the bar stays open with the reason (Open Settings for Accessibility); otherwise the bar closes, the zone shows through a lease at once, without the spring (finding 27), NookBar reads the bar from when the zone settles, a reading 100 ms after each reply, starting readings for 0.5 s from the settling and at least two, and clicks only an item a reading shows on the main display's menu bar right of the front app's menus and outside the notch, with no modifier flags; an item that does not come into view ends the lease and reopens the bar with the no-room notice.
+- **BAR-03** [MUST] WHEN the user clicks an item in the bar, NookBar closes the bar, reveals the item's zone through a lease, waits until the item's frame is on screen and clear of the front app's menus and the notch, then posts a left (or right) mouse down and up at its centre carrying NookBar's fixed event tag, so that the item's menu opens under the item in the menu bar. Slice 6 split it (D9, ADR-FURL-2026-11-09-001): a click is refused first, posting nothing and showing no zone, without Accessibility or macOS's leave to post, in a copy that records, while NookBar's items are not placed or in order, while NookBar is moving items, or under a drag block that does not pass, and the bar stays open with the reason (Open Settings for Accessibility); otherwise the bar closes, the zone shows through a lease at once, without the spring (finding 27), NookBar reads the bar from when the zone settles, a reading 100 ms after each reply, starting readings for 0.5 s from the settling and at least two, and clicks only an item a reading shows on the main display's menu bar right of the front app's menus and outside the notch, with no modifier flags; an item that does not come into view ends the lease and reopens the bar with the no-room notice.
   - Given a hidden item and Accessibility granted, When its icon is clicked in the bar, Then the zone slides open, one tagged down/up pair is posted at the item's centre and the item's menu opens under it
   - Given Accessibility is not granted, When an icon is clicked, Then no event is posted, the zone is unchanged and a notice offers Open Settings (neg)
   - Given the item is still off screen after about 0.5 s of retries, When the click is due, Then no event is posted, the zone is restored and a notice says there was no room (neg)
@@ -531,7 +531,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Given Accessibility is not granted and Safari is frontmost, When Escape is pressed, Then the bar stays open (neg, documented)
   - Given a display is unplugged, When screens change, Then the bar closes without a crash
   - Draft: implemented (mouse, Escape local and global; no Space or screen handling). Check: unit.
-- **BAR-15** [SHOULD] WHEN the item cannot be placed on screen but its Accessibility element is known, NookBar performs AXPress on it from NookBarScanner with a 2 s messaging timeout instead of posting a click. Slice 6 did not build it: AXPress would make NookBarScanner act on another app's element, which ADR-FURL-2026-11-08-001 forbids, and an item out of view is in no reading to press (finding 23); it waits for the owner (Q1 of SPEC-FURL-2026-11-09-007), and the click reports no room instead.
+- **BAR-15** [SHOULD] WHEN the item cannot be placed on screen but its Accessibility element is known, NookBar performs AXPress on it from NookBarScanner with a 2 s messaging timeout instead of posting a click. Slice 6 did not build it: AXPress would make NookBarScanner act on another app's element, which ADR-FURL-2026-11-08-001 forbids, and an item out of view is in no reading to press (finding 23); the owner moved it to slice 14 (2026-11-09), with a record that supersedes ADR-FURL-2026-11-08-001 so that NookBarScanner may press, and until then the click reports no room instead.
   - Given a crowded bar with no room and Accessibility granted, When an item is clicked, Then AXPress is sent once
   - Given AXPress returns kAXErrorCannotComplete, When the call returns, Then one notice shows and there is no retry (neg)
   - Given no AX element is known for the item, Then no AX call is made and the no-room notice shows (neg)
@@ -1066,7 +1066,7 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 ### Owner, 2026-11-08 (slice 5)
 
 The owner asked for every slice without questions ("e cứ triển khai hết toàn bộ slice để app chạy được ko cần hỏi", "làm hết đi em"), so slice 5 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-08-003 for the owner to answer:
-- **The saved layout** is the profile `Everyday` in `profiles.json`, saved only from full readings, the user's Apply and Keep This Layout (ADR-FURL-2026-11-08-003, proposed).
+- **The saved layout** is the profile `Everyday` in `profiles.json`, saved only from full readings, the user's Apply and Keep This Layout (ADR-FURL-2026-11-08-003).
 - **New items** go to `menuBar.newItemZone` in `settings.json`, Hidden by default, and wait for the next full reading when macOS puts them in a collapsed zone.
 - **Drags** come only from one adapter, tagged, with Accessibility, quick and then held; no test or script posts one, and the owner watches the first real ones.
 - **HIDE-22** gains Keep This Layout beside Restore.
@@ -1075,10 +1075,20 @@ The owner asked for every slice without questions ("e cứ triển khai hết to
 
 The owner's standing word of 2026-11-08 applies again, so slice 6 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-09-007:
 - **The zones fix it waited for** is f398431: G10 found the collapse sound in four apps and the owner kept the spring, so ADR-FURL-2026-11-08-002 stays.
-- **Delegated clicks** come from `EventDragger` after a lease of the item's zone, and the lease ends when the window list shows no menu (ADR-FURL-2026-11-09-001, proposed).
+- **Delegated clicks** come from `EventDragger` after a lease of the item's zone, and the lease ends when the window list shows no menu (ADR-FURL-2026-11-09-001).
 - **NookBarScanner reads one thing more**, the front app's menus' right edge, which changes the "one request and one reply" of ADR-FURL-2026-11-08-001's Decision but not its Rule (Q15).
-- **BAR-15 waits** for the owner, since NookBarScanner only reads (Q1).
+- **BAR-15 moves to slice 14**, since NookBarScanner only reads until a record that supersedes ADR-FURL-2026-11-08-001 lets it press (Q1; owner, 2026-11-09).
 - **Item pictures** stay in memory, and the bar lists only items with a stable key.
+
+### Owner, 2026-11-09
+
+The owner answered the open questions of slices 4 to 6 with option cards, and asked for one change while trying slice 6:
+- **Drags and delegated clicks.** ADR-FURL-2026-11-08-003 and ADR-FURL-2026-11-09-001 are accepted (Q13 of SPEC-FURL-2026-11-08-003, Q12 and Q15 of SPEC-FURL-2026-11-09-007). ADR-FURL-2026-11-08-001 stays as it is; ADR-FURL-2026-11-09-001 records the second NookBarScanner call that changed its "one request and one reply".
+- **Slice 14.** BAR-15 moves there, with a record that supersedes ADR-FURL-2026-11-08-001, and so does G10's open measure of a MenuBarAgent item left of the pairs, with the concealer.
+- **Debug builds post once slice 5's T10 passes.** `make run` and `make run-fresh` then post NookBar's drags and clicks by default; `make smoke`, `make snapshots`, `make measure` and `make watch` keep recording (Q17 of SPEC-FURL-2026-11-08-003).
+- **Kept.** A Debug build still runs without `-NookBarDataFolder` (Q11 of SPEC-FURL-2026-11-08-002), `make lock-check` stays out of `make check` and CI, and every other default of slices 5 and 6 stands.
+- **Housekeeping.** Slice 7 fixes the optimizer's weak-reference warnings in the Debug snapshot code (Q5 of SPEC-FURL-2026-11-09-003); the four `NSStatusItem VisibleCC` keys that test copies had left in NookBar's real defaults were removed at the owner's word.
+- **Settings › Menu Bar.** Arranging items becomes drag and drop between the zones, which the owner asked for while trying slice 6; its own spec follows.
 
 ### From the research
 
@@ -1156,7 +1166,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 3 (2026-11-08).** SCAN-02's outcomes and deadline per read, SCAN-04's outcomes and apps, SCAN-06's state from one grant, SCAN-07's identifier, SCAN-08's observing and settle scan, PERM-03's recheck, HIDE-19's decision without saving, HIDE-30's reads while a window shows the notice, HIDE-33's icon identifier with BAR-16's, PERF-06's report, DIAG-01's slice 3 lines; finding 6 answered for NSWorkspace launch notifications and the scanner's grant.
 - **Done in slice 4 (2026-11-08).** Split: HIDE-16 (HIDE-34). Fixed: HIDE-27's frame rate (the display's refresh, 60 to 120 frames per second, with a 30 Hz timer when the display link is quiet). Replaced with checks a command runs: HIDE-02's and HIDE-17's examples. Written first: HIDE-16's and HIDE-17's checks (`TerminationSignalTests`, `ZonesControllerTests`, `make smoke`).
 - **Done in slice 5 (2026-11-08).** Fixed: HIDE-24's numbers (a Dock window above level 20 over 90 % of a display, a Spotlight window, 1 s after a Space change, 2 s of waiting for a menu or the mouse). Written first: HIDE-25's and HIDE-34's drag checks (`EventDraggerTests`). Sharpened: HIDE-07 and HIDE-19 for full readings, HIDE-22 with Keep This Layout, PERM-10 built, PROF-01's Everyday made by slice 5.
-- **Done in slice 6 (2026-11-09).** Split: BAR-03 and BAR-13. Fixed: BAR-12's frame rate (AppKit's animator at the display's refresh), HIDE-06's margin (8 pt) and wait for NookBarScanner (300 ms), BAR-13's reads (every 200 ms, closed after two). Decided: BAR-15 as waiting for the owner (Q1 of SPEC-FURL-2026-11-09-007). Written first: BAR-03's and BAR-13's checks (`ClickDelegatorTests`, `MenuWatchTests`, `EventDraggerTests`).
+- **Done in slice 6 (2026-11-09).** Split: BAR-03 and BAR-13. Fixed: BAR-12's frame rate (AppKit's animator at the display's refresh), HIDE-06's margin (8 pt) and wait for NookBarScanner (300 ms), BAR-13's reads (every 200 ms, closed after two). Decided: BAR-15 moves to slice 14 (Q1 of SPEC-FURL-2026-11-09-007; owner, 2026-11-09). Written first: BAR-03's and BAR-13's checks (`ClickDelegatorTests`, `MenuWatchTests`, `EventDraggerTests`).
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display.
 
 ## 10. Slices
@@ -1177,7 +1187,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
    - auto-collapse (HIDE-04);
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23; HIDE-34 waits for the drags of slice 5 and the concealer of slice 14).
 5. **Moving items and saving layouts** (SPEC-FURL-2026-11-08-003): HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, HIDE-34's drags, PERM-04's drags, PERM-10, and PROF-01's first profile.
-6. **Secondary bar and click delegation** (SPEC-FURL-2026-11-09-007): BAR-01 to BAR-07, BAR-10 to BAR-14, BAR-16, BAR-17, HIDE-05, HIDE-06; BAR-15 waits for the owner.
+6. **Secondary bar and click delegation** (SPEC-FURL-2026-11-09-007): BAR-01 to BAR-07, BAR-10 to BAR-14, BAR-16, BAR-17, HIDE-05, HIDE-06; BAR-15 moves to slice 14.
 7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
 8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
 9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08).
@@ -1192,6 +1202,8 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
     - item pills (STYLE-09);
     - keyboard navigation (SEARCH-07);
     - Compatibility mode, if S0 shows dividers fall short (HIDE-13);
+    - AXPress on an item that has no room (BAR-15), with a record that supersedes ADR-FURL-2026-11-08-001 so that NookBarScanner may press (owner, 2026-11-09);
+    - G10's open measure: a MenuBarAgent item left of NookBar's divider pairs, measured with the concealer of HIDE-20 and HIDE-21 (owner, 2026-11-09);
     - the profile lock's event tap.
 
 ## 11. Parity with the draft

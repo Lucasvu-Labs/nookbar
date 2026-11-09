@@ -1,12 +1,12 @@
 ---
 id: ADR-FURL-2026-11-08-003
-status: proposed
+status: accepted
 date: 2026-11-08
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarPlatform/EventDragger.swift", "NookBarKit/Sources/NookBarPlatform/DragGuard.swift", "NookBarKit/Sources/NookBarCore/ItemDrag.swift", "NookBarKit/Sources/NookBarCore/DragSafety.swift", "NookBarKit/Sources/NookBarCore/Profiles.swift", "NookBarKit/Sources/NookBarCore/ScanSchedule.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarStorage/ProfilesFile.swift", "NookBar/NookBarRuntime.swift", "scripts/smoke.sh", "scripts/measure.sh", "docs/specs/nookbar-v1.md"]
 supersedes: []
 superseded-by:
-refs: [SPEC-FURL-2026-11-08-003, SPEC-FURL-2026-11-03-003, ADR-FURL-2026-11-08-001, HIDE-01, HIDE-07, HIDE-19, HIDE-22, HIDE-24, HIDE-25, HIDE-29, "owner's standing word of 2026-11-08: 'làm hết đi em', no option cards; accepted when the owner answers Q13 of the slice spec"]
+refs: [SPEC-FURL-2026-11-08-003, SPEC-FURL-2026-11-03-003, ADR-FURL-2026-11-08-001, HIDE-01, HIDE-07, HIDE-19, HIDE-22, HIDE-24, HIDE-25, HIDE-29, "owner's standing word of 2026-11-08: 'làm hết đi em', no option cards", "owner option card 2026-11-09: 'Chấp nhận' (Q13 of SPEC-FURL-2026-11-08-003)"]
 ---
 
 # NookBar moves items with tagged ⌘-drags from one adapter, and saves layouts only from readings with every zone shown
