@@ -65,3 +65,4 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 ### Fixed
 
 - NookBar no longer says the menu bar has no room for its icon when you switch to a full-screen app's Space: it looks again a second later before it says so. (SPEC-FURL-2026-11-09-002)
+- `make snapshots` no longer opens its windows while another copy of NookBar runs, of any build, where they spoiled that copy's checks, such as `make probes`: it stops with exit 2 and names the running copy. (SPEC-FURL-2026-11-09-004)
