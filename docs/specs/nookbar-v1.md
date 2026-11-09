@@ -284,12 +284,13 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given Hidden shown, When Option-click, Then Always hidden shows too; Given every zone collapsed, When Option-click, Then both show, since Always hidden sits behind Hidden; When a plain click follows, Then both collapse
   - (neg) Given any state, When a right mouse-up or a left mouse-up with Control arrives, Then no length or visibility changes and the menu opens with Settings… and Quit NookBar
   - Draft: implemented. Check: unit (`IconClickTests`, `ZonesControllerTests`, `StatusItemControllerTests`; slice 4 replaced the examples only the owner could run). Gate: G1.
-- **HIDE-03** [SHOULD] WHEN the pointer rests for the hover delay (default 300 ms) in the empty stretch of a menu bar, or is clicked there, or the scroll wheel moves up there, NookBar shows the Hidden zone; WHEN it scrolls down there, NookBar hides it.
-  - Given hover is enabled and the pointer rests 300 ms right of the app menus and left of NookBar's icon, When the delay ends and the pointer is still there, Then the Hidden zone shows
+- **HIDE-03** [SHOULD] WHEN the pointer rests for the hover delay (default 300 ms) in the empty stretch of a menu bar, or is clicked there, or the scroll wheel moves up there, NookBar shows the Hidden zone; WHEN it scrolls down there, NookBar hides it. Slice 7 (SPEC-FURL-2026-11-09-008) splits it into three settings in Settings › Menu Bar, each off by default: hover (delay 100 ms to 2 s), click and scroll. The empty stretch is the drawn frame of a collapsed pair's NookBar item on the main display's bar, which AppKit gives without a permission; the stretch between the app menus and that pair is not counted yet. A gesture shows Hidden the way a click on the icon does (HIDE-06), once per entry into a stretch, and nothing counts while the secondary bar or Quick Search is open.
+  - Given hover is on and Hidden collapsed, When the pointer rests 300 ms on the hidden pair's extension, Then the Hidden zone shows, and not again until the pointer leaves the stretch and comes back
   - Given a scroll of deltaY 3 then another within 400 ms, When processed, Then only the first counts
-  - (neg) Given the pointer is over another app's item or inside the app menus, When 300 ms pass, Then nothing opens
+  - (neg) Given the pointer is over another app's item, inside the app menus or below the bar, When 300 ms pass, Then nothing opens
+  - (neg) Given hover, click and scroll are off, Then no mouse monitor is installed
   - (neg) Given an event carries NookBar's tag, When received, Then it is ignored
-  - Draft: implemented, untested. Check: owner, unit. Gate: G9.
+  - Draft: implemented, untested. Check: unit (`PointerRevealTests`, `PointerRevealControllerTests`), owner. Gate: G9.
 - **HIDE-04** [MUST] WHEN a zone the user opened (a click, an Option-click or Show Hidden Items) is shown and Collapse automatically is on (the default), NookBar waits the auto-hide delay (default 5 s, 1 to 60) and then collapses every zone, unless a rule holds one (slice 9), if the pointer is off the menu bar and no menu is open (no on-screen window at the pop-up menu level, S0 G4); otherwise it asks again every 2 s. Zones shown at launch, after an unclean session or for safety never collapse this way (slice 4).
   - Given Hidden shown by a click at t0 and the pointer outside the bar, When 5 s pass, Then every zone collapses
   - Given a rule pinned Hidden, When the delay ends, Then it stays shown
@@ -330,11 +331,11 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given lines off, Then it is 1 pt with no image
   - (neg) Given Hidden collapsed, Then no line is drawn; Given Always hidden shown and no reading of an item in it, Then its divider is 1 pt with no line
   - Draft: implemented. Check: unit (`ZoneLayoutTests`, `ZonesControllerTests`).
-- **HIDE-11** [SHOULD] WHEN the user presses the shortcut bound to hiding NookBar's own icon, NookBar toggles the icon's visibility, and it hides the icon only while that shortcut is bound.
-  - Given a shortcut is bound and the icon shown, When pressed, Then NSStatusItem.isVisible becomes false and zones are shown
+- **HIDE-11** [SHOULD] WHEN the user presses the shortcut bound to hiding NookBar's own icon, NookBar toggles the icon's visibility, and it hides the icon only while that shortcut is bound. Slice 7: the icon hides by its length, 0 with no image and its button off, never by `NSStatusItem.isVisible` (ADR-FURL-2026-11-08-002), and the zones stay as they are; it hides only while that shortcut is registered.
+  - Given a working shortcut and the icon shown, When pressed, Then the icon's length becomes 0 with no image and the zones do not change
   - Given NookBar is launched again while the icon is hidden, Then Settings opens (single-copy handover)
   - (neg) Given no shortcut is bound, When the user turns Hide icon on, Then the setting is refused with a message
-  - (neg) Given a stale persisted isVisible=false and the setting off, When NookBar starts, Then the icon is made visible
+  - (neg) Given the icon saved hidden and its shortcut not registered at launch, When NookBar starts, Then the icon shows
   - Draft: implemented (no default binding). Gate: G8.
 - **HIDE-12** [MUST] NookBar marks items macOS does not let move as locked, shows a lock beside them in Settings › Menu Bar, and never plans a move for them: MenuBarAgent's system items (macOS 27), and the items with the Accessibility identifier `com.apple.menuextra.clock` or `com.apple.menuextra.controlcenter` that `com.apple.controlcenter` or `com.apple.systemuiserver` lists (macOS 26). Siri is not locked: S0 did not show that it cannot move (slice 4).
   - Given item com.apple.menuextra.clock, Then it shows a lock and cannot be a drag source or target zone member except Visible
@@ -414,7 +415,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given chevron and expanded, Then it is rotated by pi
   - (neg) Given an unknown stored style value, Then the logo is used
   - Draft: implemented. Check: snapshot, unit (`IconStyleTests`, `StatusItemControllerTests`).
-- **HIDE-27** [SHOULD] WHEN a zone opens or closes and Reduce Motion is off, NookBar moves each divider and extension length along a damped spring (stiffness 320, damping 28, mass 1, 220 ms), one step per frame of the main display's display link at the display's refresh rate, 60 to 120 frames per second, so 13 to 27 steps, and a 30 Hz timer steps in while the display link is quiet, as an idle display can leave it; with Reduce Motion on it sets the length at once (slice 4 fixed the rate).
+- **HIDE-27** [SHOULD] WHEN a zone opens or closes and Reduce Motion is off, NookBar moves each divider and extension length along a damped spring (stiffness 320, damping 28, mass 1, 220 ms), one step per frame of the main display's display link at the display's refresh rate, 60 to 120 frames per second, so 13 to 27 steps, and a 30 Hz timer steps in while the display link is quiet, as an idle display can leave it; with Reduce Motion on it sets the length at once (slice 4 fixed the rate). Slice 7 writes the first step as the change starts, and the display link's first frame takes its place (finding 30).
   - Given the curve, Then progress(0)=0, it is non-decreasing on 0 to 0.22 s and progress(0.22) is within 0.002 of 1 (hand check: 0.9985)
   - Given a fake display link at 60 Hz, Then a change takes 13 or 14 steps and ends exactly at its length
   - Given Reduce Motion on, Then the length is set in one step
@@ -557,13 +558,13 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
   - Given the panel is open, When the shortcut arrives again, Then the panel closes and the next open starts with an empty query.
   - (neg) Given the user cleared the Quick Search shortcut, When ⌘⇧Space is pressed, Then NookBar's hotkey registry holds no registration for it and nothing opens.
   - (neg) Given another app holds the same combination, When NookBar registers, Then registration still succeeds and no warning is shown, because Carbon allows shared non-exclusive registrations.
-  - Draft: implemented (default ⌘⇧Space, Carbon, NSApp.activate then restore). Check: smoke, snapshot, unit. Gate: G8.
+  - Draft: implemented (default ⌘⇧Space, Carbon, NSApp.activate then restore). Check: smoke, snapshot, unit. Gate: G8. Slice 7: smoke checks the frontmost app, not `NSApp.isActive` (finding 29).
 - **SEARCH-02** [MUST] WHEN the user types in Quick Search, NookBar ranks menu bar items by fuzzy match of the query against every name field of the item (AX description, AX title, window name, app name), ignoring case, diacritics (đ counts as d) and width variants, and shows all items in menu bar order when the query is empty.
   - Given an item named "Dịch", When the query is "dich", Then it is listed.
   - Given an item "Wi‑Fi" (non-breaking hyphen), When the query is "wifi", Then it is listed.
   - Given an item with AX title "Mute" of the app "Zoom", When the query is "zoom", Then it is listed (the draft ranked only the merged title).
   - (neg) Given items "Wi-Fi" and "Battery", When the query is "xyz", Then the list is empty and the empty-state text shows.
-  - (neg) Given the query "ba" and an item "Bluetooth Audio" without a subsequence of b then a in order after the start, Then it is not listed.
+  - (neg) Given an item "Bluetooth Audio", When the query is "ab", Then it is not listed: no b follows an a (the draft's "ba" does match it).
   - Draft: implemented (FuzzySearch subsequence scoring, but QuickSearchModel ranks only MenuBarItem.title). Check: unit. Gate: G3.
 - **SEARCH-03** [MUST] WHILE Quick Search is open, NookBar moves the selection with the Up and Down arrows (wrapping), clicks the selected item with Return, right-clicks it with ⌥Return, and closes with Escape; keys pressed during IME composition belong to the input method.
   - Given three results and the second selected, When Down is pressed, Then the third is selected; at the last row Down selects the first.
@@ -575,7 +576,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
 - **SEARCH-04** [MUST] NookBar shows each Quick Search row with the item's icon, name, current zone and own shortcut (if any), using the app icon when Screen Recording is not granted, and shows no zone and no shortcut control when it cannot know them.
   - Given an item in the hidden zone with the shortcut ⌃⌥M, Then its row shows the icon, name, "Hidden" and ⌃⌥M.
   - Given Screen Recording is not granted, Then the icon is the owning app's icon (NSRunningApplication.icon).
-  - (neg) Given the layout is unsettled or the item is known only by position (ADR-FURL-2026-11-06-001), Then the row shows no zone and offers no shortcut.
+  - (neg) Given the layout is unsettled, Then the rows show no zone; Given an item known only by position (ADR-FURL-2026-11-06-001) or a system item, Then it has no row and no shortcut (slice 7).
   - (neg) Given Accessibility is not granted, Then Quick Search shows a notice with a button that opens the Accessibility prompt, and Return clicks nothing.
   - Draft: implemented (untested UI). Check: owner, snapshot.
 - **SEARCH-05** [MUST] WHEN the user records a shortcut in Settings › Shortcuts for toggling the hidden zone, the secondary bar, Quick Search, NookBar's own icon or Focus Mode, NookBar stores the key code and modifiers, suspends all global shortcuts while recording, and refuses combinations that cannot work.
@@ -585,7 +586,7 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
   - (neg) Given the user presses ⌥⇧K only (no ⌘ or ⌃), Then the recorder refuses it with a message (Option-only registration failed with -9868 on macOS 15 by design).
   - (neg) Given the combination is already bound to another action, Then the recorder refuses it and names the other action, and the other binding is kept (the draft silently removed it).
   - (neg) Given the user presses a reserved combination such as ⌘Q, Then it is refused.
-  - Draft: implemented (HotKeyRecorder with NSEvent local monitor; refused keys; Escape cancels, Delete clears). Check: unit. Gate: G8.
+  - Draft: implemented (HotKeyRecorder with NSEvent local monitor; refused keys; Escape cancels, Delete clears). Check: unit. Gate: G8. Slice 7: ⌘ as the only modifier is refused, and so are ten reserved combinations: ⌘⇧3, ⌘⇧4, ⌘⇧5, ⌘⇧Q, ⌃⌘Q, ⌃⌘F, ⌥⌘Esc, ⌃Space, ⌃⌥Space and ⌃⌘Space; Focus Mode's shortcut comes with slice 8.
 - **SEARCH-06** [MUST] NookBar lets the user assign one own shortcut to each menu bar item that has a stable ID; WHEN it is pressed, NookBar clicks that item through the same path as Quick Search.
   - Given an item with the stable ID com.vendor.app/Name and shortcut ⌃⌥1, When ⌃⌥1 is pressed, Then a left click for that ID is requested through the click port.
   - Given the item's app is not running, Then the binding stays in the list marked unavailable and its press does nothing.
@@ -604,13 +605,13 @@ A non-activating key panel finds any item by fuzzy search and clicks it; global 
   - Given a hotkey that toggles the hidden zone, Then event-to-status-item-length-applied is measured the same way.
   - (neg) Given a stub action that takes 60 ms, Then the latency check fails (the check must be seen failing before the budget is trusted).
   - (neg) Given no event arrives, Then no latency line is logged and the check reports no data rather than pass.
-  - Draft: partial (Carbon registration only; spec marks it passed with no measurement; 40 ms in the matrix, 42 ms in the budget table). Check: measure. Gate: G8.
+  - Draft: partial (Carbon registration only; spec marks it passed with no measurement; 40 ms in the matrix, 42 ms in the budget table). Check: smoke, unit. Gate: G8. Slice 7: `make smoke` sends a Debug copy 30 synthetic events each for Quick Search and for Hidden, to its own event target; the effect ends at the panel ordered in, or at the zones' first length (finding 30); p95 26.7 ms and 4.2 ms on 2026-11-09.
 - **SEARCH-09** [MUST] NookBar lets the user assign a shortcut to each profile, keyed by the profile's ID, and WHEN it is pressed, NookBar switches to that profile through the same path as the menu.
   - Given profile "Work" bound to ⌃⌥W, When ⌃⌥W is pressed, Then the switch to Work is requested.
   - Given the profile is renamed, Then the binding still works and shows the new name.
   - (neg) Given the profile is deleted, Then its binding is removed and no failure warning is shown.
   - (neg) Given the shortcut is bound to profile A, When the user records the same keys for profile B, Then it is refused as a duplicate.
-  - Draft: implemented (HotKeyAction.switchProfile(profileID), one test). Check: unit.
+  - Draft: implemented (HotKeyAction.switchProfile(profileID), one test). Check: unit. Moved to slice 8, with the profiles it switches (Q2 of SPEC-FURL-2026-11-09-008).
 - **SEARCH-10** [MUST] WHEN registering a shortcut fails, NookBar keeps running, shows the shortcut in Settings › Shortcuts with the reason (duplicate in NookBar, refused by macOS with the status code, or the same keys as an enabled macOS shortcut), and retries at launch and whenever the bindings change.
   - Given two stored bindings with the same keys, Then the second is flagged duplicate and the first works.
   - Given the real Carbon adapter and the same combination registered twice in one process, Then the second call returns eventHotKeyExistsErr and the binding is listed as failed.
@@ -976,7 +977,7 @@ AppleScript, App Intents and nookbar:// links are three entrances onto one comma
 These calls are public, but their behaviour matters here, so each slice rechecks them on every macOS beta:
 - `kAXExtrasMenuBarAttribute` (AXAttributeConstants.h);
 - the window list's menu bar windows and `CGWindowLevelForKey` levels;
-- Carbon `RegisterEventHotKey` (public and not deprecated in the macOS 27 SDK);
+- Carbon `RegisterEventHotKey`, `InstallEventHandler`, `GetEventTime` and `CopySymbolicHotKeys` (public and not deprecated in the macOS 27 SDK; SEARCH-01, SEARCH-08, SEARCH-10), and `SendEventToEventTarget` to NookBar's own target in the Debug bench of `make smoke`;
 - `kCGEventSourceUserData`;
 - `UAZoomEnabled`;
 - an app's `kAXErrorAPIDisabled` and `kAXErrorCannotComplete` answers to a trusted scanner (finding 14);
@@ -987,7 +988,7 @@ These calls are public, but their behaviour matters here, so each slice rechecks
 
 ## 7. Findings that changed the design
 
-These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04, slice 3 answered two points of finding 6 and added 14 to 17 on 2026-11-07 and 2026-11-08, slice 4 added 18 to 22 and slice 5 added 23 to 25 on 2026-11-08, and G10 added 26 and 27, and the fix that followed it 28, on 2026-11-09.
+These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revised findings 1 and 3 and added 10 to 13 on 2026-11-04, slice 3 answered two points of finding 6 and added 14 to 17 on 2026-11-07 and 2026-11-08, slice 4 added 18 to 22 and slice 5 added 23 to 25 on 2026-11-08, and G10 added 26 and 27, the fix that followed it 28, and slice 7 29 and 30, on 2026-11-09.
 
 1. **AppKit caps a status item's length, and macOS drops long dividers well before that.** AppKit's text in the dyld cache reads "attempt to set length of status bar item to %.2f (maximum is %ld)", and S0 saw "maximum is 10000". The real limit is lower: on macOS 27.2 a divider longer than about 1200 pt on a 2560 pt display is dropped, and the items it pushed come back, while `length` still reads back the value set. The draft's divider of the widest screen plus 500 pt would be dropped. Hence HIDE-31 and gate G1.
 2. **macOS 27.2 draws the bar in the Window Server.** The visible menu bars are Window Server windows named "Menubar" at layer 24: 30 pt on the external display and 33 pt on the notch display. MenuBarAgent's windows are off screen, and no item has a window of its own. Accessibility is therefore the only per-item source. This is why HIDE-18 and BAR-02 were rewritten, and why gates G3 and G7 exist.
@@ -1020,6 +1021,8 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 26. **A divider that just fills the room calls up macOS's overflow button.** In G10, a Hidden divider sized to the room left between the Hidden extension and the app menus, less 8 pt, was dropped in all four apps measured, and MenuBarAgent drew a chevron button of 18 pt in its place, while pairs at 1080 or 1200 pt hid the item on their left with nothing drawn instead. Hence a collapsed pair keeps its working length and never shrinks to fit the room.
 27. **Items slide across the bar while the pairs grow.** In G10 the helper's item left of the pairs moved through the middle of the bar during the 220 ms spring of HIDE-27, from x 1908 to 1840 and 1030 in Xcode, before it left view: macOS drops a long item that no longer fits, and the items on its left come back until the next one pushes them. These are the jumping items the owner saw on 2026-11-09; the owner kept the spring.
 28. **A full-screen Space looks like no room for a moment.** On 2026-11-09 NookBar logged "The menu bar has no room for NookBar's icon" for 0 to 3 s at a time; each time the owner had just switched to a full-screen app's Space (the Dock logged the Space change 14 ms after NookBar's line, and the next change back with "has room again"): the icon's window stops being drawn before the Window Server takes the main menu bar off screen. Hence NookBar looks again a second later before it says the icon has no room.
+29. **A key panel that does not activate still makes `NSApp.isActive` true.** In slice 7's hotkey bench on 2026-11-09, Quick Search's non-activating panel became key while another app stayed frontmost (`NSWorkspace.frontmostApplication`) and no `didBecomeActiveNotification` was posted, yet `NSApp.isActive` read true. Hence SEARCH-01's check reads the frontmost app.
+30. **A new display link's first frame comes late.** In the same bench, a display link started for a change of the zones gave its first frame 16 to 32 ms later, and some changes none until the 30 Hz timer stepped in at 35 to 42 ms, so with the first frame only marking the spring's start a Hidden shortcut took 43.6 ms at p95, over SEARCH-08's 40 ms. Hence HIDE-27's spring writes its first step as the change starts (4.2 ms at p95).
 
 ## 8. Decisions
 
@@ -1118,7 +1121,9 @@ The owner may change any of these. Each slice spec restates the ones it relies o
 **Quick Search and shortcuts**
 - **Keyboard navigation (SEARCH-07).** NookBar's own navigation mode, planned last.
 - **Latency (SEARCH-08).** p95 at most 40 ms over 30 synthetic events in smoke.
-- **Activation.** Quick Search does not activate NookBar.
+- **Activation.** Quick Search does not activate NookBar: the frontmost app stays (finding 29).
+- **Pointer reveal (HIDE-03).** Hover, click and scroll are off until the user turns them on; the stretch is a collapsed pair's item.
+- **Hiding the icon (HIDE-11).** By its length, never `isVisible`; only while its shortcut works.
 - **Conflicts.** A duplicate shortcut is refused, naming the action that has it.
 - **Defaults.** Only Quick Search has a default shortcut.
 
@@ -1156,7 +1161,7 @@ The adversarial check left these to the slice that builds each requirement:
   - the frame rates of HIDE-27 and BAR-12;
   - STYLE-02's material mapping and STYLE-04's shadow;
   - RULE-17's log limit and PROF-04's key limits;
-  - SEARCH-05's reserved combinations;
+  - SEARCH-05's reserved combinations (done in slice 7);
   - RULE-01's CPU threshold.
 - **Examples to replace.** Some examples only the owner can run, and some negatives are not real negatives (HIDE-02, HIDE-09, HIDE-17). Replace them with checks a command can run once S0 reports.
 - **MUSTs that waited for S0.** HIDE-16, HIDE-17, HIDE-25, PROF-07 and BAR-03 could not be seen failing before S0, because their failing check needed hardware behaviour that S0 has since shown (G2, G4, G5); their slices now write those checks first.
@@ -1167,6 +1172,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 4 (2026-11-08).** Split: HIDE-16 (HIDE-34). Fixed: HIDE-27's frame rate (the display's refresh, 60 to 120 frames per second, with a 30 Hz timer when the display link is quiet). Replaced with checks a command runs: HIDE-02's and HIDE-17's examples. Written first: HIDE-16's and HIDE-17's checks (`TerminationSignalTests`, `ZonesControllerTests`, `make smoke`).
 - **Done in slice 5 (2026-11-08).** Fixed: HIDE-24's numbers (a Dock window above level 20 over 90 % of a display, a Spotlight window, 1 s after a Space change, 2 s of waiting for a menu or the mouse). Written first: HIDE-25's and HIDE-34's drag checks (`EventDraggerTests`). Sharpened: HIDE-07 and HIDE-19 for full readings, HIDE-22 with Keep This Layout, PERM-10 built, PROF-01's Everyday made by slice 5.
 - **Done in slice 6 (2026-11-09).** Split: BAR-03 and BAR-13. Fixed: BAR-12's frame rate (AppKit's animator at the display's refresh), HIDE-06's margin (8 pt) and wait for NookBarScanner (300 ms), BAR-13's reads (every 200 ms, closed after two). Decided: BAR-15 moves to slice 14 (Q1 of SPEC-FURL-2026-11-09-007; owner, 2026-11-09). Written first: BAR-03's and BAR-13's checks (`ClickDelegatorTests`, `MenuWatchTests`, `EventDraggerTests`).
+- **Done in slice 7 (2026-11-09).** Split: HIDE-03 (hover, click and scroll). Fixed: SEARCH-05's ten reserved combinations, HIDE-03's delay (100 ms to 2 s) and scroll gate (400 ms), SEARCH-08's end points. Moved: SEARCH-09 to slice 8. Replaced: SEARCH-02's negative example, HIDE-11's isVisible examples. Written first: SEARCH-08's bench (`make smoke` step 16) and SEARCH-10's -9878 check (`CarbonHotkeysTests`).
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display.
 
 ## 10. Slices
@@ -1188,8 +1194,8 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
    - safe start and quit (HIDE-16, HIDE-17, HIDE-23; HIDE-34 waits for the drags of slice 5 and the concealer of slice 14).
 5. **Moving items and saving layouts** (SPEC-FURL-2026-11-08-003): HIDE-01 moves, HIDE-07, HIDE-19's saving, HIDE-22, HIDE-24, HIDE-25, HIDE-29, HIDE-34's drags, PERM-04's drags, PERM-10, and PROF-01's first profile.
 6. **Secondary bar and click delegation** (SPEC-FURL-2026-11-09-007): BAR-01 to BAR-07, BAR-10 to BAR-14, BAR-16, BAR-17, HIDE-05, HIDE-06; BAR-15 moves to slice 14.
-7. **Pointer reveal, shortcuts and Quick Search** (HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08 to SEARCH-11).
-8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15).
+7. **Pointer reveal, shortcuts and Quick Search** (SPEC-FURL-2026-11-09-008): HIDE-03, HIDE-11, SEARCH-01 to SEARCH-06, SEARCH-08, SEARCH-10, SEARCH-11; SEARCH-09 moves to slice 8.
+8. **Profiles, Focus Mode, Clean Setup and the Focus filter** (PROF-01 to PROF-07, PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-09 and Focus Mode's shortcut).
 9. **Rules, approvals and leases** (RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08).
 10. **Notch and displays** (HIDE-08, HIDE-09).
 11. **Menu bar styling** (STYLE-01 to STYLE-08, STYLE-10 to STYLE-15).
