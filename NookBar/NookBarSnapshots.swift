@@ -133,6 +133,12 @@
                         model: arranged, section: .menuBar, appearance: .aqua, height: 1400),
                     as: "settings-menu-bar-\(scenario.rawValue)")
             }
+            // Settings › Menu Bar's zones in dark (SPEC-FURL-2026-11-09-009 R7).
+            let arrangedDark = await arrangementSettings(language: language, scenario: .arrangement)
+            write(
+                await Snapshots.settingsWindow(
+                    model: arrangedDark, section: .menuBar, appearance: .darkAqua, height: 1400),
+                as: "settings-menu-bar-arrangement-dark")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -350,7 +356,8 @@
         }
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
-            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout)
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
+            appIcon: { SecondaryBarSample.icon($0) })
     }
 
     /// What Settings › Secondary Bar shows in a picture.

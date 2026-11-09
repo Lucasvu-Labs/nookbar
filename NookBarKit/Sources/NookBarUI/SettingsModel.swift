@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import NookBarCore
 import Observation
@@ -25,6 +26,10 @@ public final class SettingsModel {
     public let secondaryBar: SecondaryBarController?
     /// The user's spacers, groups and widgets; nil where there are none, as in some tests.
     public let ownItems: OwnItemsController?
+    /// Settings › Menu Bar's zones, which items drag between (SPEC-FURL-2026-11-09-009).
+    public let wells: ZoneWellsModel?
+    /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
+    @ObservationIgnored public let appIcon: (String) -> NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
@@ -36,12 +41,14 @@ public final class SettingsModel {
         store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
         loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil,
         layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
-        ownItems: OwnItemsController? = nil
+        ownItems: OwnItemsController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
     ) {
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.ownItems = ownItems
+        self.appIcon = appIcon
+        wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
         sections =
             [.general, .menuBar] + (secondaryBar != nil && ownItems != nil ? [.secondaryBar, .widgets] : [])
             + [.permissions, .about]

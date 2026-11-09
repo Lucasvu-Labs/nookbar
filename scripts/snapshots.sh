@@ -33,7 +33,7 @@ for picture in settings-general-light settings-general-dark settings-about-light
   welcome-3-open-at-login welcome-4-settings welcome-2-permissions-dark settings-menu-bar-light \
   settings-menu-bar-dark settings-menu-bar-not-allowed settings-menu-bar-stale settings-menu-bar-partial \
   settings-menu-bar-reading settings-menu-bar-not-answering settings-permissions-scanner settings-menu-bar-unclean \
-  settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items settings-menu-bar-arrangement \
+  settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items settings-menu-bar-arrangement settings-menu-bar-arrangement-dark \
   settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
   settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
   settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \

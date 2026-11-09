@@ -207,7 +207,9 @@ struct SettingsView: View {
             switch model.selection {
             case .menuBar:
                 MenuBarPane(
-                    model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout)
+                    model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout,
+                    wells: model.wells, secondaryBar: model.secondaryBar, appIcon: model.appIcon,
+                    openSection: { model.select($0) })
             case .secondaryBar:
                 if let bar = model.secondaryBar, let ownItems = model.ownItems {
                     SecondaryBarPane(bar: bar, ownItems: ownItems, permissions: model.permissions)

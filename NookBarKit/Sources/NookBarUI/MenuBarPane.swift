@@ -1,21 +1,30 @@
+import AppKit
 import NookBarCore
 import SwiftUI
 
-/// Settings › Menu Bar: the hiding settings and the zones' notices (slice 4, R12), what NookBar read from the menu bar
-/// (slice 3, R8), and the arrangement, where the user moves items between zones (slice 5, R9).
+/// Settings › Menu Bar (SPEC-FURL-2026-11-09-009): what NookBar has to say on top, the active profile, the zones as
+/// wells that items drag between, the Palette, Customize, and the reading's details at the bottom.
 struct MenuBarPane: View {
     @Bindable var model: MenuBarModel
     @Bindable var permissions: PermissionsModel
     var zones: ZonesController?
     var layout: LayoutController?
+    var wells: ZoneWellsModel?
+    var secondaryBar: SecondaryBarController?
+    var appIcon: (String) -> NSImage? = { _ in nil }
+    var openSection: (SettingsSection) -> Void = { _ in }
+    @State private var details = false
 
     var body: some View {
         Form {
-            if let zones {
-                HidingSection(zones: zones)
-            }
-            if permissions.state(of: .accessibility) != .granted {
-                Section {
+            Section {
+                Text("Drag items between the zones to arrange your menu bar.", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let zones {
+                    ZoneNotices(zones: zones)
+                }
+                if permissions.state(of: .accessibility) != .granted {
                     Text(
                         "NookBar needs Accessibility to read the items in the menu bar. Hiding and showing items will work without it.",
                         bundle: .module
@@ -23,23 +32,48 @@ struct MenuBarPane: View {
                     .fixedSize(horizontal: false, vertical: true)
                     PermissionRow(model: permissions, permission: .accessibility)
                 }
-            } else {
+                if let layout {
+                    ArrangementNotices(layout: layout, permissions: permissions)
+                }
+            }
+            if let layout {
+                ProfileSection(layout: layout)
+            }
+            if let layout, let wells {
                 Section {
-                    MenuBarStatus(model: model)
-                }
-                if let layout, layout.lastFullReading != nil || !layout.notices.isEmpty {
-                    ArrangementSection(layout: layout, permissions: permissions)
-                }
-                if !model.rows.isEmpty {
-                    Section(String(localized: "Items, left to right", bundle: .module)) {
-                        ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
-                            MenuBarItemRow(row: row)
-                        }
+                    if layout.lastFullReading == nil {
+                        Text(
+                            "NookBar has not read the menu bar with every zone shown yet. Show every zone, or press Read Again in Details.",
+                            bundle: .module
+                        )
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ZoneWellsView(model: wells, pictures: secondaryBar?.pictures ?? [:], appIcon: appIcon)
                     }
                 }
-                if let decision = model.decision, model.shown != nil {
-                    Section(String(localized: "Layout", bundle: .module)) {
-                        LayoutDecisionView(decision: decision)
+                Section(String(localized: "Add", bundle: .module)) {
+                    WellPalette(model: wells)
+                }
+            }
+            if let zones {
+                CustomizeSection(
+                    zones: zones, secondaryBar: secondaryBar, permissions: permissions, openSection: openSection)
+            }
+            Section {
+                DisclosureGroup(String(localized: "Details", bundle: .module), isExpanded: $details) {
+                    if permissions.state(of: .accessibility) == .granted {
+                        MenuBarStatus(model: model)
+                        if !model.rows.isEmpty {
+                            Text("Items, left to right", bundle: .module).font(.headline)
+                            ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
+                                MenuBarItemRow(row: row)
+                            }
+                        }
+                        if let decision = model.decision, model.shown != nil {
+                            Text("Layout", bundle: .module).font(.headline)
+                            LayoutDecisionView(decision: decision)
+                        }
                     }
                 }
             }
@@ -48,17 +82,104 @@ struct MenuBarPane: View {
     }
 }
 
-/// The hiding settings, Show Hidden Items or Hide Items, and what NookBar has to say about its zones (R12). It needs no
-/// permission.
-struct HidingSection: View {
+/// The zones' notices, and Show Hidden Items or Hide Items, which reach the zones while macOS hides the icon (HIDE-02).
+struct ZoneNotices: View {
     @Bindable var zones: ZonesController
 
     var body: some View {
-        Section(String(localized: "Hiding", bundle: .module)) {
-            ForEach(Array(zones.notices.enumerated()), id: \.offset) { _, notice in
+        ForEach(Array(zones.notices.enumerated()), id: \.offset) { _, notice in
+            Label(notice.text, systemImage: notice.symbol)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        HStack {
+            Text(
+                "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too.",
+                bundle: .module
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            if zones.visibility.isShown(.hidden) {
+                Button(String(localized: "Hide Items", bundle: .module)) { zones.hideItems() }
+            } else {
+                Button(String(localized: "Show Hidden Items", bundle: .module)) { zones.showHiddenItems() }
+            }
+        }
+    }
+}
+
+/// The arrangement's notices, with Restore and Keep This Layout while the layout is unsettled (HIDE-22).
+struct ArrangementNotices: View {
+    @Bindable var layout: LayoutController
+    @Bindable var permissions: PermissionsModel
+
+    private var busy: Bool {
+        if case .running = layout.activity { true } else { false }
+    }
+
+    var body: some View {
+        ForEach(Array(layout.notices.enumerated()), id: \.offset) { _, notice in
+            VStack(alignment: .leading, spacing: 8) {
                 Label(notice.text, systemImage: notice.symbol)
                     .fixedSize(horizontal: false, vertical: true)
+                if notice == .unsettled {
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Keep This Layout", bundle: .module)) { layout.keepThisLayout() }
+                            .disabled(busy)
+                        Button(String(localized: "Restore", bundle: .module)) { layout.restore() }
+                            .disabled(busy || !layout.canDrag)
+                    }
+                }
+                if notice == .needsAccessibility || notice == .cannotPost {
+                    PermissionRow(model: permissions, permission: .accessibility)
+                }
             }
+        }
+    }
+}
+
+/// The active profile, read-only until slice 8 (R5, Q2).
+struct ProfileSection: View {
+    let layout: LayoutController
+
+    var body: some View {
+        Section(String(localized: "Profile", bundle: .module)) {
+            if let profile = layout.profiles?.active {
+                let counts = LayoutCounts(profile)
+                HStack {
+                    Image(systemName: "rectangle.stack")
+                    Text(verbatim: profile.name)
+                    Text("Active", bundle: .module)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.3)))
+                    Spacer()
+                    Text(
+                        "\(counts.visible) visible, \(counts.hidden) hidden, \(counts.alwaysHidden) always hidden",
+                        bundle: .module
+                    )
+                    .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("No layout saved yet.", bundle: .module)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Customize (R6): the icon, the divider lines, auto-collapse, item pictures with Retake Pictures, and Groups.
+struct CustomizeSection: View {
+    @Bindable var zones: ZonesController
+    var secondaryBar: SecondaryBarController?
+    @Bindable var permissions: PermissionsModel
+    var openSection: (SettingsSection) -> Void
+
+    var body: some View {
+        Section(String(localized: "Customize", bundle: .module)) {
             Picker(String(localized: "Icon", bundle: .module), selection: $zones.iconStyle) {
                 ForEach(IconStyle.allCases, id: \.self) { style in
                     Text(style.title).tag(style)
@@ -76,19 +197,46 @@ struct HidingSection: View {
                             bundle: .module))
                 }
             }
+            if let secondaryBar {
+                PicturesRow(bar: secondaryBar, permissions: permissions, zones: zones)
+            }
             HStack {
-                Text(
-                    "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too.",
-                    bundle: .module
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Groups", bundle: .module)
+                    Text("Group items behind a button of their own.", bundle: .module)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
-                if zones.visibility.isShown(.hidden) {
-                    Button(String(localized: "Hide Items", bundle: .module)) { zones.hideItems() }
-                } else {
-                    Button(String(localized: "Show Hidden Items", bundle: .module)) { zones.showHiddenItems() }
+                Button(String(localized: "Open Secondary Bar…", bundle: .module)) { openSection(.secondaryBar) }
+            }
+        }
+    }
+}
+
+/// Item pictures, shared with Settings › Secondary Bar (BAR-02), and Retake Pictures, which shows every zone so the
+/// next reading takes them again.
+struct PicturesRow: View {
+    @Bindable var bar: SecondaryBarController
+    @Bindable var permissions: PermissionsModel
+    let zones: ZonesController
+
+    var body: some View {
+        Toggle(String(localized: "Show item pictures", bundle: .module), isOn: $bar.itemPictures)
+            .toggleStyle(.switch)
+        if bar.itemPictures {
+            if permissions.state(of: .screenRecording) != .granted {
+                PermissionRow(model: permissions, permission: .screenRecording)
+            } else {
+                HStack {
+                    Text(
+                        "NookBar takes pictures whenever it reads the menu bar with every zone shown.", bundle: .module
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(String(localized: "Retake Pictures", bundle: .module)) { zones.showEveryZone() }
                 }
             }
         }

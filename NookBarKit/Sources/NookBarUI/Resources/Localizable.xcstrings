@@ -17,6 +17,16 @@
         }
       }
     },
+    "%@, which macOS keeps in place" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, macOS giữ nguyên chỗ"
+          }
+        }
+      }
+    },
     "%lld ms" : {
       "localizations" : {
         "vi" : {
@@ -53,6 +63,22 @@
         }
       }
     },
+    "%lld visible, %lld hidden, %lld always hidden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld visible, %2$lld hidden, %3$lld always hidden"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld hiện, %2$lld ẩn, %3$lld luôn ẩn"
+          }
+        }
+      }
+    },
     "A layout would not be saved now:" : {
       "localizations" : {
         "vi" : {
@@ -69,6 +95,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mục mới hiện ở đầu trái thanh menu, nên mọi vùng sẽ hiện ra: hãy ⌘-kéo nó tới chỗ muốn đặt."
+          }
+        }
+      }
+    },
+    "A spacer. ⌘-drag it in the menu bar to move it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một khoảng trống. ⌘-kéo nó trên thanh menu để dời đi."
           }
         }
       }
@@ -129,6 +165,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hành động"
+          }
+        }
+      }
+    },
+    "Active" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang dùng"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm"
           }
         }
       }
@@ -243,16 +299,6 @@
         }
       }
     },
-    "Arrangement" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sắp xếp"
-          }
-        }
-      }
-    },
     "Back" : {
       "localizations" : {
         "vi" : {
@@ -279,16 +325,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mũi tên"
-          }
-        }
-      }
-    },
-    "Choose a zone for an item, and NookBar moves it with ⌘-drags, showing every zone while it does." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chọn vùng cho một mục, NookBar sẽ chuyển nó bằng các cú ⌘-kéo và hiện mọi vùng trong lúc làm."
           }
         }
       }
@@ -403,6 +439,16 @@
         }
       }
     },
+    "Customize" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuỳ chỉnh"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "vi" : {
@@ -423,12 +469,52 @@
         }
       }
     },
+    "Details" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chi tiết"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xong"
+          }
+        }
+      }
+    },
+    "Drag a spacer into a zone to add one." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo khoảng trống vào một vùng để thêm."
+          }
+        }
+      }
+    },
+    "Drag items between the zones to arrange your menu bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo các mục giữa các vùng để sắp xếp thanh menu."
+          }
+        }
+      }
+    },
+    "Drag items here" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo mục vào đây"
           }
         }
       }
@@ -511,6 +597,16 @@
         }
       }
     },
+    "Group items behind a button of their own." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gom các mục sau một nút riêng."
+          }
+        }
+      }
+    },
     "Groups" : {
       "localizations" : {
         "vi" : {
@@ -537,16 +633,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ẩn các mục"
-          }
-        }
-      }
-    },
-    "Hiding" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ẩn mục"
           }
         }
       }
@@ -691,6 +777,16 @@
         }
       }
     },
+    "Move to %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển vào vùng %@"
+          }
+        }
+      }
+    },
     "Moving %lld of %lld…" : {
       "localizations" : {
         "en" : {
@@ -737,12 +833,22 @@
         }
       }
     },
-    "New items go to" : {
+    "New items" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mục mới vào vùng"
+            "value" : "Mục mới"
+          }
+        }
+      }
+    },
+    "New items go to this zone. Drag this to another zone to change it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục mới vào vùng này. Kéo ô này sang vùng khác để đổi."
           }
         }
       }
@@ -767,12 +873,12 @@
         }
       }
     },
-    "No items" : {
+    "No layout saved yet." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không có mục nào"
+            "value" : "Chưa lưu bố cục nào."
           }
         }
       }
@@ -1007,6 +1113,16 @@
         }
       }
     },
+    "NookBar has not read the menu bar with every zone shown yet. Show every zone, or press Read Again in Details." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chưa đọc thanh menu lúc mọi vùng đều hiện. Hãy hiện mọi vùng, hoặc bấm Đọc lại trong Chi tiết."
+          }
+        }
+      }
+    },
     "NookBar is arranging items." : {
       "localizations" : {
         "vi" : {
@@ -1123,6 +1239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar đã dừng: một mục nó đang chuyển không còn ở chỗ cũ trên thanh menu."
+          }
+        }
+      }
+    },
+    "NookBar takes pictures whenever it reads the menu bar with every zone shown." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chụp hình mỗi khi đọc thanh menu lúc mọi vùng đều hiện."
           }
         }
       }
@@ -1297,6 +1423,16 @@
         }
       }
     },
+    "Open Secondary Bar…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Thanh phụ…"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "vi" : {
@@ -1353,6 +1489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hình cần quyền Ghi màn hình. NookBar chỉ giữ hình trong bộ nhớ và không bao giờ lưu lại."
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ"
           }
         }
       }
@@ -1473,6 +1619,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khôi phục"
+          }
+        }
+      }
+    },
+    "Retake Pictures" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chụp lại hình"
           }
         }
       }
@@ -1993,16 +2149,6 @@
         }
       }
     },
-    "Zone" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vùng"
-          }
-        }
-      }
-    },
     "macOS does not let NookBar click items right now." : {
       "localizations" : {
         "vi" : {
@@ -2029,6 +2175,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS không cho NookBar gửi các sự kiện để chuyển mục, dù Trợ năng đã được cho phép. Hãy tắt rồi bật lại NookBar trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng."
+          }
+        }
+      }
+    },
+    "macOS put the new spacer at the left end of the menu bar. ⌘-drag it to where you want it; every zone shows for now." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS đặt khoảng trống mới ở đầu trái thanh menu. Hãy ⌘-kéo nó tới chỗ muốn đặt; lúc này mọi vùng đều hiện."
           }
         }
       }
