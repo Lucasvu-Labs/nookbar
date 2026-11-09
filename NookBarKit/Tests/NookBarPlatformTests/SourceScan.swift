@@ -100,6 +100,28 @@ enum SourceScan {
         actionTokens.filter(text.contains)
     }
 
+    /// The one file of the shipped code that may create and post events: NookBar's ⌘-drags (HIDE-29,
+    /// ADR-FURL-2026-11-08-003).
+    static let eventAdapter = "NookBarKit/Sources/NookBarPlatform/EventDragger.swift"
+
+    /// What creates or posts an event; the rest of `actionTokens` presses or changes another app's element.
+    static let eventTokens = ["CGEvent(", "CGEventCreate", "CGEventPost", ".post(tap:", "postToPid"]
+
+    /// Each action `files` name where it may not be: an event created or posted outside `eventAdapter`, or an
+    /// Accessibility action anywhere, as "path: token".
+    static func misplacedActions(in files: [(path: String, text: String)]) -> [String] {
+        files.flatMap { file in
+            actions(in: file.text).filter { token in
+                !(file.path == eventAdapter && eventTokens.contains(token))
+            }
+            .map { "\(file.path): \($0)" }
+        }
+    }
+
+    /// What asks macOS for leave to post or listen to events: NookBar needs neither prompt, since Accessibility covers
+    /// posting and it listens to no event (PERM-01, PERM-06).
+    static let eventAccessRequests = ["CGRequestPostEventAccess", "CGRequestListenEventAccess"]
+
     /// What names a network API: a connection, a socket, a URL loading system or a web view.
     static let networkTokens = [
         "URLSession", "NSURLConnection", "URLRequest", "import Network", "NWConnection", "NWListener", "NWBrowser",

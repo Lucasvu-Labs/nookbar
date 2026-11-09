@@ -72,6 +72,10 @@ xcodebuild -project NookBar.xcodeproj -scheme NookBar -derivedDataPath "$DERIVED
 grep -qa NookBarDataFolder "$EXECUTABLE" || stop "the measure build does not take -NookBarDataFolder; NOOKBAR_MEASURE did not reach it"
 # Without it the welcome window would open in every launch of the empty data folder.
 grep -qa NookBarOnboarding "$EXECUTABLE" || stop "the measure build does not take -NookBarOnboarding; NOOKBAR_MEASURE did not reach it"
+# Without it a measure run could post a drag; it records them instead (slice 5, INV4). An optimized build keeps a
+# string of 15 bytes or fewer, as NookBarDrags, inside its code, so the recorder's message stands in for the name.
+grep -qa "Drags are recorded, not posted" "$EXECUTABLE" ||
+  stop "the measure build has no drag recorder, so it would not take -NookBarDrags; NOOKBAR_MEASURE did not reach it"
 
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
 
@@ -90,7 +94,7 @@ log_line() {
 # Opens the measure build and prints its pid once it runs.
 launch() {
   local pid i
-  open -g -n "$APP" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip
+  open -g -n "$APP" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record
   for ((i = 0; i < 100; i++)); do
     pid="$(copies | head -n 1)"
     [[ -n "$pid" ]] && { echo "$pid"; return 0; }
@@ -139,6 +143,7 @@ START="$(date '+%Y-%m-%d %H:%M:%S')"
 echo "measure: idle run, $IDLE_SECONDS s"
 pid="$(launch)" || missing "the measure build did not start"
 log_line "$pid" "Added the status item" >/dev/null || missing "process $pid did not add its status item"
+log_line "$pid" "Drags are recorded, not posted" >/dev/null || stop "process $pid does not record drags, so it could post them"
 sleep "$SETTLE_SECONDS"
 scan_line="$(log_line "$pid" "Scan launch:")" || missing "process $pid did not read the menu bar after launching"
 grep -qF "scanner not trusted" <<<"$scan_line" ||

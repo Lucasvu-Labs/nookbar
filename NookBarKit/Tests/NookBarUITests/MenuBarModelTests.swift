@@ -385,6 +385,61 @@ struct MenuBarModelTests {
         checker.granted = [.accessibility]
         #expect(await wait(seconds: 1.5) { scans.triggers.first == .accessibilityGranted })
     }
+
+    // MARK: Slice 5
+
+    @Test("a reading taken while NookBar arranges holds with arranging (R4.d)", .tags(.negative))
+    func arrangingHolds() async {
+        let time = FakeTime()
+        var arranging = true
+        let model = MenuBarModel(
+            scanner: FakeScanner([.success(MenuBarFixture.named)]), apps: FakeRunningApps(),
+            windows: FakeMenuBarWindows(), permissions: .fake(), now: { time.now() }, date: { Date() },
+            sleep: { try await time.sleep($0) }, isArranging: { arranging })
+        model.note(.readAgain)
+        let end = Date().addingTimeInterval(2)
+        while model.decision == nil, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        guard case .hold(let reasons) = model.decision else {
+            Issue.record("expected a hold, got \(String(describing: model.decision))")
+            return
+        }
+        #expect(reasons.contains(.arranging))
+        arranging = false
+    }
+
+    @Test("a run's last reading becomes the reading the list shows, logged as arranged, outside the schedule")
+    func arrangedReading() {
+        let model = MenuBarModel.fake()
+        var triggers: [ScanTrigger] = []
+        model.onScan = { trigger, _, _, _ in triggers.append(trigger) }
+        let reading = MenuBarReading(scan: MenuBarFixture.named, readAt: .now, readDate: Date())
+        model.take(arranged: reading)
+        #expect(model.reading == reading)
+        #expect(model.lastComplete == reading)
+        #expect(model.scannerState == .answered)
+        #expect(model.decision != nil)
+        #expect(triggers == [.arranged])
+    }
+
+    @Test("every zone shown at the user's request scans once (R10.a)")
+    func zonesShownScans() async {
+        let scanner = FakeScanner([.success(MenuBarFixture.named)])
+        let model = MenuBarModel.fake(scanner: scanner)
+        var triggers: [ScanTrigger] = []
+        model.onScan = { trigger, _, _, _ in triggers.append(trigger) }
+        model.note(.zonesShown)
+        let end = Date().addingTimeInterval(2)
+        while triggers.isEmpty, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        // A first reading finds a new set of items, so the settle scan of slice 3 follows it; one zones-shown scan.
+        #expect(triggers.first == .zonesShown)
+        #expect(triggers.filter { $0 == .zonesShown }.count == 1)
+    }
+
 }
 
 /// Which windows on screen read Accessibility every second (R9).

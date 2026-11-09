@@ -32,3 +32,14 @@ public struct ScreenRect: Hashable, Sendable, Codable {
         minX < other.maxX && other.minX < maxX && minY < other.maxY && other.minY < maxY
     }
 }
+
+/// A point in screen points, in the coordinates the type that holds it names.
+public struct ScreenPoint: Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}

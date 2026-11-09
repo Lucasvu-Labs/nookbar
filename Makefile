@@ -139,8 +139,12 @@ ai-config-check:
 
 check: lint test strings-check ai-config-check
 
+# A Debug copy records NookBar's drags and posts none (R7); DRAGS=post, which only the owner passes while watching,
+# lets the copy run or run-fresh opens move other apps' items. make watch always records.
+DRAG_ARGS = $(if $(filter post,$(DRAGS)),-NookBarDrags post)
+
 run: build
-	open "$(DEBUG_APP)"
+	open "$(DEBUG_APP)" $(if $(DRAG_ARGS),--args $(DRAG_ARGS))
 
 # LANG is usually set by the shell (en_US.UTF-8), so only an explicit vi or en changes the language for this start.
 # One copy runs at a time (ADR-WS-2026-10-23-001): with another copy alive, the new one brings it forward and quits,
@@ -152,7 +156,7 @@ run-fresh: build kill
 	if [ -n "$$running" ] && [ -z "$(SECOND)" ]; then \
 		echo "NookBar already runs as process$$running: it opens its Settings and the new copy quits. Quit it first, or add SECOND=1."; \
 	fi
-	open -n "$(DEBUG_APP)" --args $(if $(filter vi en,$(LANG)),-AppleLanguages "($(LANG))") $(if $(SECOND),-NookBarSecondCopy YES)
+	open -n "$(DEBUG_APP)" --args $(if $(filter vi en,$(LANG)),-AppleLanguages "($(LANG))") $(if $(SECOND),-NookBarSecondCopy YES) $(DRAG_ARGS)
 
 # Matches the Debug build however it was started, and waits for it to quit; NookBar quits cleanly on SIGTERM.
 kill:

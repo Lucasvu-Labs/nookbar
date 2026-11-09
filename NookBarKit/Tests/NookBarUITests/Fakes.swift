@@ -22,6 +22,9 @@ final class FakeRestarter: AppRestarting {
 final class FakeSettingsStore: SettingsStoring {
     var settings: NookBarSettings
     var updates = 0
+    /// How many times a change was written at once, and what `settings.json` held after the last of them.
+    var flushes = 0
+    var flushed: NookBarSettings?
 
     init(_ settings: NookBarSettings = .defaults) {
         self.settings = settings
@@ -32,7 +35,10 @@ final class FakeSettingsStore: SettingsStoring {
         updates += 1
     }
 
-    func flush() {}
+    func flush() {
+        flushes += 1
+        flushed = settings
+    }
 }
 
 final class FakeCopier: TextCopying {

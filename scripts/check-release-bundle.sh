@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks a Release bundle, as `make sign-check CONFIG=Release` runs it:
-#   - no Mach-O file holds the name of an argument only Debug and measure builds read (ADR-FURL-2026-11-06-002);
+#   - no Mach-O file holds the name of an argument only Debug and measure builds read (ADR-FURL-2026-11-06-002), or
+#     the messages of their drag recorder, which reads -NookBarDrags: an optimized build keeps a string of 15 bytes or
+#     fewer inside its code, where `strings` cannot see it;
 #   - outside NookBarScanner, no Mach-O file imports an AXUIElement or AXObserver call: only NookBarScanner reads
 #     other apps through Accessibility (SCAN-01, ADR-FURL-2026-11-08-001), and NookBar's own permission check is
 #     AXIsProcessTrusted.
@@ -16,8 +18,10 @@ app="${1:?usage: scripts/check-release-bundle.sh <NookBar.app>}"
 }
 
 # The arguments of Debug and measure builds: the data folder, the second copy, the welcome window, snapshots, the
-# restart check, the collapse after launch, S0's probes and the log redaction check.
-DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
+# restart check, the collapse after launch, recorded drags, S0's probes and the log redaction check.
+DEBUG_ARGUMENTS='NookBar(DataFolder|SecondCopy|Onboarding|Snapshots|RestartAfterLaunch|CollapseAfterLaunch|Drags|Probe[A-Za-z]*|Log(Canary|Marker|Control)[A-Za-z]*)'
+# What the drag recorder of Debug and measure builds logs (slice 5).
+RECORDER_MESSAGES='Drags are recorded, not posted|Recorded a drag without posting it'
 
 failed=0
 files=0
@@ -27,6 +31,12 @@ while IFS= read -r -d '' file; do
   found="$(strings -a "$file" | grep -oE "$DEBUG_ARGUMENTS" | sort -u | tr '\n' ' ' || true)"
   if [[ -n "${found// /}" ]]; then
     echo "check-release-bundle: $file holds the Debug-only arguments ${found% }" >&2
+    failed=1
+  fi
+  # Not `grep -q`: with pipefail, `strings` stopped early by it would make the pipeline fail.
+  recorder="$(strings -a "$file" | grep -oE "$RECORDER_MESSAGES" | sort -u | tr '\n' ';' || true)"
+  if [[ -n "$recorder" ]]; then
+    echo "check-release-bundle: $file holds the Debug-only drag recorder: ${recorder%;}" >&2
     failed=1
   fi
   case "$file" in

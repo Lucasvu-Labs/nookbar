@@ -92,6 +92,8 @@ public final class ZonesController {
         case autoCollapse = "auto-collapse"
         case restore
         case safety
+        /// NookBar shows every zone while it arranges items, and goes back after (R1, D9).
+        case arranging
     }
 
     public private(set) var visibility = ZoneVisibility.atLaunch
@@ -226,6 +228,9 @@ public final class ZonesController {
     @ObservationIgnored public var onEvent: ((ZoneEvent) -> Void)?
     /// Called whenever `visibility` changes, so that the icon can turn (HIDE-28).
     @ObservationIgnored public var onVisibilityChange: ((ZoneVisibility) -> Void)?
+    /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
+    /// every item in it (R10); never for a show NookBar makes itself.
+    @ObservationIgnored public var onEveryZoneShown: (() -> Void)?
 
     @ObservationIgnored private let icon: any StatusItemHosting
     @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
@@ -250,6 +255,12 @@ public final class ZonesController {
     /// user's ⌘-drags.
     @ObservationIgnored private(set) var isChanging = false
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// How many runs of arranging hold every zone shown (D9).
+    @ObservationIgnored private var arrangingHolds = 0
+    /// The change asked for while a run held the zones, made once it ends.
+    @ObservationIgnored private var heldChange: (target: ZoneVisibility, cause: Cause)?
+    /// A change to every zone shown at the user's request that the next settled check announces (R10).
+    @ObservationIgnored private var announceShown = false
 
     public init(
         icon: any StatusItemHosting,
@@ -414,6 +425,50 @@ public final class ZonesController {
         }
     }
 
+    // MARK: - Arranging (D9)
+
+    /// Every item placed and no problem flagged, so that NookBar may arrange items.
+    public var canArrange: Bool {
+        isPlaced && problem == nil
+    }
+
+    /// Each of NookBar's items from its window's left edge to its right edge, as AppKit reports them (finding 18).
+    public var ownSpans: [ControlItem: ClosedRange<Double>] {
+        var spans: [ControlItem: ClosedRange<Double>] = [:]
+        for (control, item) in items {
+            let frame = item.controlFrame.frame
+            if frame.minX != 0, frame.width > 0 {
+                spans[control] = frame.minX...frame.maxX
+            }
+        }
+        return spans
+    }
+
+    /// Shows every zone until `endArranging()`; what the user, a restore or auto-collapse asks meanwhile waits for it.
+    public func beginArranging() {
+        arrangingHolds += 1
+        guard arrangingHolds == 1 else { return }
+        collapser.cancel()
+        if isPlaced, visibility != .allShown {
+            move(to: .allShown, cause: .arranging)
+        }
+    }
+
+    /// Goes back to the zones last chosen, or to what was asked while the zones were held, through the usual checks.
+    public func endArranging() {
+        guard arrangingHolds > 0 else { return }
+        arrangingHolds -= 1
+        guard arrangingHolds == 0 else { return }
+        restoreIfReady()
+        let held = heldChange
+        heldChange = nil
+        change(to: held?.target ?? chosen, cause: held?.cause ?? .arranging)
+        // A zone the user opened before the run collapses on its own again after the delay (R6).
+        if held == nil, userOpened, store.settings.menuBar.autoCollapse, visibility != .collapsed {
+            collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
+        }
+    }
+
     /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
     public func removeAll() {
         collapser.cancel()
@@ -427,7 +482,8 @@ public final class ZonesController {
     // MARK: - Changes
 
     private func restoreIfReady() {
-        guard isPlaced, launchScanEnded, !restoreDone else { return }
+        // A run of arranging holds every zone shown; the restore waits for its end (D9).
+        guard isPlaced, launchScanEnded, !restoreDone, arrangingHolds == 0 else { return }
         guard !uncleanStart else {
             restoreDone = true
             return
@@ -446,6 +502,12 @@ public final class ZonesController {
     /// lengths on this display have run out (R3, R9).
     private func change(to target: ZoneVisibility, cause: Cause) {
         guard isPlaced else { return }
+        // While a run holds every zone shown, the change waits for its end (D9).
+        if arrangingHolds > 0 {
+            chosen = target
+            heldChange = (target, cause)
+            return
+        }
         let old = visibility
         let collapsing =
             (old.isShown(.hidden) && !target.isShown(.hidden))
@@ -492,6 +554,7 @@ public final class ZonesController {
     }
 
     private func move(to target: ZoneVisibility, cause: Cause) {
+        announceShown = target == .allShown && (cause == .click || cause == .settings)
         visibility = target
         onVisibilityChange?(target)
         onEvent?(.changed(target, cause: cause, length: collapsedLength, width: mainDisplayWidth))
@@ -605,6 +668,10 @@ public final class ZonesController {
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
         updateNarrowerDisplay()
+        if announceShown, visibility == .allShown {
+            announceShown = false
+            onEveryZoneShown?()
+        }
         if !visibility.isShown(.hidden), let iconFrame = items[.icon]?.controlFrame {
             // The pair's right item is the one drawn nearest the icon; the left one should no longer fit.
             let pair = [ControlItem.hiddenDivider, .hiddenExtension].compactMap { items[$0]?.controlFrame }
@@ -658,3 +725,5 @@ public final class ZonesController {
         }
     }
 }
+
+extension ZonesController: ZoneHolding {}

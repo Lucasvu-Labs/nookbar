@@ -85,15 +85,32 @@ final class NookBarRuntime {
         #endif
     }
 
+    /// Debug and measure builds record a drag instead of posting it, and say NookBar may not post at all, so that no copy
+    /// an agent, a script or Xcode starts moves another app's item (R7, INV4): only `-NookBarDrags post`, which the
+    /// owner passes while watching (`make run DRAGS=post`), lets them post. The shipped Release build has no such
+    /// argument and posts.
+    private static var recordDrags: Bool {
+        #if DEBUG || NOOKBAR_MEASURE
+            DragMode(argument: UserDefaults.standard.string(forKey: "NookBarDrags")) == .record
+        #else
+            false
+        #endif
+    }
+
     /// The arguments a restarted copy gets: the data folder a Debug build was given, so that Restart Now in `make smoke`
-    /// stays in its folder. Only a Debug build passes it on (ADR-FURL-2026-11-06-002); `make measure` never restarts.
+    /// stays in its folder, and `-NookBarDrags post` only when this copy posts, so that a copy that records starts one
+    /// that records too. Only a Debug build passes them on (ADR-FURL-2026-11-06-002); `make measure` never restarts.
     private static var restartArguments: [String] {
+        var arguments: [String] = []
         #if DEBUG
             if let dataFolderArgument {
-                return ["-NookBarDataFolder", dataFolderArgument]
+                arguments += ["-NookBarDataFolder", dataFolderArgument]
+            }
+            if !recordDrags {
+                arguments += ["-NookBarDrags", "post"]
             }
         #endif
-        return []
+        return arguments
     }
 
     private let settings: SettingsWindowController
@@ -102,6 +119,8 @@ final class NookBarRuntime {
     private let scanner: ScannerClient
     private let runningApps: RunningApps
     private let menuBar: MenuBarModel
+    private let layout: LayoutController
+    private let dragGuard: DragGuard
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -145,24 +164,31 @@ final class NookBarRuntime {
         let runningApps = RunningApps()
         self.runningApps = runningApps
         let windows = MenuBarWindows()
-        // The zones are made further down; until then every zone shows, as every launch starts (HIDE-17).
+        // The zones and the layout are made further down; until then every zone shows, as every launch starts
+        // (HIDE-17), and nothing arranges.
         var zonesForReadings: ZonesController?
+        var layoutForReadings: LayoutController?
         let menuBar = MenuBarModel(
             scanner: scanner, apps: runningApps, windows: windows, permissions: permissions,
             recordingPaused: { [settingsFile] in settingsFile.settings.layoutUnsettled },
-            zonesShown: { zonesForReadings?.everyZoneShown ?? true })
+            zonesShown: { zonesForReadings?.everyZoneShown ?? true },
+            isArranging: { layoutForReadings?.isArranging ?? false })
         self.menuBar = menuBar
         runningApps.onChange = { launched in menuBar.note(.appsChanged(launched: launched)) }
         permissions.onAccessibilityGranted = { menuBar.note(.accessibilityGranted) }
 
-        // The icon first, then the zones it closes (R1): Settings… on the icon's menu opens the window made below.
-        var showSettings: (() -> Void)?
+        // The icon first, then the zones it closes (R1): Settings… on the icon's menu opens the window made below, and
+        // while Accessibility is missing the menu starts with Allow Accessibility…, which opens Permissions (PERM-10).
+        var showSettings: ((SettingsSection?) -> Void)?
         let statusItem = StatusItemController(
             image: NSImage(named: "MenuBarIcon"),
             style: settingsFile.settings.menuBar.iconStyle,
             nameSuffix: Self.nameSuffix,
-            openSettings: { showSettings?() },
-            quit: { NSApplication.shared.terminate(nil) }
+            openSettings: { showSettings?(nil) },
+            quit: { NSApplication.shared.terminate(nil) },
+            accessibilityMissing: { permissions.state(of: .accessibility) != .granted },
+            allowAccessibility: { showSettings?(.permissions) },
+            isTagged: { SyntheticEvents.isTagged($0) }
         )
         self.statusItem = statusItem
         NookBarLog.signposter.endInterval("Launch", launch)
@@ -197,10 +223,49 @@ final class NookBarRuntime {
             NookBarLog.zones.notice("\(zoneLine, privacy: .public)")
         }
 
+        // The saved layout and NookBar's drags (slice 5): drags are posted only by EventDragger, tagged, with
+        // Accessibility (ADR-FURL-2026-11-08-003); smoke and measure runs record them instead.
+        let profilesFile = ProfilesFile(store: store) { error in
+            NookBarLog.layout.error("Could not save the layout: \(NookBarLog.describe(error), privacy: .public)")
+        }
+        if profilesFile.setAside != nil {
+            NookBarLog.layout.notice("profiles.json could not be read and was set aside; no layout is saved")
+        }
+        let dragGuard = DragGuard(menuBar: windows)
+        self.dragGuard = dragGuard
+        let dragger: any ItemDragging
+        #if DEBUG || NOOKBAR_MEASURE
+            if Self.recordDrags {
+                dragger = RecordingDragger()
+                NookBarLog.layout.notice("Drags are recorded, not posted")
+            } else {
+                dragger = EventDragger()
+            }
+        #else
+            dragger = EventDragger()
+        #endif
+        let layout = LayoutController(
+            store: profilesFile, settings: settingsFile, scanner: scanner, apps: runningApps, zones: zones,
+            dragger: dragger, conditions: dragGuard, displays: { Self.displayMetrics() },
+            accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, recordsDrags: Self.recordDrags)
+        self.layout = layout
+        layoutForReadings = layout
+        dragGuard.onSpaceChange = { layout.spaceChanged() }
+        layout.onEvent = { event in
+            let layoutLine = event.logLine
+            NookBarLog.layout.notice("\(layoutLine, privacy: .public)")
+        }
+        layout.onArranged = { reading in menuBar.take(arranged: reading) }
+        zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
+
         menuBar.onScan = { trigger, reading, onScreen, decision in
             let scanLine = reading.logLine(trigger: trigger, mainMenuBarOnScreen: onScreen, decision: decision)
             NookBarLog.scanner.notice("\(scanLine, privacy: .public)")
             zones.noteReading(reading)
+            // A run's last reading went through the layout already.
+            if trigger != .arranged {
+                layout.noteReading(reading, mainMenuBarOnScreen: onScreen, decision: decision)
+            }
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
         // (R8), whatever trigger carried it.
@@ -217,7 +282,7 @@ final class NookBarRuntime {
         }
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
-            permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones)
+            permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout)
         self.diagnostics = diagnostics
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
         if notice != nil {
@@ -238,9 +303,9 @@ final class NookBarRuntime {
         let settings = SettingsWindowController(
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
-                menuBar: menuBar, zones: zones))
+                menuBar: menuBar, zones: zones, layout: layout))
         self.settings = settings
-        showSettings = { settings.show() }
+        showSettings = { section in settings.show(section: section) }
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)
         welcomeModel.onOpenSettings = { settings.show(section: .general) }
         let welcome = WelcomeWindowController(model: welcomeModel, icon: NSImage(named: "MenuBarIcon"))
@@ -307,9 +372,11 @@ final class NookBarRuntime {
         settings.show()
     }
 
-    /// Quitting (HIDE-16): the zones the user chose are kept, `session.lock` goes, and NookBar's five items leave the
-    /// menu bar, so no item stays out of view because of NookBar.
+    /// Quitting (HIDE-16, HIDE-34): a drag under way is released, the zones the user chose are kept, `session.lock` goes,
+    /// and NookBar's five items leave the menu bar, so no item stays out of view because of NookBar.
     func stop() {
+        // HIDE-34: no run goes on, and a drag under way is released, before NookBar's items go.
+        layout.stop()
         zones.saveState()
         settingsFile.flush()
         session.end()
@@ -321,7 +388,12 @@ final class NookBarRuntime {
     /// Whether the pointer is on the menu bar of the display it is on (HIDE-04).
     private static func pointerInMenuBar() -> Bool {
         let pointer = NSEvent.mouseLocation
-        let displays = NSScreen.screens.map { screen in
+        return MenuBarGeometry.menuBarContains(x: pointer.x, y: pointer.y, displays: displayMetrics())
+    }
+
+    /// Each display as AppKit reports it, the main display first, for the menu bar's geometry.
+    private static func displayMetrics() -> [DisplayMetrics] {
+        NSScreen.screens.map { screen in
             DisplayMetrics(
                 frame: ScreenRect(
                     x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: screen.frame.height),
@@ -330,7 +402,6 @@ final class NookBarRuntime {
                     height: screen.visibleFrame.height),
                 safeAreaTop: screen.safeAreaInsets.top)
         }
-        return MenuBarGeometry.menuBarContains(x: pointer.x, y: pointer.y, displays: displays)
     }
 
     #if DEBUG
@@ -418,13 +489,16 @@ private final class DiagnosticsSource {
     private let loginItem: LoginItemModel
     private let menuBar: MenuBarModel
     private let zones: ZonesController
+    private let layout: LayoutController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
-        permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController
+        permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
+        layout: LayoutController
     ) {
         self.zones = zones
+        self.layout = layout
         self.store = store
         self.settingsFile = settingsFile
         self.language = language
@@ -460,7 +534,23 @@ private final class DiagnosticsSource {
             menuBar: MenuBarDiagnostics(
                 reading: menuBar.reading, decision: menuBar.decision,
                 scannerAnswering: menuBar.scannerState != .notAnswering, scannerTrust: permissions.scannerTrust),
-            zones: zones.diagnostics
+            zones: zones.diagnostics,
+            layout: layout.diagnostics
         )
     }
 }
+
+#if DEBUG || NOOKBAR_MEASURE
+    /// `-NookBarDrags record` (Debug and measure builds): NookBar may not post, so that a new item goes to the unplaced
+    /// list and no run drags, and a drag that reaches it anyway is logged and never posted (R7, INV4).
+    nonisolated final class RecordingDragger: ItemDragging {
+        var canPost: Bool { false }
+
+        func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws {
+            NookBarLog.layout.notice("Recorded a drag without posting it")
+            throw DragError.unavailable
+        }
+
+        func releaseHeld() {}
+    }
+#endif

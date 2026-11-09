@@ -1,0 +1,43 @@
+import Foundation
+import NookBarCore
+import Testing
+
+@testable import NookBarUI
+
+/// What the layout tells the log (DIAG-03, R9): counts, numbers and case names, never a key, a name or a bundle.
+@Suite("Layout event log")
+struct LayoutEventLogTests {
+    @Test("each event reads as counts and case names")
+    func lines() {
+        #expect(
+            LayoutEvent.saved(LayoutCounts(visible: 3, hidden: 2, alwaysHidden: 1, unplaced: 0), created: true).logLine
+                == "Created the layout: 3 visible, 2 hidden, 1 always hidden, 0 unplaced")
+        #expect(
+            LayoutEvent.planned(.placement, moves: 1, pass: 2).logLine
+                == "Arranging (placement), pass 2: 1 move planned")
+        #expect(
+            LayoutEvent.finished(.settings, .failed(.blocked(.spotlight), drags: 2)).logLine
+                == "Arranged (settings): failed: blocked spotlight after 2 drags")
+        #expect(LayoutEvent.resumed(.matched).logLine == "Layout matches the saved one; recording resumes")
+        #expect(LayoutEvent.unplaced(2).logLine == "New items recorded as unplaced: 2")
+        #expect(
+            LayoutEvent.accessibilityFrames([.icon: ScreenRect(x: 2003, y: 3, width: 24, height: 24)]).logLine
+                .hasSuffix(
+                    "hidden-extension not read; icon at 2003, 24 pt"))
+    }
+
+    @Test("no event names an item, an app or a bundle", .tags(.negative))
+    func noNames() {
+        let events: [LayoutEvent] = [
+            .saved(LayoutCounts(visible: 1, hidden: 0, alwaysHidden: 0, unplaced: 1), created: false),
+            .planned(.settings, moves: 2, pass: 1), .finished(.restore, .done(drags: 1)), .unsettled,
+            .resumed(.kept), .resumed(.noLayout), .resumed(.restored), .resumed(.applied), .unplaced(1),
+            .finished(.keep, .refused(.noLayout)),
+        ]
+        for line in events.map(\.logLine) {
+            #expect(!line.contains("com."))
+            #expect(!line.contains("/"))
+            #expect(!line.isEmpty)
+        }
+    }
+}

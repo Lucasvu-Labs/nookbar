@@ -18,6 +18,8 @@ struct LogPrivacyTests {
         "scanLine":
             "MenuBarReading.logLine: counts and case names only, never a name, title or bundle (MenuBarReadingTests)",
         "zoneLine": "ZoneEvent.logLine: ControlItem case names and numbers only (ZoneEventLogTests)",
+        "layoutLine":
+            "LayoutEvent.logLine: counts, numbers and case names only, never a key, a name or a bundle (LayoutEventLogTests)",
         "signalName": "TerminationSignal.name(of:): SIGTERM, SIGHUP or SIGINT",
     ]
 

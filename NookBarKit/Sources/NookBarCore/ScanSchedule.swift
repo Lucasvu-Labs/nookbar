@@ -12,12 +12,16 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
     case settle
     /// The one retry of a scan that got no reply, or a reply cut short by the deadline.
     case retry
+    /// Every zone finished showing at the user's request, so that the reading holds every item (R10).
+    case zonesShown = "zones-shown"
+    /// The last reading of a run of NookBar's arranging, which NookBar took itself (R1).
+    case arranged
 
     /// Whether the scan follows something that changes the menu bar, so that a settle scan follows it.
     var followsChange: Bool {
         switch self {
         case .launch, .appsLaunched, .appsQuit, .displaysChanged, .accessibilityGranted: true
-        case .readAgain, .settle, .retry: false
+        case .readAgain, .settle, .retry, .zonesShown, .arranged: false
         }
     }
 }
@@ -42,6 +46,8 @@ public struct ScanSchedule: Sendable {
         case displaysChanged
         case readAgain
         case accessibilityGranted
+        /// Every zone finished showing at the user's request (R10).
+        case zonesShown
     }
 
     /// How a scan ended.
@@ -69,8 +75,8 @@ public struct ScanSchedule: Sendable {
     /// After 3 failed scans in a row, until Read Again, a display change or an app opening.
     public private(set) var isPaused = false
     public private(set) var failureStreak = 0
-    /// When the set of items last changed: the first reading's time, then that of each reading whose set differs from
-    /// the reading before it.
+    /// When the set of items last changed: the first reading with every zone shown, then each such reading whose set
+    /// differs from the one before it; readings taken while a zone was collapsed do not count (R3).
     public private(set) var itemSetChangedAt: ContinuousClock.Instant?
 
     /// The trigger of the scan in flight, and, for a retry, the trigger it repeats.
@@ -116,6 +122,8 @@ public struct ScanSchedule: Sendable {
             return start(.readAgain)
         case .accessibilityGranted:
             return isPaused ? nil : start(.accessibilityGranted)
+        case .zonesShown:
+            return isPaused ? nil : start(.zonesShown)
         }
     }
 
@@ -167,7 +175,9 @@ public struct ScanSchedule: Sendable {
             return Finish(next: startQueued(), beganPause: false)
         case .reply(let reading):
             failureStreak = 0
-            let changed = reading.signature != lastSignature
+            // A reading taken while a zone was collapsed misses that zone's items (finding 23), so it says nothing of
+            // the set: only readings with every zone shown move the clock (R3).
+            let changed = reading.zonesShown && reading.signature != lastSignature
             if changed {
                 lastSignature = reading.signature
                 itemSetChangedAt = reading.readAt

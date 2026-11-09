@@ -103,6 +103,16 @@
         }
       }
     },
+    "Allow Accessibility…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép Trợ năng…"
+          }
+        }
+      }
+    },
     "Allowed" : {
       "localizations" : {
         "vi" : {

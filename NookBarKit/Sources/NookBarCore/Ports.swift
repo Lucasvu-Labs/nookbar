@@ -101,3 +101,62 @@ public protocol LoginItemManaging {
     /// Login Items in System Settings, where the user approves a login item.
     func openSystemSettings()
 }
+
+/// How a drag moves (S0, G2): quick, 20 moves in 120 ms right after the button goes down, or held like a hand, the
+/// button down 300 ms and then 20 moves in 500 ms.
+public enum DragPace: String, Sendable {
+    case quick
+    case held
+}
+
+/// Why a drag stopped.
+public enum DragError: Error, Equatable, Sendable {
+    /// The pointer moved, or a button went down, before NookBar pressed its own: someone uses the mouse.
+    case mouseInUse
+    /// A Space change, an error or quit released the drag under way (HIDE-25).
+    case interrupted
+    /// macOS made no event.
+    case unavailable
+}
+
+/// How a Debug or measure build treats NookBar's drags (R7): it records them and posts nothing, unless it was started
+/// with `-NookBarDrags post`, which only the owner passes while watching (`make run DRAGS=post`). The shipped Release
+/// build reads no such argument and posts.
+public enum DragMode: Equatable, Sendable {
+    case record
+    case post
+
+    /// The mode for the value of `-NookBarDrags`.
+    public init(argument: String?) {
+        self = argument == "post" ? .post : .record
+    }
+}
+
+/// Posts NookBar's ⌘-drags of other apps' status items (HIDE-01, HIDE-25, HIDE-29): left mouse events only, each
+/// tagged with `SyntheticEvent.tag`, in the coordinates of events (from the main display's top left corner).
+public protocol ItemDragging: Sendable {
+    /// Whether macOS lets NookBar post events, as Accessibility allows it; a check that never prompts.
+    var canPost: Bool { get }
+    /// One ⌘-drag from `start` to `end`, the pointer put back where it was; throws `DragError`.
+    func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws
+    /// Releases a drag under way at its start point, with ⌘, and puts the pointer back, once; nothing when no drag is
+    /// held (HIDE-25, HIDE-34).
+    func releaseHeld()
+}
+
+/// What may keep NookBar from dragging now (HIDE-24).
+@MainActor
+public protocol DragConditionsReading: AnyObject {
+    func conditions() -> DragConditions
+    /// Called when the active Space changes, as during a drag.
+    var onSpaceChange: (() -> Void)? { get set }
+}
+
+/// The saved layout in `profiles.json` (HIDE-19, PROF-01).
+@MainActor
+public protocol LayoutStoring: AnyObject {
+    /// The profiles read at launch and saved since; nil while there are none.
+    var profiles: ProfileSet? { get }
+    /// Writes `profiles` at once when it differs from what the file holds.
+    func save(_ profiles: ProfileSet)
+}

@@ -81,6 +81,32 @@ struct SettingsModelTests {
         #expect(language.appleLanguages == ["vi"])
         #expect(resets == 1)
     }
+
+    @Test(
+        "Reset All Settings puts the zone for new items back to Hidden, keeps the unsettled layout, and the arrangement shows it"
+    )
+    func resetTheArrangement() {
+        var settings = NookBarSettings.defaults
+        settings.menuBar.newItemZone = .visible
+        settings.layoutUnsettled = true
+        let rig = LayoutRig(settings: settings)
+        let changes = ChangeCount()
+        withObservationTracking {
+            _ = rig.controller.newItemZone
+        } onChange: {
+            changes.count += 1
+        }
+        let model = SettingsModel(
+            store: rig.settings,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: rig.settings), loginItem: .fake(), menuBar: .fake(),
+            layout: rig.controller)
+        model.confirmReset()
+        #expect(rig.controller.newItemZone == .hidden)
+        #expect(rig.settings.settings.layoutUnsettled)
+        #expect(changes.count == 1)
+    }
+
 }
 
 @Suite("Settings › About")
@@ -161,4 +187,9 @@ struct SettingsWindowPlacementTests {
                 == ScreenRect(x: 930, y: 455, width: 700, height: 500))
         #expect(SettingsWindowPlacement.frame(saved: nil, screens: [main], main: main) == nil)
     }
+}
+
+/// How many times an observation fired; its closure may run on any thread.
+nonisolated final class ChangeCount: @unchecked Sendable {
+    var count = 0
 }

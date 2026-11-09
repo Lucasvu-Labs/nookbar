@@ -1,0 +1,226 @@
+import Foundation
+import NookBarCore
+import Testing
+
+/// Where a planned move starts and ends (R1, R2, INV2, D4). macOS drops a ⌘-dragged item beside the item under the
+/// pointer, on the side of that item's middle the pointer is on (S0 G2); `drop(_:in:)` plays that rule over the frames
+/// NookBar's own items have in AppKit and the others in Accessibility.
+@Suite("Item drags")
+struct ItemDragTests {
+    private static let nookBar = "com.lucasvu-labs.nookbar"
+
+    private enum Entry {
+        case item(String, x: Double, width: Double)
+        case own(ControlItem, x: Double, width: Double)
+    }
+
+    /// The bar left to right: another app's item in Always hidden, the always-hidden pair, an item in Hidden, the hidden
+    /// pair, the icon and two visible items. Accessibility gives NookBar's divider 1 pt and its extension 0 pt, as their
+    /// lengths are while every zone shows.
+    private static let standard: [Entry] = [
+        .item("x", x: 1800, width: 24),
+        .own(.alwaysHiddenDivider, x: 1830, width: 1), .own(.alwaysHiddenExtension, x: 1847, width: 0),
+        .item("h1", x: 1870, width: 24),
+        .own(.hiddenDivider, x: 1900, width: 1), .own(.hiddenExtension, x: 1917, width: 0),
+        .own(.icon, x: 1940, width: 24),
+        .item("a", x: 1970, width: 24), .item("b", x: 2000, width: 30),
+    ]
+
+    /// AppKit's frames of NookBar's own items in `standard`: each item's length plus 16 pt (finding 18).
+    private static let spans: [ControlItem: ClosedRange<Double>] = [
+        .alwaysHiddenDivider: 1830...1847, .alwaysHiddenExtension: 1847...1863, .hiddenDivider: 1900...1917,
+        .hiddenExtension: 1917...1933, .icon: 1940...1964,
+    ]
+
+    private func key(_ name: String) -> ItemKey {
+        ItemKey(text: "com.example." + name)!
+    }
+
+    private func reading(_ entries: [Entry]) -> MenuBarReading {
+        let items = entries.map { entry -> ScannedItem in
+            switch entry {
+            case .item(let name, let x, let width):
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: "com.example." + name,
+                        frame: ScreenRect(x: x, y: 3.5, width: width, height: 24)),
+                    appName: name)
+            case .own(let control, let x, let width):
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: Self.nookBar, identifier: control.identifier,
+                        frame: ScreenRect(x: x, y: 3.5, width: width, height: 24)),
+                    appName: "NookBar")
+            }
+        }
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(
+                    target: ScanTarget(processIdentifier: 1, bundleIdentifier: Self.nookBar, name: "NookBar"),
+                    outcome: .read)
+            ],
+            items: items)
+        return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+    }
+
+    /// The bar's identities after macOS drops the item under `points.start` beside the item under `points.end`.
+    private func drop(_ points: DragPoints, in reading: MenuBarReading, spans: [ControlItem: ClosedRange<Double>])
+        -> [ItemIdentity]
+    {
+        func span(_ index: Int) -> ClosedRange<Double> {
+            if let control = ControlItem(reading.identities[index]), let span = spans[control] {
+                return span
+            }
+            let frame = reading.items[index].reading.frame
+            return frame.minX...frame.maxX
+        }
+        var order = Array(reading.identities.indices)
+        guard let dragged = order.first(where: { span($0).contains(points.start.x) }) else { return [] }
+        order.removeAll { $0 == dragged }
+        guard let under = order.first(where: { span($0).contains(points.end.x) }) else { return [] }
+        let place =
+            order.firstIndex(of: under)!
+            + (points.end.x >= (span(under).lowerBound + span(under).upperBound) / 2 ? 1 : 0)
+        order.insert(dragged, at: place)
+        return order.map { reading.identities[$0] }
+    }
+
+    /// Whether each divider still touches its extension in `identities`.
+    private func pairsTouch(_ identities: [ItemIdentity]) -> Bool {
+        [Zone.alwaysHidden, .hidden].allSatisfy { zone in
+            guard let divider = identities.firstIndex(of: .own(ControlItem.divider(of: zone)!.identifier)),
+                let extensionIndex = identities.firstIndex(of: .own(ControlItem.extensionItem(of: zone)!.identifier))
+            else { return false }
+            return abs(divider - extensionIndex) == 1
+        }
+    }
+
+    @Test("coming from the left onto another app's item, the drop is three quarters across it")
+    func fromTheLeftOntoAnItem() throws {
+        let reading = reading(Self.standard)
+        let move = ItemMove(item: key("x"), after: .item(key("h1")))
+        let points = try #require(ItemDrag.points(for: move, in: reading, ownSpans: Self.spans))
+        #expect(points == DragPoints(start: ScreenPoint(x: 1812, y: 15.5), end: ScreenPoint(x: 1888, y: 15.5)))
+        let dropped = drop(points, in: reading, spans: Self.spans)
+        #expect(dropped.firstIndex(of: .stable(key("x"))) == dropped.firstIndex(of: .stable(key("h1"))).map { $0 + 1 })
+    }
+
+    @Test("onto the icon, the drop is three quarters across it, from either side")
+    func ontoTheIcon() throws {
+        let reading = reading(Self.standard)
+        let fromRight = try #require(
+            ItemDrag.points(for: ItemMove(item: key("b"), after: .control(.icon)), in: reading, ownSpans: Self.spans))
+        #expect(fromRight.end == ScreenPoint(x: 1958, y: 15.5))
+        let fromLeft = try #require(
+            ItemDrag.points(for: ItemMove(item: key("h1"), after: .control(.icon)), in: reading, ownSpans: Self.spans))
+        #expect(fromLeft.end == ScreenPoint(x: 1958, y: 15.5))
+        let dropped = drop(fromLeft, in: reading, spans: Self.spans)
+        #expect(
+            dropped.firstIndex(of: .stable(key("h1")))
+                == dropped.firstIndex(of: .own(ControlItem.icon.identifier)).map { $0 + 1 })
+    }
+
+    @Test("after a divider's pair, the drop is a quarter across the item right of the pair, from either side")
+    func afterAPair() throws {
+        let reading = reading(Self.standard)
+        for item in ["x", "a"] {
+            let move = ItemMove(item: key(item), after: .control(.alwaysHiddenDivider))
+            let points = try #require(ItemDrag.points(for: move, in: reading, ownSpans: Self.spans))
+            #expect(points.end == ScreenPoint(x: 1876, y: 15.5))
+            let dropped = drop(points, in: reading, spans: Self.spans)
+            let pairEnd = dropped.firstIndex(of: .own(ControlItem.alwaysHiddenExtension.identifier))
+            #expect(dropped.firstIndex(of: .stable(key(item))) == pairEnd.map { $0 + 1 })
+            #expect(pairsTouch(dropped))
+        }
+    }
+
+    @Test("into an empty Hidden, the drop is a quarter across the hidden pair's left item as AppKit frames it")
+    func intoAnEmptyHidden() throws {
+        var entries = Self.standard
+        entries.remove(at: 3)
+        let reading = reading(entries)
+        let move = ItemMove(item: key("x"), after: .control(.alwaysHiddenDivider))
+        let points = try #require(ItemDrag.points(for: move, in: reading, ownSpans: Self.spans))
+        #expect(points.end == ScreenPoint(x: 1904.25, y: 15.5))
+        let dropped = drop(points, in: reading, spans: Self.spans)
+        #expect(dropped.firstIndex(of: .stable(key("x"))) == 2)
+        #expect(pairsTouch(dropped))
+        #expect(ItemDrag.landed(move, in: self.reading(order: dropped, from: entries)))
+    }
+
+    @Test("with no anchor, the drop is a quarter across the leftmost item")
+    func farLeft() throws {
+        let reading = reading(Self.standard)
+        let points = try #require(
+            ItemDrag.points(for: ItemMove(item: key("a"), after: nil), in: reading, ownSpans: Self.spans))
+        #expect(points.end == ScreenPoint(x: 1806, y: 15.5))
+        #expect(drop(points, in: reading, spans: Self.spans).first == .stable(key("a")))
+    }
+
+    @Test("a pair with its extension left of its divider counts from its right item, the divider")
+    func pairEitherWayRound() throws {
+        let entries: [Entry] = [
+            .item("x", x: 1800, width: 24),
+            .own(.alwaysHiddenExtension, x: 1830, width: 0), .own(.alwaysHiddenDivider, x: 1846, width: 1),
+            .item("h1", x: 1870, width: 24),
+            .own(.hiddenDivider, x: 1900, width: 1), .own(.hiddenExtension, x: 1917, width: 0),
+            .own(.icon, x: 1940, width: 24),
+        ]
+        let spans: [ControlItem: ClosedRange<Double>] = [
+            .alwaysHiddenExtension: 1830...1846, .alwaysHiddenDivider: 1846...1863, .hiddenDivider: 1900...1917,
+            .hiddenExtension: 1917...1933, .icon: 1940...1964,
+        ]
+        let reading = reading(entries)
+        let move = ItemMove(item: key("x"), after: .control(.alwaysHiddenDivider))
+        let points = try #require(ItemDrag.points(for: move, in: reading, ownSpans: spans))
+        #expect(points.end == ScreenPoint(x: 1876, y: 15.5))
+        let dropped = drop(points, in: reading, spans: spans)
+        #expect(dropped.firstIndex(of: .stable(key("x"))) == 2)
+        #expect(pairsTouch(dropped))
+    }
+
+    @Test("no drop ever lands between a divider and its extension (INV2)")
+    func neverSplitsAPair() {
+        let reading = reading(Self.standard)
+        let anchors: [ItemMove.Anchor?] = [
+            nil, .item(key("x")), .item(key("h1")), .item(key("a")), .item(key("b")),
+            .control(.alwaysHiddenDivider), .control(.hiddenDivider), .control(.icon),
+        ]
+        for name in ["x", "h1", "a", "b"] {
+            for anchor in anchors where anchor != .item(key(name)) {
+                let move = ItemMove(item: key(name), after: anchor)
+                guard let points = ItemDrag.points(for: move, in: reading, ownSpans: Self.spans) else { continue }
+                let dropped = drop(points, in: reading, spans: Self.spans)
+                #expect(pairsTouch(dropped), "\(name) after \(String(describing: anchor))")
+                #expect(ItemDrag.landed(move, in: self.reading(order: dropped, from: Self.standard)))
+            }
+        }
+    }
+
+    @Test("an item already right after its anchor, or missing from the reading, gives no drag", .tags(.negative))
+    func noDrag() {
+        let reading = reading(Self.standard)
+        #expect(ItemDrag.landed(ItemMove(item: key("h1"), after: .control(.alwaysHiddenDivider)), in: reading))
+        #expect(
+            ItemDrag.points(for: ItemMove(item: key("h1"), after: .control(.alwaysHiddenDivider)), in: reading) == nil)
+        #expect(ItemDrag.points(for: ItemMove(item: key("gone"), after: .control(.icon)), in: reading) == nil)
+        #expect(ItemDrag.points(for: ItemMove(item: key("a"), after: .item(key("gone"))), in: reading) == nil)
+        #expect(!ItemDrag.landed(ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider)), in: reading))
+    }
+
+    /// A reading of `entries`' items in the order `order` names them, laid out again left to right.
+    private func reading(order: [ItemIdentity], from entries: [Entry]) -> MenuBarReading {
+        let original = reading(entries)
+        var x = 1800.0
+        let laidOut = order.compactMap { identity -> Entry? in
+            guard let index = original.identities.firstIndex(of: identity) else { return nil }
+            defer { x += 30 }
+            switch entries[index] {
+            case .item(let name, _, let width): return .item(name, x: x, width: width)
+            case .own(let control, _, let width): return .own(control, x: x, width: width)
+            }
+        }
+        return reading(laidOut)
+    }
+}

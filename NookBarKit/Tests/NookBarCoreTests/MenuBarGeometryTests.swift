@@ -63,4 +63,23 @@ struct MenuBarGeometryTests {
         #expect(DividerLength.limited(.nan) == DividerLength.shown)
         #expect(DividerLength.limited(-5) == DividerLength.shown)
     }
+
+    @Test("a point in the coordinates of events is on a menu bar when it is in the top of its display (R7)")
+    func quartzPoints() {
+        let displays = [
+            external,
+            DisplayMetrics(
+                frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+                visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32),
+        ]
+        #expect(MenuBarGeometry.menuBarContains(quartz: ScreenPoint(x: 1900, y: 15), displays: displays))
+        #expect(MenuBarGeometry.menuBarContains(quartz: ScreenPoint(x: 3000, y: 380), displays: displays))
+    }
+
+    @Test("a point below a menu bar, or off every display, is not on one", .tags(.negative))
+    func quartzPointsOff() {
+        #expect(!MenuBarGeometry.menuBarContains(quartz: ScreenPoint(x: 1900, y: 200), displays: [external]))
+        #expect(!MenuBarGeometry.menuBarContains(quartz: ScreenPoint(x: 5000, y: 10), displays: [external]))
+        #expect(!MenuBarGeometry.menuBarContains(quartz: ScreenPoint(x: 1900, y: 15), displays: []))
+    }
 }

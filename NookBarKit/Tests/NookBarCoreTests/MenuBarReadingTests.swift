@@ -202,6 +202,43 @@ struct MenuBarReadingTests {
                 == .hold([.unsettled]))
     }
 
+    @Test("while NookBar arranges, the decision holds with arranging (R4.d)", .tags(.negative))
+    func arranging() {
+        #expect(
+            reading(Self.thisMac).decision(
+                itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true, isArranging: true)
+                == .hold([.arranging]))
+    }
+
+    @Test("a full reading: every zone shown, complete, named, NookBar's items in order, the menu bar on screen")
+    func fullReading() {
+        #expect(reading(Self.thisMac).isFull(mainMenuBarOnScreen: true))
+    }
+
+    @Test(
+        "a collapsed zone, an incomplete reading, an unnamed item, a missing or misplaced divider or a hidden bar is not full",
+        .tags(.negative))
+    func notFull() {
+        #expect(!reading(Self.thisMac).isFull(mainMenuBarOnScreen: false))
+        #expect(!reading(Self.thisMac, zonesShown: false).isFull(mainMenuBarOnScreen: true))
+        var timedOut = Self.thisMac
+        timedOut.apps[1].outcome = .timedOut
+        #expect(!reading(timedOut).isFull(mainMenuBarOnScreen: true))
+        var unnamed = Self.thisMac
+        unnamed.items.append(Self.item("com.codetay.XKey", x: 2090))
+        #expect(!reading(unnamed).isFull(mainMenuBarOnScreen: true))
+        var missing = Self.thisMac
+        missing.items.removeLast()
+        #expect(!reading(missing).isFull(mainMenuBarOnScreen: true))
+        var misplaced = Self.thisMac
+        misplaced.items[11] = Self.item(
+            "com.lucasvu-labs.nookbar", x: 1995, identifier: "com.lucasvu-labs.nookbar.always-hidden-divider")
+        #expect(!reading(misplaced).isFull(mainMenuBarOnScreen: true))
+        var iconMissing = Self.thisMac
+        iconMissing.items.remove(at: 10)
+        #expect(!reading(iconMissing).isFull(mainMenuBarOnScreen: true))
+    }
+
     @Test("with the main display's menu bar off screen, the decision holds", .tags(.negative))
     func menuBarHidden() {
         #expect(

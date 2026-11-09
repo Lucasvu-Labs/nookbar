@@ -10,6 +10,8 @@ public enum NookBarLog {
     public static let scanner = Logger(subsystem: subsystem, category: "scanner")
     /// The zones: NookBar's items placed, zones shown and collapsed, lengths lowered, problems (slice 4).
     public static let zones = Logger(subsystem: subsystem, category: "zones")
+    /// The saved layout and NookBar's arranging: saves, runs and their results, drags posted (slice 5).
+    public static let layout = Logger(subsystem: subsystem, category: "layout")
     /// Intervals `make measure` reads back with `log show --signpost`, such as the launch.
     public static let signposter = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
 

@@ -28,6 +28,26 @@ struct MenuTests {
         #expect(quit == 1)
     }
 
+    @Test("while Accessibility is missing the menu starts with Allow Accessibility…, which opens Permissions (R8.a)")
+    func allowAccessibilityItem() throws {
+        var allowed = 0
+        let menu = StatusItemController.makeMenu(allowAccessibility: { allowed += 1 }, openSettings: {}, quit: {})
+        let items = menu.items.filter { !$0.isSeparatorItem }
+        #expect(items.map(\.title) == ["Allow Accessibility…", "Settings…", "Quit NookBar"])
+        #expect(menu.items[1].isSeparatorItem)
+        let first = try #require(menu.items.first)
+        let action = try #require(first.action)
+        let target = try #require(first.target as? NSObject)
+        _ = target.perform(action, with: first)
+        #expect(allowed == 1)
+    }
+
+    @Test("with Accessibility granted there is no Allow Accessibility… (R8.b)", .tags(.negative))
+    func noAllowAccessibilityItem() {
+        let menu = StatusItemController.makeMenu(allowAccessibility: nil, openSettings: {}, quit: {})
+        #expect(!menu.items.contains { $0.title == "Allow Accessibility…" })
+    }
+
     /// `NSMenuItem()` is titled "NSMenuItem", which is what the menu text of `make snapshots` showed.
     @Test("each main menu item is titled after its menu")
     func mainMenuTitles() {

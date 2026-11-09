@@ -63,6 +63,14 @@ public enum MenuBarGeometry {
         return y >= display.frame.maxY - max(barHeight(of: display), leastBarHeight)
     }
 
+    /// Whether `point`, in the coordinates of events and Accessibility (from the main display's top left corner, y growing
+    /// downwards), is on a display's menu bar, as `menuBarContains(x:y:displays:)` says; the first of `displays` is the
+    /// main display (R7).
+    public static func menuBarContains(quartz point: ScreenPoint, displays: [DisplayMetrics]) -> Bool {
+        guard let main = displays.first else { return false }
+        return menuBarContains(x: point.x, y: main.frame.maxY - point.y, displays: displays)
+    }
+
     /// `panel` moved and narrowed as little as needed to stay `panelMargin` inside `display`.
     public static func place(_ panel: ScreenRect, in display: ScreenRect) -> ScreenRect {
         func clamp(_ value: Double, from low: Double, to high: Double) -> Double {
