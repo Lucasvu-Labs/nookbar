@@ -8,8 +8,8 @@
     /// About naming a set-aside data file, Permissions with one permission granted and one turned off, Open at login
     /// on, waiting for approval and failing, the welcome window's four steps, and Menu Bar read, not allowed, stale,
     /// partial, reading and not answering, and Permissions naming NookBarScanner, Menu Bar's Hiding section after an
-    /// unclean session, with its items out of order and with its other notices, Settings › Secondary Bar and Widgets,
-    /// the secondary bar's and Quick Search's states, and the six icon styles, each as a PNG with its text. It
+    /// unclean session, with its items out of order and with its other notices, Settings › Secondary Bar, Widgets and
+    /// Shortcuts, the secondary bar's and Quick Search's states, and the six icon styles, each as a PNG with its text. It
     /// writes its menus' items as text and quits. It adds no status item, skips the single-copy check, opens no data
     /// folder, asks macOS for nothing and writes none of NookBar's defaults: its stores are in memory, and the
     /// adapters behind About, Permissions and Open at login do nothing.
@@ -164,10 +164,21 @@
                         content, appIcon: SecondaryBarSample.icon(_:), maximumWidth: width, appearance: .aqua),
                     as: name)
             }
-            // Slice 7: Quick Search's states (R2, R4).
+            // Slice 7: Quick Search's states, and Settings › Shortcuts plain, recording and with its problems (R2, R4,
+            // R5, R6, R8, R11).
             for (name, content) in QuickSearchSample.pictures {
                 write(
                     await Snapshots.quickSearch(content, appIcon: SecondaryBarSample.icon(_:), appearance: .aqua),
+                    as: name)
+            }
+            for (name, scenario) in [
+                ("settings-shortcuts", ShortcutsScenario.plain), ("settings-shortcuts-recording", .recording),
+                ("settings-shortcuts-problems", .problems),
+            ] {
+                let shortcuts = await shortcutsSettings(language: language, scenario: scenario)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: shortcuts, section: .shortcuts, appearance: .aqua, height: 1100),
                     as: name)
             }
             write(
@@ -288,7 +299,8 @@
         }
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
-            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones)
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
+            pointerReveal: pointerReveal(store: store))
     }
 
     /// What Menu Bar's arrangement shows in a picture (R9).
@@ -363,7 +375,7 @@
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
-            appIcon: { SecondaryBarSample.icon($0) })
+            pointerReveal: pointerReveal(store: store), appIcon: { SecondaryBarSample.icon($0) })
     }
 
     /// What Settings › Secondary Bar shows in a picture.
@@ -377,8 +389,11 @@
     /// Settings with the secondary bar and the user's items in memory over the arrangeable sample bar: nothing is
     /// posted, captured, saved or made in the menu bar.
     @MainActor
-    private func secondaryBarSettings(language: LanguageModel, scenario: SecondaryBarScenario) async -> SettingsModel {
-        var settings = NookBarSettings.defaults
+    private func secondaryBarSettings(
+        language: LanguageModel, scenario: SecondaryBarScenario, base: NookBarSettings = .defaults,
+        hotkeys: MemoryHotkeys = MemoryHotkeys(), prepare: (ShortcutsController) -> Void = { _ in }
+    ) async -> SettingsModel {
+        var settings = base
         settings.secondaryBar.itemPictures = true
         let store = MemorySettingsStore(settings)
         let zones = await zones(store: store, scenario: .plain)
@@ -412,10 +427,69 @@
                 MenuBarSample.key("com.example.notes"), toGroup: group.id, reading: bar.lastFullReading,
                 running: bar.running)
         }
+        // Shortcuts registered in memory only: the snapshots never take a key from the Mac they run on.
+        let shortcuts = ShortcutsController(settings: store, registrar: hotkeys)
+        shortcuts.start()
+        prepare(shortcuts)
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
-            secondaryBar: bar, ownItems: ownItems)
+            secondaryBar: bar, ownItems: ownItems, shortcuts: shortcuts, pointerReveal: pointerReveal(store: store))
+    }
+
+    /// What Settings › Shortcuts shows in a picture (R5, R6, R8, R11 of slice 7).
+    private enum ShortcutsScenario {
+        /// Quick Search's ⌘⇧Space, ⌃⌥H for Hidden and ⌃⌥W for the Weather item, all registered.
+        case plain
+        /// Always hidden recording, after ⌥⇧K was refused for want of ⌘ or ⌃.
+        case recording
+        /// Hidden's keys again for the secondary bar, Always hidden's keys refused by macOS, Quick Search on the keys of
+        /// the Dock's macOS shortcut, ⌘K for the icon, which ⌘ alone makes reserved, an item whose app does not run, and
+        /// the icon kept shown for want of a working shortcut.
+        case problems
+    }
+
+    /// Settings › Shortcuts over the secondary bar's sample reading, its shortcuts registered in memory.
+    @MainActor
+    private func shortcutsSettings(language: LanguageModel, scenario: ShortcutsScenario) async -> SettingsModel {
+        let controlOption: KeyModifiers = [.control, .option]
+        var settings = NookBarSettings.defaults
+        settings.shortcuts.set(KeyCombo(keyCode: 4, modifiers: controlOption), for: .toggleHidden)
+        settings.shortcuts.set(
+            KeyCombo(keyCode: 13, modifiers: controlOption), for: .item(MenuBarSample.key("com.example.weather")))
+        let hotkeys = MemoryHotkeys()
+        if scenario == .problems {
+            settings.shortcuts.set(KeyCombo(keyCode: 4, modifiers: controlOption), for: .secondaryBar)
+            let alwaysHidden = KeyCombo(keyCode: 0, modifiers: controlOption)
+            settings.shortcuts.set(alwaysHidden, for: .toggleAlwaysHidden)
+            hotkeys.refuse[alwaysHidden] = -9878
+            let dock = KeyCombo(keyCode: 2, modifiers: [.command, .option])
+            settings.shortcuts.set(dock, for: .quickSearch)
+            hotkeys.system = [dock]
+            settings.shortcuts.set(KeyCombo(keyCode: 40, modifiers: [.command]), for: .hideIcon)
+            settings.shortcuts.set(
+                KeyCombo(keyCode: 18, modifiers: controlOption), for: .item(MenuBarSample.key("com.example.gone/Gone")))
+        }
+        return await secondaryBarSettings(language: language, scenario: .plain, base: settings, hotkeys: hotkeys) {
+            shortcuts in
+            switch scenario {
+            case .plain:
+                break
+            case .recording:
+                shortcuts.beginRecording(.toggleAlwaysHidden)
+                shortcuts.record(KeyCombo(keyCode: 40, modifiers: [.option, .shift]))
+            case .problems:
+                shortcuts.setIconHidden(true)
+            }
+        }
+    }
+
+    /// Hover, click and scroll as `settings.json` keeps them, with no monitor installed.
+    @MainActor
+    private func pointerReveal(store: any SettingsStoring) -> PointerRevealController {
+        PointerRevealController(
+            settings: store, frames: { [:] }, visibility: { .collapsed }, display: { nil },
+            monitor: MemoryPointerMonitor())
     }
 
     /// Quick Search's states in the pictures (R2.d, R4.a, R4.d).
@@ -513,6 +587,27 @@
                 }
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)
         }
+    }
+
+    /// Shortcuts registered in memory: no key is taken from the Mac the snapshots run on.
+    private final class MemoryHotkeys: HotkeyRegistering {
+        var refuse: [KeyCombo: Int32] = [:]
+        var system: [KeyCombo] = []
+        var onPress: ((UInt32, Double) -> Void)?
+        var now: Double { 0 }
+
+        func register(_ combo: KeyCombo, id: UInt32) -> Int32 { refuse[combo] ?? 0 }
+        func unregister(_ id: UInt32) {}
+        func unregisterAll() {}
+        func systemShortcuts() -> [KeyCombo] { system }
+    }
+
+    /// No mouse monitor: the pictures only show the settings.
+    private final class MemoryPointerMonitor: PointerMonitoring {
+        var isRunning: Bool { false }
+
+        func start(_ handler: @escaping (PointerEvent) -> Void) {}
+        func stop() {}
     }
 
     /// The user's items in memory: nothing is written.

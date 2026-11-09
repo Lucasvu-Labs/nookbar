@@ -11,6 +11,7 @@ struct MenuBarPane: View {
     var layout: LayoutController?
     var wells: ZoneWellsModel?
     var secondaryBar: SecondaryBarController?
+    var pointerReveal: PointerRevealController?
     var appIcon: (String) -> NSImage? = { _ in nil }
     var openSection: (SettingsSection) -> Void = { _ in }
     @State private var details = false
@@ -58,7 +59,8 @@ struct MenuBarPane: View {
             }
             if let zones {
                 CustomizeSection(
-                    zones: zones, secondaryBar: secondaryBar, permissions: permissions, openSection: openSection)
+                    zones: zones, secondaryBar: secondaryBar, pointerReveal: pointerReveal, permissions: permissions,
+                    openSection: openSection)
             }
             Section {
                 DisclosureGroup(String(localized: "Details", bundle: .module), isExpanded: $details) {
@@ -175,6 +177,7 @@ struct ProfileSection: View {
 struct CustomizeSection: View {
     @Bindable var zones: ZonesController
     var secondaryBar: SecondaryBarController?
+    var pointerReveal: PointerRevealController?
     @Bindable var permissions: PermissionsModel
     var openSection: (SettingsSection) -> Void
 
@@ -197,6 +200,9 @@ struct CustomizeSection: View {
                             bundle: .module))
                 }
             }
+            if let pointerReveal {
+                RevealRows(reveal: pointerReveal)
+            }
             if let secondaryBar {
                 PicturesRow(bar: secondaryBar, permissions: permissions, zones: zones)
             }
@@ -211,6 +217,34 @@ struct CustomizeSection: View {
                 Button(String(localized: "Open Secondary Bar…", bundle: .module)) { openSection(.secondaryBar) }
             }
         }
+    }
+}
+
+/// Hover, a click and scrolling over the stretch NookBar's collapsed items hold (HIDE-03, R10 of slice 7).
+struct RevealRows: View {
+    @Bindable var reveal: PointerRevealController
+
+    var body: some View {
+        Toggle(String(localized: "Show hidden items on hover", bundle: .module), isOn: $reveal.revealOnHover)
+            .toggleStyle(.switch)
+        if reveal.revealOnHover {
+            Picker(String(localized: "Hover delay", bundle: .module), selection: $reveal.hoverDelay) {
+                ForEach([100, 200, 300, 500, 1000, 2000], id: \.self) { milliseconds in
+                    Text(String(localized: "\(milliseconds) ms", bundle: .module)).tag(milliseconds)
+                }
+            }
+        }
+        Toggle(String(localized: "Show hidden items on click", bundle: .module), isOn: $reveal.revealOnClick)
+            .toggleStyle(.switch)
+        Toggle(String(localized: "Scroll to show and hide", bundle: .module), isOn: $reveal.revealOnScroll)
+            .toggleStyle(.switch)
+        Text(
+            "These work over the empty part of the menu bar where NookBar keeps hidden items.",
+            bundle: .module
+        )
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

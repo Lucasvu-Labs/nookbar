@@ -28,6 +28,10 @@ public final class SettingsModel {
     public let ownItems: OwnItemsController?
     /// Settings › Menu Bar's zones, which items drag between (SPEC-FURL-2026-11-09-009).
     public let wells: ZoneWellsModel?
+    /// Settings › Shortcuts and the hidden icon (slice 7).
+    public let shortcuts: ShortcutsController?
+    /// Hover, a click and scrolling in the menu bar's empty stretch (slice 7, HIDE-03).
+    public let pointerReveal: PointerRevealController?
     /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
     @ObservationIgnored public let appIcon: (String) -> NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
@@ -41,17 +45,22 @@ public final class SettingsModel {
         store: any SettingsStoring, language: LanguageModel, about: AboutModel, permissions: PermissionsModel,
         loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController? = nil,
         layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
-        ownItems: OwnItemsController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
+        ownItems: OwnItemsController? = nil, shortcuts: ShortcutsController? = nil,
+        pointerReveal: PointerRevealController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
     ) {
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.ownItems = ownItems
         self.appIcon = appIcon
+        self.shortcuts = shortcuts
+        self.pointerReveal = pointerReveal
         wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
+        // SETT-01's order: General, Menu Bar, Secondary Bar, Shortcuts, Widgets, Permissions, About.
+        let bar = secondaryBar != nil && ownItems != nil
         sections =
-            [.general, .menuBar] + (secondaryBar != nil && ownItems != nil ? [.secondaryBar, .widgets] : [])
-            + [.permissions, .about]
+            [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (shortcuts != nil ? [.shortcuts] : [])
+            + (bar ? [.widgets] : []) + [.permissions, .about]
         self.store = store
         self.language = language
         self.about = about
@@ -89,6 +98,10 @@ public final class SettingsModel {
     public func windowVisibilityChanged(_ visible: Bool) {
         windowVisible = visible
         updateWatch()
+        // A recording keeps every global shortcut unregistered: it ends with the window (R5 of slice 7).
+        if !visible {
+            shortcuts?.cancelRecording()
+        }
     }
 
     private func updateWatch() {
@@ -122,6 +135,8 @@ public final class SettingsModel {
         zones?.reloadSettings()
         layout?.reloadSettings()
         secondaryBar?.reloadSettings()
+        shortcuts?.reloadSettings()
+        pointerReveal?.reloadSettings()
         selection = .general
         updateWatch()
         onReset?()

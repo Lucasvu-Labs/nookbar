@@ -7,8 +7,9 @@
 # Menu Bar's arrangement by zone, arranging, failed, unsettled with Restore and Keep This Layout and without leave to
 # move items, Settings › Secondary Bar in light and dark and without Screen Recording or Accessibility, Settings ›
 # Widgets, the secondary bar with members, in rows, empty and with its Accessibility notice, Quick Search with rows, with
-# none matching and without Accessibility, the six icon styles in light and dark, and Permissions naming NookBarScanner;
-# the status menu with and without Allow Accessibility…. Read
+# none matching and without Accessibility, Settings › Shortcuts plain, recording and with its problems, the six icon
+# styles in light and dark, and Permissions naming NookBarScanner; the status menu with and without Allow
+# Accessibility…. Read
 # the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
@@ -38,8 +39,8 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
   settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
   settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \
-  secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access icon-styles \
-  icon-styles-dark; do
+  secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access settings-shortcuts \
+  settings-shortcuts-recording settings-shortcuts-problems icon-styles icon-styles-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

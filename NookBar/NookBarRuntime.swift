@@ -125,6 +125,7 @@ final class NookBarRuntime {
     private let secondaryBar: SecondaryBarController
     private let shortcuts: ShortcutsController
     private let quickSearch: QuickSearchController
+    private let pointerReveal: PointerRevealController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -321,7 +322,7 @@ final class NookBarRuntime {
         zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
 
         // Slice 7: global shortcuts through Carbon's hotkeys, with no key monitor (PERM-06); Quick Search over the
-        // secondary bar's delegated clicks.
+        // secondary bar's delegated clicks; Hidden shown from the pointer over NookBar's collapsed items (HIDE-03).
         let shortcuts = ShortcutsController(settings: settingsFile, registrar: CarbonHotkeys())
         self.shortcuts = shortcuts
         let quickSearch = QuickSearchController(
@@ -389,6 +390,16 @@ final class NookBarRuntime {
         }
         // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-08-002).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
+        let pointerReveal = PointerRevealController(
+            settings: settingsFile, frames: { zones.ownFrames }, visibility: { zones.visibility },
+            display: { Self.displayMetrics().first },
+            monitor: MenuBarPointerMonitor(isTagged: { SyntheticEvents.isTagged($0) }))
+        self.pointerReveal = pointerReveal
+        pointerReveal.isBlocked = { secondaryBar.isOpen || quickSearch.isOpen }
+        pointerReveal.onShow = {
+            Task { @MainActor in await secondaryBar.iconClicked(.toggleHidden, anchor: shortcutAnchor()) }
+        }
+        pointerReveal.onHide = { zones.click(.toggleHidden) }
 
         dragGuard.onSpaceChange = {
             layout.spaceChanged()
@@ -451,7 +462,7 @@ final class NookBarRuntime {
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
                 menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
-                appIcon: { Self.appIcon($0) }))
+                shortcuts: shortcuts, pointerReveal: pointerReveal, appIcon: { Self.appIcon($0) }))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
@@ -514,8 +525,9 @@ final class NookBarRuntime {
             await zones.start()
             // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
             ownItems.start()
-            // SEARCH-10: the shortcuts register at launch.
+            // SEARCH-10: the shortcuts register at launch; the pointer's monitors start only for a gesture that is on.
             shortcuts.start()
+            pointerReveal.start()
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
             await logScannerVersion()
             menuBar.note(.launch)
@@ -540,9 +552,11 @@ final class NookBarRuntime {
         // way ends its lease and the secondary bar closes.
         layout.stop()
         secondaryBar.stop()
-        // Slice 7: every shortcut is unregistered with its latency summary logged (R7), and Quick Search closes.
+        // Slice 7: every shortcut is unregistered with its latency summary logged (R7), Quick Search closes and the
+        // pointer's monitors go.
         shortcuts.stop()
         quickSearch.close(.quit)
+        pointerReveal.stop()
         zones.saveState()
         settingsFile.flush()
         session.end()
