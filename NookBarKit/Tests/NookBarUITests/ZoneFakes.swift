@@ -57,6 +57,16 @@ final class FakeMenuBar {
         layout()
     }
 
+    /// Puts `control`'s window at `x`, drawn, as AppKit reported NookBar's windows while macOS still slid them to their
+    /// places, tens of milliseconds after their lengths changed and one after another (slice 6's T10, finding 31); the
+    /// next `layout()` puts every window where it belongs.
+    func slide(_ control: ControlItem, toX x: Double) {
+        guard let item = item(control) else { return }
+        item.frame = ScreenRect(x: x, y: 1408, width: item.frame.width, height: 33)
+        item.drawn = true
+        item.onChange?()
+    }
+
     func item(_ control: ControlItem) -> FakeStatusItem? {
         items.first { $0.control == control }
     }
@@ -189,6 +199,8 @@ extension NookBarSettings {
 }
 
 extension ZonesController {
+    /// A controller on `bar`; with `ticker`, changes follow the spring one frame per tick, else Reduce Motion sets them at
+    /// once.
     static func fake(
         bar: FakeMenuBar = FakeMenuBar(),
         store: FakeSettingsStore = FakeSettingsStore(.zones()),
@@ -196,13 +208,14 @@ extension ZonesController {
         pointer: FakePointer = FakePointer(),
         otherDisplayWidths: [Double] = [],
         uncleanStart: Bool = false,
-        time: FakeTime = FakeTime()
+        time: FakeTime = FakeTime(),
+        ticker: FakeTicker? = nil
     ) -> (ZonesController, FakeStatusItem) {
         let icon = bar.makeIcon()
         let controller = ZonesController(
             icon: icon, makeItem: { bar.make($0) }, store: store, windows: windows,
             pointerInMenuBar: { pointer.inMenuBar }, otherDisplayWidths: { otherDisplayWidths },
-            reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: uncleanStart,
+            reduceMotion: { ticker == nil }, ticker: ticker ?? FakeTicker(), uncleanStart: uncleanStart,
             sleep: { duration in
                 try await time.sleep(duration)
                 await bar.placePending()

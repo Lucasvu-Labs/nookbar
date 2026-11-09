@@ -228,7 +228,8 @@ struct ZonesControllerTests {
         controller.click(.toggleHidden)
         #expect(await wait { controller.visibility == hiddenShown })
         #expect(bar.item(.hiddenDivider)?.length == 9)
-        #expect(bar.item(.hiddenDivider)?.line == .solid)
+        // The line comes once the check after the change finds the items in order (finding 31).
+        #expect(await wait { bar.item(.hiddenDivider)?.line == .solid })
         #expect(bar.item(.hiddenExtension)?.isVisible == true)
         #expect(bar.item(.hiddenExtension)?.length == 0)
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
