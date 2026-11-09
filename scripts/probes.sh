@@ -26,7 +26,7 @@ SELECTION="${PROBE:-}"
 mkdir -p "$OUT"
 
 # Opens the Debug build through Launch Services and waits for it to quit; its output goes to files in build/probes.
-launch() { open -n -W -g --stdout "$OUT/app.out" --stderr "$OUT/app.err" "$BUNDLE" --args -NookBarProbes "$OUT" "$@"; }
+launch() { open -n -W -g --stdout "$OUT/app.out" --stderr "$OUT/app.err" "$BUNDLE" --args -NookBarProbeFolder "$OUT" "$@"; }
 
 # Prints the value at a key path of a JSON file: field <file> <key>...
 field() {
