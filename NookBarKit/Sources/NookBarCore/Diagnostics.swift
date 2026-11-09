@@ -115,6 +115,8 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var shortcuts: ShortcutDiagnostics?
     /// Nil before the profiles are set up, as in tests of other lines (slice 8, R9.b).
     public var profiles: ProfileDiagnostics?
+    /// Nil before the rules are set up, as in tests of other lines (slice 9, R8.f).
+    public var rules: RuleDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
@@ -122,9 +124,10 @@ public struct DiagnosticsFacts: Equatable, Sendable {
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
         layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil,
-        shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil
+        shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil, rules: RuleDiagnostics? = nil
     ) {
         self.zones = zones
+        self.rules = rules
         self.profiles = profiles
         self.layout = layout
         self.secondaryBar = secondaryBar
@@ -218,11 +221,14 @@ public enum DiagnosticsReport {
             facts.profiles?.line ?? "Profiles: not set up yet",
             facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
             facts.shortcuts?.line ?? "Shortcuts: not set up yet",
+            facts.rules?.line ?? "Rules: not set up yet",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",
             "Accessibility: \(describe(facts.permissions[.accessibility]))",
             "Screen Recording: \(describe(facts.permissions[.screenRecording]))",
+            "Location: \(describe(facts.permissions[.location]))",
+            "Bluetooth: \(describe(facts.permissions[.bluetooth]))",
             "Open at login: \(loginItem)",
             welcome.done
                 ? "Welcome: done" : "Welcome: at step \(welcome.step.number) of \(WelcomeStep.allCases.count)",
@@ -238,6 +244,8 @@ public enum DiagnosticsReport {
         case .notDetermined: "not determined"
         case .denied: "denied"
         case .revoked: "revoked"
+        case .restricted: "restricted"
+        case .notNeeded: "not needed"
         case nil: "not read"
         }
     }

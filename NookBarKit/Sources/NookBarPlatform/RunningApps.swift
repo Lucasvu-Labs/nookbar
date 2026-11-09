@@ -38,6 +38,10 @@ public struct RunningAppFacts: Sendable {
 public final class RunningApps: RunningAppsListing {
     private var known: Set<Int32>
     private var observation: NSKeyValueObservation?
+    /// The rules' app events (slice 9): what ran at the last look, and who hears of changes, while started.
+    var bundles: [Int32: String] = [:]
+    var appEventHandler: (@MainActor (AppEvent) -> Void)?
+    var activationObserver: (any NSObjectProtocol)?
 
     /// Called on the main thread when the set of apps it would scan changes, with whether an app opened (`true`) or
     /// apps only quit (`false`).
@@ -54,6 +58,7 @@ public final class RunningApps: RunningAppsListing {
     }
 
     private func update() {
+        reportAppEvents()
         let now = Set(Self.targets(of: Self.facts()).map(\.processIdentifier))
         let launched = !now.subtracting(known).isEmpty
         let quit = !known.subtracting(now).isEmpty
@@ -92,6 +97,61 @@ public final class RunningApps: RunningAppsListing {
                 processIdentifier: app.processIdentifier, bundleIdentifier: app.bundleIdentifier,
                 bundleExtension: app.bundleURL?.pathExtension, policy: policy,
                 name: app.localizedName ?? app.bundleIdentifier ?? "", isTerminated: app.isTerminated)
+        }
+    }
+}
+
+/// The app events rules watch (RULE-02, D6 of slice 9): launches and quits by bundle from the same key-value
+/// observing, and the app in front from the workspace's activation notification, observed only while started.
+extension RunningApps: AppEventsWatching {
+    public func startAppEvents(_ handler: @escaping @MainActor (AppEvent) -> Void) -> String? {
+        stopAppEvents()
+        appEventHandler = handler
+        bundles = Self.bundles()
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundle = app?.bundleIdentifier
+            MainActor.assumeIsolated { handler(.activated(bundle)) }
+        }
+        return NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    }
+
+    public func stopAppEvents() {
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+        }
+        activationObserver = nil
+        appEventHandler = nil
+    }
+
+    /// The launches and quits between two lists of running apps, by process ID: quits first, each list in process order.
+    nonisolated public static func appEvents(before: [Int32: String], after: [Int32: String]) -> [AppEvent] {
+        let quit = before.keys.filter { after[$0] == nil }.sorted().compactMap { before[$0].map(AppEvent.quit) }
+        let launched = after.keys.filter { before[$0] == nil }.sorted().compactMap { after[$0].map(AppEvent.launched) }
+        return quit + launched
+    }
+
+    /// Every running app with a bundle identifier, by process ID.
+    static func bundles() -> [Int32: String] {
+        var bundles: [Int32: String] = [:]
+        for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
+            if let bundle = app.bundleIdentifier {
+                bundles[app.processIdentifier] = bundle
+            }
+        }
+        return bundles
+    }
+
+    /// Reports the launches and quits since the last look, while app events are started.
+    func reportAppEvents() {
+        guard let appEventHandler else { return }
+        let now = Self.bundles()
+        let events = Self.appEvents(before: bundles, after: now)
+        bundles = now
+        for event in events {
+            appEventHandler(event)
         }
     }
 }

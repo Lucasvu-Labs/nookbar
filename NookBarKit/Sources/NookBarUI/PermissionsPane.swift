@@ -36,13 +36,8 @@ struct PermissionRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(permission.title).font(.headline)
                 Spacer()
-                Label(
-                    state == .granted
-                        ? String(localized: "Allowed", bundle: .module)
-                        : String(localized: "Not allowed", bundle: .module),
-                    systemImage: state == .granted ? "checkmark.circle.fill" : "circle"
-                )
-                .foregroundStyle(state == .granted ? Color.green : Color.secondary)
+                Label(state.label, systemImage: state == .granted ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(state == .granted ? Color.green : Color.secondary)
             }
             Text(permission.purpose)
                 .foregroundStyle(.secondary)
@@ -77,6 +72,8 @@ extension Permission {
         switch self {
         case .accessibility: String(localized: "Accessibility", bundle: .module)
         case .screenRecording: String(localized: "Screen Recording", bundle: .module)
+        case .location: String(localized: "Location", bundle: .module)
+        case .bluetooth: String(localized: "Bluetooth", bundle: .module)
         }
     }
 
@@ -92,6 +89,15 @@ extension Permission {
             String(
                 localized:
                     "Optional. Lets NookBar show pictures of menu bar items. macOS applies it the next time NookBar starts.",
+                bundle: .module)
+        case .location:
+            String(
+                localized:
+                    "Only for Wi-Fi rules: macOS gives the name of the Wi-Fi network only to apps it lets use Location. NookBar reads no position.",
+                bundle: .module)
+        case .bluetooth:
+            String(
+                localized: "Only for Bluetooth rules: lets NookBar see which Bluetooth devices connect.",
                 bundle: .module)
         }
     }
@@ -109,6 +115,16 @@ extension Permission {
             String(
                 localized:
                     "Screen Recording is no longer allowed for this copy of NookBar. NookBar can't show pictures of menu bar items until it is allowed again; if System Settings shows NookBar on, turn it off and on again.",
+                bundle: .module)
+        case .location:
+            String(
+                localized:
+                    "Location is no longer allowed for NookBar, so its Wi-Fi rules wait. Allow it again in System Settings, where Location Services must be on too.",
+                bundle: .module)
+        case .bluetooth:
+            String(
+                localized:
+                    "Bluetooth is no longer allowed for NookBar, so its Bluetooth rules wait. Allow it again in System Settings.",
                 bundle: .module)
         }
     }
@@ -138,6 +154,20 @@ extension Permission {
         case .screenRecording:
             String(
                 localized: "System Settings › Privacy & Security › Screen & System Audio Recording", bundle: .module)
+        case .location: String(localized: "System Settings › Privacy & Security › Location Services", bundle: .module)
+        case .bluetooth: String(localized: "System Settings › Privacy & Security › Bluetooth", bundle: .module)
+        }
+    }
+}
+
+extension PermissionState {
+    /// The state as a permission's row says it (PERM-08, R7 of slice 9).
+    var label: String {
+        switch self {
+        case .granted: String(localized: "Allowed", bundle: .module)
+        case .restricted: String(localized: "Restricted", bundle: .module)
+        case .notNeeded: String(localized: "Not needed", bundle: .module)
+        case .notDetermined, .denied, .revoked: String(localized: "Not allowed", bundle: .module)
         }
     }
 }

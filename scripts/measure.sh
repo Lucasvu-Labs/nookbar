@@ -13,6 +13,10 @@
 #     display's menu bar on screen without Screen Recording (HIDE-19);
 #   - the median of 10 warm launches, from process start to the status item, after one launch that is not counted
 #     (PERF-04).
+# The data folder holds rules.json with an app rule, a battery rule and a time window that does not hold
+# now, so that the idle run counts the cost of the sources they start: notifications and one timer, no poll (RULE-01,
+# R9 of SPEC-FURL-2026-11-09-013). The app rule names an app that never runs, so that no rule fires and nothing is
+# written.
 # It also keeps the launch signposts. Results go to build/measure/: summary.txt (each budget with its value and pass or
 # fail) and the raw files beside it. It first takes the run lock (scripts/run-lock.sh) for its whole run, its build
 # included, and stops with exit 2, naming the holder, while smoke, snapshots, measure or probes runs from any checkout.
@@ -70,6 +74,20 @@ DEFAULTS_BEFORE="$(defaults_hash)"
 
 mkdir -p "$OUT"
 rm -rf "$DATA" "$OUT"/*.txt
+mkdir -m 700 "$DATA"
+window_start=$(((10#$(date +%H) * 60 + 10#$(date +%M) + 360) % 1440))
+cat >"$DATA/rules.json" <<JSON
+{"schemaVersion": 1, "rules": [
+ {"id": "00000000-0000-4000-8000-000000000021", "name": "App", "isEnabled": true,
+  "trigger": {"kind": "appActivated", "bundleIdentifier": "com.lucasvu-labs.nookbar.measure-never-runs"},
+  "action": {"kind": "showZone", "zone": "hidden", "seconds": 10}},
+ {"id": "00000000-0000-4000-8000-000000000022", "name": "Battery", "isEnabled": true,
+  "trigger": {"kind": "batteryBelow", "percent": 5}, "action": {"kind": "showZone", "zone": "hidden", "seconds": 10}},
+ {"id": "00000000-0000-4000-8000-000000000023", "name": "Window", "isEnabled": true,
+  "trigger": {"kind": "timeWindow", "startMinute": $window_start, "endMinute": $(((window_start + 1) % 1440)), "weekdays": []},
+  "action": {"kind": "showZone", "zone": "hidden", "seconds": null}}]}
+JSON
+chmod 600 "$DATA/rules.json"
 echo "measure: building the measure build for $ARCH"
 # 9>&-: the build does not inherit the run lock, so that a daemon of Xcode's that outlives it does not keep it.
 xcodebuild -project NookBar.xcodeproj -scheme NookBar -derivedDataPath "$DERIVED" -configuration Release \

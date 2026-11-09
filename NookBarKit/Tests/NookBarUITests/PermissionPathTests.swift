@@ -37,4 +37,26 @@ struct PermissionPathTests {
                     == "System Settings › Privacy & Security › Screen & System Audio Recording")
         }
     }
+
+    @Test("Location and Bluetooth name their own panes, and their notes say what waits (R7 of slice 9)")
+    func rulePermissions() {
+        #expect(
+            Permission.location.systemSettingsPath(macOS: 27)
+                == "System Settings › Privacy & Security › Location Services")
+        #expect(
+            Permission.bluetooth.systemSettingsPath(macOS: 27) == "System Settings › Privacy & Security › Bluetooth")
+        #expect(Permission.location.turnedOffNote.contains("Wi-Fi rules wait"))
+        #expect(Permission.bluetooth.turnedOffNote.contains("Bluetooth rules wait"))
+        let titles = Permission.allCases.map(\.title)
+        #expect(Set(titles).count == 4)
+        #expect(Permission.allCases.allSatisfy { !$0.purpose.isEmpty })
+    }
+
+    @Test("Restricted and Not needed are their own words, never Not allowed (R7.c, R7.d)", .tags(.negative))
+    func stateLabels() {
+        #expect(PermissionState.restricted.label == "Restricted")
+        #expect(PermissionState.notNeeded.label == "Not needed")
+        #expect(PermissionState.granted.label == "Allowed")
+        #expect(PermissionState.revoked.label == "Not allowed")
+    }
 }

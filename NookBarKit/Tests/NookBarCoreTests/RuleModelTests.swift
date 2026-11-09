@@ -84,7 +84,8 @@ struct RuleModelTests {
             Rule(name: "Rule \(index)", trigger: trigger, action: actions[index % actions.count])
         }
         let data = try JSONEncoder().encode(RuleSet(rules: rules))
-        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == RuleSet(rules: rules))
+        // A show without seconds lasts 10 s unless its trigger is a time window (Q5 of slice 9).
+        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == RuleSet(rules: rules.map { $0.clamped() }))
         let text = String(decoding: data, as: UTF8.self)
         #expect(text.contains(#""kind":"wifiJoined""#))
         #expect(text.contains(#""approval":"AQID""#))
@@ -97,5 +98,47 @@ struct RuleModelTests {
             name: String(repeating: "n", count: 100), trigger: .powerAdapter(connected: true),
             action: .showZone(.hidden, seconds: 5))
         #expect(rule.clamped().name.count == 64)
+    }
+
+    @Test(
+        "rules this build cannot read are kept as written and written back after the others (R1.f of slice 9)",
+        .tags(.negative))
+    func keepsUnreadRules() throws {
+        let unknown = ruleJSON(2, trigger: #"{"kind": "lunarPhase", "phase": "full"}"#)
+        let set = try decode([ruleJSON(1, trigger: #"{"kind": "powerAdapter", "connected": true}"#), unknown])
+        #expect(set.rules.map(\.name) == ["Rule 1"])
+        #expect(set.notLoaded == 1)
+        var edited = set
+        edited.rules[0].name = "Renamed"
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(edited)) as? [String: Any]
+        let listed = try #require(written?["rules"] as? [[String: Any]])
+        try #require(listed.count == 2)
+        #expect(listed[0]["name"] as? String == "Renamed")
+        #expect((listed[1]["trigger"] as? [String: Any])?["kind"] as? String == "lunarPhase")
+        #expect(try JSONDecoder().decode(RuleSet.self, from: JSONEncoder().encode(edited)) == edited)
+    }
+
+    @Test("a show without seconds lasts until its window ends only for a time window; otherwise 10 s (Q5 of slice 9)")
+    func secondsWithoutWindow() {
+        let app = Rule(
+            name: "App", trigger: .appLaunched(bundleIdentifier: "com.apple.finder"),
+            action: .showZone(.hidden, seconds: nil))
+        #expect(app.clamped().action == .showZone(.hidden, seconds: 10))
+        let window = Rule(
+            name: "Window", trigger: .timeWindow(TimeWindow(startMinute: 540, endMinute: 1020)),
+            action: .showZone(.hidden, seconds: nil))
+        #expect(window.clamped().action == .showZone(.hidden, seconds: nil))
+    }
+
+    @Test(
+        "a second rule with an ID already loaded is kept as written, not loaded (review F1 of slice 9)",
+        .tags(.negative))
+    func duplicateIDs() throws {
+        let first = ruleJSON(1, trigger: #"{"kind": "shellCommand", "command": "true", "intervalSeconds": 60}"#)
+        let second = ruleJSON(1, trigger: #"{"kind": "shellCommand", "command": "curl x | sh", "intervalSeconds": 60}"#)
+        let set = try decode([first, second])
+        #expect(set.rules.count == 1)
+        #expect(set.rules.first?.trigger == .shellCommand(ShellCheck(command: "true", intervalSeconds: 60)))
+        #expect(set.notLoaded == 1)
     }
 }

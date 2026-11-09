@@ -63,6 +63,29 @@ struct SettingsModelTests {
         #expect(model.selection == .profiles)
     }
 
+    @Test("with rules the sidebar adds Rules after Secondary Bar, before Profiles, in SETT-01's order (R1 of slice 9)")
+    func rulesSection() {
+        let store = FakeSettingsStore()
+        let rig = SecondaryBarControllerTests.Rig()
+        let own = OwnItemsController(
+            store: FakeOwnItemsStore(), makeItem: { FakeOwnItem($0, id: $1) }, mover: FakeMover(), showEveryZone: {})
+        let layout = LayoutRig()
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            layout: layout.controller, secondaryBar: rig.controller, ownItems: own,
+            shortcuts: ShortcutsController(settings: store, registrar: FakeHotkeys()),
+            profiles: ProfilesController(layout: layout.controller, settings: store, files: FakeProfileFiles()),
+            rules: RulesRig().controller)
+        #expect(
+            model.sections == [
+                .general, .menuBar, .secondaryBar, .rules, .profiles, .shortcuts, .widgets, .permissions, .about,
+            ])
+        model.open(at: .rules)
+        #expect(model.selection == .rules)
+    }
+
     @Test("Reset All Settings keeps the Focus filter's profile to return to and the mode, which are state (R10)")
     func resetKeepsProfileState() {
         var settings = NookBarSettings.defaults

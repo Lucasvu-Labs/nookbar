@@ -46,6 +46,32 @@ struct CommandTests {
         #expect(read(link) == nil)
     }
 
+    @Test("Settings › Rules lists ten links for two profiles, in R10's order, each reading back as its command (R10.c)")
+    func listedLinks() throws {
+        let work = try #require(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
+        let home = try #require(UUID(uuidString: "00000000-0000-4000-8000-000000000002"))
+        let listed = Command.listed(profiles: [work, home])
+        #expect(
+            listed.compactMap(\.link) == [
+                "nookbar://toggle", "nookbar://toggle?zone=always-hidden", "nookbar://show?zone=hidden&seconds=10",
+                "nookbar://hide", "nookbar://bar", "nookbar://search", "nookbar://settings?section=rules",
+                "nookbar://focus", "nookbar://profile?id=6F9619FF-8B86-D011-B42D-00C04FC964FF",
+                "nookbar://profile?id=00000000-0000-4000-8000-000000000002",
+            ])
+        for command in listed {
+            let link = try #require(command.link)
+            #expect(read(link) == command, "\(link)")
+        }
+    }
+
+    @Test("commands only AppleScript or Shortcuts send have no link, and none is listed", .tags(.negative))
+    func noLinkForScriptCommands() {
+        #expect(Command.clickItem(name: "Wi-Fi", secondary: false).link == nil)
+        #expect(Command.listItems.link == nil)
+        #expect(!Command.listed(profiles: []).contains { $0.kind == .clickItem || $0.kind == .listItems })
+        #expect(Command.switchProfile(.name("Café & Work")).link.flatMap(read) == .switchProfile(.name("Café & Work")))
+    }
+
     @Test("the command set is closed: it names no command that removes, edits, runs or exports anything")
     func closedSet() throws {
         #expect(

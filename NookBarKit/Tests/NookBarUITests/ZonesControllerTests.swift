@@ -714,6 +714,28 @@ extension ZonesControllerTests {
         #expect(!controller.isLeased)
     }
 
+    @Test("a rule's hold shows Hidden without counting as a delegated click's lease, and ends with it (R6.h)")
+    func ruleLease() async {
+        let store = FakeSettingsStore(.zones())
+        let (controller, _, _) = await ready(store: store)
+        let hold = controller.beginRuleLease(.hidden)
+        #expect(controller.visibility.isShown(.hidden))
+        #expect(!controller.isLeased)
+        #expect(controller.holdsLease(hold))
+        controller.endLease(hold)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(!controller.holdsLease(hold))
+    }
+
+    @Test("the user's collapse ends a rule's hold too (R6.c)", .tags(.negative))
+    func collapseEndsRuleLease() async {
+        let (controller, _, _) = await ready()
+        let hold = controller.beginRuleLease(.alwaysHidden)
+        #expect(await wait { !controller.isChanging })
+        controller.hideItems()
+        #expect(!controller.holdsLease(hold))
+    }
+
     @Test("a zone is not settled while it is collapsed or still changing", .tags(.negative))
     func notSettled() async {
         let (controller, _, _) = await ready()

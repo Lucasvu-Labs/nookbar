@@ -164,6 +164,7 @@ extension SettingsSection {
         case .general: String(localized: "General", bundle: .module)
         case .menuBar: String(localized: "Menu Bar", bundle: .module)
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
+        case .rules: String(localized: "Rules", bundle: .module)
         case .profiles: String(localized: "Profiles", bundle: .module)
         case .shortcuts: String(localized: "Shortcuts", bundle: .module)
         case .widgets: String(localized: "Widgets", bundle: .module)
@@ -178,6 +179,7 @@ extension SettingsSection {
         case .general: "gearshape"
         case .menuBar: "menubar.rectangle"
         case .secondaryBar: "rectangle.split.3x1"
+        case .rules: "bolt.badge.clock"
         case .profiles: "rectangle.stack"
         case .shortcuts: "keyboard"
         case .widgets: "square.grid.2x2"
@@ -217,6 +219,10 @@ struct SettingsView: View {
             case .secondaryBar:
                 if let bar = model.secondaryBar, let ownItems = model.ownItems {
                     SecondaryBarPane(bar: bar, ownItems: ownItems, permissions: model.permissions)
+                }
+            case .rules:
+                if let rules = model.rules {
+                    RulesPane(rules: rules, permissions: model.permissions)
                 }
             case .profiles:
                 if let profiles = model.profiles {

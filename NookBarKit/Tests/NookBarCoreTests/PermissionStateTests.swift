@@ -30,6 +30,8 @@ struct PermissionStateTests {
             json == [
                 "accessibility": ["asked": true, "seenGranted": false],
                 "screen-recording": ["asked": false, "seenGranted": true],
+                "location": ["asked": false, "seenGranted": false],
+                "bluetooth": ["asked": false, "seenGranted": false],
             ])
         #expect(try JSONDecoder().decode(PermissionHistory.self, from: JSONEncoder().encode(history)) == history)
     }
@@ -39,12 +41,41 @@ struct PermissionStateTests {
         let read = try JSONDecoder().decode(
             PermissionHistory.self,
             from: Data(
-                #"{"accessibility": "yes", "location": {"asked": true}, "screen-recording": {"asked": true, "at": 3}}"#
+                #"{"accessibility": "yes", "camera": {"asked": true}, "screen-recording": {"asked": true, "at": 3}}"#
                     .utf8))
         #expect(read[.accessibility] == PermissionRecord(asked: false, seenGranted: false))
         #expect(read[.screenRecording].asked)
+        #expect(read[.location] == PermissionRecord())
         let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(read)) as? NSDictionary
-        #expect(written?["location"] as? NSDictionary == ["asked": true])
+        #expect(written?["camera"] as? NSDictionary == ["asked": true])
         #expect((written?["screen-recording"] as? NSDictionary)?["at"] as? Int == 3)
+    }
+
+    @Test("Location and Bluetooth read granted, restricted, not needed, turned off, denied, then not determined (R7)")
+    func rulePermissionStates() {
+        let none = PermissionRecord()
+        let seen = PermissionRecord(asked: true, seenGranted: true)
+        #expect(PermissionState.of(.granted, record: none, needed: false) == .granted)
+        #expect(PermissionState.of(.restricted, record: seen, needed: true) == .restricted)
+        #expect(PermissionState.of(.denied, record: seen, needed: false) == .notNeeded)
+        #expect(PermissionState.of(.notDetermined, record: none, needed: false) == .notNeeded)
+        #expect(PermissionState.of(.denied, record: seen, needed: true) == .revoked)
+        #expect(PermissionState.of(.denied, record: none, needed: true) == .denied)
+        #expect(PermissionState.of(.notDetermined, record: none, needed: true) == .notDetermined)
+        #expect(PermissionState.of(.notGranted, record: PermissionRecord(asked: true), needed: true) == .denied)
+    }
+
+    @Test("a restricted Location is never shown as not allowed (R7.d)", .tags(.negative))
+    func restrictedIsNotDenied() {
+        for needed in [true, false] {
+            #expect(
+                PermissionState.of(.restricted, record: PermissionRecord(asked: true), needed: needed) == .restricted)
+        }
+    }
+
+    @Test("the welcome window offers Accessibility and Screen Recording only; the rules' two are for rules")
+    func welcomePermissions() {
+        #expect(Permission.welcome == [.accessibility, .screenRecording])
+        #expect(Permission.allCases.filter(\.isForRules) == [.location, .bluetooth])
     }
 }

@@ -2,12 +2,17 @@ import Foundation
 import NookBarCore
 import Observation
 
-/// Accessibility and Screen Recording, as Settings › Permissions and the welcome window's second step show them
-/// (PERM-01, PERM-02, PERM-08, PERM-09).
+/// The permissions as Settings › Permissions and the welcome window's second step show them (PERM-01, PERM-02,
+/// PERM-08, PERM-09): Accessibility and Screen Recording in both, Location and Bluetooth in Settings only, read only
+/// while a rule needs them or the Settings window is open, and Not needed while no rule does (PERM-05, R7 of slice 9).
 @Observable
 public final class PermissionsModel {
-    /// The permissions NookBar asks for so far, in the order the pane lists them.
+    /// The permissions NookBar asks for, in the order Settings › Permissions lists them.
     public let permissions: [Permission] = Permission.allCases
+    /// The permissions the welcome window offers (ONB-01).
+    public let welcomePermissions: [Permission] = Permission.welcome
+    /// Location and Bluetooth as the rules need them (PERM-05), which `RulesController` reports.
+    public private(set) var needed: Set<Permission> = []
     /// Each permission's state at the last read; nothing before the first.
     public private(set) var states: [Permission: PermissionState] = [:]
     /// The permissions whose System Settings path shows, since Open System Settings was pressed for them.
@@ -36,6 +41,10 @@ public final class PermissionsModel {
     @ObservationIgnored private let interval: Duration
     /// NookBar's own check of each permission at the last read.
     @ObservationIgnored private var appGranted: [Permission: Bool] = [:]
+    /// macOS's answer for Location and Bluetooth at the last read, when they were read.
+    @ObservationIgnored private var authorizations: [Permission: PermissionAuthorization] = [:]
+    /// Whether the Settings window is on screen, where Location and Bluetooth are read even when no rule needs them.
+    @ObservationIgnored private var settingsOpen = false
     /// The windows on screen that show Accessibility, and the loop that reads it again while one does.
     @ObservationIgnored private var watchers: Set<WatchSource> = []
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -115,9 +124,10 @@ public final class PermissionsModel {
         states[permission] ?? .notDetermined
     }
 
-    /// Whether the permission's row offers Allow…: while macOS does not grant it (PERM-08).
+    /// Whether the permission's row offers Allow…: while macOS does not grant it (PERM-08), and for Location and
+    /// Bluetooth only while a rule needs them and no configuration profile restricts them (PERM-05, R7.c, R7.d).
     public func offersAllow(_ permission: Permission) -> Bool {
-        state(of: permission) != .granted
+        ![.granted, .restricted, .notNeeded].contains(state(of: permission))
     }
 
     /// Whether the permission's row notes that it is no longer allowed: granted once, not now (PERM-08).
@@ -125,9 +135,32 @@ public final class PermissionsModel {
         state(of: permission) == .revoked
     }
 
-    /// Whether any permission is granted: the welcome window's second step then offers Continue rather than Not Now.
+    /// Whether any permission the welcome window offers is granted: its second step then offers Continue rather than
+    /// Not Now.
     public var anyGranted: Bool {
-        permissions.contains { state(of: $0) == .granted }
+        welcomePermissions.contains { state(of: $0) == .granted }
+    }
+
+    /// The permissions macOS grants now that the rules care for: Location, Bluetooth and Accessibility (R7 of slice 9).
+    public var ruleGrants: Set<Permission> {
+        Set([Permission.location, .bluetooth, .accessibility].filter { state(of: $0) == .granted })
+    }
+
+    /// Takes the permissions the rules need: Location and Bluetooth are read while one does (PERM-05).
+    public func setNeeded(_ needed: Set<Permission>) {
+        let needed = needed.filter(\.isForRules)
+        guard needed != self.needed else { return }
+        self.needed = needed
+        refresh()
+    }
+
+    /// Whether the Settings window is on screen: while it is, Location and Bluetooth are read to show their state.
+    public func setSettingsOpen(_ open: Bool) {
+        guard open != settingsOpen else { return }
+        settingsOpen = open
+        if open {
+            refresh()
+        }
     }
 
     /// Reads every permission with checks that never prompt, and remembers each one seen granted (PERM-02). When
@@ -150,7 +183,19 @@ public final class PermissionsModel {
     private func read() -> Bool {
         var history = store.settings.permissions
         var granted = false
-        for permission in permissions {
+        for permission in permissions where permission.isForRules {
+            // Location and Bluetooth are read only while a rule needs them or Settings is open (R7).
+            guard needed.contains(permission) || settingsOpen else {
+                authorizations[permission] = nil
+                continue
+            }
+            let authorization = checker.authorization(permission)
+            authorizations[permission] = authorization
+            if authorization == .granted {
+                history[permission].seenGranted = true
+            }
+        }
+        for permission in permissions where !permission.isForRules {
             let now = checker.isGranted(permission)
             if permission == .accessibility, now, appGranted[permission] == false {
                 granted = true
@@ -172,7 +217,8 @@ public final class PermissionsModel {
     /// Each permission's state from NookBar's own check, what it remembers, and, for Accessibility, NookBarScanner's
     /// answer: a scanner that is not trusted makes it not allowed (SCAN-06).
     private func updateStates(_ history: PermissionHistory) {
-        for permission in permissions {
+        defer { updateRuleStates(history) }
+        for permission in permissions where !permission.isForRules {
             guard let granted = appGranted[permission] else { continue }
             let effective = granted && !(permission == .accessibility && scannerTrust == .notTrusted)
             let state = PermissionState.of(granted: effective, record: history[permission])
@@ -183,10 +229,38 @@ public final class PermissionsModel {
         }
     }
 
+    /// Location's and Bluetooth's states (R7 of slice 9). Not needed is where they start, so it is not reported as a
+    /// change until they have been something else, which keeps the log quiet while no rule needs them.
+    private func updateRuleStates(_ history: PermissionHistory) {
+        for permission in permissions where permission.isForRules {
+            let authorization = authorizations[permission] ?? .notGranted
+            let state = PermissionState.of(
+                authorization, record: history[permission], needed: needed.contains(permission))
+            let before = states[permission]
+            guard before != state else { continue }
+            states[permission] = state
+            if before != nil || state != .notNeeded {
+                onChange?(permission, state)
+            }
+        }
+    }
+
     /// Allow…: asks macOS the first time, and opens System Settings at the permission's pane once NookBar has asked or
     /// the permission was turned off after it was granted, since macOS does not ask again (PERM-01).
     public func allow(_ permission: Permission) {
         var history = store.settings.permissions
+        if permission.isForRules {
+            // macOS says itself whether it has asked: it asks while it answers Not determined (R7).
+            if checker.authorization(permission) == .notDetermined {
+                history[permission].asked = true
+                save(history)
+                _ = requester.request(permission)
+            } else {
+                openSystemSettings(permission)
+            }
+            refresh()
+            return
+        }
         if history[permission].asked || state(of: permission) == .revoked {
             openSystemSettings(permission)
         } else {

@@ -289,6 +289,9 @@ public final class ZonesController {
     @ObservationIgnored private var announceShown = false
     /// The zones delegated clicks hold shown, by lease (slice 6, D7).
     @ObservationIgnored private var leases: [UUID: Zone] = [:]
+    /// The zones rules hold shown (slice 9, D3): like a lease, but kept apart, since `isLeased` times an item's shortcut
+    /// by the delegated click's lease alone (R6.h).
+    @ObservationIgnored private var ruleLeases: [UUID: Zone] = [:]
     /// Hidden held shown by an auto-collapse on a wide display where it fits (HIDE-05, R9): like a lease, it changes
     /// nothing the user chose, so a later launch restores the zones as the user left them.
     @ObservationIgnored private var wideHold = false
@@ -479,19 +482,33 @@ public final class ZonesController {
     public func beginLease(_ zone: Zone) -> UUID {
         let id = UUID()
         leases[id] = zone
-        guard isPlaced, arrangingHolds == 0 else { return id }
+        showLeased(zone)
+        return id
+    }
+
+    /// Shows `zone` for a rule until `endLease(_:)` (RULE-09, R6 of slice 9), as `beginLease` does; it does not count
+    /// for `isLeased`.
+    public func beginRuleLease(_ zone: Zone) -> UUID {
+        let id = UUID()
+        ruleLeases[id] = zone
+        showLeased(zone)
+        return id
+    }
+
+    /// Shows a zone a lease holds, at once and without the spring, unless the items are not placed or a run holds them.
+    private func showLeased(_ zone: Zone) {
+        guard isPlaced, arrangingHolds == 0 else { return }
         var target = visibility
         target.show(zone)
         if target != visibility {
             move(to: target, cause: .lease, animated: false)
         }
-        return id
     }
 
     /// Ends a lease: the zones go back to what the user chose, with the other leases' zones still shown, through the
     /// checks every collapse makes.
     public func endLease(_ id: UUID) {
-        guard leases.removeValue(forKey: id) != nil else { return }
+        guard leases.removeValue(forKey: id) != nil || ruleLeases.removeValue(forKey: id) != nil else { return }
         returnToChosen(cause: .lease)
     }
 
@@ -517,7 +534,7 @@ public final class ZonesController {
     }
 
     public func holdsLease(_ id: UUID) -> Bool {
-        leases[id] != nil
+        leases[id] != nil || ruleLeases[id] != nil
     }
 
     /// Whether a delegated click holds a zone now, for the latency of an item's shortcut (R7 of slice 7, Q10).
@@ -532,7 +549,7 @@ public final class ZonesController {
     /// `target` with every leased zone shown.
     private func withLeases(_ target: ZoneVisibility) -> ZoneVisibility {
         var result = target
-        for zone in leases.values {
+        for zone in Array(leases.values) + Array(ruleLeases.values) {
             result.show(zone)
         }
         if wideHold {
@@ -621,6 +638,7 @@ public final class ZonesController {
         collapser.cancel()
         autoCollapseCheck?.cancel()
         leases.removeAll()
+        ruleLeases.removeAll()
         wideHold = false
         settling?.cancel()
         orderCheck?.cancel()
@@ -671,6 +689,7 @@ public final class ZonesController {
             // A collapse the user asks for ends every lease (R4.d).
             if Self.collapses(from: old, to: target) {
                 leases.removeAll()
+                ruleLeases.removeAll()
             }
         }
         // Zones a delegated click holds stay shown whatever else asks (R4.e).
@@ -1036,3 +1055,4 @@ public final class ZonesController {
 extension ZonesController: ZoneHolding {}
 extension ZonesController: LeaseHolding {}
 extension ZonesController: ZoneClicking {}
+extension ZonesController: RuleLeaseHolding {}

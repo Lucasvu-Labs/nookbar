@@ -7,7 +7,11 @@
 #     other apps through Accessibility (SCAN-01, ADR-FURL-2026-11-08-001), and NookBar's own permission check is
 #     AXIsProcessTrusted;
 #   - the App Intents metadata the build extracts into the bundle names NookBarFocusFilter, since macOS offers NookBar's
-#     Focus filter in System Settings › Focus only through it (PROF-03, D6 of SPEC-FURL-2026-11-09-010).
+#     Focus filter in System Settings › Focus only through it (PROF-03, D6 of SPEC-FURL-2026-11-09-010);
+#   - the app's signature carries the Location entitlement, which a Release build with the Hardened Runtime needs for
+#     its Wi-Fi rules (finding 7), and its Info.plist the three usage descriptions macOS shows when NookBar asks for
+#     Location or Bluetooth, in English and, in vi.lproj/InfoPlist.strings, in Vietnamese (D9 of
+#     SPEC-FURL-2026-11-09-013).
 # It names each file with what it found and exits 1; it exits 2 when the bundle is missing or holds no Mach-O file, or
 # when `strings`, `nm` or `grep` fails on one of them, and 0 otherwise. Run on the Debug bundle, which has those
 # arguments, it fails.
@@ -104,6 +108,21 @@ else
     failed=1
   fi
 fi
+entitlements="$(codesign -d --entitlements - --xml "$app" 2>/dev/null)" || unreadable codesign "$app"
+if ! grep -q 'com.apple.security.personal-information.location' <<<"$entitlements"; then
+  echo "check-release-bundle: $app is not signed with the Location entitlement its Wi-Fi rules need" >&2
+  failed=1
+fi
+for key in NSLocationUsageDescription NSLocationWhenInUseUsageDescription NSBluetoothAlwaysUsageDescription; do
+  if ! /usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist" >/dev/null 2>&1; then
+    echo "check-release-bundle: the Info.plist of $app has no $key" >&2
+    failed=1
+  fi
+  if ! plutil -extract "$key" raw -o - "$app/Contents/Resources/vi.lproj/InfoPlist.strings" >/dev/null 2>&1; then
+    echo "check-release-bundle: $app has no Vietnamese $key" >&2
+    failed=1
+  fi
+done
 ((failed == 0)) || exit 1
 echo "check-release-bundle: $files Mach-O files hold no Debug-only argument, only NookBarScanner calls AXUIElement," \
-  "and the App Intents metadata names the Focus filter"
+  "the App Intents metadata names the Focus filter, and the Location entitlement and usage descriptions are there"

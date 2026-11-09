@@ -21,6 +21,9 @@ nonisolated struct UIBoundaryTests {
         "import Carbon", "RegisterEventHotKey", "InstallEventHandler", "SendEventToEventTarget",
         // The files of Export… and Import… go through `ProfileFileAccessing` (slice 8, D4).
         "FileManager", "Data(contentsOf:",
+        // The rules' sources, runner and approvals are NookBarPlatform's adapters (slice 9, D4 to D7).
+        "import CoreWLAN", "import CoreLocation", "import CoreBluetooth", "import IOBluetooth", "import Security",
+        "import CryptoKit", "posix_spawn", "SecItem", "IOPS", "NSWorkspace.didWakeNotification",
     ]
 
     @Test("NookBarUI calls no system service directly")

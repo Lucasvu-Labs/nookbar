@@ -1,0 +1,262 @@
+import Foundation
+import NookBarCore
+import Testing
+
+/// The rule engine of slice 9 (R1 to R4, R9): what each event fires, once per change.
+@Suite("Rule engine")
+struct RuleEngineTests {
+    let calendar = TimeWindowTests.hanoi
+    let now = TimeWindowTests.date(9, 12)
+
+    func rule(_ trigger: RuleTrigger, enabled: Bool = true, id: Int = 1) -> Rule {
+        Rule(
+            id: UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", id))!, name: "Rule \(id)",
+            isEnabled: enabled, trigger: trigger, action: .showZone(.hidden, seconds: 10))
+    }
+
+    func names(_ fired: [Rule]) -> [String] {
+        fired.map(\.name)
+    }
+
+    @Test("an app that comes to the front fires once; the same app again does not (R2.a)")
+    func appActivated() {
+        var engine = RuleEngine(rules: [rule(.appActivated(bundleIdentifier: "com.apple.finder"))])
+        #expect(engine.receive(.appsBaseline(frontmost: "com.apple.Safari"), at: now, calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.app(.activated("com.apple.finder")), at: now, calendar: calendar)) == ["Rule 1"])
+        #expect(engine.receive(.app(.activated("com.apple.finder")), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.app(.activated("com.apple.Safari")), at: now, calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.app(.activated("com.apple.finder")), at: now, calendar: calendar)) == ["Rule 1"])
+    }
+
+    @Test("the app in front when the source starts is a baseline (R2.h)", .tags(.negative))
+    func appBaseline() {
+        var engine = RuleEngine(rules: [rule(.appActivated(bundleIdentifier: "com.apple.finder"))])
+        #expect(engine.receive(.appsBaseline(frontmost: "com.apple.finder"), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.app(.activated("com.apple.finder")), at: now, calendar: calendar).isEmpty)
+    }
+
+    @Test("a quit rule fires only for its app; launches fire launch rules (R2.b)", .tags(.negative))
+    func appQuitAndLaunch() {
+        var engine = RuleEngine(rules: [
+            rule(.appQuit(bundleIdentifier: "com.apple.finder"), id: 1),
+            rule(.appLaunched(bundleIdentifier: "com.apple.finder"), id: 2),
+        ])
+        #expect(engine.receive(.app(.quit("com.apple.Safari")), at: now, calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.app(.quit("com.apple.finder")), at: now, calendar: calendar)) == ["Rule 1"])
+        #expect(names(engine.receive(.app(.launched("com.apple.finder")), at: now, calendar: calendar)) == ["Rule 2"])
+    }
+
+    @Test("a disabled rule never fires (R2.g)", .tags(.negative))
+    func disabled() {
+        var engine = RuleEngine(rules: [rule(.appLaunched(bundleIdentifier: "com.apple.finder"), enabled: false)])
+        #expect(engine.receive(.app(.launched("com.apple.finder")), at: now, calendar: calendar).isEmpty)
+    }
+
+    @Test("the battery fires once when it falls below its threshold (R2.c)")
+    func battery() {
+        var engine = RuleEngine(rules: [rule(.batteryBelow(percent: 20))])
+        func level(_ percent: Int) -> [String] {
+            names(
+                engine.receive(
+                    .power(PowerReading(batteryPercent: percent, onAdapter: false)), at: now, calendar: calendar))
+        }
+        #expect(level(21) == [])
+        #expect(level(19) == ["Rule 1"])
+        #expect(level(18) == [])
+        #expect(level(25) == [])
+        #expect(level(19) == ["Rule 1"])
+    }
+
+    @Test("a level already below the threshold at the start fires nothing (R2.d)", .tags(.negative))
+    func batteryBaseline() {
+        var engine = RuleEngine(rules: [rule(.batteryBelow(percent: 20))])
+        let low = PowerReading(batteryPercent: 15, onAdapter: false)
+        #expect(engine.receive(.power(low), at: now, calendar: calendar).isEmpty)
+        #expect(
+            engine.receive(.power(PowerReading(batteryPercent: 14, onAdapter: false)), at: now, calendar: calendar)
+                .isEmpty)
+    }
+
+    @Test("a Mac without a battery never fires a battery rule (R2.f)", .tags(.negative))
+    func noBattery() {
+        var engine = RuleEngine(rules: [rule(.batteryBelow(percent: 20))])
+        for adapter in [true, false, true] {
+            #expect(
+                engine.receive(
+                    .power(PowerReading(batteryPercent: nil, onAdapter: adapter)), at: now, calendar: calendar
+                )
+                .isEmpty)
+        }
+    }
+
+    @Test("plugging the adapter in fires the connect rule once, unplugging the other (R2.e)")
+    func adapter() {
+        var engine = RuleEngine(rules: [
+            rule(.powerAdapter(connected: true), id: 1), rule(.powerAdapter(connected: false), id: 2),
+        ])
+        func adapter(_ on: Bool) -> [String] {
+            names(engine.receive(.power(PowerReading(batteryPercent: 50, onAdapter: on)), at: now, calendar: calendar))
+        }
+        #expect(adapter(false) == [])
+        #expect(adapter(true) == ["Rule 1"])
+        #expect(adapter(true) == [])
+        #expect(adapter(false) == ["Rule 2"])
+    }
+
+    @Test("joining the network fires once; a drop shorter than 10 s is roaming (R3.a)")
+    func wifiRoaming() {
+        var engine = RuleEngine(rules: [rule(.wifiJoined(networkName: "Office"))])
+        #expect(engine.receive(.wifi("Home"), at: now, calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.wifi("Office"), at: now, calendar: calendar)) == ["Rule 1"])
+        #expect(engine.receive(.wifi("Office"), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.wifi(nil), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.wifi("Office"), at: now.addingTimeInterval(4), calendar: calendar).isEmpty)
+    }
+
+    @Test("leaving for more than 10 s and coming back fires again; the first reading is a baseline (R3.f)")
+    func wifiBaselineAndRejoin() {
+        var engine = RuleEngine(rules: [rule(.wifiJoined(networkName: "Office"))])
+        #expect(engine.receive(.wifi("Office"), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.wifi(nil), at: now, calendar: calendar).isEmpty)
+        #expect(
+            names(engine.receive(.wifi("Office"), at: now.addingTimeInterval(30), calendar: calendar)) == ["Rule 1"])
+    }
+
+    @Test("another network's name never fires the rule", .tags(.negative))
+    func wifiOtherNetwork() {
+        var engine = RuleEngine(rules: [rule(.wifiJoined(networkName: "Office"))])
+        _ = engine.receive(.wifi(nil), at: now, calendar: calendar)
+        #expect(engine.receive(.wifi("office"), at: now, calendar: calendar).isEmpty)
+        #expect(engine.receive(.wifi("Office 5G"), at: now, calendar: calendar).isEmpty)
+    }
+
+    @Test("a device whose name holds the text fires once; Any device fires for every device (R3.c)")
+    func bluetooth() {
+        var engine = RuleEngine(rules: [
+            rule(.bluetoothConnected(nameContains: "airpods"), id: 1),
+            rule(.bluetoothConnected(nameContains: nil), id: 2),
+        ])
+        #expect(engine.receive(.bluetooth(.baseline([])), at: now, calendar: calendar).isEmpty)
+        #expect(
+            names(
+                engine.receive(.bluetooth(.connected(id: "a1", name: "Anh's AirPods Pro")), at: now, calendar: calendar)
+            )
+                == ["Rule 1", "Rule 2"])
+        #expect(
+            names(engine.receive(.bluetooth(.connected(id: "k1", name: "Keyboard")), at: now, calendar: calendar))
+                == ["Rule 2"])
+        #expect(
+            engine.receive(.bluetooth(.connected(id: "a1", name: "Anh's AirPods Pro")), at: now, calendar: calendar)
+                .isEmpty)
+        _ = engine.receive(.bluetooth(.disconnected(id: "a1")), at: now, calendar: calendar)
+        #expect(
+            names(
+                engine.receive(.bluetooth(.connected(id: "a1", name: "Anh's AirPods Pro")), at: now, calendar: calendar)
+            )
+                == ["Rule 1", "Rule 2"])
+    }
+
+    @Test("a device connected when the source starts fires nothing (R3.d)", .tags(.negative))
+    func bluetoothBaseline() {
+        var engine = RuleEngine(rules: [rule(.bluetoothConnected(nameContains: "AirPods"))])
+        _ = engine.receive(.bluetooth(.baseline(["a1"])), at: now, calendar: calendar)
+        #expect(
+            engine.receive(.bluetooth(.connected(id: "a1", name: "AirPods")), at: now, calendar: calendar).isEmpty)
+    }
+
+    @Test("a check that exits 0 fires once after one that did not, the first one too (R4.a)")
+    func shell() {
+        let shellRule = rule(.shellCommand(ShellCheck(command: "pgrep -x Slack", intervalSeconds: 300)))
+        var engine = RuleEngine(rules: [shellRule])
+        func check(_ ok: Bool) -> [String] {
+            names(engine.receive(.shellChecked(rule: shellRule.id, succeeded: ok), at: now, calendar: calendar))
+        }
+        #expect(check(true) == ["Rule 1"])
+        #expect(check(true) == [])
+        #expect(check(false) == [])
+        #expect(check(true) == ["Rule 1"])
+    }
+
+    @Test("a failing check never fires (R4.b)", .tags(.negative))
+    func shellFailing() {
+        let shellRule = rule(.shellCommand(ShellCheck(command: "false", intervalSeconds: 60)))
+        var engine = RuleEngine(rules: [shellRule])
+        for _ in 0..<3 {
+            #expect(
+                engine.receive(.shellChecked(rule: shellRule.id, succeeded: false), at: now, calendar: calendar).isEmpty
+            )
+        }
+    }
+
+    @Test("a window fires once when it starts, and once only per occurrence (R9.a, R9.c)")
+    func timeWindow() {
+        let window = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60, weekdays: [2, 3, 4, 5, 6])
+        var engine = RuleEngine(rules: [rule(.timeWindow(window))])
+        #expect(engine.receive(.clock, at: TimeWindowTests.date(9, 8, 59), calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.clock, at: TimeWindowTests.date(9, 9, 30), calendar: calendar)) == ["Rule 1"])
+        #expect(engine.receive(.clock, at: TimeWindowTests.date(9, 16), calendar: calendar).isEmpty)
+        #expect(names(engine.receive(.clock, at: TimeWindowTests.date(10, 9), calendar: calendar)) == ["Rule 1"])
+        #expect(
+            engine.nextWindowStart(after: TimeWindowTests.date(10, 9), calendar: calendar)
+                == TimeWindowTests.date(11, 9))
+    }
+
+    @Test("a change of time zone after the window fired does not fire it again (R9.e)", .tags(.negative))
+    func timeZone() {
+        let window = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60)
+        var engine = RuleEngine(rules: [rule(.timeWindow(window))])
+        #expect(names(engine.receive(.clock, at: TimeWindowTests.date(9, 9), calendar: calendar)) == ["Rule 1"])
+        var tokyo = calendar
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        #expect(engine.receive(.clock, at: TimeWindowTests.date(9, 9, 30), calendar: tokyo).isEmpty)
+    }
+
+    @Test("a disabled window arms no timer (R9.f)", .tags(.negative))
+    func disabledWindow() {
+        let window = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60)
+        var engine = RuleEngine(rules: [rule(.timeWindow(window), enabled: false)])
+        #expect(engine.nextWindowStart(after: now, calendar: calendar) == nil)
+        #expect(engine.receive(.clock, at: TimeWindowTests.date(9, 10), calendar: calendar).isEmpty)
+    }
+
+    @Test("a toggle keeps a rule's memory, a new trigger or a deletion drops it (R1.h)")
+    func ruleChanges() {
+        let check = ShellCheck(command: "pgrep -x Slack", intervalSeconds: 300)
+        let shellRule = rule(.shellCommand(check))
+        var engine = RuleEngine(rules: [shellRule])
+        #expect(
+            engine.receive(.shellChecked(rule: shellRule.id, succeeded: true), at: now, calendar: calendar).count == 1)
+        var off = shellRule
+        off.isEnabled = false
+        engine.replaceRules([off])
+        engine.replaceRules([shellRule])
+        #expect(engine.receive(.shellChecked(rule: shellRule.id, succeeded: true), at: now, calendar: calendar).isEmpty)
+        var changed = shellRule
+        changed.trigger = .shellCommand(ShellCheck(command: "pgrep -x Mail", intervalSeconds: 300))
+        engine.replaceRules([changed])
+        #expect(
+            engine.receive(.shellChecked(rule: shellRule.id, succeeded: true), at: now, calendar: calendar).count == 1)
+    }
+
+    @Test("a source that stops takes a new baseline when it starts again", .tags(.negative))
+    func stoppedSource() {
+        var engine = RuleEngine(rules: [rule(.bluetoothConnected(nameContains: nil))])
+        _ = engine.receive(.bluetooth(.baseline([])), at: now, calendar: calendar)
+        _ = engine.receive(.stopped(.bluetooth), at: now, calendar: calendar)
+        // A connection before the new baseline is part of what was already so.
+        #expect(engine.receive(.bluetooth(.connected(id: "a1", name: "AirPods")), at: now, calendar: calendar).isEmpty)
+    }
+
+    @Test("each trigger names its source and the permission it needs; rules need what they hold")
+    func sourcesAndPermissions() {
+        let set = RuleSet(rules: [
+            rule(.wifiJoined(networkName: "Office"), enabled: false, id: 1),
+            rule(.appQuit(bundleIdentifier: "com.apple.finder"), id: 2),
+            rule(.timeWindow(TimeWindow(startMinute: 0, endMinute: 60)), id: 3),
+        ])
+        #expect(set.neededSources == [.apps, .clock])
+        #expect(set.neededPermissions == [.location])
+        #expect(RuleTrigger.bluetoothConnected(nameContains: nil).neededPermission == .bluetooth)
+        #expect(RuleTrigger.iconChanged(item: ItemKey(text: "com.example.app")!, intervalSeconds: 60).source == nil)
+    }
+}

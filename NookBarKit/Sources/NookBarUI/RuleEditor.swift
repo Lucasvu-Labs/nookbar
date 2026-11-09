@@ -1,0 +1,165 @@
+import Foundation
+import NookBarCore
+import Observation
+
+/// The rule editor's fields (R1 of slice 9): one rule's name, its event and its action, as the sheet shows them, built
+/// into a `Rule` on Save. It remembers whether the user typed the command, since only a typed command is approved on
+/// Save (ADR-FURL-2026-10-22-006).
+@Observable
+public final class RuleEditor {
+    public enum TriggerKind: String, CaseIterable, Sendable {
+        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell
+    }
+
+    public enum ActionKind: String, CaseIterable, Sendable {
+        case showHidden, showAlwaysHidden, showItem, switchProfile
+    }
+
+    public let id: UUID
+    public let isNew: Bool
+    public let isEnabled: Bool
+    public var name: String
+    public var triggerKind: TriggerKind
+    public var bundleIdentifier: String
+    public var batteryPercent: Int
+    public var adapterConnected: Bool
+    public var networkName: String
+    public var anyDevice: Bool
+    public var deviceText: String
+    public var startMinute: Int
+    public var endMinute: Int
+    /// Calendar weekdays, 1 (Sunday) to 7; empty is every day.
+    public var weekdays: Set<Int>
+    public var command: String
+    public var intervalMinutes: Int
+    public var actionKind: ActionKind
+    public var seconds: Int
+    /// A time window's show lasts until the window ends (R6.b).
+    public var untilWindowEnds: Bool
+    public var item: ItemKey?
+    public var profile: UUID?
+    /// Whether the command differs from the one the rule had, so the user typed it: Save approves only such a command.
+    /// A command changed and changed back is the rule's again, which only Approve… approves (review F2).
+    public var commandTyped: Bool {
+        command != originalCommand
+    }
+
+    @ObservationIgnored private let originalCommand: String
+    @ObservationIgnored private let originalApproval: Data?
+
+    /// The editor for `rule`, or for a new rule.
+    public init(rule: Rule? = nil, newID: UUID = UUID()) {
+        id = rule?.id ?? newID
+        isNew = rule == nil
+        isEnabled = rule?.isEnabled ?? true
+        name = rule?.name ?? ""
+        triggerKind = .appActivated
+        bundleIdentifier = ""
+        batteryPercent = 20
+        adapterConnected = true
+        networkName = ""
+        anyDevice = false
+        deviceText = ""
+        startMinute = 9 * 60
+        endMinute = 17 * 60
+        weekdays = []
+        intervalMinutes = 5
+        actionKind = .showHidden
+        seconds = RuleLimits.defaultShowSeconds
+        untilWindowEnds = false
+        var command = ""
+        var approval: Data?
+        switch rule?.trigger {
+        case .appLaunched(let bundle):
+            triggerKind = .appLaunched
+            bundleIdentifier = bundle
+        case .appQuit(let bundle):
+            triggerKind = .appQuit
+            bundleIdentifier = bundle
+        case .appActivated(let bundle):
+            triggerKind = .appActivated
+            bundleIdentifier = bundle
+        case .batteryBelow(let percent):
+            triggerKind = .battery
+            batteryPercent = percent
+        case .powerAdapter(let connected):
+            triggerKind = .adapter
+            adapterConnected = connected
+        case .wifiJoined(let network):
+            triggerKind = .wifi
+            networkName = network
+        case .bluetoothConnected(let part):
+            triggerKind = .bluetooth
+            anyDevice = part == nil
+            deviceText = part ?? ""
+        case .timeWindow(let window):
+            triggerKind = .timeWindow
+            startMinute = window.startMinute
+            endMinute = window.endMinute
+            weekdays = window.weekdays
+        case .shellCommand(let check):
+            triggerKind = .shell
+            command = check.command
+            approval = check.approval
+            intervalMinutes = max(1, check.intervalSeconds / 60)
+        case .iconChanged, nil:
+            break
+        }
+        self.command = command
+        originalCommand = command
+        originalApproval = approval
+        switch rule?.action {
+        case .showZone(let zone, let seconds):
+            actionKind = zone == .alwaysHidden ? .showAlwaysHidden : .showHidden
+            self.seconds = seconds ?? RuleLimits.defaultShowSeconds
+            untilWindowEnds = seconds == nil
+        case .showItem(let key, let seconds):
+            actionKind = .showItem
+            item = key
+            self.seconds = seconds ?? RuleLimits.defaultShowSeconds
+            untilWindowEnds = seconds == nil
+        case .switchProfile(let id):
+            actionKind = .switchProfile
+            profile = id
+        case nil:
+            break
+        }
+    }
+
+    /// The event as the fields give it now, for the permission it needs while it is edited (PERM-05).
+    public var trigger: RuleTrigger {
+        switch triggerKind {
+        case .appLaunched: .appLaunched(bundleIdentifier: bundleIdentifier)
+        case .appQuit: .appQuit(bundleIdentifier: bundleIdentifier)
+        case .appActivated: .appActivated(bundleIdentifier: bundleIdentifier)
+        case .battery: .batteryBelow(percent: batteryPercent)
+        case .adapter: .powerAdapter(connected: adapterConnected)
+        case .wifi: .wifiJoined(networkName: networkName)
+        case .bluetooth: .bluetoothConnected(nameContains: anyDevice ? nil : deviceText)
+        case .timeWindow: .timeWindow(TimeWindow(startMinute: startMinute, endMinute: endMinute, weekdays: weekdays))
+        case .shell:
+            // The approval is the controller's to keep or make; a command left as it was keeps the one it had.
+            .shellCommand(
+                ShellCheck(
+                    command: command, intervalSeconds: intervalMinutes * 60,
+                    approval: command == originalCommand ? originalApproval : nil))
+        }
+    }
+
+    /// The rule the fields describe, or what is missing that the controller's checks cannot see.
+    public func build() -> Result<Rule, RuleEditError> {
+        let length: Int? = triggerKind == .timeWindow && untilWindowEnds ? nil : seconds
+        let action: RuleAction
+        switch actionKind {
+        case .showHidden: action = .showZone(.hidden, seconds: length)
+        case .showAlwaysHidden: action = .showZone(.alwaysHidden, seconds: length)
+        case .showItem:
+            guard let item else { return .failure(.missingItem) }
+            action = .showItem(item, seconds: length)
+        case .switchProfile:
+            guard let profile else { return .failure(.missingProfile) }
+            action = .switchProfile(profile)
+        }
+        return .success(Rule(id: id, name: name, isEnabled: isEnabled, trigger: trigger, action: action))
+    }
+}

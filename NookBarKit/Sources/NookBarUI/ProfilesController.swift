@@ -460,3 +460,15 @@ public final class ProfilesController {
         return message
     }
 }
+
+/// A rule's Switch profile (R6 of slice 9): the same request as Settings', from the source `rule`, whose refusal opens no
+/// window.
+extension ProfilesController: RuleProfileSwitching {
+    public var ruleProfiles: [(id: UUID, name: String)] {
+        profiles.map { ($0.id, $0.name) }
+    }
+
+    public func requestForRule(_ id: UUID) -> ProfileRequestResult {
+        request(id, source: .rule)
+    }
+}

@@ -1,0 +1,824 @@
+import Foundation
+import NookBarCore
+import Observation
+
+/// The clock the rules wait on (R6, R9 of slice 9): the time now, and a sleep until a time. Tests give one they move by
+/// hand.
+public protocol RuleClock: Sendable {
+    func now() -> Date
+    func sleep(until date: Date) async throws
+}
+
+/// The system's clock: a sleep counts time the Mac spends asleep, and the rules read their windows again on wake.
+public struct SystemRuleClock: RuleClock {
+    public init() {}
+
+    public func now() -> Date {
+        Date()
+    }
+
+    public func sleep(until date: Date) async throws {
+        let interval = date.timeIntervalSinceNow
+        if interval > 0 {
+            try await Task.sleep(for: .seconds(interval))
+        }
+    }
+}
+
+/// What shows zones for the rules (D3 of slice 9): `ZonesController`, whose holds for rules do not count as a delegated
+/// click's lease, and which ends every hold when the user collapses the zones.
+@MainActor
+public protocol RuleLeaseHolding: AnyObject {
+    func beginRuleLease(_ zone: Zone) -> UUID
+    func endLease(_ id: UUID)
+    func holdsLease(_ id: UUID) -> Bool
+}
+
+/// The profiles a rule can switch to (R6 of slice 9).
+@MainActor
+public protocol RuleProfileSwitching: AnyObject {
+    /// The profiles in their order, with their names, for the editor and the rows.
+    var ruleProfiles: [(id: UUID, name: String)] { get }
+    /// Requests the profile as Settings does, from the source `rule`: a refusal opens no window.
+    func requestForRule(_ id: UUID) -> ProfileRequestResult
+}
+
+/// The sources that feed the rules (D6 of slice 9).
+public struct RuleSourceSet {
+    public var apps: any AppEventsWatching
+    public var power: any PowerSourceWatching
+    public var wifi: any WiFiWatching
+    public var bluetooth: any BluetoothWatching
+    public var clock: any ClockChangeWatching
+
+    public init(
+        apps: any AppEventsWatching, power: any PowerSourceWatching, wifi: any WiFiWatching,
+        bluetooth: any BluetoothWatching, clock: any ClockChangeWatching
+    ) {
+        self.apps = apps
+        self.power = power
+        self.wifi = wifi
+        self.bluetooth = bluetooth
+        self.clock = clock
+    }
+}
+
+/// What the rules tell the log (R8 of slice 9, DIAG-03): case names and counts, never a rule's name, an item, a network,
+/// a device, a bundle or a command.
+public enum RulesEvent: Equatable, Sendable {
+    case loaded(rules: Int, notLoaded: Int, setAside: Bool)
+    case outcome(trigger: String, RuleOutcome)
+    case sources([RuleSource])
+    case leaseEnded(Zone, reason: String)
+    case checked(ShellOutcome)
+    case approved
+    case approvalFailed(Int32)
+
+    public var logLine: String {
+        switch self {
+        case .loaded(let rules, let notLoaded, let setAside):
+            "Rules loaded: \(rules), not loaded \(notLoaded)\(setAside ? ", rules.json set aside" : "")"
+        case .outcome(let trigger, let outcome):
+            switch outcome {
+            case .skipped(let skip): "Rule skipped (\(trigger)): \(skip.rawValue)"
+            case .failed(let failure): "Rule failed (\(trigger)): \(failure.rawValue)"
+            default: "Rule fired (\(trigger)): \(outcome.logName)"
+            }
+        case .sources(let sources):
+            "Rule sources: \(sources.isEmpty ? "none" : sources.map(\.rawValue).joined(separator: ", "))"
+        case .leaseEnded(let zone, let reason): "Rule lease ended (\(zone.rawValue)): \(reason)"
+        case .checked(let outcome): "Rule check: \(outcome.logName)"
+        case .approved: "Approved a command"
+        case .approvalFailed(let code): "Could not approve a command: keychain \(code)"
+        }
+    }
+}
+
+/// What Settings › Rules says about the last thing the user did there.
+public enum RulesMessage: Equatable, Sendable {
+    case refused(RuleEditError)
+    case approvalFailed(Int32)
+    /// The rule's command changed while Approve… showed it, so nothing was approved.
+    case commandChanged
+    case focusSettingsDidNotOpen
+}
+
+/// The rules (slice 9): the user's rules from `rules.json`, the sources they need, the engine that decides what fires,
+/// the actions, the leases that show zones for them, the approvals of shell commands and the rule log. It runs a source
+/// only while an enabled rule needs it and its permission holds (R9), a shell check only for an approved enabled rule
+/// (R4), and ends every hold, check and source when NookBar quits (R5.e, R6.e).
+@Observable
+public final class RulesController {
+    public private(set) var rules: [Rule]
+    /// The rules of `rules.json` this build could not load, kept as written (R1.f).
+    public private(set) var notLoaded: Int
+    /// The name of the copy an unreadable `rules.json` was set aside as at launch (R1.b).
+    public let setAsideName: String?
+    /// Whether each shell rule's approval verified (R4).
+    public private(set) var approved: [UUID: Bool] = [:]
+    public private(set) var log: RuleLog
+    public private(set) var message: RulesMessage?
+    /// The link Copy put on the pasteboard in the last 2 s (R10.b).
+    public private(set) var copiedLink: String?
+    /// The permissions macOS grants now, as the rules care for them: Location, Bluetooth and Accessibility.
+    public private(set) var granted: Set<Permission> = []
+    /// Whether the Mac has an internal battery, once the power source has said; nil before.
+    public private(set) var hasBattery: Bool?
+    /// The last reading that places every zone (R7).
+    public private(set) var lastFullReading: MenuBarReading?
+    /// The permission the rule open in the editor needs, which `neededPermissions` adds (PERM-05).
+    public private(set) var editorNeeds: Permission?
+    /// The rule open in the editor, which Settings › Rules shows as a sheet.
+    public var editor: RuleEditor?
+    /// The rule whose command Approve… shows.
+    public var approving: Rule?
+
+    /// The permissions the rules need, rules being edited included (PERM-05), whenever they change.
+    @ObservationIgnored public var onNeedsChange: ((Set<Permission>) -> Void)?
+    @ObservationIgnored public var onEvent: ((RulesEvent) -> Void)?
+    /// Runs a link's command (R10, Q8 of slice 9).
+    @ObservationIgnored public var onRunCommand: ((Command) -> Void)?
+    /// Opens Settings at Permissions, the rule's link (SETT-02).
+    @ObservationIgnored public var onOpenPermissions: (() -> Void)?
+    /// The running apps the editor offers for an app rule, by name and bundle identifier; the composition root lists
+    /// them.
+    @ObservationIgnored public var appChoices: () -> [(name: String, bundle: String)] = { [] }
+
+    @ObservationIgnored private let store: any RulesStoring
+    @ObservationIgnored private let logStore: any RuleLogStoring
+    @ObservationIgnored private let sources: RuleSourceSet
+    @ObservationIgnored private let runner: any ShellCommandRunning
+    @ObservationIgnored private let approvals: any CommandApproving
+    @ObservationIgnored private let holder: any RuleLeaseHolding
+    @ObservationIgnored private weak var profiles: (any RuleProfileSwitching)?
+    @ObservationIgnored private let clock: any RuleClock
+    @ObservationIgnored private let calendar: () -> Calendar
+    @ObservationIgnored private let copier: any TextCopying
+    @ObservationIgnored private let systemSettings: any SystemSettingsOpening
+
+    @ObservationIgnored private var engine: RuleEngine
+    @ObservationIgnored private var leases = RevealLeases()
+    @ObservationIgnored private var holds: [RevealLeases.Target: UUID] = [:]
+    @ObservationIgnored private var running: Set<RuleSource> = []
+    @ObservationIgnored private var shellChecks: [UUID: Task<Void, Never>] = [:]
+    /// The check each loop runs, so that a changed command or interval restarts its loop.
+    @ObservationIgnored private var checking: [UUID: ShellCheck] = [:]
+    @ObservationIgnored private var windowTimer: Task<Void, Never>?
+    @ObservationIgnored private var leaseTimer: Task<Void, Never>?
+    @ObservationIgnored private var copyTimer: Task<Void, Never>?
+    @ObservationIgnored private var started = false
+    /// Set once the approvals are checked: until then no source starts and nothing is logged as not approved.
+    @ObservationIgnored private var ready = false
+    @ObservationIgnored private var stopped = false
+    /// The skips logged once per launch for each rule (R4, R8).
+    @ObservationIgnored private var loggedOnce: Set<String> = []
+    @ObservationIgnored private var lastNeeds: Set<Permission>?
+
+    public init(
+        store: any RulesStoring, logStore: any RuleLogStoring, sources: RuleSourceSet, runner: any ShellCommandRunning,
+        approvals: any CommandApproving, holder: any RuleLeaseHolding, profiles: (any RuleProfileSwitching)?,
+        clock: any RuleClock = SystemRuleClock(), calendar: @escaping () -> Calendar = { Calendar.current },
+        copier: any TextCopying, systemSettings: any SystemSettingsOpening
+    ) {
+        self.store = store
+        self.logStore = logStore
+        self.sources = sources
+        self.runner = runner
+        self.approvals = approvals
+        self.holder = holder
+        self.profiles = profiles
+        self.clock = clock
+        self.calendar = calendar
+        self.copier = copier
+        self.systemSettings = systemSettings
+        rules = store.rules.rules
+        notLoaded = store.rules.notLoaded
+        setAsideName = store.setAsideName
+        log = logStore.log
+        engine = RuleEngine(rules: store.rules.rules)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Starts the rules once NookBar has launched: checks every shell rule's approval, then starts the sources the
+    /// enabled rules need with the permissions `granted` holds.
+    public func start(granted: Set<Permission>) async {
+        guard !started else { return }
+        started = true
+        self.granted = granted
+        onEvent?(.loaded(rules: rules.count, notLoaded: notLoaded, setAside: setAsideName != nil))
+        reportNeeds()
+        for rule in rules {
+            guard case .shellCommand(let check) = rule.trigger else { continue }
+            approved[rule.id] = await verifyApproval(approvals, check.command, check.approval)
+        }
+        guard !stopped else { return }
+        ready = true
+        refresh()
+    }
+
+    /// Ends everything as NookBar quits: no source, timer or check is left, every hold ends, and the log is written.
+    public func stop() {
+        stopped = true
+        for source in running {
+            stopSource(source)
+        }
+        running = []
+        for task in shellChecks.values {
+            task.cancel()
+        }
+        shellChecks = [:]
+        windowTimer?.cancel()
+        leaseTimer?.cancel()
+        copyTimer?.cancel()
+        runner.stopAll()
+        for target in leases.leases.keys {
+            endHold(target, reason: "quit")
+        }
+        _ = leases.removeAll()
+        logStore.flush()
+    }
+
+    /// Takes the permissions macOS grants now: a source whose permission turned granted starts (R7.b), one whose
+    /// permission went stops.
+    public func permissionsChanged(granted: Set<Permission>) {
+        guard granted != self.granted else { return }
+        self.granted = granted
+        if ready, !stopped {
+            refresh()
+        }
+    }
+
+    /// Takes a reading of the menu bar: the last one that places every zone names the items Show item rules show
+    /// (R7), and a hold whose item that reading does not find ends (R6.d).
+    public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
+        guard reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
+        lastFullReading = reading
+        // Only an item the reading does not find ends its hold; one that may be known only by position keeps it.
+        let gone = leases.leases.keys.filter { target in
+            guard case .item(let key) = target else { return false }
+            return ItemPlacement.of(key, in: reading) == .missing
+        }
+        for target in gone {
+            endHold(target, reason: "item gone")
+            leases.remove(target)
+        }
+        if !gone.isEmpty {
+            armLeaseTimer()
+        }
+    }
+
+    // MARK: - Rows
+
+    public func status(of rule: Rule) -> RuleStatus {
+        RuleStatus.of(
+            rule, approved: approved[rule.id] ?? false, granted: granted, hasBattery: hasBattery,
+            placement: { [lastFullReading] key in ItemPlacement.of(key, in: lastFullReading) },
+            profiles: Set((profiles?.ruleProfiles ?? []).map(\.id)))
+    }
+
+    /// The permissions the rules need: a Wi-Fi or Bluetooth rule that exists, enabled or not, or the one in the editor
+    /// (PERM-05).
+    public var neededPermissions: Set<Permission> {
+        var needs = RuleSet(rules: rules).neededPermissions
+        if let editorNeeds {
+            needs.insert(editorNeeds)
+        }
+        return needs
+    }
+
+    /// The profiles a Switch profile rule may name, for the editor and the rows.
+    public var profileChoices: [(id: UUID, name: String)] {
+        profiles?.ruleProfiles ?? []
+    }
+
+    /// The items a Show item rule may name: those with a stable key in the last reading that places every zone.
+    public var itemChoices: [BarMember] {
+        guard let lastFullReading else { return [] }
+        let bundles = Set(lastFullReading.items.compactMap(\.reading.bundleIdentifier))
+        return BarMembers.members(in: Set(Zone.allCases), reading: lastFullReading, running: bundles)
+    }
+
+    public var canAdd: Bool {
+        rules.count < RuleLimits.rules
+    }
+
+    /// Copy Diagnostics' line (R8.f).
+    public var diagnostics: RuleDiagnostics {
+        let enabled = rules.filter(\.isEnabled)
+        let notApproved = rules.filter { rule in
+            if case .shellCommand = rule.trigger {
+                return approved[rule.id] != true
+            }
+            return false
+        }
+        return RuleDiagnostics(
+            rules: rules.count, enabled: enabled.count, notApproved: notApproved.count,
+            waiting: enabled.filter { status(of: $0).isWaiting }.count,
+            leases: holds.values.filter { holder.holdsLease($0) }.count)
+    }
+
+    // MARK: - Editing (R1, R4)
+
+    /// Add Rule… or Edit…: the editor opens on `rule`, or on a new rule.
+    public func openEditor(_ rule: Rule?) {
+        let opened = RuleEditor(rule: rule)
+        message = nil
+        editing(opened.trigger)
+        editor = opened
+    }
+
+    /// The editor closed, saved or not.
+    public func closeEditor() {
+        editor = nil
+        editing(nil)
+    }
+
+    /// The editor opened or changed its trigger: a Wi-Fi rule needs Location and a Bluetooth one Bluetooth while it is
+    /// edited (PERM-05); nil when the editor closes.
+    public func editing(_ trigger: RuleTrigger?) {
+        editorNeeds = trigger?.neededPermission
+        reportNeeds()
+    }
+
+    /// Save of the editor: checks the rule, approves a shell command only when the user typed it there or it already
+    /// had a valid approval (ADR-FURL-2026-10-22-006), and saves. A rule deleted while the keychain is asked is not saved
+    /// back.
+    @discardableResult
+    public func save(_ edited: Rule, typedCommand: Bool) async -> RuleEditError? {
+        let isNew = !rules.contains { $0.id == edited.id }
+        if isNew, !canAdd {
+            return refuse(.limitReached)
+        }
+        var rule: Rule
+        switch RuleEditCheck.checked(edited, profiles: Set(profileChoices.map(\.id))) {
+        case .failure(let error): return refuse(error)
+        case .success(let checked): rule = checked
+        }
+        var verified: Bool?
+        var approvalFailed = false
+        if case .shellCommand(var check) = rule.trigger {
+            let before = rules.first { $0.id == rule.id }
+            if case .shellCommand(let old) = before?.trigger, old.command == check.command, approved[rule.id] == true {
+                check.approval = old.approval
+                verified = true
+            } else if typedCommand {
+                do {
+                    check.approval = try await approveCommand(approvals, check.command)
+                    verified = true
+                    onEvent?(.approved)
+                } catch {
+                    let code = (error as? ApprovalError).map { error -> Int32 in
+                        if case .keychain(let status) = error { return status }
+                        return 0
+                    }
+                    check.approval = nil
+                    verified = false
+                    approvalFailed = true
+                    message = .approvalFailed(code ?? 0)
+                    onEvent?(.approvalFailed(code ?? 0))
+                }
+            } else {
+                // A command another program wrote stays as it was, not approved, until Approve… shows it (R4.d).
+                if case .shellCommand(let old) = before?.trigger, old.command == check.command {
+                    check.approval = old.approval
+                }
+                verified = false
+            }
+            rule.trigger = .shellCommand(check)
+            if !isNew, !rules.contains(where: { $0.id == rule.id }) {
+                return nil
+            }
+        }
+        if let index = rules.firstIndex(where: { $0.id == rule.id }) {
+            rules[index] = rule
+        } else {
+            rules.append(rule)
+        }
+        if let verified {
+            approved[rule.id] = verified
+        }
+        if !approvalFailed {
+            message = nil
+        }
+        commit()
+        return nil
+    }
+
+    /// The on and off switch: it never approves anything (R4.d).
+    public func setEnabled(_ id: UUID, _ enabled: Bool) {
+        guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].isEnabled != enabled else { return }
+        rules[index].isEnabled = enabled
+        commit()
+    }
+
+    /// Delete…, once the user confirmed. Leases it asked for run to their end (Q15).
+    public func delete(_ id: UUID) {
+        guard rules.contains(where: { $0.id == id }) else { return }
+        rules.removeAll { $0.id == id }
+        approved[id] = nil
+        commit()
+    }
+
+    /// Approve… of a rule whose command another program wrote, once the user has read `shown` whole (R4.c): refused
+    /// when the rule's command is not that text, as when it changed while the sheet showed it (review F1).
+    @discardableResult
+    public func approve(_ id: UUID, command shown: String) async -> Bool {
+        guard let rule = rules.first(where: { $0.id == id }), case .shellCommand(var check) = rule.trigger else {
+            return false
+        }
+        guard check.command == shown else {
+            message = .commandChanged
+            return false
+        }
+        if let problem = CommandText.problem(in: shown) {
+            refuse(.command(problem))
+            return false
+        }
+        do {
+            check.approval = try await approveCommand(approvals, shown)
+        } catch {
+            let code: Int32 = if case .keychain(let status) = error as? ApprovalError { status } else { 0 }
+            message = .approvalFailed(code)
+            onEvent?(.approvalFailed(code))
+            return false
+        }
+        // The rule may have changed or gone while the keychain was asked.
+        guard let index = rules.firstIndex(where: { $0.id == id }), case .shellCommand(let now) = rules[index].trigger,
+            now.command == shown
+        else { return false }
+        rules[index].trigger = .shellCommand(check)
+        approved[id] = true
+        message = nil
+        onEvent?(.approved)
+        commit()
+        return true
+    }
+
+    public func clearMessage() {
+        message = nil
+    }
+
+    private func commit() {
+        store.save(RuleSet(rules: rules, keptAsWritten: store.rules.keptAsWritten))
+        engine.replaceRules(rules)
+        reportNeeds()
+        if ready, !stopped {
+            refresh()
+        }
+    }
+
+    @discardableResult
+    private func refuse(_ error: RuleEditError) -> RuleEditError {
+        message = .refused(error)
+        return error
+    }
+
+    // MARK: - Links (R10)
+
+    public func links() -> [Command] {
+        Command.listed(profiles: profileChoices.map(\.id))
+    }
+
+    public func copy(_ command: Command) {
+        guard let link = command.link else { return }
+        copier.copy(link)
+        copiedLink = link
+        copyTimer?.cancel()
+        let until = clock.now().addingTimeInterval(2)
+        copyTimer = Task { [weak self, clock] in
+            try? await ruleSleep(clock, until: until)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if self?.copiedLink == link {
+                    self?.copiedLink = nil
+                }
+            }
+        }
+    }
+
+    public func run(_ command: Command) {
+        onRunCommand?(command)
+    }
+
+    /// Shows `zone` for `seconds` through the rules' leases, as `nookbar://show` does (AUTO-04, R10): it merges with the
+    /// rules' holds of the same zone and logs nothing in the rule log, since no rule asked.
+    public func show(_ zone: Zone, seconds: Int) {
+        guard !stopped else { return }
+        hold(.zone(zone), zone: zone, until: clock.now().addingTimeInterval(TimeInterval(seconds)))
+    }
+
+    public func openFocusSettings() {
+        if !systemSettings.openFocus() {
+            message = .focusSettingsDidNotOpen
+        }
+    }
+
+    public func openPermissions() {
+        onOpenPermissions?()
+    }
+
+    // MARK: - Sources (R9)
+
+    /// Starts the sources the enabled rules need and their permissions allow, stops the others, keeps a shell check for
+    /// each approved enabled rule, logs once what keeps a rule waiting, and reads the windows.
+    private func refresh() {
+        let needed = RuleSet(rules: rules).neededSources
+        var wanted = needed
+        if !granted.contains(.location) {
+            wanted.remove(.wifi)
+        }
+        if !granted.contains(.bluetooth) {
+            wanted.remove(.bluetooth)
+        }
+        for source in running.subtracting(wanted) {
+            stopSource(source)
+            running.remove(source)
+            _ = engine.receive(.stopped(source), at: clock.now(), calendar: calendar())
+        }
+        for source in wanted.subtracting(running).sorted(by: { $0.rawValue < $1.rawValue }) {
+            running.insert(source)
+            startSource(source)
+        }
+        updateShellChecks()
+        if running.contains(.clock) {
+            receive(.clock)
+            armWindowTimer()
+        } else {
+            windowTimer?.cancel()
+            windowTimer = nil
+        }
+        logWaiting()
+        onEvent?(.sources(running.sorted { $0.rawValue < $1.rawValue }))
+    }
+
+    private func startSource(_ source: RuleSource) {
+        switch source {
+        case .apps:
+            let front = sources.apps.startAppEvents { [weak self] event in self?.receive(.app(event)) }
+            receive(.appsBaseline(frontmost: front))
+        case .power:
+            let reading = sources.power.start { [weak self] reading in
+                self?.hasBattery = reading.batteryPercent != nil
+                self?.receive(.power(reading))
+            }
+            hasBattery = reading.batteryPercent != nil
+            receive(.power(reading))
+        case .wifi:
+            let name = sources.wifi.start { [weak self] name in self?.receive(.wifi(name)) }
+            receive(.wifi(name))
+        case .bluetooth:
+            let connected = sources.bluetooth.start { [weak self] event in self?.receive(.bluetooth(event)) }
+            receive(.bluetooth(.baseline(connected)))
+        case .clock:
+            sources.clock.start { [weak self] in
+                self?.receive(.clock)
+                self?.armWindowTimer()
+                self?.armLeaseTimer()
+            }
+        case .shell:
+            break
+        }
+    }
+
+    private func stopSource(_ source: RuleSource) {
+        switch source {
+        case .apps: sources.apps.stopAppEvents()
+        case .power: sources.power.stop()
+        case .wifi: sources.wifi.stop()
+        case .bluetooth: sources.bluetooth.stop()
+        case .clock: sources.clock.stop()
+        case .shell:
+            for task in shellChecks.values {
+                task.cancel()
+            }
+            shellChecks = [:]
+            checking = [:]
+        }
+    }
+
+    /// One check loop per approved enabled shell rule: a check at once, then one each interval after the last ended.
+    private func updateShellChecks() {
+        var wanted: [UUID: ShellCheck] = [:]
+        if running.contains(.shell) {
+            for rule in rules where rule.isEnabled && approved[rule.id] == true {
+                if case .shellCommand(let check) = rule.trigger {
+                    wanted[rule.id] = check
+                }
+            }
+        }
+        for (id, task) in shellChecks where wanted[id] == nil || wanted[id] != checking[id] {
+            task.cancel()
+            shellChecks[id] = nil
+            checking[id] = nil
+        }
+        for (id, check) in wanted where shellChecks[id] == nil {
+            checking[id] = check
+            shellChecks[id] = Task { [weak self, runner, clock] in
+                while !Task.isCancelled {
+                    let outcome = await runCommand(runner, check.command)
+                    guard !Task.isCancelled else { return }
+                    let next = await MainActor.run { () -> Date? in
+                        // A loop cancelled while its check ran, as when the rule's command changed, reports nothing
+                        // (review F5).
+                        guard let self, !Task.isCancelled, self.checking[id] == check else { return nil }
+                        self.onEvent?(.checked(outcome))
+                        self.receive(.shellChecked(rule: id, succeeded: outcome.isTrue))
+                        return self.clock.now().addingTimeInterval(TimeInterval(check.intervalSeconds))
+                    }
+                    guard let next else { return }
+                    do {
+                        try await ruleSleep(clock, until: next)
+                    } catch {
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    /// Logs once per launch what keeps an enabled rule from acting: no approval, or a permission (R4, R8).
+    private func logWaiting() {
+        for rule in rules where rule.isEnabled {
+            let skip: RuleSkip? =
+                switch status(of: rule) {
+                case .notApproved: .notApproved
+                case .needs(.location): .needsLocation
+                case .needs(.bluetooth): .needsBluetooth
+                default: nil
+                }
+            guard let skip, loggedOnce.insert("\(rule.id.uuidString) \(skip.rawValue)").inserted else { continue }
+            record(rule, .skipped(skip))
+        }
+    }
+
+    private func reportNeeds() {
+        let needs = neededPermissions
+        guard needs != lastNeeds else { return }
+        lastNeeds = needs
+        onNeedsChange?(needs)
+    }
+
+    // MARK: - Events and actions (R2 to R7)
+
+    private func receive(_ event: RuleEvent) {
+        guard !stopped else { return }
+        let now = clock.now()
+        for rule in engine.receive(event, at: now, calendar: calendar()) {
+            perform(rule, at: now)
+        }
+    }
+
+    private func perform(_ rule: Rule, at now: Date) {
+        switch rule.action {
+        case .showZone(let zone, let seconds):
+            hold(.zone(zone), zone: zone, until: end(of: rule, seconds: seconds, at: now))
+            record(rule, .showedZone(zone, seconds: seconds))
+        case .showItem(let key, let seconds):
+            switch ItemPlacement.of(key, in: lastFullReading) {
+            case .unstable:
+                record(rule, .skipped(.identityUnstable))
+            case .missing:
+                record(rule, .failed(.itemNotFound))
+            case .placed(.visible):
+                record(rule, .showedItem(seconds: seconds))
+            case .placed(let zone):
+                hold(.item(key), zone: zone, until: end(of: rule, seconds: seconds, at: now))
+                record(rule, .showedItem(seconds: seconds))
+            }
+        case .switchProfile(let id):
+            let outcome: RuleOutcome =
+                switch profiles?.requestForRule(id) ?? .unknownProfile {
+                case .accepted: .switchedProfile
+                case .unknownProfile: .failed(.profileNotFound)
+                case .refused(.noAccessibility): .skipped(.needsAccessibility)
+                case .refused(.temporaryItems): .skipped(.identityUnstable)
+                case .refused: .failed(.profileRefused)
+                }
+            record(rule, outcome)
+        }
+    }
+
+    /// When a show ends: after its seconds, or at the end of the time window that fired it (R6.b), or after 10 s.
+    private func end(of rule: Rule, seconds: Int?, at now: Date) -> Date {
+        if let seconds {
+            return now.addingTimeInterval(TimeInterval(seconds))
+        }
+        if case .timeWindow(let window) = rule.trigger,
+            let occurrence = window.occurrence(holding: now, calendar: calendar())
+        {
+            return occurrence.end
+        }
+        return now.addingTimeInterval(TimeInterval(RuleLimits.defaultShowSeconds))
+    }
+
+    private func record(_ rule: Rule, _ outcome: RuleOutcome) {
+        var log = self.log
+        log.add(RuleLogEntry(date: clock.now(), rule: rule.id, outcome: outcome), now: clock.now())
+        self.log = log
+        logStore.update(log)
+        onEvent?(.outcome(trigger: rule.trigger.logName, outcome))
+    }
+
+    // MARK: - Leases (R6)
+
+    private func hold(_ target: RevealLeases.Target, zone: Zone, until end: Date) {
+        switch leases.add(target, zone: zone, until: end) {
+        case .began:
+            holds[target] = holder.beginRuleLease(zone)
+        case .extended:
+            // A collapse the user asked for ended the hold meanwhile: hold the zone again.
+            if let id = holds[target], holder.holdsLease(id) {
+                break
+            }
+            holds[target] = holder.beginRuleLease(zone)
+        case .moved:
+            if let id = holds[target] {
+                holder.endLease(id)
+            }
+            holds[target] = holder.beginRuleLease(zone)
+        }
+        armLeaseTimer()
+    }
+
+    private func endHold(_ target: RevealLeases.Target, reason: String) {
+        guard let id = holds.removeValue(forKey: target) else { return }
+        let zone = leases.leases[target]?.zone
+        holder.endLease(id)
+        if let zone {
+            onEvent?(.leaseEnded(zone, reason: reason))
+        }
+    }
+
+    private func armLeaseTimer() {
+        leaseTimer?.cancel()
+        leaseTimer = nil
+        guard let next = leases.nextEnd, !stopped else { return }
+        leaseTimer = Task { [weak self, clock] in
+            do {
+                try await ruleSleep(clock, until: next)
+            } catch {
+                return
+            }
+            await MainActor.run { self?.expireLeases() }
+        }
+    }
+
+    private func expireLeases() {
+        let now = clock.now()
+        let ended = leases.leases.filter { $0.value.end <= now }
+        for (target, lease) in ended {
+            if let id = holds.removeValue(forKey: target) {
+                holder.endLease(id)
+                onEvent?(.leaseEnded(lease.zone, reason: "time"))
+            }
+        }
+        _ = leases.expire(at: now)
+        armLeaseTimer()
+    }
+
+    // MARK: - Windows (R9)
+
+    private func armWindowTimer() {
+        windowTimer?.cancel()
+        windowTimer = nil
+        guard running.contains(.clock), !stopped,
+            let next = engine.nextWindowStart(after: clock.now(), calendar: calendar())
+        else { return }
+        windowTimer = Task { [weak self, clock] in
+            do {
+                try await ruleSleep(clock, until: next)
+            } catch {
+                return
+            }
+            await MainActor.run {
+                self?.receive(.clock)
+                self?.armWindowTimer()
+            }
+        }
+    }
+}
+
+/// Waits on the rules' clock from the global executor, so the main-actor code after it resumes on the main actor
+/// (`pause`, finding 21).
+@concurrent
+nonisolated func ruleSleep(_ clock: any RuleClock, until date: Date) async throws {
+    try await clock.sleep(until: date)
+}
+
+/// Runs a check away from the main actor.
+@concurrent
+nonisolated func runCommand(_ runner: any ShellCommandRunning, _ command: String) async -> ShellOutcome {
+    await runner.run(command)
+}
+
+/// Asks the keychain away from the main actor, which it may block while macOS asks the user.
+@concurrent
+nonisolated func approveCommand(_ approvals: any CommandApproving, _ command: String) async throws -> Data {
+    try await approvals.approve(command)
+}
+
+@concurrent
+nonisolated func verifyApproval(_ approvals: any CommandApproving, _ command: String, _ approval: Data?) async -> Bool {
+    await approvals.verify(command, approval: approval)
+}

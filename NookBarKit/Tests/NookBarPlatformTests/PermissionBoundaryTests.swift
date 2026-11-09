@@ -8,7 +8,11 @@ import Testing
 struct PermissionBoundaryTests {
     /// The one file of the shipped code that may ask macOS for a permission.
     static let adapter = "NookBarKit/Sources/NookBarPlatform/SystemPermissions.swift"
-    static let prompting = ["AXIsProcessTrustedWithOptions", "CGRequestScreenCaptureAccess"]
+    static let prompting = [
+        "AXIsProcessTrustedWithOptions", "CGRequestScreenCaptureAccess",
+        // Location and Bluetooth (slice 9, INV6): creating a central manager is what asks for Bluetooth.
+        "requestWhenInUseAuthorization", "requestAlwaysAuthorization", "CBCentralManager(",
+    ]
 
     @Test("only the permissions adapter asks macOS for a permission", .tags(.negative))
     func oneAdapterAsks() throws {
