@@ -41,6 +41,42 @@ struct SettingsModelTests {
         #expect(model.selection == .widgets)
     }
 
+    @Test("with profiles the sidebar adds Profiles after Secondary Bar, in SETT-01's order (R1 of slice 8)")
+    func profilesSection() {
+        let store = FakeSettingsStore()
+        let rig = SecondaryBarControllerTests.Rig()
+        let own = OwnItemsController(
+            store: FakeOwnItemsStore(), makeItem: { FakeOwnItem($0, id: $1) }, mover: FakeMover(), showEveryZone: {})
+        let layout = LayoutRig()
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            layout: layout.controller, secondaryBar: rig.controller, ownItems: own,
+            shortcuts: ShortcutsController(settings: store, registrar: FakeHotkeys()),
+            profiles: ProfilesController(layout: layout.controller, settings: store, files: FakeProfileFiles()))
+        #expect(
+            model.sections == [
+                .general, .menuBar, .secondaryBar, .profiles, .shortcuts, .widgets, .permissions, .about,
+            ])
+        model.open(at: .profiles)
+        #expect(model.selection == .profiles)
+    }
+
+    @Test("Reset All Settings keeps the Focus filter's profile to return to and the mode, which are state (R10)")
+    func resetKeepsProfileState() {
+        var settings = NookBarSettings.defaults
+        settings.profiles.focusFilterReturn = UUID()
+        settings.profiles.mode = .cleanSetup
+        settings.layoutUnsettled = true
+        let store = FakeSettingsStore(settings)
+        let model = model(store)
+        model.askToReset()
+        model.confirmReset()
+        #expect(store.settings.profiles == settings.profiles)
+        #expect(store.settings.layoutUnsettled)
+    }
+
     @Test("without the secondary bar, a remembered Secondary Bar section opens at General", .tags(.negative))
     func secondaryBarMissing() {
         let store = FakeSettingsStore(NookBarSettings(settingsWindow: SettingsWindowState(section: .secondaryBar)))

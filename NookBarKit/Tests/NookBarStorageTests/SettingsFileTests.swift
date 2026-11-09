@@ -138,7 +138,8 @@ struct SettingsFileTests {
              "secondaryBar": {"itemPictures": false},
              "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                            "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]}, "hideIcon": null,
-                           "items": []},
+                           "focusMode": null, "items": [], "profiles": []},
+             "profiles": {},
              "layoutUnsettled": false}
             """#,
             to: "settings.json")

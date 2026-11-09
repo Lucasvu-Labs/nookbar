@@ -9,6 +9,10 @@ public final class ProfilesFile: LayoutStoring {
     public private(set) var profiles: ProfileSet?
     /// The copy the store made of an unreadable `profiles.json` at launch.
     public private(set) var setAside: SetAsideCopy?
+    /// Whether NookBar read `profiles.json` at launch, or found none: false when it was set aside or blocked, so that
+    /// nothing that names a profile, such as a profile's shortcut, is dropped for a file NookBar could not read (R8.e of
+    /// slice 8).
+    public private(set) var wasRead = true
 
     private let store: DataStore
     private let reportError: (any Error) -> Void
@@ -24,7 +28,10 @@ public final class ProfilesFile: LayoutStoring {
             saved = loaded
         case .setAside(let copy):
             setAside = copy
-        case .missing, .blocked:
+            wasRead = false
+        case .blocked:
+            wasRead = false
+        case .missing:
             break
         }
     }

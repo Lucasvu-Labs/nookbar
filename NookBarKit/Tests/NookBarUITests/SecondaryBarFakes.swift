@@ -322,6 +322,7 @@ final class FakeMover: ItemMoving {
     var canDrag = true
     var accessibilityAllowed = true
     var recordsDrags = false
+    var editBlock: ArrangeReason?
     private(set) var moves: [(key: ItemKey, zone: Zone)] = []
 
     func move(_ key: ItemKey, to zone: Zone) {

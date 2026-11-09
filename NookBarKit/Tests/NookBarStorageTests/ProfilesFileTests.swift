@@ -60,5 +60,28 @@ struct ProfilesFileTests {
         #expect(copy.file == .profiles)
         #expect(copy.name.hasPrefix("profiles.unreadable-"))
         #expect(folder.text("profiles.json") == nil)
+        // No profile's shortcut may be dropped for a file NookBar could not read (R8.e of slice 8).
+        #expect(!file.wasRead)
+    }
+
+    @Test("slice 8's profiles, with symbols, locks and Focus Mode lists, are written and read back (R1)")
+    func sliceEightProfiles() throws {
+        let folder = try TemporaryFolder()
+        let file = ProfilesFile(store: try store(folder))
+        #expect(file.wasRead)
+        let work = Profile(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, name: "Work", symbol: "briefcase",
+            locked: true, focusAllowlist: [ItemKey(text: "com.example.a")!],
+            arrangement: Arrangement(visible: [ItemKey(text: "com.example.a")!]))
+        var set = layout()
+        set.profiles.append(work)
+        set.activeProfile = work.id
+        file.save(set)
+        let text = folder.text("profiles.json") ?? ""
+        #expect(text.contains("\"symbol\" : \"briefcase\""))
+        #expect(text.contains("\"locked\" : true"))
+        let again = ProfilesFile(store: try store(folder))
+        #expect(again.profiles == set)
+        #expect(again.wasRead)
     }
 }

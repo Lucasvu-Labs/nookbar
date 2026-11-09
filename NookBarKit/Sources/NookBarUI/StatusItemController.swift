@@ -21,6 +21,8 @@ public final class StatusItemController: NSObject {
     private let logo: NSImage?
     /// What a click asks for, unless it opens the menu; the composition root sets it to the zones' click.
     public var onClick: (IconClick.Action) -> Void
+    /// The profiles the menu lists, read as it opens (R2.j of slice 8); nil lists none.
+    public var profileMenu: () -> ProfileMenu? = { nil }
     private var chevron: ChevronView?
     /// The style the user picked, drawn again when the icon shows after it was hidden.
     private var style: IconStyle
@@ -69,9 +71,11 @@ public final class StatusItemController: NSObject {
         button.setAccessibilityIdentifier(ControlItem.icon.identifier)
     }
 
-    /// Settings… (⌘,) and Quit NookBar (⌘Q), after Allow Accessibility… while Accessibility is missing (PERM-10).
+    /// Settings… (⌘,) and Quit NookBar (⌘Q), after Allow Accessibility… while Accessibility is missing (PERM-10), and
+    /// after the profiles, the one in use checked, with Focus Mode and Clean Setup (R2.j of slice 8).
     public static func makeMenu(
-        allowAccessibility: (() -> Void)? = nil, openSettings: @escaping () -> Void, quit: @escaping () -> Void
+        allowAccessibility: (() -> Void)? = nil, profiles: ProfileMenu? = nil, openSettings: @escaping () -> Void,
+        quit: @escaping () -> Void
     ) -> NSMenu {
         let menu = NSMenu()
         if let allowAccessibility {
@@ -79,6 +83,27 @@ public final class StatusItemController: NSObject {
                 MenuAction.item(
                     title: String(localized: "Allow Accessibility…", bundle: .module), keyEquivalent: "",
                     handler: allowAccessibility))
+            menu.addItem(.separator())
+        }
+        if let profiles {
+            for entry in profiles.entries {
+                let item = MenuAction.item(title: entry.name, keyEquivalent: "") { profiles.choose(entry.id) }
+                item.image = NSImage(systemSymbolName: entry.symbol, accessibilityDescription: nil)
+                item.state = entry.active ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            let focus = MenuAction.item(
+                title: String(localized: "Focus Mode", bundle: .module), keyEquivalent: "",
+                handler: profiles.toggleFocusMode)
+            focus.state = profiles.mode == .focusMode ? .on : .off
+            menu.addItem(focus)
+            menu.addItem(
+                MenuAction.item(
+                    title: profiles.mode == .cleanSetup
+                        ? String(localized: "End Clean Setup", bundle: .module)
+                        : String(localized: "Clean Setup", bundle: .module),
+                    keyEquivalent: "", handler: profiles.cleanSetup))
             menu.addItem(.separator())
         }
         menu.addItem(
@@ -121,8 +146,8 @@ public final class StatusItemController: NSObject {
         // Made anew and lent to the item for one click, so that AppKit opens it as it opens a status item's menu, with
         // Allow Accessibility… only while Accessibility is missing.
         item.menu = Self.makeMenu(
-            allowAccessibility: accessibilityMissing() ? allowAccessibility : nil, openSettings: openSettings,
-            quit: quit)
+            allowAccessibility: accessibilityMissing() ? allowAccessibility : nil, profiles: profileMenu(),
+            openSettings: openSettings, quit: quit)
         item.button?.performClick(nil)
         item.menu = nil
     }

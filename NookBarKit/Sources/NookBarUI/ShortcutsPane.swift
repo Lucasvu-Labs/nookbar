@@ -41,14 +41,25 @@ extension ShortcutAction {
         key.name ?? key.bundleIdentifier
     }
 
-    /// The action's name in Settings, an item's from `itemName` (R5.e); never logged.
-    func title(itemName: (ItemKey) -> String = ShortcutAction.keyName) -> String {
+    /// A profile's name when no profile names it any more.
+    nonisolated static func unknownProfile(_ id: UUID) -> String {
+        String(localized: "Profile", bundle: .module)
+    }
+
+    /// The action's name in Settings, an item's from `itemName` (R5.e) and a profile's from `profileName`, so that a
+    /// renamed profile shows its new name (R8.b of slice 8); never logged.
+    func title(
+        itemName: (ItemKey) -> String = ShortcutAction.keyName,
+        profileName: (UUID) -> String = ShortcutAction.unknownProfile
+    ) -> String {
         switch self {
         case .toggleHidden: String(localized: "Show or Hide Hidden Items", bundle: .module)
         case .toggleAlwaysHidden: String(localized: "Show or Hide Always Hidden Items", bundle: .module)
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
         case .quickSearch: String(localized: "Quick Search", bundle: .module)
         case .hideIcon: String(localized: "Show or Hide NookBar's Icon", bundle: .module)
+        case .focusMode: String(localized: "Focus Mode", bundle: .module)
+        case .profile(let id): profileName(id)
         case .item(let key): itemName(key)
         }
     }
@@ -57,15 +68,20 @@ extension ShortcutAction {
 }
 
 extension ShortcutRefusal {
-    /// Why the recorder refused the keys (R5.d, R5.e), naming the action or the item that has them.
-    func text(itemName: (ItemKey) -> String = ShortcutAction.keyName) -> String {
+    /// Why the recorder refused the keys (R5.d, R5.e), naming the action, the profile or the item that has them.
+    func text(
+        itemName: (ItemKey) -> String = ShortcutAction.keyName,
+        profileName: (UUID) -> String = ShortcutAction.unknownProfile
+    ) -> String {
         switch self {
         case .needsCommandOrControl:
             String(localized: "Use ⌘ or ⌃ in a shortcut.", bundle: .module)
         case .reserved:
             String(localized: "macOS or apps use these keys. Choose others.", bundle: .module)
         case .taken(let action):
-            String(localized: "These keys are already \(action.title(itemName: itemName))'s.", bundle: .module)
+            String(
+                localized: "These keys are already \(action.title(itemName: itemName, profileName: profileName))'s.",
+                bundle: .module)
         }
     }
 
@@ -73,9 +89,12 @@ extension ShortcutRefusal {
 }
 
 extension ShortcutStatus {
-    /// What the row says about a shortcut that does not work, or may not (R8), naming the action or the item that has
-    /// the same keys; nil when it works.
-    func note(itemName: (ItemKey) -> String = ShortcutAction.keyName) -> String? {
+    /// What the row says about a shortcut that does not work, or may not (R8), naming the action, the profile or the
+    /// item that has the same keys; nil when it works.
+    func note(
+        itemName: (ItemKey) -> String = ShortcutAction.keyName,
+        profileName: (UUID) -> String = ShortcutAction.unknownProfile
+    ) -> String? {
         switch self {
         case .registered:
             nil
@@ -83,11 +102,15 @@ extension ShortcutStatus {
             String(
                 localized: "A macOS shortcut that is on has the same keys and may take precedence.", bundle: .module)
         case .duplicate(let earlier):
-            String(localized: "Not working: \(earlier.title(itemName: itemName)) has the same keys.", bundle: .module)
+            String(
+                localized:
+                    "Not working: \(earlier.title(itemName: itemName, profileName: profileName)) has the same keys.",
+                bundle: .module)
         case .refused(let status):
             String(localized: "Not working: macOS refused it (\(String(status))).", bundle: .module)
         case .notAllowed(let reason):
-            String(localized: "Not working: \(reason.text(itemName: itemName))", bundle: .module)
+            String(
+                localized: "Not working: \(reason.text(itemName: itemName, profileName: profileName))", bundle: .module)
         }
     }
 
@@ -134,11 +157,13 @@ final class RecorderMonitor {
     }
 }
 
-/// Settings › Shortcuts (SEARCH-05, SEARCH-06, SEARCH-10, HIDE-11; R5, R6, R8, R11 of slice 7): the five actions, Hide
-/// NookBar's icon, and the items NookBar names, each with a recorder and what keeps its shortcut from working.
+/// Settings › Shortcuts (SEARCH-05, SEARCH-06, SEARCH-09, SEARCH-10, HIDE-11; R5, R6, R8, R11 of slice 7; R6, R8 of
+/// slice 8): the six actions, Hide NookBar's icon, the profiles and the items NookBar names, each with a recorder and
+/// what keeps its shortcut from working.
 struct ShortcutsPane: View {
     @Bindable var shortcuts: ShortcutsController
     var secondaryBar: SecondaryBarController?
+    var profiles: ProfilesController?
     @State private var monitor = RecorderMonitor()
 
     var body: some View {
@@ -155,8 +180,8 @@ struct ShortcutsPane: View {
             Section(String(localized: "NookBar", bundle: .module)) {
                 ForEach(ShortcutAction.actions, id: \.self) { action in
                     ShortcutRow(
-                        title: action.title, action: action, itemName: name(of:), shortcuts: shortcuts,
-                        monitor: monitor)
+                        title: action.title, action: action, itemName: name(of:), profileName: profileName(of:),
+                        shortcuts: shortcuts, monitor: monitor)
                 }
                 Toggle(
                     String(localized: "Hide NookBar's icon", bundle: .module),
@@ -175,6 +200,20 @@ struct ShortcutsPane: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let profiles {
+                Section(String(localized: "Profiles", bundle: .module)) {
+                    if profiles.profiles.isEmpty {
+                        Text("Profiles show here once NookBar has saved one.", bundle: .module)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(profiles.profiles) { profile in
+                        ShortcutRow(
+                            title: profile.name, symbol: profile.symbol, action: .profile(profile.id),
+                            itemName: name(of:), profileName: profileName(of:), shortcuts: shortcuts, monitor: monitor)
+                    }
+                }
+            }
             Section(String(localized: "Items", bundle: .module)) {
                 let rows = itemRows
                 if rows.isEmpty {
@@ -188,7 +227,7 @@ struct ShortcutsPane: View {
                 ForEach(rows, id: \.key) { row in
                     ShortcutRow(
                         title: row.name, subtitle: row.appName, action: .item(row.key), unavailable: row.unavailable,
-                        itemName: name(of:), shortcuts: shortcuts, monitor: monitor)
+                        itemName: name(of:), profileName: profileName(of:), shortcuts: shortcuts, monitor: monitor)
                 }
             }
         }
@@ -197,6 +236,11 @@ struct ShortcutsPane: View {
             shortcuts.cancelRecording()
             monitor.stop()
         }
+    }
+
+    /// A profile's name as `profiles.json` has it now, for a refusal or a note that names the profile with the same keys.
+    private func profileName(of id: UUID) -> String {
+        profiles?.profiles.first { $0.id == id }?.name ?? ShortcutAction.unknownProfile(id)
     }
 
     /// An item's name as the last reading gives it, for a refusal or a note that names the item with the same keys.
@@ -226,9 +270,12 @@ struct ShortcutsPane: View {
 struct ShortcutRow: View {
     let title: String
     var subtitle: String?
+    /// A profile's SF Symbol, shown before its name.
+    var symbol: String?
     let action: ShortcutAction
     var unavailable = false
     var itemName: (ItemKey) -> String = ShortcutAction.keyName
+    var profileName: (UUID) -> String = ShortcutAction.unknownProfile
     @Bindable var shortcuts: ShortcutsController
     let monitor: RecorderMonitor
 
@@ -239,6 +286,11 @@ struct ShortcutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: title)
                     if let subtitle {
@@ -257,10 +309,13 @@ struct ShortcutRow: View {
                     .help(String(localized: "Record a shortcut", bundle: .module))
             }
             if recording, let refusal = shortcuts.refusal, refusal.action == action {
-                Label(refusal.reason.text(itemName: itemName), systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if let note = shortcuts.statuses[action]?.note(itemName: itemName) {
+                Label(
+                    refusal.reason.text(itemName: itemName, profileName: profileName),
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            } else if let note = shortcuts.statuses[action]?.note(itemName: itemName, profileName: profileName) {
                 Label(note, systemImage: "info.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)

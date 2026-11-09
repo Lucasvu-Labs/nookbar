@@ -1,7 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "Menu Bar Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ thanh menu"
+          }
+        }
+      }
+    },
+    "No profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có hồ sơ"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Set Menu Bar Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt hồ sơ thanh menu"
+          }
+        }
+      }
+    },
+    "Switches NookBar to a profile while this Focus is on, and back when it ends." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển NookBar sang một hồ sơ khi chế độ Tập trung này bật, và quay lại khi nó tắt."
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

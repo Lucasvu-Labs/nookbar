@@ -5,7 +5,9 @@
 #     of its stand-ins; DebugArgumentTests fails when the code reads or passes an argument this script cannot see;
 #   - outside NookBarScanner, no Mach-O file imports an AXUIElement or AXObserver call: only NookBarScanner reads
 #     other apps through Accessibility (SCAN-01, ADR-FURL-2026-11-08-001), and NookBar's own permission check is
-#     AXIsProcessTrusted.
+#     AXIsProcessTrusted;
+#   - the App Intents metadata the build extracts into the bundle names NookBarFocusFilter, since macOS offers NookBar's
+#     Focus filter in System Settings › Focus only through it (PROF-03, D6 of SPEC-FURL-2026-11-09-010).
 # It names each file with what it found and exits 1; it exits 2 when the bundle is missing or holds no Mach-O file, or
 # when `strings`, `nm` or `grep` fails on one of them, and 0 otherwise. Run on the Debug bundle, which has those
 # arguments, it fails.
@@ -89,5 +91,19 @@ done < <(find "$app" -type f -print0)
   echo "check-release-bundle: no Mach-O file in $app" >&2
   exit 2
 }
+metadata="$app/Contents/Resources/Metadata.appintents/extract.actionsdata"
+if [[ ! -f "$metadata" ]]; then
+  echo "check-release-bundle: $app has no App Intents metadata, so macOS offers no Focus filter of NookBar's" >&2
+  failed=1
+else
+  status=0
+  grep -q 'NookBarFocusFilter' "$metadata" || status=$?
+  ((status <= 1)) || unreadable grep "$metadata"
+  if ((status == 1)); then
+    echo "check-release-bundle: the App Intents metadata of $app names no NookBarFocusFilter" >&2
+    failed=1
+  fi
+fi
 ((failed == 0)) || exit 1
-echo "check-release-bundle: $files Mach-O files hold no Debug-only argument, and only NookBarScanner calls AXUIElement"
+echo "check-release-bundle: $files Mach-O files hold no Debug-only argument, only NookBarScanner calls AXUIElement," \
+  "and the App Intents metadata names the Focus filter"

@@ -94,8 +94,9 @@ public struct ItemGroup: Equatable, Sendable, Identifiable {
     }
 }
 
-/// What a widget does when clicked (BAR-11, R10). Quick Search and Focus Mode come with slices 7 and 8, so until then a
-/// widget saved with one, or with an action this build does not know, opens Settings; the file keeps what it said.
+/// What a widget does when clicked (BAR-11, R10). Focus Mode came with slice 8 (R11 of SPEC-FURL-2026-11-09-010);
+/// Quick Search's action is still to come, so a widget saved with it, or with an action this build does not know,
+/// opens Settings; the file keeps what it said.
 public enum WidgetAction: Hashable, Sendable {
     case toggleHidden
     case secondaryBar
@@ -106,7 +107,7 @@ public enum WidgetAction: Hashable, Sendable {
     case unknown(String)
 
     /// The actions Settings offers in this build.
-    public static let offered: [WidgetAction] = [.toggleHidden, .secondaryBar, .settings]
+    public static let offered: [WidgetAction] = [.toggleHidden, .secondaryBar, .focusMode, .settings]
 
     public init(rawValue: String) {
         switch rawValue {

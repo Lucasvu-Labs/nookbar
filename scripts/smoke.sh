@@ -45,7 +45,13 @@
 #      presses of Quick Search's shortcut, then 30 of a shortcut for Hidden that only the bench holds, to its own event
 #      target: Quick Search opened as the key window while another app stayed frontmost, each action's p95 from the
 #      event's time stamp to its effect is 40 ms or less, a missing summary fails, the query it typed never reached the
-#      log, and SIGTERM logs each action's summary as it quits (slice 7, R1, R7, R9).
+#      log, and SIGTERM logs each action's summary as it quits (slice 7, R1, R7, R9);
+#  17. a copy in a data folder of its own whose profiles.json holds Everyday in use and a locked profile named with a
+#      canary, and whose settings.json gives that profile and Focus Mode shortcuts, started with -NookBarHotkeyBench
+#      profiles (Debug only), presses each once through its own event target: Carbon registered both from the file, the
+#      copy records its drags so both are refused (PROF-09), the log says so in case names, no log line holds the
+#      profile's name, profiles.json is byte for byte as it was, and settings.json holds no mode and no profile to
+#      return to (slice 8, R2, R6, R8, R9).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -508,6 +514,54 @@ logged "$bench" "Shortcut latency: quick-search 30 presses" ||
   fail "process $bench did not log Quick Search's latency as it quit"
 ok "process $bench opened Quick Search as the key window while another app stayed frontmost, kept the query out of" \
   "the log, and logged each action's latency as it quit"
+
+# Slice 8 (R2, R6, R8, R9): a profile's shortcut and Focus Mode's, from settings.json, pressed once each through the
+# copy's own event target. The copy records its drags, so both are refused before anything moves or is written.
+PROFILE_DATA="$DATA_ROOT/profiles"
+mkdir -m 700 "$PROFILE_DATA"
+PROFILE_NAME="profile$RANDOM$RANDOM"
+EVERYDAY_ID="00000000-0000-4000-8000-000000000001"
+WORK_ID="00000000-0000-4000-8000-000000000002"
+cat >"$PROFILE_DATA/profiles.json" <<JSON
+{"schemaVersion": 1, "activeProfile": "$EVERYDAY_ID", "profiles": [
+ {"id": "$EVERYDAY_ID", "name": "Everyday", "symbol": "menubar.rectangle", "locked": false, "focusAllowlist": [],
+  "arrangement": {"visible": [], "hidden": [], "alwaysHidden": []}, "unplaced": []},
+ {"id": "$WORK_ID", "name": "$PROFILE_NAME", "symbol": "briefcase", "locked": true, "focusAllowlist": [],
+  "arrangement": {"visible": [], "hidden": [], "alwaysHidden": []}, "unplaced": []}]}
+JSON
+# ⌃⌥⇧⌘F17 for Focus Mode and ⌃⌥⇧⌘F18 for the profile: keys nothing else on this Mac holds.
+cat >"$PROFILE_DATA/settings.json" <<JSON
+{"schemaVersion": 1,
+ "shortcuts": {"focusMode": {"keyCode": 64, "modifiers": ["control", "option", "shift", "command"]},
+               "profiles": [{"profile": "$WORK_ID", "keyCode": 79, "modifiers": ["control", "option", "shift", "command"]}]}}
+JSON
+chmod 600 "$PROFILE_DATA/profiles.json" "$PROFILE_DATA/settings.json"
+profiles_before="$(shasum <"$PROFILE_DATA/profiles.json")"
+profiled="$(DATA="$PROFILE_DATA" start_copy -NookBarHotkeyBench profiles)"
+finished=0
+for ((i = 0; i < 30; i++)); do
+  if (($(pid_log_count "$profiled" "Profile bench finished") > 0)); then
+    finished=1
+    break
+  fi
+  sleep 1
+done
+((finished)) || fail "process $profiled did not finish its profile bench within 30 s"
+logged "$profiled" "Profile bench finished: 2 presses" ||
+  fail "process $profiled did not press both shortcuts: $(log_text "$profiled" "Profile bench")"
+logged "$profiled" "Profile requested (shortcut): refused: no-accessibility" ||
+  fail "process $profiled did not refuse the profile's shortcut, as a copy that records its drags must"
+logged "$profiled" "Arranged (focus-mode): refused: no-accessibility" ||
+  fail "process $profiled did not refuse Focus Mode's shortcut, as a copy that records its drags must"
+[[ "$(log_count "$PROFILE_NAME")" == 0 ]] || fail "a profile's name reached the log"
+[[ "$(shasum <"$PROFILE_DATA/profiles.json")" == "$profiles_before" ]] || fail "process $profiled rewrote profiles.json"
+[[ -z "$(json_value "$PROFILE_DATA/settings.json" profiles.mode)" &&
+  -z "$(json_value "$PROFILE_DATA/settings.json" profiles.focusFilterReturn)" ]] ||
+  fail "process $profiled wrote a mode or a profile to return to into settings.json"
+kill -TERM "$profiled"
+wait_for_count 0 20 || fail "process $profiled did not quit within 2 s of SIGTERM"
+ok "process $profiled registered a profile's shortcut and Focus Mode's from settings.json, refused both presses," \
+  "kept the profile's name out of the log and left profiles.json as it was"
 
 warnings="$(/usr/bin/log show --start "$START" --style compact \
   --predicate 'process == "NookBar" AND eventMessage CONTAINS "attempt to set length"' 2>/dev/null |

@@ -227,3 +227,11 @@ public protocol OwnItemsStoring: AnyObject {
     /// Writes `items` at once when it differs from what the file holds.
     func save(_ items: OwnItems)
 }
+
+/// The files the user picks for Export… and Import… of profiles (PROF-04, D4 of slice 8): a read takes at most `limit`
+/// bytes and refuses a larger file by its size before reading it; a write replaces the file whole.
+public protocol ProfileFileAccessing: Sendable {
+    /// The file's bytes; throws `ProfileImportError.tooLarge` for a file of more than `limit` bytes.
+    func read(_ url: URL, limit: Int) throws -> Data
+    func write(_ data: Data, to url: URL) throws
+}

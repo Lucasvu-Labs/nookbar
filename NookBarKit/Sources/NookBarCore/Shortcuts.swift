@@ -107,23 +107,28 @@ public struct KeyCombo: Hashable, Sendable {
     }()
 }
 
-/// What a global shortcut does (SEARCH-05, SEARCH-06).
+/// What a global shortcut does (SEARCH-05, SEARCH-06, SEARCH-09).
 public enum ShortcutAction: Hashable, Sendable {
     case toggleHidden
     case toggleAlwaysHidden
     case secondaryBar
     case quickSearch
     case hideIcon
+    /// Turns Focus Mode on or off (HIDE-14, slice 8).
+    case focusMode
+    /// Requests the profile with this ID, as the icon's menu does (SEARCH-09).
+    case profile(UUID)
     /// Clicks the item with this stable key, as Quick Search does.
     case item(ItemKey)
 
-    /// The five actions Settings › Shortcuts lists, in its order, which also decides which of two equal shortcuts
+    /// The six actions Settings › Shortcuts lists, in its order, which also decides which of two equal shortcuts
     /// keeps its keys (SEARCH-10).
     public static let actions: [ShortcutAction] = [
-        .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon,
+        .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode,
     ]
 
-    /// The action's name in `settings.json` and in the log; any item's shortcut is `item`, never its key (SEARCH-11).
+    /// The action's name in `settings.json` and in the log; any item's shortcut is `item` and any profile's `profile`,
+    /// never its key or name (SEARCH-11).
     public var logName: String {
         switch self {
         case .toggleHidden: "toggle-hidden"
@@ -131,11 +136,14 @@ public enum ShortcutAction: Hashable, Sendable {
         case .secondaryBar: "secondary-bar"
         case .quickSearch: "quick-search"
         case .hideIcon: "hide-icon"
+        case .focusMode: "focus-mode"
+        case .profile: "profile"
         case .item: "item"
         }
     }
 
-    /// The key `settings.json` keeps the action's shortcut under; nil for an item's, which `items` keeps.
+    /// The key `settings.json` keeps the action's shortcut under; nil for an item's or a profile's, which `items` and
+    /// `profiles` keep.
     var fieldName: String? {
         switch self {
         case .toggleHidden: "toggleHidden"
@@ -143,7 +151,8 @@ public enum ShortcutAction: Hashable, Sendable {
         case .secondaryBar: "secondaryBar"
         case .quickSearch: "quickSearch"
         case .hideIcon: "hideIcon"
-        case .item: nil
+        case .focusMode: "focusMode"
+        case .profile, .item: nil
         }
     }
 }
@@ -201,6 +210,17 @@ public enum ShortcutRules {
     }
 }
 
+/// A profile's shortcut (SEARCH-09), by the profile's ID.
+public struct ProfileShortcut: Equatable, Sendable {
+    public var id: UUID
+    public var combo: KeyCombo
+
+    public init(id: UUID, combo: KeyCombo) {
+        self.id = id
+        self.combo = combo
+    }
+}
+
 /// An item's own shortcut (SEARCH-06), by the item's stable key (ADR-FURL-2026-11-06-001).
 public struct ItemShortcut: Equatable, Sendable {
     public var key: ItemKey
@@ -212,13 +232,15 @@ public struct ItemShortcut: Equatable, Sendable {
     }
 }
 
-/// The global shortcuts `settings.json` keeps (SEARCH-05, SEARCH-06): one per action, and one per item by its stable
-/// key (ADR-FURL-2026-11-06-001). Only Quick Search has a shortcut by default.
+/// The global shortcuts `settings.json` keeps (SEARCH-05, SEARCH-06, SEARCH-09): one per action, one per profile by its
+/// ID, and one per item by its stable key (ADR-FURL-2026-11-06-001). Only Quick Search has a shortcut by default.
 public struct ShortcutBindings: Equatable, Sendable {
     /// The actions' shortcuts; an action without one is missing.
     public var actions: [ShortcutAction: KeyCombo]
     /// The items' shortcuts, in the order they were added.
     public var items: [ItemShortcut]
+    /// The profiles' shortcuts, in the order they were added.
+    public var profiles: [ProfileShortcut]
     /// The fields this build does not know, written back as they were.
     public var otherFields: [String: JSONValue]
 
@@ -226,23 +248,42 @@ public struct ShortcutBindings: Equatable, Sendable {
 
     public init(
         actions: [ShortcutAction: KeyCombo] = [.quickSearch: .quickSearchDefault], items: [ItemShortcut] = [],
-        otherFields: [String: JSONValue] = [:]
+        profiles: [ProfileShortcut] = [], otherFields: [String: JSONValue] = [:]
     ) {
         self.actions = actions.filter { $0.key.fieldName != nil }
         self.items = items
+        self.profiles = profiles
         self.otherFields = otherFields
+    }
+
+    /// Drops the shortcuts of profiles not in `kept`, as when a profile is deleted (SEARCH-09).
+    public mutating func removeProfiles(notIn kept: Set<UUID>) {
+        profiles.removeAll { !kept.contains($0.id) }
     }
 
     /// The shortcut of `action`, nil when it has none.
     public func combo(for action: ShortcutAction) -> KeyCombo? {
-        if case .item(let key) = action {
-            return items.first { $0.key == key }?.combo
+        switch action {
+        case .item(let key): items.first { $0.key == key }?.combo
+        case .profile(let id): profiles.first { $0.id == id }?.combo
+        default: actions[action]
         }
-        return actions[action]
     }
 
     /// Sets or, with nil, clears the shortcut of `action`.
     public mutating func set(_ combo: KeyCombo?, for action: ShortcutAction) {
+        if case .profile(let id) = action {
+            if let index = profiles.firstIndex(where: { $0.id == id }) {
+                if let combo {
+                    profiles[index].combo = combo
+                } else {
+                    profiles.remove(at: index)
+                }
+            } else if let combo {
+                profiles.append(ProfileShortcut(id: id, combo: combo))
+            }
+            return
+        }
         guard case .item(let key) = action else {
             actions[action] = combo
             return
@@ -258,11 +299,11 @@ public struct ShortcutBindings: Equatable, Sendable {
         }
     }
 
-    /// Every shortcut in the order that decides which of two equal ones works (SEARCH-10): the five actions in Settings'
-    /// order, then the items in the order they were added.
+    /// Every shortcut in the order that decides which of two equal ones works (SEARCH-10): the six actions in Settings'
+    /// order, then the profiles, then the items, each in the order they were added.
     public var all: [(action: ShortcutAction, combo: KeyCombo)] {
         ShortcutAction.actions.compactMap { action in actions[action].map { (action, $0) } }
-            + items.map { (.item($0.key), $0.combo) }
+            + profiles.map { (.profile($0.id), $0.combo) } + items.map { (.item($0.key), $0.combo) }
     }
 
     /// Each shortcut with the earlier action that has the same keys: that one works and this one does not.
@@ -334,8 +375,24 @@ extension ShortcutBindings: Codable {
         }
     }
 
+    /// One entry of `profiles`; one that cannot be read is nil, so that it alone is dropped.
+    private struct ProfileEntry: Decodable {
+        var shortcut: ProfileShortcut?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Field.self)
+            guard let id = try? container.decode(UUID.self, forKey: Field(stringValue: "profile")),
+                let combo = try? KeyCombo(from: decoder)
+            else {
+                shortcut = nil
+                return
+            }
+            shortcut = ProfileShortcut(id: id, combo: combo)
+        }
+    }
+
     /// An action's field that is missing or unreadable gives its default; `null` is a shortcut the user cleared. An
-    /// item's entry that cannot be read is dropped.
+    /// item's or a profile's entry that cannot be read is dropped.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Field.self)
         var actions: [ShortcutAction: KeyCombo] = [:]
@@ -360,9 +417,17 @@ extension ShortcutBindings: Codable {
         for case let shortcut? in entries.map(\.shortcut) where !items.contains(where: { $0.key == shortcut.key }) {
             items.append(shortcut)
         }
-        let known = Set(ShortcutAction.actions.compactMap(\.fieldName) + ["items"])
+        var profiles: [ProfileShortcut] = []
+        let profileEntries =
+            (try? container.decode([ProfileEntry].self, forKey: Field(stringValue: "profiles"))) ?? []
+        for case let shortcut? in profileEntries.map(\.shortcut)
+        where !profiles.contains(where: { $0.id == shortcut.id }) {
+            profiles.append(shortcut)
+        }
+        let known = Set(ShortcutAction.actions.compactMap(\.fieldName) + ["items", "profiles"])
         self.init(
-            actions: actions, items: items, otherFields: JSONValue.otherFields(in: decoder, besides: known))
+            actions: actions, items: items, profiles: profiles,
+            otherFields: JSONValue.otherFields(in: decoder, besides: known))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -382,6 +447,13 @@ extension ShortcutBindings: Codable {
             try entry.encode(item.key, forKey: Field(stringValue: "key"))
             try entry.encode(Int(item.combo.keyCode), forKey: Field(stringValue: "keyCode"))
             try entry.encode(item.combo.modifiers.names, forKey: Field(stringValue: "modifiers"))
+        }
+        var profileList = container.nestedUnkeyedContainer(forKey: Field(stringValue: "profiles"))
+        for profile in profiles {
+            var entry = profileList.nestedContainer(keyedBy: Field.self)
+            try entry.encode(profile.id, forKey: Field(stringValue: "profile"))
+            try entry.encode(Int(profile.combo.keyCode), forKey: Field(stringValue: "keyCode"))
+            try entry.encode(profile.combo.modifiers.names, forKey: Field(stringValue: "modifiers"))
         }
     }
 }
@@ -419,10 +491,11 @@ public enum ShortcutStatus: Equatable, Sendable {
     }
 }
 
-/// Copy Diagnostics' line for the shortcuts and the pointer (R9.c): counts and case names only.
+/// Copy Diagnostics' line for the shortcuts and the pointer (R9.c of slices 7 and 8): counts and case names only.
 public struct ShortcutDiagnostics: Equatable, Sendable {
     public var actionsBound: Int
     public var itemShortcuts: Int
+    public var profileShortcuts: Int
     public var notRegistered: Int
     public var hover: Bool
     public var click: Bool
@@ -430,11 +503,12 @@ public struct ShortcutDiagnostics: Equatable, Sendable {
     public var iconHidden: Bool
 
     public init(
-        actionsBound: Int, itemShortcuts: Int, notRegistered: Int, hover: Bool, click: Bool, scroll: Bool,
-        iconHidden: Bool
+        actionsBound: Int, itemShortcuts: Int, profileShortcuts: Int = 0, notRegistered: Int, hover: Bool,
+        click: Bool, scroll: Bool, iconHidden: Bool
     ) {
         self.actionsBound = actionsBound
         self.itemShortcuts = itemShortcuts
+        self.profileShortcuts = profileShortcuts
         self.notRegistered = notRegistered
         self.hover = hover
         self.click = click
@@ -445,7 +519,7 @@ public struct ShortcutDiagnostics: Equatable, Sendable {
     public var line: String {
         func onOff(_ value: Bool) -> String { value ? "on" : "off" }
         return "Shortcuts: \(actionsBound) of \(ShortcutAction.actions.count) actions bound, \(itemShortcuts) item "
-            + "shortcuts, \(notRegistered) not registered; reveal: hover \(onOff(hover)), click \(onOff(click)), "
-            + "scroll \(onOff(scroll)); icon \(iconHidden ? "hidden" : "shown")"
+            + "shortcuts, \(profileShortcuts) profile shortcuts, \(notRegistered) not registered; reveal: hover "
+            + "\(onOff(hover)), click \(onOff(click)), scroll \(onOff(scroll)); icon \(iconHidden ? "hidden" : "shown")"
     }
 }

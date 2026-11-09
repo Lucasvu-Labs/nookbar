@@ -1,3 +1,5 @@
+import Foundation
+
 /// The Settings window's own state: the section it shows and where it stands (SETT-02).
 public struct SettingsWindowState: Equatable, Sendable {
     /// The smallest window a remembered frame may restore.
@@ -86,6 +88,22 @@ public struct SecondaryBarSettings: Equatable, Sendable {
     }
 }
 
+/// What NookBar keeps of the profiles in `settings.json` so that a quit or a crash does not lose it (PROF-11, slice 8):
+/// the profile to return to once a Focus with NookBar's filter ends, and the mode that is on (Focus Mode or Clean
+/// Setup), which pauses saving with `layoutUnsettled`. Reset All Settings keeps it: it is state, not a setting.
+public struct ProfileState: Equatable, Sendable {
+    public var focusFilterReturn: UUID?
+    public var mode: ProfileMode?
+    /// The fields this build does not know, written back as they were.
+    public var otherFields: [String: JSONValue]
+
+    public init(focusFilterReturn: UUID? = nil, mode: ProfileMode? = nil, otherFields: [String: JSONValue] = [:]) {
+        self.focusFilterReturn = focusFilterReturn
+        self.mode = mode
+        self.otherFields = otherFields
+    }
+}
+
 /// What `settings.json` holds (DATA-01, SETT-03). Each later slice adds its settings here with a default, so a file
 /// from an earlier version still reads, and a field this build does not know stays in `otherFields`, so a file from a
 /// later version keeps it.
@@ -101,8 +119,10 @@ public struct NookBarSettings: Equatable, Sendable {
     public var menuBar: MenuBarSettings
     /// The secondary bar's settings (slice 6).
     public var secondaryBar: SecondaryBarSettings
-    /// The global shortcuts (slice 7, SEARCH-05, SEARCH-06).
+    /// The global shortcuts (slice 7, SEARCH-05, SEARCH-06; slice 8, SEARCH-09).
     public var shortcuts: ShortcutBindings
+    /// The Focus filter's profile to return to and the mode that is on (slice 8). Reset All Settings keeps it.
+    public var profiles: ProfileState
     /// Set after an unclean session, so that no layout is recorded until slice 5 sees the bar match (HIDE-17, HIDE-22).
     /// Reset All Settings keeps it.
     public var layoutUnsettled: Bool
@@ -114,7 +134,7 @@ public struct NookBarSettings: Equatable, Sendable {
         settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
         permissions: PermissionHistory = PermissionHistory(), menuBar: MenuBarSettings = MenuBarSettings(),
         secondaryBar: SecondaryBarSettings = SecondaryBarSettings(), shortcuts: ShortcutBindings = .defaults,
-        layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
+        profiles: ProfileState = ProfileState(), layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
     ) {
         self.settingsWindow = settingsWindow
         self.welcome = welcome
@@ -122,6 +142,7 @@ public struct NookBarSettings: Equatable, Sendable {
         self.menuBar = menuBar
         self.secondaryBar = secondaryBar
         self.shortcuts = shortcuts
+        self.profiles = profiles
         self.layoutUnsettled = layoutUnsettled
         self.otherFields = otherFields
     }
@@ -231,9 +252,31 @@ extension SecondaryBarSettings: Codable {
     }
 }
 
+extension ProfileState: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case focusFilterReturn, mode
+    }
+
+    /// An ID or a mode that cannot be read reads as none.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let mode = ((try? container.decodeIfPresent(String.self, forKey: .mode)) ?? nil).flatMap(ProfileMode.init)
+        self.init(
+            focusFilterReturn: (try? container.decodeIfPresent(UUID.self, forKey: .focusFilterReturn)) ?? nil,
+            mode: mode, otherFields: JSONValue.otherFields(in: decoder, besides: ["focusFilterReturn", "mode"]))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try JSONValue.encode(otherFields, to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(focusFilterReturn, forKey: .focusFilterReturn)
+        try container.encodeIfPresent(mode?.rawValue, forKey: .mode)
+    }
+}
+
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow, welcome, permissions, menuBar, secondaryBar, shortcuts, layoutUnsettled
+        case settingsWindow, welcome, permissions, menuBar, secondaryBar, shortcuts, profiles, layoutUnsettled
     }
 
     /// A missing or unreadable value reads as its default.
@@ -245,6 +288,7 @@ extension NookBarSettings: Codable {
         let menuBar = try? container.decodeIfPresent(MenuBarSettings.self, forKey: .menuBar)
         let secondaryBar = try? container.decodeIfPresent(SecondaryBarSettings.self, forKey: .secondaryBar)
         let shortcuts = try? container.decodeIfPresent(ShortcutBindings.self, forKey: .shortcuts)
+        let profiles = try? container.decodeIfPresent(ProfileState.self, forKey: .profiles)
         let unsettled = try? container.decodeIfPresent(Bool.self, forKey: .layoutUnsettled)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
@@ -253,11 +297,12 @@ extension NookBarSettings: Codable {
             menuBar: menuBar ?? MenuBarSettings(),
             secondaryBar: secondaryBar ?? SecondaryBarSettings(),
             shortcuts: shortcuts ?? .defaults,
+            profiles: profiles ?? ProfileState(),
             layoutUnsettled: unsettled ?? false,
             otherFields: JSONValue.otherFields(
                 in: decoder,
                 besides: [
-                    "settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "shortcuts",
+                    "settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "shortcuts", "profiles",
                     "layoutUnsettled",
                 ]))
     }
@@ -271,6 +316,7 @@ extension NookBarSettings: Codable {
         try container.encode(menuBar, forKey: .menuBar)
         try container.encode(secondaryBar, forKey: .secondaryBar)
         try container.encode(shortcuts, forKey: .shortcuts)
+        try container.encode(profiles, forKey: .profiles)
         try container.encode(layoutUnsettled, forKey: .layoutUnsettled)
     }
 }

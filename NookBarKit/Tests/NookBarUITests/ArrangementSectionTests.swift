@@ -76,12 +76,25 @@ struct ArrangementSectionTests {
         let reasons: [ArrangeReason] =
             [
                 .noAccessibility, .temporaryItems, .incompleteReading, .menuBarMoving, .noLayout, .notFound,
-                .notReached, .interrupted, .controlsMissing,
+                .notReached, .interrupted, .controlsMissing, .locked, .modeOn, .cancelled,
             ] + DragBlock.allCases.map(ArrangeReason.blocked)
         let texts = reasons.map(\.explanation)
         #expect(texts.allSatisfy { !$0.isEmpty })
         #expect(Set(texts).count == texts.count)
         #expect(ArrangeResult.done(drags: 2).explanation.isEmpty)
         #expect(Zone.allCases.map(\.title) == ["Visible", "Hidden", "Always Hidden"])
+        #expect(
+            [ArrangeReason.locked, .modeOn, .cancelled].map(\.name) == ["locked", "mode-on", "cancelled"])
+    }
+
+    @Test("a mode's notice takes the place of the unsettled one, and a profile switch says where it goes (R6, R10)")
+    func modeNotices() {
+        #expect(LayoutController.Notice.mode(.focusMode).text.contains("Focus Mode"))
+        #expect(LayoutController.Notice.mode(.cleanSetup).text.contains("Clean Setup"))
+        #expect(LayoutController.Notice.movedBack("Work").text.contains("“Work”"))
+        #expect(LayoutController.Notice.locked("Work").text.contains("“Work”"))
+        #expect(
+            LayoutController.Notice.switching(to: "Work", moved: 1, of: 3).text == "Switching to “Work”: moving 2 of 3…"
+        )
     }
 }

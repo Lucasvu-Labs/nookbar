@@ -56,7 +56,7 @@ struct RevealSettingsTests {
             iconHidden: false)
         #expect(
             DiagnosticsReport.text(withShortcuts).contains(
-                "Shortcuts: 2 of 5 actions bound, 1 item shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
+                "Shortcuts: 2 of 6 actions bound, 1 item shortcuts, 0 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
             ))
     }
 }

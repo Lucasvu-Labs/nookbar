@@ -35,6 +35,7 @@ struct DiagnosticsReportTests {
                 "New items go to: hidden",
                 "Last arrangement: none",
                 "Drags this session: 0",
+                "Profiles: not set up yet",
                 "Secondary bar: not set up yet",
                 "Shortcuts: not set up yet",
                 "Displays: 2, notch: yes",
@@ -168,6 +169,17 @@ struct DiagnosticsReportTests {
         #expect(lines.contains("Drags this session: 1"))
         laidOut.layout = LayoutDiagnostics()
         #expect(DiagnosticsReport.text(laidOut).contains("Saved layout: none\n"))
+    }
+
+    @Test("the profiles' line gives counts and case names, never a profile's name (R9.b of slice 8)")
+    func profilesLine() {
+        var other = facts
+        other.profiles = ProfileDiagnostics(
+            count: 3, activeLocked: true, switching: false, mode: .focusMode, focusFilterReturn: false)
+        let lines = DiagnosticsReport.text(other).split(separator: "\n").map(String.init)
+        #expect(lines.contains("Profiles: 3, active locked, switching no, mode focus-mode, Focus filter return none"))
+        let index = lines.firstIndex { $0.hasPrefix("Profiles:") }
+        #expect(index.map { lines[$0 - 1].hasPrefix("Drags this session:") } == true)
     }
 
     @Test("the layout lines name no key of the saved layout (R9.c)", .tags(.negative))

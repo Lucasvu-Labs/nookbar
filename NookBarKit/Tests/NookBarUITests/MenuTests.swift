@@ -1,4 +1,5 @@
 import AppKit
+import NookBarCore
 import NookBarUI
 import Testing
 
@@ -46,6 +47,42 @@ struct MenuTests {
     func noAllowAccessibilityItem() {
         let menu = StatusItemController.makeMenu(allowAccessibility: nil, openSettings: {}, quit: {})
         #expect(!menu.items.contains { $0.title == "Allow Accessibility…" })
+    }
+
+    @Test(
+        "with profiles the menu lists them, the one in use checked, then Focus Mode and Clean Setup (R2.j of slice 8)")
+    func profileItems() throws {
+        let everyday = UUID()
+        let work = UUID()
+        var chosen: [UUID] = []
+        var focus = 0
+        var clean = 0
+        func model(_ mode: ProfileMode?) -> ProfileMenu {
+            ProfileMenu(
+                entries: [
+                    ProfileMenu.Entry(id: everyday, name: "Everyday", symbol: "menubar.rectangle", active: true),
+                    ProfileMenu.Entry(id: work, name: "Work", symbol: "briefcase", active: false),
+                ], mode: mode, choose: { chosen.append($0) }, toggleFocusMode: { focus += 1 },
+                cleanSetup: { clean += 1 })
+        }
+        let menu = StatusItemController.makeMenu(profiles: model(nil), openSettings: {}, quit: {})
+        let items = menu.items.filter { !$0.isSeparatorItem }
+        try #require(items.count == 6)
+        #expect(items.map(\.title) == ["Everyday", "Work", "Focus Mode", "Clean Setup", "Settings…", "Quit NookBar"])
+        #expect(items.map(\.state) == [.on, .off, .off, .off, .off, .off])
+        #expect(items[1].image != nil)
+        for item in items[1...3] {
+            let action = try #require(item.action)
+            let target = try #require(item.target as? NSObject)
+            _ = target.perform(action, with: item)
+        }
+        #expect(chosen == [work])
+        #expect(focus == 1)
+        #expect(clean == 1)
+        let focused = StatusItemController.makeMenu(profiles: model(.focusMode), openSettings: {}, quit: {})
+        #expect(focused.items.first { $0.title == "Focus Mode" }?.state == .on)
+        let cleaning = StatusItemController.makeMenu(profiles: model(.cleanSetup), openSettings: {}, quit: {})
+        #expect(cleaning.items.contains { $0.title == "End Clean Setup" })
     }
 
     /// `NSMenuItem()` is titled "NSMenuItem", which is what the menu text of `make snapshots` showed.

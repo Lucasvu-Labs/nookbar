@@ -15,6 +15,15 @@ extension LayoutController {
         case unsettled
         /// The last run was refused or failed.
         case result(LastArrangement)
+        /// Focus Mode or Clean Setup is on, in place of the unsettled notice: Turn Off or Done (R6, R7, R10 of
+        /// slice 8).
+        case mode(ProfileMode)
+        /// The profile in use, by its name, is locked: Settings arranges nothing (PROF-06).
+        case locked(String)
+        /// NookBar moved the bar back to the locked profile in use (PROF-06).
+        case movedBack(String)
+        /// A switch to the named profile is under way (PROF-07).
+        case switching(to: String, moved: Int, of: Int)
     }
 
     /// The notices that apply now.
@@ -24,13 +33,26 @@ extension LayoutController {
             notices.append(recordsDrags ? .recordsDrags : accessibilityAllowed ? .cannotPost : .needsAccessibility)
         }
         if case .running(let kind, let moved, let total) = activity {
-            notices.append(.running(kind, moved: moved, of: total))
+            if kind == .profile, total > 0, let name = requestedProfile.flatMap({ profiles?.profile($0)?.name }) {
+                notices.append(.switching(to: name, moved: moved, of: total))
+            } else {
+                notices.append(.running(kind, moved: moved, of: total))
+            }
         }
-        if isUnsettled {
+        if let mode {
+            notices.append(.mode(mode))
+        } else if isUnsettled {
             notices.append(.unsettled)
+        }
+        if let active = profiles?.active, active.locked {
+            notices.append(.locked(active.name))
         }
         if let lastArrangement, activity == .idle {
             switch lastArrangement.result {
+            case .done(let drags) where lastArrangement.kind == .moveBack && drags > 0:
+                if let active = profiles?.active {
+                    notices.append(.movedBack(active.name))
+                }
             case .done: break
             case .refused(.noAccessibility) where !canDrag: break
             case .refused, .failed: notices.append(.result(lastArrangement))
@@ -69,6 +91,27 @@ extension LayoutController.Notice {
                 bundle: .module)
         case .result(let last):
             last.result.explanation
+        case .mode(.focusMode):
+            String(
+                localized:
+                    "Focus Mode is on: only the items you keep visible show, and NookBar saves no layout until you turn it off.",
+                bundle: .module)
+        case .mode(.cleanSetup):
+            String(
+                localized:
+                    "Clean Setup is on: every item NookBar can move is in Always Hidden. Done brings back the profile in use.",
+                bundle: .module)
+        case .locked(let name):
+            String(
+                localized:
+                    "The profile “\(name)” is locked, so items cannot be arranged here. Unlock it in Settings › Profiles.",
+                bundle: .module)
+        case .movedBack(let name):
+            String(
+                localized: "The profile “\(name)” is locked, so NookBar moved the menu bar back to it.",
+                bundle: .module)
+        case .switching(let name, let moved, let total):
+            String(localized: "Switching to “\(name)”: moving \(moved + 1) of \(total)…", bundle: .module)
         }
     }
 
@@ -78,6 +121,10 @@ extension LayoutController.Notice {
         case .running: "arrow.left.arrow.right"
         case .recordsDrags: "info.circle"
         case .result: "info.circle"
+        case .mode(.focusMode): "eye"
+        case .mode(.cleanSetup): "sparkles"
+        case .locked, .movedBack: "lock"
+        case .switching: "arrow.left.arrow.right"
         }
     }
 }
@@ -140,6 +187,12 @@ extension ArrangeReason {
             String(
                 localized: "NookBar stopped moving items: a Space change, an error or quitting interrupted a drag.",
                 bundle: .module)
+        case .locked:
+            String(localized: "NookBar did not move items: the profile in use is locked.", bundle: .module)
+        case .modeOn:
+            String(localized: "NookBar did not move items: Focus Mode or Clean Setup is on.", bundle: .module)
+        case .cancelled:
+            String(localized: "NookBar stopped moving items because you pressed Stop.", bundle: .module)
         }
     }
 }

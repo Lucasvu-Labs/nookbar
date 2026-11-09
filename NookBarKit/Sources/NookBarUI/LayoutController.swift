@@ -17,6 +17,22 @@ public protocol ZoneHolding: AnyObject {
     func endArranging()
 }
 
+/// Who asked for a profile (PROF-02, R2 of slice 8), as the log names it.
+public enum ProfileRequestSource: String, Sendable {
+    case settings
+    case menu
+    case shortcut
+    case focusFilter = "focus-filter"
+}
+
+/// What became of a request for a profile (R2 of slice 8).
+public enum ProfileRequestResult: Equatable, Sendable {
+    case accepted
+    /// No profile has the ID: nothing changes. Not an `ArrangeReason`, whose `notFound` names an item.
+    case unknownProfile
+    case refused(ArrangeReason)
+}
+
 /// What `LayoutController` tells the log (R9, DIAG-03), in case names and numbers only.
 public enum LayoutEvent: Equatable, Sendable {
     public enum Resume: String, Sendable {
@@ -25,6 +41,10 @@ public enum LayoutEvent: Equatable, Sendable {
         case restored
         case applied
         case kept
+        /// A switch reached its profile (slice 8).
+        case switched
+        /// New Profile saved the bar as a profile (slice 8).
+        case created
     }
 
     case saved(LayoutCounts, created: Bool)
@@ -35,6 +55,12 @@ public enum LayoutEvent: Equatable, Sendable {
     case unplaced(Int)
     /// NookBar's own items as Accessibility frames them in the first reading with every zone shown (Q15).
     case accessibilityFrames([ControlItem: ScreenRect])
+    /// A request for a profile and what became of it (R2 of slice 8): never the profile's name.
+    case requested(ProfileRequestSource, ProfileRequestResult)
+    /// Focus Mode or Clean Setup turned on, or nil once neither is (R6, R7, R10 of slice 8).
+    case mode(ProfileMode?)
+    /// How long a switch took from its start to its last reading (PROF-02's physical switch).
+    case switchTook(milliseconds: Int)
 
     public var logLine: String {
         switch self {
@@ -56,6 +82,10 @@ public enum LayoutEvent: Equatable, Sendable {
             return "Arranged as asked and saved; recording resumes"
         case .resumed(.kept):
             return "Kept the menu bar as the saved layout; recording resumes"
+        case .resumed(.switched):
+            return "Switched profiles; recording resumes"
+        case .resumed(.created):
+            return "Saved the menu bar as a new profile; recording resumes"
         case .unplaced(let count):
             return "New items recorded as unplaced: \(count)"
         case .accessibilityFrames(let frames):
@@ -64,6 +94,20 @@ public enum LayoutEvent: Equatable, Sendable {
                     ?? "\(control.rawValue) not read"
             }
             return "Accessibility frames of NookBar's items: " + items.joined(separator: "; ")
+        case .requested(let source, .accepted):
+            return "Profile requested (\(source.rawValue)): accepted"
+        case .requested(let source, .unknownProfile):
+            return "Profile requested (\(source.rawValue)): no profile has that ID"
+        case .requested(let source, .refused(let reason)):
+            return "Profile requested (\(source.rawValue)): refused: \(reason.name)"
+        case .mode(.focusMode?):
+            return "Focus Mode is on; no layout is saved until it ends"
+        case .mode(.cleanSetup?):
+            return "Clean Setup is on; no layout is saved until it ends"
+        case .mode(nil):
+            return "Focus Mode or Clean Setup ended"
+        case .switchTook(let milliseconds):
+            return "Switching profiles took \(milliseconds) ms"
         }
     }
 }
@@ -170,6 +214,21 @@ public final class LayoutController {
     @ObservationIgnored private var dragsBeforeRun = 0
     /// A Debug or measure copy that records its drags instead of posting them (R7), so that Settings says so.
     @ObservationIgnored public let recordsDrags: Bool
+    /// The profile a switch moves toward, from the request until its run ends: the last one asked for (R2 of slice 8).
+    public private(set) var requestedProfile: UUID?
+    /// The profile the switch under way moves to, until its run ends, whatever was asked for meanwhile (R1, R2 of
+    /// slice 8): it cannot be deleted then.
+    public private(set) var switchingTo: UUID?
+    /// The job the runner performs now.
+    @ObservationIgnored private var runningJob: ArrangeJob?
+    /// Whether the last reading, full or not, held an item known only by its place (PROF-09).
+    public private(set) var readingHasTemporaryItems = false
+    /// Set by Stop: the run under way posts no more drags (PROF-07).
+    @ObservationIgnored private var cancelRequested = false
+    /// The arrangement a move back of the locked profile last started from, which is not tried again (R5.c).
+    @ObservationIgnored private var moveBackFrom: Arrangement?
+    /// When the switch under way started, for the log (PROF-02).
+    @ObservationIgnored private var switchStarted: ContinuousClock.Instant?
     /// Set by `stop()`: NookBar quits, so no reading, edit or run starts anything any more (HIDE-34).
     @ObservationIgnored private var stopped = false
     /// The runner holds every zone shown, from a run that will show them until the queue is empty (D9).
@@ -206,6 +265,226 @@ public final class LayoutController {
         self.newID = newID
         self.recordsDrags = recordsDrags
         profiles = store.profiles
+    }
+
+    // MARK: - Profiles (slice 8)
+
+    /// Focus Mode or Clean Setup, while one is on (R6, R7, R10 of slice 8), as `settings.json` keeps it.
+    public var mode: ProfileMode? {
+        access(keyPath: \.mode)
+        return settings.settings.profiles.mode
+    }
+
+    /// The mode that is on, or that the run under way or waiting turns on or ends (R6, R7 of slice 8), so that a second
+    /// press while Focus Mode starts turns it off instead of starting it again.
+    public var comingMode: ProfileMode? {
+        for job in ([runningJob].compactMap { $0 } + queue).reversed() {
+            switch job {
+            case .focusMode: return .focusMode
+            case .cleanSetup: return .cleanSetup
+            case .restore, .switchTo, .capture: return nil
+            case .apply, .keep, .place, .moveBack: continue
+            }
+        }
+        return mode
+    }
+
+    /// Whether the profile in use is locked (PROF-06).
+    public var activeIsLocked: Bool {
+        profiles?.active?.locked == true
+    }
+
+    /// Why a switch, Focus Mode or Clean Setup is refused now (PROF-09), or nil: no leave to drag, an item known only by
+    /// its place in the last reading, or NookBar's own items not ready.
+    public var switchBlock: ArrangeReason? {
+        if !canDrag { return .noAccessibility }
+        if readingHasTemporaryItems { return .temporaryItems }
+        if !zones.canArrange { return .zonesProblem }
+        return nil
+    }
+
+    /// Why New Profile is refused now (PROF-09): it reads the bar, so it needs Accessibility but no leave to post.
+    private var captureBlock: ArrangeReason? {
+        if !accessibilityAllowed { return .noAccessibility }
+        if readingHasTemporaryItems { return .temporaryItems }
+        if !zones.canArrange { return .zonesProblem }
+        return nil
+    }
+
+    /// Why Settings may not arrange the profile in use now (R5, R6 of slice 8): it is locked, or a mode is on.
+    public var editBlock: ArrangeReason? {
+        if activeIsLocked { return .locked }
+        if mode != nil { return .modeOn }
+        return nil
+    }
+
+    /// Asks for the profile `id` (PROF-02, PROF-09): refused with the condition that stops it, or queued as a switch
+    /// that replaces one still waiting, so that two runs never overlap. The profile shows as requested at once and is in
+    /// use once the switch's last reading matches it.
+    @discardableResult
+    public func requestProfile(_ id: UUID, source: ProfileRequestSource) -> ProfileRequestResult {
+        guard !stopped else { return .refused(.interrupted) }
+        let result: ProfileRequestResult
+        if profiles?.profile(id) == nil {
+            result = .unknownProfile
+        } else if let block = switchBlock {
+            finish(.profile, .refused(block))
+            result = .refused(block)
+        } else {
+            queue.removeAll { job in
+                if case .switchTo = job { true } else { false }
+            }
+            requestedProfile = id
+            result = .accepted
+        }
+        onEvent?(.requested(source, result))
+        if result == .accepted {
+            enqueue(.switchTo(id))
+        }
+        return result
+    }
+
+    /// Stop (PROF-07): the run under way posts no more drags and ends `cancelled`; jobs and edits waiting are dropped.
+    public func cancel() {
+        editWait?.cancel()
+        editWait = nil
+        pendingEdits = []
+        queue = []
+        requestedProfile = nil
+        if runner != nil {
+            cancelRequested = true
+        } else if activity == .waiting {
+            activity = .idle
+        }
+    }
+
+    /// Turns Focus Mode on or off (HIDE-14): on moves the bar to the profile in use with only its list visible; off
+    /// applies the profile again, as Restore does.
+    @discardableResult
+    public func setFocusMode(_ on: Bool) -> ArrangeReason? {
+        if on {
+            return comingMode == .focusMode ? nil : startMode(.focusMode)
+        }
+        return comingMode == .focusMode ? endMode() : nil
+    }
+
+    /// Clean Setup (HIDE-15): every movable item into Always Hidden until Done.
+    @discardableResult
+    public func startCleanSetup() -> ArrangeReason? {
+        comingMode == .cleanSetup ? nil : startMode(.cleanSetup)
+    }
+
+    /// Done (HIDE-15): the profile in use again.
+    @discardableResult
+    public func endCleanSetup() -> ArrangeReason? {
+        comingMode == .cleanSetup ? endMode() : nil
+    }
+
+    private func startMode(_ mode: ProfileMode) -> ArrangeReason? {
+        let job: ArrangeJob = mode == .focusMode ? .focusMode : .cleanSetup
+        let refusal = profiles?.active == nil ? .noLayout : switchBlock
+        if let refusal {
+            finish(job.kind, .refused(refusal))
+            return refusal
+        }
+        enqueue(job)
+        return nil
+    }
+
+    private func endMode() -> ArrangeReason? {
+        // With no profile in use, as after a crash in a mode and a profiles.json set aside, there is nothing to apply
+        // again: the mode just ends (R10 of slice 8).
+        if profiles?.active == nil {
+            resume(.noLayout)
+            return nil
+        }
+        if let block = switchBlock {
+            finish(.restore, .refused(block))
+            return block
+        }
+        enqueue(.restore)
+        return nil
+    }
+
+    /// New Profile (PROF-01): the bar as it is, read with every zone shown, becomes a profile in use; `draft`'s name is
+    /// already checked.
+    @discardableResult
+    public func newProfile(_ draft: ProfileDraft) -> ArrangeReason? {
+        if let block = captureBlock {
+            finish(.newProfile, .refused(block))
+            return block
+        }
+        enqueue(.capture(draft))
+        return nil
+    }
+
+    /// The user's own changes to the profiles (R1, R4, R6 of slice 8): names, symbols, locks, Focus Mode lists,
+    /// deletions and imports, written at once. No reading and no run comes this way.
+    public func updateProfiles(_ change: (inout ProfileSet) -> Void) {
+        guard !stopped else { return }
+        var next = profiles ?? ProfileSet(profiles: [])
+        change(&next)
+        guard next != profiles else { return }
+        profiles = next
+        store.save(next)
+        moveBackFrom = nil
+    }
+
+    /// The mode of a job that turns one on.
+    private func mode(of job: ArrangeJob) -> ProfileMode? {
+        switch job {
+        case .focusMode: .focusMode
+        case .cleanSetup: .cleanSetup
+        default: nil
+        }
+    }
+
+    /// Focus Mode or Clean Setup is on: saving pauses with `layoutUnsettled`, both written at once, so that a quit or a
+    /// crash keeps them (R10 of slice 8).
+    private func enterMode(_ mode: ProfileMode) {
+        guard settings.settings.profiles.mode != mode || !settings.settings.layoutUnsettled else { return }
+        withMutation(keyPath: \.isUnsettled) {
+            withMutation(keyPath: \.mode) {
+                var changed = settings.settings
+                changed.layoutUnsettled = true
+                changed.profiles.mode = mode
+                settings.update(changed)
+                settings.flush()
+            }
+        }
+        onEvent?(.mode(mode))
+    }
+
+    /// The mode ends without the bar matching the profile, as after a run that failed: the flag stays.
+    private func clearMode() {
+        guard settings.settings.profiles.mode != nil else { return }
+        withMutation(keyPath: \.mode) {
+            var changed = settings.settings
+            changed.profiles.mode = nil
+            settings.update(changed)
+            settings.flush()
+        }
+        onEvent?(.mode(nil))
+    }
+
+    /// Moves the bar back to the locked profile in use when a reading the gate records shows it moved, once for each
+    /// arrangement it reads (PROF-06, R5.c).
+    private func moveBackIfMoved(_ reading: MenuBarReading) {
+        guard let observed = observed(reading) else { return }
+        if matchesSaved(reading) {
+            moveBackFrom = nil
+            return
+        }
+        guard canDrag, moveBackFrom != observed else { return }
+        moveBackFrom = observed
+        enqueue(.moveBack)
+    }
+
+    /// The last switch waiting in the queue, which is the profile requested once the run under way ends.
+    private var queuedSwitch: UUID? {
+        queue.compactMap { job -> UUID? in
+            if case .switchTo(let id) = job { id } else { nil }
+        }.last
     }
 
     // MARK: - What Settings reads and changes
@@ -246,6 +525,7 @@ public final class LayoutController {
     public func reloadSettings() {
         withMutation(keyPath: \.newItemZone) {}
         withMutation(keyPath: \.isUnsettled) {}
+        withMutation(keyPath: \.mode) {}
     }
 
     /// The arrangement Settings shows: the last full reading's, with the edits waiting or running applied; nil before a
@@ -279,11 +559,21 @@ public final class LayoutController {
 
     /// Restore (HIDE-22): moves the bar back to the saved layout.
     public func restore() {
+        // Restore acts as Turn Off or Done while a mode is on, also with no profile to apply (R6, R10 of slice 8).
+        if mode != nil, profiles?.active == nil {
+            resume(.noLayout)
+            return
+        }
         enqueue(.restore)
     }
 
-    /// Keep This Layout (HIDE-22): the bar as it is, read with every zone shown, becomes the saved layout.
+    /// Keep This Layout (HIDE-22): the bar as it is, read with every zone shown, becomes the saved layout; refused at
+    /// once while the profile in use is locked or a mode is on (R5, R6 of slice 8).
     public func keepThisLayout() {
+        if let block = editBlock {
+            finish(.keep, .refused(block))
+            return
+        }
         enqueue(.keep)
     }
 
@@ -301,6 +591,9 @@ public final class LayoutController {
         _ reading: MenuBarReading, mainMenuBarOnScreen: Bool, decision: LayoutSaveGate.Decision
     ) {
         guard !isArranging, !stopped else { return }
+        readingHasTemporaryItems = reading.identities.contains { identity in
+            if case .temporary = identity { true } else { false }
+        }
         logFramesOnce(reading)
         guard reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
@@ -309,14 +602,18 @@ public final class LayoutController {
             case .record: []
             case .hold(let reasons): reasons
             }
-        if isUnsettled, profiles?.active == nil || matchesSaved(reading) {
+        // While a mode is on, only Turn Off, Done, Restore, a switch or New Profile end it (R10 of slice 8).
+        if isUnsettled, mode == nil, profiles?.active == nil || matchesSaved(reading) {
             resume(profiles?.active == nil ? .noLayout : .matched)
             holds.remove(.recordingPaused)
         }
-        guard !isUnsettled else { return }
+        // A mode saves nothing, also when a hand-edited settings.json lost its flag (R10 of slice 8).
+        guard !isUnsettled, mode == nil else { return }
+        // A locked profile takes nothing from the bar: new items are placed but not recorded (PROF-05, PROF-06).
+        let locked = activeIsLocked
         let candidates = placementCandidates(in: reading)
         if !candidates.isEmpty, canDrag, holds.isSubset(of: [.unsettled]) {
-            if holds.isEmpty {
+            if holds.isEmpty, !locked {
                 // New keys NookBar is not placing now stay unplaced, so that a later session tries again (D1).
                 record(
                     reading, unplaced: newKeys(in: reading).filter { !candidates.contains($0) },
@@ -325,7 +622,10 @@ public final class LayoutController {
             enqueue(.place(candidates))
             return
         }
-        if holds.isEmpty {
+        guard holds.isEmpty else { return }
+        if locked {
+            moveBackIfMoved(reading)
+        } else {
             record(reading, unplaced: newKeys(in: reading))
         }
     }
@@ -338,6 +638,7 @@ public final class LayoutController {
     /// Quitting (HIDE-34): no run goes on, and a drag under way is released before NookBar's items go.
     public func stop() {
         stopped = true
+        requestedProfile = nil
         editWait?.cancel()
         editWait = nil
         queue = []
@@ -401,12 +702,19 @@ public final class LayoutController {
     }
 
     private func resume(_ cause: LayoutEvent.Resume) {
-        guard settings.settings.layoutUnsettled else { return }
+        let hadMode = settings.settings.profiles.mode != nil
+        guard settings.settings.layoutUnsettled || hadMode else { return }
         withMutation(keyPath: \.isUnsettled) {
-            var changed = settings.settings
-            changed.layoutUnsettled = false
-            settings.update(changed)
-            settings.flush()
+            withMutation(keyPath: \.mode) {
+                var changed = settings.settings
+                changed.layoutUnsettled = false
+                changed.profiles.mode = nil
+                settings.update(changed)
+                settings.flush()
+            }
+        }
+        if hadMode {
+            onEvent?(.mode(nil))
         }
         onEvent?(.resumed(cause))
     }
@@ -446,6 +754,11 @@ public final class LayoutController {
 
     private func edit(_ edit: ArrangementEdit) {
         guard !stopped else { return }
+        // A locked profile, or a mode that is on, takes no arrangement from Settings (R5, R6 of slice 8).
+        if let block = editBlock {
+            finish(.settings, .refused(block))
+            return
+        }
         guard canDrag else {
             finish(.settings, .refused(.noAccessibility))
             return
@@ -530,15 +843,30 @@ public final class LayoutController {
     }
 
     private func perform(_ job: ArrangeJob) async {
+        runningJob = job
         if case .apply(let edits) = job {
             runningEdits = edits
+        }
+        if case .switchTo(let id) = job {
+            switchingTo = id
+            switchStarted = now()
         }
         let (result, reading) = await run(job)
         runningEdits = []
         if let reading {
             conclude(job, result, reading)
         }
+        runningJob = nil
         finish(job.kind, result)
+        if case .switchTo = job {
+            switchingTo = nil
+            requestedProfile = queuedSwitch
+            if let started = switchStarted {
+                onEvent?(.switchTook(milliseconds: Int(started.duration(to: now()) / .milliseconds(1))))
+            }
+            switchStarted = nil
+        }
+        cancelRequested = false
         if let reading {
             onArranged?(reading)
         }
@@ -577,7 +905,7 @@ public final class LayoutController {
             }
             resume(job == .keep ? .kept : .applied)
         case (.place(let keys), .done):
-            guard let profiles else { break }
+            guard let profiles, !activeIsLocked else { break }
             let zone = newItemZone
             save(
                 profiles.updatingActive { profile in
@@ -587,13 +915,58 @@ public final class LayoutController {
                 })
         case (.restore, .done):
             resume(.restored)
-        case (_, .failed(_, let drags)) where drags > 0:
-            if let saved = profiles?.active?.arrangement, !matches(reading, saved) {
-                markUnsettled()
+        case (.switchTo(let id), .done(let drags)):
+            concludeSwitch(to: id, drags: drags, reading)
+        case (.focusMode, .done), (.cleanSetup, .done):
+            if let mode = mode(of: job) {
+                enterMode(mode)
             }
+        case (.capture(let draft), .done):
+            guard let arrangement = observed(reading) else { break }
+            var next = profiles ?? ProfileSet(profiles: [])
+            guard next.profiles.count < ProfileRules.mostProfiles else { break }
+            let profile = Profile(id: newID(), name: draft.name, symbol: draft.symbol, arrangement: arrangement)
+            next.profiles.append(profile)
+            next.activeProfile = profile.id
+            save(next)
+            resume(.created)
+        case (_, .failed(_, let drags)) where drags > 0:
+            leftHalfway(reading)
         default:
             break
         }
+    }
+
+    /// A run that moved items and did not end where it should (R2 of slice 8, HIDE-22): nothing is saved, a bar that no
+    /// longer matches the profile in use is flagged, and a mode left halfway is no mode: the unsettled notice offers
+    /// Restore and Keep This Layout.
+    private func leftHalfway(_ reading: MenuBarReading) {
+        if let saved = profiles?.active?.arrangement, !matches(reading, saved) {
+            markUnsettled()
+        }
+        clearMode()
+    }
+
+    /// A switch that reached its profile (PROF-07): it is the one in use, it takes the reading unless it is locked, and
+    /// the flag and the mode end. A profile deleted while its run went saves nothing (R2, INV2 of slice 8).
+    private func concludeSwitch(to id: UUID, drags: Int, _ reading: MenuBarReading) {
+        guard var next = profiles, let profile = next.profile(id) else {
+            if drags > 0 {
+                leftHalfway(reading)
+            }
+            return
+        }
+        next.activeProfile = id
+        if !profile.locked,
+            let arrangement = reading.isComplete ? observed(reading) : runTarget ?? observed(reading)
+        {
+            next = ProfileSet.recording(arrangement, into: next, newID: newID())
+        }
+        // The keys the switch placed as new for this profile are not placed again this session (PROF-05).
+        attempted.formUnion((runTarget?.allKeys ?? []).filter { !profile.arrangement.contains($0) })
+        moveBackFrom = nil
+        save(next)
+        resume(.switched)
     }
 
     /// One run: refusals that post nothing first, then every zone shown, a settled full reading, the plan, and up to
@@ -624,6 +997,18 @@ public final class LayoutController {
             target = profiles?.active?.arrangement ?? observed
         case .place(let keys):
             target = observed.removing(Set(keys)).target(present: keys, newItemZone: newItemZone)
+        case .switchTo(let id):
+            guard let profile = profiles?.profile(id) else { return (.refused(.noLayout), reading) }
+            target = ProfileTargets.switching(to: profile, present: observed.allKeys, newItemZone: newItemZone)
+        case .focusMode:
+            guard let active = profiles?.active else { return (.refused(.noLayout), reading) }
+            target = ProfileTargets.focusMode(active, present: observed.allKeys, newItemZone: newItemZone)
+        case .cleanSetup:
+            target = ProfileTargets.cleanSetup(present: observed.allKeys)
+        case .moveBack:
+            target = profiles?.active?.arrangement ?? observed
+        case .capture:
+            return (.done(drags: 0), reading)
         }
         runTarget = target
         var drags = 0
@@ -647,6 +1032,10 @@ public final class LayoutController {
             for (index, move) in plan.enumerated() {
                 // `stop()` cancelled the run, as when NookBar quits: no further drag (HIDE-34).
                 guard !Task.isCancelled else { return (outcome(.interrupted, drags), reading) }
+                // Stop (PROF-07): no further drag.
+                if cancelRequested {
+                    return (outcome(.cancelled, drags), reading)
+                }
                 activity = .running(job.kind, moved: index, of: plan.count)
                 guard zones.canArrange else { return (outcome(.zonesProblem, drags), reading) }
                 if ItemDrag.landed(move, in: reading) {
@@ -659,6 +1048,10 @@ public final class LayoutController {
                     MenuBarGeometry.menuBarContains(quartz: points.start, displays: displays()),
                     MenuBarGeometry.menuBarContains(quartz: points.end, displays: displays())
                 else { return (outcome(.notFound, drags), reading) }
+                // Focus Mode and Clean Setup pause saving before their first drag, so that a crash keeps it (R10).
+                if let mode = mode(of: job) {
+                    enterMode(mode)
+                }
                 do {
                     try await performDrag(dragger, points, pace: pass == 1 ? .quick : .held)
                 } catch DragError.mouseInUse {
@@ -690,6 +1083,18 @@ public final class LayoutController {
     /// What refuses `job` before any zone shows and posts nothing: no leave to drag, nothing to restore, NookBar's items
     /// not ready, or a drag check that does not pass (R5.a).
     private func refusalBeforeShowing(_ job: ArrangeJob) -> ArrangeReason? {
+        switch job {
+        case .apply, .keep:
+            if let block = editBlock { return block }
+        case .switchTo(let id):
+            if profiles?.profile(id) == nil { return .noLayout }
+        case .focusMode, .cleanSetup, .moveBack:
+            if profiles?.active == nil { return .noLayout }
+        case .capture:
+            if !accessibilityAllowed { return .noAccessibility }
+        case .place, .restore:
+            break
+        }
         if job.drags, !canDrag { return .noAccessibility }
         if job == .restore, profiles?.active == nil { return .noLayout }
         guard zones.canArrange else { return .zonesProblem }

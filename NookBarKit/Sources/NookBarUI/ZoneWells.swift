@@ -70,9 +70,10 @@ public final class ZoneWellsModel {
         self.ownItems = ownItems
     }
 
-    /// Whether item chips may be dropped now: NookBar may drag and is not moving items (R3).
+    /// Whether item chips may be dropped now: NookBar may drag, is not moving items (R3), and the profile in use is
+    /// neither locked nor in a mode (R5, R6 of slice 8).
     public var acceptsItems: Bool {
-        guard layout.canDrag else { return false }
+        guard layout.canDrag, layout.editBlock == nil else { return false }
         if case .running = layout.activity { return false }
         return true
     }

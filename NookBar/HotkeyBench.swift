@@ -10,7 +10,8 @@
     /// synthetic `kEventHotKeyPressed` events for Quick Search, then n for Show or Hide Hidden Items, to NookBar's own
     /// event target, which runs the handler a real press runs, and logs each action's latency. No key leaves the
     /// process: only `EventDragger` posts events. Quick Search gets `-NookBarLogCanary`'s value as its query once, which
-    /// no log line may hold.
+    /// no log line may hold. `-NookBarHotkeyBench profiles` instead presses, once each, every profile's shortcut and
+    /// Focus Mode's, as `settings.json` holds them (step 17 of `make smoke`, slice 8).
     @MainActor
     enum HotkeyBench {
         /// The bench's own shortcut for Show or Hide Hidden Items, ⌃⌥⇧⌘F19, held in memory and never saved.
@@ -20,14 +21,40 @@
 
         /// Starts the bench once, a second after the launch's scan ended, so that the zones' restore is over.
         static func startOnce(shortcuts: ShortcutsController, quickSearch: QuickSearchController) {
-            guard !started,
-                let presses = UserDefaults.standard.string(forKey: "NookBarHotkeyBench").flatMap(Int.init), presses > 0
-            else { return }
+            guard !started, let value = UserDefaults.standard.string(forKey: "NookBarHotkeyBench") else { return }
+            if value == "profiles" {
+                started = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1))
+                    await runProfiles(shortcuts: shortcuts)
+                }
+                return
+            }
+            guard let presses = Int(value), presses > 0 else { return }
             started = true
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
                 await run(presses: presses, shortcuts: shortcuts, quickSearch: quickSearch)
             }
+        }
+
+        /// One press of each profile's shortcut, then of Focus Mode's, half a second apart, each through the handler a
+        /// real press runs; the log names actions by case only (SEARCH-11).
+        private static func runProfiles(shortcuts: ShortcutsController) async {
+            NookBarLog.shortcuts.notice("Profile bench started")
+            var pressed = 0
+            let actions = shortcuts.bindings.profiles.map { ShortcutAction.profile($0.id) } + [.focusMode]
+            for action in actions {
+                guard let id = shortcuts.hotkeyID(for: action) else {
+                    let actionName = action.logName
+                    NookBarLog.shortcuts.error("Profile bench: \(actionName, privacy: .public) has no working shortcut")
+                    continue
+                }
+                send(id)
+                pressed += 1
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            NookBarLog.shortcuts.notice("Profile bench finished: \(pressed) presses")
         }
 
         private static func run(presses: Int, shortcuts: ShortcutsController, quickSearch: QuickSearchController) async

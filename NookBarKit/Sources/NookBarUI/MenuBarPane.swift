@@ -38,7 +38,7 @@ struct MenuBarPane: View {
                 }
             }
             if let layout {
-                ProfileSection(layout: layout)
+                ProfileSection(layout: layout, openSection: openSection)
             }
             if let layout, let wells {
                 Section {
@@ -115,24 +115,53 @@ struct ZoneNotices: View {
 struct ArrangementNotices: View {
     @Bindable var layout: LayoutController
     @Bindable var permissions: PermissionsModel
+    /// Whether the lock's notice shows: Settings › Profiles shows the lock in the profile's row instead.
+    var showsLock = true
 
     private var busy: Bool {
         if case .running = layout.activity { true } else { false }
     }
 
+    private var shown: [LayoutController.Notice] {
+        layout.notices.filter { notice in
+            if case .locked = notice { showsLock } else { true }
+        }
+    }
+
     var body: some View {
-        ForEach(Array(layout.notices.enumerated()), id: \.offset) { _, notice in
+        ForEach(Array(shown.enumerated()), id: \.offset) { _, notice in
             VStack(alignment: .leading, spacing: 8) {
                 Label(notice.text, systemImage: notice.symbol)
                     .fixedSize(horizontal: false, vertical: true)
-                if notice == .unsettled {
+                switch notice {
+                case .unsettled:
                     HStack {
                         Spacer()
                         Button(String(localized: "Keep This Layout", bundle: .module)) { layout.keepThisLayout() }
-                            .disabled(busy)
+                            .disabled(busy || layout.editBlock != nil)
                         Button(String(localized: "Restore", bundle: .module)) { layout.restore() }
                             .disabled(busy || !layout.canDrag)
                     }
+                case .running, .switching:
+                    // PROF-07: Stop ends the run before its next drag.
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Stop", bundle: .module)) { layout.cancel() }
+                    }
+                case .mode(.focusMode):
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Turn Off", bundle: .module)) { layout.setFocusMode(false) }
+                            .disabled(busy || !layout.canDrag)
+                    }
+                case .mode(.cleanSetup):
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Done", bundle: .module)) { layout.endCleanSetup() }
+                            .disabled(busy || !layout.canDrag)
+                    }
+                default:
+                    EmptyView()
                 }
                 if notice == .needsAccessibility || notice == .cannotPost {
                     PermissionRow(model: permissions, permission: .accessibility)
@@ -142,32 +171,41 @@ struct ArrangementNotices: View {
     }
 }
 
-/// The active profile, read-only until slice 8 (R5, Q2).
+/// The profile in use, with its symbol, its lock and its counts, and Profiles… (SPEC-FURL-2026-11-09-009 R5, modified by
+/// R1 of slice 8).
 struct ProfileSection: View {
     let layout: LayoutController
+    var openSection: (SettingsSection) -> Void = { _ in }
 
     var body: some View {
         Section(String(localized: "Profile", bundle: .module)) {
-            if let profile = layout.profiles?.active {
-                let counts = LayoutCounts(profile)
-                HStack {
-                    Image(systemName: "rectangle.stack")
+            HStack {
+                if let profile = layout.profiles?.active {
+                    let counts = LayoutCounts(profile)
+                    Image(systemName: profile.symbol)
                     Text(verbatim: profile.name)
                     Text("Active", bundle: .module)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.accentColor.opacity(0.3)))
+                    if profile.locked {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(String(localized: "Locked", bundle: .module))
+                    }
                     Spacer()
                     Text(
                         "\(counts.visible) visible, \(counts.hidden) hidden, \(counts.alwaysHidden) always hidden",
                         bundle: .module
                     )
                     .foregroundStyle(.secondary)
+                } else {
+                    Text("No layout saved yet.", bundle: .module)
+                        .foregroundStyle(.secondary)
+                    Spacer()
                 }
-            } else {
-                Text("No layout saved yet.", bundle: .module)
-                    .foregroundStyle(.secondary)
+                Button(String(localized: "Profiles…", bundle: .module)) { openSection(.profiles) }
             }
         }
     }

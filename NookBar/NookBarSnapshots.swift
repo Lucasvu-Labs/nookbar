@@ -139,6 +139,19 @@
                 await Snapshots.settingsWindow(
                     model: arrangedDark, section: .menuBar, appearance: .darkAqua, height: 1400),
                 as: "settings-menu-bar-arrangement-dark")
+            // Slice 8: Settings › Profiles in each state, in light and dark (R1 to R7, R9 of SPEC-FURL-2026-11-09-010).
+            for scenario in ProfileScenario.allCases {
+                let profiles = await profilesSettings(language: language, scenario: scenario)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: profiles, section: .profiles, appearance: .aqua, height: 1400),
+                    as: scenario.rawValue)
+            }
+            let profilesDark = await profilesSettings(language: language, scenario: .plain)
+            write(
+                await Snapshots.settingsWindow(
+                    model: profilesDark, section: .profiles, appearance: .darkAqua, height: 1400),
+                as: "settings-profiles-dark")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -232,6 +245,12 @@
                         StatusItemController.makeMenu(allowAccessibility: {}, openSettings: {}, quit: {})
                     ).utf8),
                 as: "status-menu-no-accessibility.txt")
+            write(
+                Data(
+                    Snapshots.describe(
+                        StatusItemController.makeMenu(profiles: ProfileSample.menu, openSettings: {}, quit: {})
+                    ).utf8),
+                as: "status-menu-profiles.txt")
             write(Data(Snapshots.describe(MainMenu.make(openSettings: {})).utf8), as: "main-menu.txt")
             if !failed.isEmpty {
                 print("snapshots failed: \(failed.joined(separator: ", "))")
@@ -317,6 +336,8 @@
         case arrangeNoAccess = "arrange-no-access"
         /// A Debug copy that records its drags instead of posting them.
         case arrangeRecorded = "arrange-recorded"
+        /// The profile in use is locked: the zones take no item (R5 of slice 8).
+        case locked
     }
 
     /// Settings › Menu Bar over the arrangeable sample bar, with a layout controller whose drags happen in memory, in
@@ -341,8 +362,12 @@
             // The saved layout keeps Weather visible, while the bar has it in Hidden.
             saved = saved.applying(.move(MenuBarSample.key("com.example.weather"), to: .visible))
         }
+        var profiles = ProfileSet.recording(saved, into: nil)
+        if scenario == .locked {
+            profiles = profiles.updatingActive { $0.locked = true }
+        }
         let layout = LayoutController(
-            store: MemoryLayoutStore(ProfileSet.recording(saved, into: nil)), settings: store,
+            store: MemoryLayoutStore(profiles), settings: store,
             scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(), zones: zones,
             dragger: MemoryDragger(
                 canPost: scenario != .arrangeNoAccess && scenario != .arrangeRecorded, waits: scenario == .arranging),
@@ -362,7 +387,7 @@
                 decision: scenario == .unsettled ? .hold([.recordingPaused]) : .hold([.unsettled]))
         }
         switch scenario {
-        case .arrangement, .unsettled, .arrangeNoAccess, .arrangeRecorded:
+        case .arrangement, .unsettled, .arrangeNoAccess, .arrangeRecorded, .locked:
             break
         case .arranging, .arrangeFailed:
             layout.move(MenuBarSample.key("com.example.notes"), to: .hidden)
@@ -378,6 +403,130 @@
             pointerReveal: pointerReveal(store: store), appIcon: { SecondaryBarSample.icon($0) })
     }
 
+    /// What Settings › Profiles shows in a picture (R1 to R7 of SPEC-FURL-2026-11-09-010), by its picture's name.
+    private enum ProfileScenario: String, CaseIterable {
+        /// Everyday in use, Work locked, Presenting, Focus Mode's list, New Profile, Clean Setup, Import… and Export….
+        case plain = "settings-profiles"
+        /// A switch to Work under way, with Stop.
+        case switching = "settings-profiles-switching"
+        /// Focus Mode on after a restart, with Turn Off.
+        case focusMode = "settings-profiles-focus-mode"
+        /// Clean Setup on, with Done.
+        case cleanSetup = "settings-profiles-clean-setup"
+        /// Accessibility missing, and a file of profiles refused.
+        case problems = "settings-profiles-problems"
+        /// No profile yet, since an app's items are known only by their place.
+        case empty = "settings-profiles-empty"
+    }
+
+    /// The profiles of the pictures: Everyday in use with the arrangeable bar's layout and Notes kept in Focus Mode, Work
+    /// locked with Notes hidden, and Presenting with every item in Always Hidden.
+    @MainActor
+    private enum ProfileSample {
+        static let everyday = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xE1))
+        static let work = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xE2))
+        static let presenting = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xE3))
+
+        static var set: ProfileSet {
+            let notes = MenuBarSample.key("com.example.notes")
+            let weather = MenuBarSample.key("com.example.weather")
+            let tools = MenuBarSample.key("com.example.tools")
+            let cpu = MenuBarSample.key("com.example.stats/CPU")
+            let memory = MenuBarSample.key("com.example.stats/Memory")
+            return ProfileSet(
+                profiles: [
+                    Profile(
+                        id: everyday, name: "Everyday", focusAllowlist: [notes],
+                        arrangement: MenuBarSample.arrangeableLayout),
+                    Profile(
+                        id: work, name: "Work", symbol: "briefcase", locked: true,
+                        arrangement: Arrangement(
+                            visible: [weather, cpu, memory], hidden: [notes], alwaysHidden: [tools])),
+                    Profile(
+                        id: presenting, name: "Presenting", symbol: "display",
+                        arrangement: Arrangement(alwaysHidden: [tools, weather, notes, cpu, memory])),
+                ], activeProfile: everyday)
+        }
+
+        /// The icon's menu over `set`.
+        static var menu: ProfileMenu {
+            ProfileMenu(
+                entries: set.profiles.map {
+                    ProfileMenu.Entry(id: $0.id, name: $0.name, symbol: $0.symbol, active: $0.id == everyday)
+                }, mode: nil, choose: { _ in }, toggleFocusMode: {}, cleanSetup: {})
+        }
+    }
+
+    /// Settings › Profiles over the arrangeable sample bar, with a layout controller whose drags happen in memory, in
+    /// `scenario`: nothing is posted, saved, read or written.
+    @MainActor
+    private func profilesSettings(language: LanguageModel, scenario: ProfileScenario) async -> SettingsModel {
+        var settings = NookBarSettings.defaults
+        if scenario == .focusMode || scenario == .cleanSetup {
+            settings.layoutUnsettled = true
+            settings.profiles.mode = scenario == .focusMode ? .focusMode : .cleanSetup
+        }
+        let store = MemorySettingsStore(settings)
+        let zones = await zones(store: store, scenario: .plain)
+        let access = permissions(store: store, granted: scenario == .problems ? [] : [.accessibility])
+        access.refresh()
+        let replies = [scenario == .empty ? MenuBarSample.scan : MenuBarSample.arrangeable]
+        let menuBar = menuBar(permissions: access, replies: replies)
+        var answered = false
+        menuBar.onScan = { _, _, _, _ in answered = true }
+        menuBar.readAgain()
+        for _ in 0..<200 where !answered {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let layout = LayoutController(
+            store: MemoryLayoutStore(scenario == .empty ? nil : ProfileSample.set), settings: store,
+            scanner: MemoryScanner(replies: replies), apps: MemoryApps(), zones: zones,
+            dragger: MemoryDragger(canPost: scenario != .problems, waits: scenario == .switching),
+            conditions: MemoryConditions(),
+            displays: {
+                [
+                    DisplayMetrics(
+                        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+                ]
+            },
+            accessibilityGranted: { scenario != .problems }, sleep: { _ in await Task.yield() })
+        if let reading = menuBar.reading {
+            layout.noteReading(reading, mainMenuBarOnScreen: true, decision: .hold([.unsettled]))
+        }
+        let profiles = ProfilesController(layout: layout, settings: store, files: MemoryProfileFiles())
+        switch scenario {
+        case .switching:
+            profiles.request(ProfileSample.work, source: .settings)
+            for _ in 0..<300 {
+                if case .running(_, _, let total) = layout.activity, total > 0 { break }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        case .problems:
+            profiles.importProfiles(from: URL(fileURLWithPath: "/nowhere/NookBar Profiles.json"))
+        case .plain, .focusMode, .cleanSetup, .empty:
+            break
+        }
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
+            pointerReveal: pointerReveal(store: store), profiles: profiles, appIcon: { SecondaryBarSample.icon($0) })
+    }
+
+    /// A file of profiles whose second profile lists Notes in two zones, which Import… refuses whole.
+    nonisolated private final class MemoryProfileFiles: ProfileFileAccessing {
+        func read(_ url: URL, limit: Int) throws -> Data {
+            Data(
+                #"""
+                {"format": "nookbar-profiles", "version": 1, "profiles": [
+                 {"name": "Home", "arrangement": {"visible": ["com.example.notes"]}},
+                 {"name": "Trip", "arrangement": {"visible": ["com.example.notes"], "hidden": ["com.example.notes"]}}]}
+                """#.utf8)
+        }
+
+        func write(_ data: Data, to url: URL) throws {}
+    }
+
     /// What Settings › Secondary Bar shows in a picture.
     private enum SecondaryBarScenario {
         /// Pictures on with Screen Recording, a group with a member, two spacers and two widgets.
@@ -391,7 +540,8 @@
     @MainActor
     private func secondaryBarSettings(
         language: LanguageModel, scenario: SecondaryBarScenario, base: NookBarSettings = .defaults,
-        hotkeys: MemoryHotkeys = MemoryHotkeys(), prepare: (ShortcutsController) -> Void = { _ in }
+        hotkeys: MemoryHotkeys = MemoryHotkeys(), withProfiles: Bool = false,
+        prepare: (ShortcutsController) -> Void = { _ in }
     ) async -> SettingsModel {
         var settings = base
         settings.secondaryBar.itemPictures = true
@@ -431,10 +581,21 @@
         let shortcuts = ShortcutsController(settings: store, registrar: hotkeys)
         shortcuts.start()
         prepare(shortcuts)
+        // Slice 8: Settings › Shortcuts lists the sample profiles, each with its recorder.
+        var profiles: ProfilesController?
+        if withProfiles {
+            let layout = LayoutController(
+                store: MemoryLayoutStore(ProfileSample.set), settings: store,
+                scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(), zones: zones,
+                dragger: MemoryDragger(canPost: false, waits: false), conditions: MemoryConditions(),
+                displays: { [main] }, accessibilityGranted: { scenario == .plain }, sleep: { _ in await Task.yield() })
+            profiles = ProfilesController(layout: layout, settings: store, files: MemoryProfileFiles())
+        }
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
-            secondaryBar: bar, ownItems: ownItems, shortcuts: shortcuts, pointerReveal: pointerReveal(store: store))
+            secondaryBar: bar, ownItems: ownItems, shortcuts: shortcuts, pointerReveal: pointerReveal(store: store),
+            profiles: profiles)
     }
 
     /// What Settings › Shortcuts shows in a picture (R5, R6, R8, R11 of slice 7).
@@ -457,6 +618,9 @@
         settings.shortcuts.set(KeyCombo(keyCode: 4, modifiers: controlOption), for: .toggleHidden)
         settings.shortcuts.set(
             KeyCombo(keyCode: 13, modifiers: controlOption), for: .item(MenuBarSample.key("com.example.weather")))
+        // Slice 8: Focus Mode's shortcut and one for the profile Work.
+        settings.shortcuts.set(KeyCombo(keyCode: 3, modifiers: controlOption), for: .focusMode)
+        settings.shortcuts.set(KeyCombo(keyCode: 18, modifiers: controlOption), for: .profile(ProfileSample.work))
         let hotkeys = MemoryHotkeys()
         if scenario == .problems {
             settings.shortcuts.set(KeyCombo(keyCode: 4, modifiers: controlOption), for: .secondaryBar)
@@ -470,8 +634,9 @@
             settings.shortcuts.set(
                 KeyCombo(keyCode: 18, modifiers: controlOption), for: .item(MenuBarSample.key("com.example.gone/Gone")))
         }
-        return await secondaryBarSettings(language: language, scenario: .plain, base: settings, hotkeys: hotkeys) {
-            shortcuts in
+        return await secondaryBarSettings(
+            language: language, scenario: .plain, base: settings, hotkeys: hotkeys, withProfiles: true
+        ) { shortcuts in
             switch scenario {
             case .plain:
                 break
@@ -642,6 +807,7 @@
         var canDrag: Bool { allowed }
         var accessibilityAllowed: Bool { allowed }
         var recordsDrags: Bool { false }
+        var editBlock: ArrangeReason? { nil }
         func move(_ key: ItemKey, to zone: Zone) {}
     }
 

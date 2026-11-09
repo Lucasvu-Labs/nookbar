@@ -185,7 +185,9 @@
                 }
                 let key = item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased()
                 let submenu = item.submenu.map { "\n" + describe($0, depth: depth + 1) } ?? ""
-                return indent + item.title + key + submenu
+                // A checked item, as the profile in use or Focus Mode while it is on (slice 8).
+                let check = item.state == .on ? "✓ " : ""
+                return indent + check + item.title + key + submenu
             }
             .joined(separator: "\n")
         }

@@ -113,6 +113,8 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var secondaryBar: SecondaryBarDiagnostics?
     /// Nil before the shortcuts are set up, as in tests of other lines (slice 7, R9.c).
     public var shortcuts: ShortcutDiagnostics?
+    /// Nil before the profiles are set up, as in tests of other lines (slice 8, R9.b).
+    public var profiles: ProfileDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
@@ -120,9 +122,10 @@ public struct DiagnosticsFacts: Equatable, Sendable {
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
         layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil,
-        shortcuts: ShortcutDiagnostics? = nil
+        shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil
     ) {
         self.zones = zones
+        self.profiles = profiles
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.shortcuts = shortcuts
@@ -212,6 +215,7 @@ public enum DiagnosticsReport {
             "New items go to: \(hiding.newItemZone.rawValue)",
             "Last arrangement: \(facts.layout?.lastArrangement ?? "none")",
             "Drags this session: \(facts.layout?.dragsThisSession ?? 0)",
+            facts.profiles?.line ?? "Profiles: not set up yet",
             facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
             facts.shortcuts?.line ?? "Shortcuts: not set up yet",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",

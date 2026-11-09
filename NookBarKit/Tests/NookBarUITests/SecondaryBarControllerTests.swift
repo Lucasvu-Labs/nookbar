@@ -299,7 +299,12 @@ struct SecondaryBarControllerTests {
         rig.controller.close(.outsideClick)
         await rig.controller.perform(.toggleHidden, anchor: BarFixture.anchor)
         #expect(rig.zones.clicks == [.toggleHidden])
+        // Focus Mode came with slice 8 (R11.a); Quick Search's action is still to come and opens Settings.
+        var focus = 0
+        rig.controller.onFocusMode = { focus += 1 }
         await rig.controller.perform(.focusMode, anchor: BarFixture.anchor)
+        #expect(focus == 1)
+        await rig.controller.perform(.quickSearch, anchor: BarFixture.anchor)
         await rig.controller.perform(.settings, anchor: BarFixture.anchor)
         #expect(opened == [nil, nil])
     }
