@@ -255,6 +255,8 @@ public final class ZonesController {
     /// user's ⌘-drags.
     @ObservationIgnored private(set) var isChanging = false
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// The second look at an icon that stopped being drawn while the main menu bar was on screen (finding 28).
+    @ObservationIgnored private var iconRoomCheck: Task<Void, Never>?
     /// How many runs of arranging hold every zone shown (D9).
     @ObservationIgnored private var arrangingHolds = 0
     /// The change asked for while a run held the zones, made once it ends.
@@ -473,6 +475,7 @@ public final class ZonesController {
     public func removeAll() {
         collapser.cancel()
         settling?.cancel()
+        iconRoomCheck?.cancel()
         for control in ControlItem.allCases where control != .icon {
             items[control]?.remove()
             items[control] = nil
@@ -708,10 +711,38 @@ public final class ZonesController {
         ControlCheck.check(items.mapValues(\.controlFrame), visibility: visibility)
     }
 
+    /// How long the icon stays undrawn, with the main menu bar on screen, before NookBar says it has no room: on a switch
+    /// to a full-screen app's Space the icon stops being drawn a moment before the Window Server takes the menu bar off
+    /// screen (finding 28).
+    static let iconRoomDelay = Duration.seconds(1)
+
     /// An icon that is on but not drawn has no room only while the main display's menu bar is on screen: a full-screen
-    /// app or a hidden menu bar covers it too (finding 10).
+    /// app or a hidden menu bar covers it too (finding 10). Room comes back at once; no room only once a second look,
+    /// `iconRoomDelay` later, finds the same (finding 28).
     private func noteIconRoom(_ notDrawn: Bool) {
-        let withoutRoom = notDrawn && windows.mainMenuBarOnScreen
+        guard notDrawn, windows.mainMenuBarOnScreen else {
+            iconRoomCheck?.cancel()
+            iconRoomCheck = nil
+            setIconWithoutRoom(false)
+            return
+        }
+        guard !iconWithoutRoom, iconRoomCheck == nil else { return }
+        let sleep = sleep
+        iconRoomCheck = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: Self.iconRoomDelay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.iconRoomCheck = nil
+            let report = self.check()
+            self.setIconWithoutRoom(
+                report.placement == .inOrder && report.iconWithoutRoom && self.windows.mainMenuBarOnScreen)
+        }
+    }
+
+    private func setIconWithoutRoom(_ withoutRoom: Bool) {
         guard withoutRoom != iconWithoutRoom else { return }
         iconWithoutRoom = withoutRoom
         onEvent?(.iconWithoutRoom(withoutRoom))

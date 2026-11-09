@@ -59,3 +59,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - NookBar starts again from a fresh skeleton. The earlier Xcode draft, the product idea spec and the first prototype are kept in `docs/reference/` as reading material, and their features return one at a time. (ADR-FURL-2026-11-03-001)
 - The minimum macOS is 26 instead of 14. (ADR-FURL-2026-11-03-002 supersedes ADR-FURL-2026-10-21-001)
 - The agent configuration follows clarify's: kit references, a project skill and review notes, Claude Code settings and Xcode's MCP server, checked by `make ai-config-check`; Claude Code, Antigravity and Codex load the same `AGENTS.md`. (ADR-FURL-2026-11-03-004 supersedes ADR-FURL-2026-10-29-001)
+
+### Fixed
+
+- NookBar no longer says the menu bar has no room for its icon when you switch to a full-screen app's Space: it looks again a second later before it says so. (SPEC-FURL-2026-11-09-002)
