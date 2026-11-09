@@ -123,25 +123,44 @@ private struct RuleRow: View {
                 .foregroundStyle(.secondary)
             Text(rule.action.text(profiles: rules.profileChoices, items: rules.itemChoices))
                 .foregroundStyle(.secondary)
-            HStack {
-                Label(status.text, systemImage: status == .active ? "checkmark.circle" : "exclamationmark.circle")
-                    .foregroundStyle(status == .active ? Color.green : Color.secondary)
-                Spacer()
-                if case .shellCommand = rule.trigger, rules.approved[rule.id] != true {
-                    Button(String(localized: "Approve…", bundle: .module), action: approve)
+            // One line when it fits; otherwise the state above the buttons, so that no button's title is cut (review F11).
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    stateLabel(status)
+                    Spacer()
+                    buttons(status)
                 }
-                if case .needs(let permission) = status {
-                    if permissions.offersAllow(permission) {
-                        Button(String(localized: "Grant…", bundle: .module)) { permissions.allow(permission) }
+                VStack(alignment: .leading, spacing: 6) {
+                    stateLabel(status)
+                    HStack {
+                        Spacer()
+                        buttons(status)
                     }
-                    Button(String(localized: "Open Permissions", bundle: .module)) { rules.openPermissions() }
                 }
-                if rule.trigger.source != nil {
-                    Button(String(localized: "Edit…", bundle: .module), action: edit)
-                }
-                Button(String(localized: "Delete…", bundle: .module), action: delete)
             }
         }
+    }
+
+    private func stateLabel(_ status: RuleStatus) -> some View {
+        Label(status.text, systemImage: status == .active ? "checkmark.circle" : "exclamationmark.circle")
+            .foregroundStyle(status == .active ? Color.green : Color.secondary)
+    }
+
+    @ViewBuilder
+    private func buttons(_ status: RuleStatus) -> some View {
+        if case .shellCommand = rule.trigger, rules.approved[rule.id] != true {
+            Button(String(localized: "Approve…", bundle: .module), action: approve)
+        }
+        if case .needs(let permission) = status {
+            if permissions.offersAllow(permission) {
+                Button(String(localized: "Grant…", bundle: .module)) { permissions.allow(permission) }
+            }
+            Button(String(localized: "Open Permissions", bundle: .module)) { rules.openPermissions() }
+        }
+        if rule.trigger.source != nil {
+            Button(String(localized: "Edit…", bundle: .module), action: edit)
+        }
+        Button(String(localized: "Delete…", bundle: .module), action: delete)
     }
 }
 

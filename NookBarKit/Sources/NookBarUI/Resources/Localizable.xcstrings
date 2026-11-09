@@ -75,10 +75,28 @@
     },
     "%lld rules in rules.json could not be read; NookBar keeps them as they are." : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rule in rules.json could not be read; NookBar keeps it as it is."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rules in rules.json could not be read; NookBar keeps them as they are."
+                }
+              }
+            }
+          }
+        },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld quy tắc trong rules.json không đọc được; NookBar giữ nguyên chúng."
+            "value" : "%lld quy tắc trong rules.json không đọc được; NookBar để nguyên trong tệp."
           }
         }
       }
