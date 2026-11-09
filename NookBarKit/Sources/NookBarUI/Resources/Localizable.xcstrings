@@ -133,12 +133,32 @@
         }
       }
     },
+    "Always Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luôn ẩn"
+          }
+        }
+      }
+    },
     "Apps read" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ứng dụng đã đọc"
+          }
+        }
+      }
+    },
+    "Arrangement" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sắp xếp"
           }
         }
       }
@@ -169,6 +189,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mũi tên"
+          }
+        }
+      }
+    },
+    "Choose a zone for an item, and NookBar moves it with ⌘-drags, showing every zone while it does." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn vùng cho một mục, NookBar sẽ chuyển nó bằng các cú ⌘-kéo và hiện mọi vùng trong lúc làm."
           }
         }
       }
@@ -351,6 +381,26 @@
         }
       }
     },
+    "Getting ready to move items…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang chuẩn bị chuyển các mục…"
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn"
+          }
+        }
+      }
+    },
     "Hide Items" : {
       "localizations" : {
         "vi" : {
@@ -397,6 +447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các mục, từ trái sang phải"
+          }
+        }
+      }
+    },
+    "Keep This Layout" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ bố cục này"
           }
         }
       }
@@ -481,6 +541,42 @@
         }
       }
     },
+    "Move Left" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang trái"
+          }
+        }
+      }
+    },
+    "Move Right" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang phải"
+          }
+        }
+      }
+    },
+    "Moving %lld of %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moving %1$lld of %2$lld…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang chuyển %1$lld trên %2$lld…"
+          }
+        }
+      }
+    },
     "Named" : {
       "localizations" : {
         "vi" : {
@@ -497,6 +593,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cần duyệt trong Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "New items go to" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục mới vào vùng"
+          }
+        }
+      }
+    },
+    "No items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có mục nào"
           }
         }
       }
@@ -531,12 +647,142 @@
         }
       }
     },
+    "NookBar could not move items: Accessibility is not allowed." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển được các mục: Trợ năng chưa được cho phép."
+          }
+        }
+      }
+    },
+    "NookBar could not move items: its own items are missing or out of order." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển được các mục: các mục của chính nó bị thiếu hay sai thứ tự."
+          }
+        }
+      }
+    },
+    "NookBar could not move items: some apps did not answer in time." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển được các mục: vài ứng dụng không trả lời kịp."
+          }
+        }
+      }
+    },
+    "NookBar could not move items: some items are known only by their place." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển được các mục: vài mục chỉ được biết theo vị trí."
+          }
+        }
+      }
+    },
+    "NookBar could not move items: the menu bar kept moving." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển được các mục: thanh menu cứ dịch chuyển mãi."
+          }
+        }
+      }
+    },
+    "NookBar could not reach the arrangement: macOS did not take some of its drags." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không đạt được cách sắp xếp: macOS không nhận vài cú kéo của nó."
+          }
+        }
+      }
+    },
     "NookBar did not find its own icon and dividers." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không tìm thấy biểu tượng và các vạch chia của mình."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: Mission Control is open." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: Mission Control đang mở."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: Spotlight is open." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: Spotlight đang mở."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: Zoom is on." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: Thu phóng đang bật."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: a menu stayed open." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: một menu vẫn đang mở."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: the Space was changing." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: Không gian đang đổi."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: the menu bar is hidden, as under a full-screen video or in Mission Control." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: thanh menu đang bị ẩn, như khi xem video toàn màn hình hay trong Mission Control."
+          }
+        }
+      }
+    },
+    "NookBar did not move items: the mouse was in use." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chuyển các mục: chuột đang được dùng."
           }
         }
       }
@@ -557,16 +803,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vạch chia của NookBar"
-          }
-        }
-      }
-    },
-    "NookBar does not save layouts yet." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NookBar chưa lưu bố cục."
           }
         }
       }
@@ -611,12 +847,52 @@
         }
       }
     },
+    "NookBar needs Accessibility to move items. Allow it, then arrange the items here." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để chuyển các mục. Hãy cho phép, rồi sắp xếp các mục ở đây."
+          }
+        }
+      }
+    },
     "NookBar needs Accessibility to read the items in the menu bar. Hiding and showing items will work without it." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar cần Trợ năng để đọc các mục trên thanh menu. Ẩn và hiện các mục vẫn chạy khi không có quyền này."
+          }
+        }
+      }
+    },
+    "NookBar saves a layout only from a reading taken with every zone shown." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar chỉ lưu bố cục từ một lần đọc khi mọi vùng đang hiện."
+          }
+        }
+      }
+    },
+    "NookBar stopped moving items: a Space change, an error or quitting interrupted a drag." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đã ngừng chuyển các mục: một lần đổi Không gian, một lỗi hay việc thoát đã cắt ngang cú kéo."
+          }
+        }
+      }
+    },
+    "NookBar stopped: an item it was moving is no longer where it was in the menu bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar đã dừng: một mục nó đang chuyển không còn ở chỗ cũ trên thanh menu."
           }
         }
       }
@@ -931,6 +1207,16 @@
         }
       }
     },
+    "Restore" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khôi phục"
+          }
+        }
+      }
+    },
     "Reveal %@ in Finder" : {
       "localizations" : {
         "vi" : {
@@ -1187,12 +1473,42 @@
         }
       }
     },
+    "The menu bar is not as NookBar saved it, so NookBar saves no layout for now. Restore moves the items back; Keep This Layout saves the menu bar as it is." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu không còn như NookBar đã lưu, nên lúc này NookBar không lưu bố cục nào. Khôi phục chuyển các mục về chỗ cũ; Giữ bố cục này lưu thanh menu như hiện tại."
+          }
+        }
+      }
+    },
     "The reading is incomplete." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lần đọc chưa đầy đủ."
+          }
+        }
+      }
+    },
+    "There is no saved layout to restore." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có bố cục nào được lưu để khôi phục."
+          }
+        }
+      }
+    },
+    "This copy of NookBar records its drags instead of posting them, so it moves no item." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản NookBar này chỉ ghi lại các cú kéo chứ không gửi chúng, nên nó không chuyển mục nào."
           }
         }
       }
@@ -1227,6 +1543,16 @@
         }
       }
     },
+    "Visible" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện"
+          }
+        }
+      }
+    },
     "Welcome to NookBar" : {
       "localizations" : {
         "vi" : {
@@ -1243,6 +1569,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cửa sổ"
+          }
+        }
+      }
+    },
+    "Zone" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vùng"
+          }
+        }
+      }
+    },
+    "macOS does not let NookBar post the events that move items, though Accessibility is allowed. Turn NookBar off and on again in System Settings › Privacy & Security › Accessibility." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS không cho NookBar gửi các sự kiện để chuyển mục, dù Trợ năng đã được cho phép. Hãy tắt rồi bật lại NookBar trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng."
           }
         }
       }

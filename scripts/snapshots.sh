@@ -4,7 +4,9 @@
 # a set-aside data file, Permissions with one permission granted and one turned off, Open at login on, waiting for
 # approval and failing, the welcome window's four steps, Settings › Menu Bar read, not allowed, stale, partial,
 # reading and not answering, Menu Bar's Hiding section after an unclean session, out of order and with its other notices,
-# the six icon styles in light and dark, and Permissions naming NookBarScanner. Read the PNGs to see the interface without clicking
+# Menu Bar's arrangement by zone, arranging, failed, unsettled with Restore and Keep This Layout and without leave to
+# move items, the six icon styles in light and dark, and Permissions naming NookBarScanner; the status menu with and
+# without Allow Accessibility…. Read the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
 # windows, and each .txt starts with `picture: window server`, or `picture: cacheDisplay` when NookBar had to draw the
 # window itself, which leaves out Liquid Glass. Each language shows the windows near the bottom-left corner of the
@@ -16,7 +18,7 @@ cd -P "$(dirname "$0")/.."
 
 APP_ID="com.lucasvu-labs.nookbar"
 EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
-EXPECTED=(status-menu.txt main-menu.txt)
+EXPECTED=(status-menu.txt status-menu-no-accessibility.txt main-menu.txt)
 for picture in settings-general-light settings-general-dark settings-about-light settings-about-dark \
   settings-reset-question settings-restart-question settings-general-restart settings-about-notice \
   settings-permissions-light settings-permissions-dark settings-permissions-states settings-general-login-on \
@@ -24,7 +26,9 @@ for picture in settings-general-light settings-general-dark settings-about-light
   welcome-3-open-at-login welcome-4-settings welcome-2-permissions-dark settings-menu-bar-light \
   settings-menu-bar-dark settings-menu-bar-not-allowed settings-menu-bar-stale settings-menu-bar-partial \
   settings-menu-bar-reading settings-menu-bar-not-answering settings-permissions-scanner settings-menu-bar-unclean \
-  settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items icon-styles icon-styles-dark; do
+  settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items settings-menu-bar-arrangement \
+  settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
+  settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded icon-styles icon-styles-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 
