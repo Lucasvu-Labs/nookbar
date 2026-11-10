@@ -1,4 +1,5 @@
 import AppKit
+import NookBarUI
 
 /// Entry point. NookBar is a menu bar agent (`LSUIElement`): no Dock icon and no window at launch.
 @main
@@ -28,6 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         #endif
         runtime = NookBarRuntime()
+    }
+
+    /// A `nookbar://` link (AUTO-03, R1 of slice 12): each one goes to the command router, in the order macOS gives
+    /// them, and waits there until NookBar is ready when it came first.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            for url in urls {
+                await CommandBridge.router.open(url)
+            }
+        }
     }
 
     /// Opening NookBar again, from Finder or with `open`, shows Settings.

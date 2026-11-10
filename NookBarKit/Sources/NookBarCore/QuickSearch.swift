@@ -41,6 +41,15 @@ public struct SearchRow: Equatable, Sendable, Identifiable {
 /// every zone shown placed them, whose app runs, left to right. System items, items known only by position and
 /// NookBar's own items have no row.
 public enum QuickSearchRows {
+    /// Whether every item of `reading` is known by a name, as AUTO-07 asks before Shortcuts offers items (R6 of
+    /// slice 12): false without a reading, or while one item is known only by its place (ADR-FURL-2026-11-06-001).
+    public static func allNamed(in reading: MenuBarReading?) -> Bool {
+        guard let reading else { return false }
+        return !reading.identities.contains { identity in
+            if case .temporary = identity { true } else { false }
+        }
+    }
+
     public static func rows(reading: MenuBarReading?, running: Set<String>, layoutUnsettled: Bool) -> [SearchRow] {
         guard let reading else { return [] }
         return BarMembers.placed(in: reading).compactMap { index, zone in

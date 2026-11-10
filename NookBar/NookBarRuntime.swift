@@ -579,37 +579,40 @@ final class NookBarRuntime {
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         rules.onOpenPermissions = { settings.show(section: .permissions) }
-        // R10: Run of a link in Settings › Rules runs its command through the paths the icon, the shortcuts and the
-        // profiles take; the URL scheme brings links here with slice 12.
+        // AUTO-01 to AUTO-06 (slice 12): AppleScript, Shortcuts, links and Settings › Rules' Run (R10 of slice 9) go
+        // through one router, which reaches only these paths, those the icon, the shortcuts and the profiles take; it
+        // holds what comes before the launch's scan ends.
+        let commandHandlers = CommandHandlers(
+            toggle: { zone in
+                await secondaryBar.iconClicked(
+                    zone == .alwaysHidden ? .toggleAlwaysHidden : .toggleHidden, anchor: shortcutAnchor())
+            },
+            show: { zone, seconds in rules.show(zone, seconds: seconds) },
+            hide: { zones.hideItems() },
+            openSecondaryBar: { await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor()) },
+            openQuickSearch: { quickSearch.open() },
+            openSettings: { section in settings.show(section: section) },
+            toggleFocusMode: { source in profiles.toggleFocusMode(from: source) },
+            profiles: { profiles.profiles.map { (id: $0.id, name: $0.name) } },
+            requestProfile: { id, source in profiles.request(id, source: source) },
+            items: { quickSearch.commandItems() },
+            click: { key, button in await quickSearch.clickForCommand(key, button: button) ?? .refused(.noRoom) })
+        CommandBridge.router.onEvent = { event in
+            let commandLine = event.logLine
+            NookBarLog.app.notice("\(commandLine, privacy: .public)")
+        }
+        CommandBridge.itemList = { quickSearch.commandItems() }
+        CommandBridge.itemsAreNamed = { QuickSearchRows.allNamed(in: secondaryBar.lastFullReading) }
         rules.onRunCommand = { command in
-            NookBarLog.app.notice("Ran a link from Settings › Rules: \(command.kind.rawValue, privacy: .public)")
-            switch command {
-            case .toggle(let zone):
-                Task { @MainActor in
-                    await secondaryBar.iconClicked(
-                        zone == .alwaysHidden ? .toggleAlwaysHidden : .toggleHidden, anchor: shortcutAnchor())
-                }
-            case .show(let zone, let seconds):
-                rules.show(zone, seconds: seconds)
-            case .hide:
-                zones.hideItems()
-            case .openSecondaryBar:
-                Task { @MainActor in await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor()) }
-            case .openQuickSearch:
-                quickSearch.open()
-            case .openSettings(let section):
-                settings.show(section: section)
-            case .toggleFocusMode:
-                profiles.toggleFocusMode(from: .settings)
-            case .switchProfile(.id(let id)):
-                profiles.request(id, source: .settings)
-            case .switchProfile(.name(let name)):
-                if let id = NameMatch.choose(name, among: profiles.profiles.map { ($0.id, $0.name) }) {
-                    profiles.request(id, source: .settings)
-                }
-            case .clickItem, .listItems:
-                break
+            Task { @MainActor in
+                _ = await CommandBridge.router.perform(command, source: .settings)
             }
+        }
+        // The router runs what it held once the launch's scan has ended, after the Focus filter's own start.
+        let launchScanEnded = menuBar.onLaunchScanEnded
+        menuBar.onLaunchScanEnded = {
+            launchScanEnded?()
+            CommandBridge.router.connect(commandHandlers)
         }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
         let welcomeModel = WelcomeModel(store: settingsFile, permissions: permissions, loginItem: loginItem)

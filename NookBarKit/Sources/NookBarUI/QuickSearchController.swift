@@ -229,6 +229,24 @@ public final class QuickSearchController {
         await click(row, button: button)
     }
 
+    /// The items an outside command may name (AUTO-05; R4 of slice 12): the rows, left to right, by key and name; nil
+    /// without Accessibility, so that a script never reads an empty list as an empty bar.
+    public func commandItems() -> [(key: ItemKey, name: String)]? {
+        guard accessibilityGranted() else { return nil }
+        return rows().map { (key: $0.key, name: $0.name) }
+    }
+
+    /// A click for an outside command (R2.b, R6 of slice 12): refused at once with its reason, posting nothing, or
+    /// delegated as the panel's own; no panel opens either way, and a key the rows no longer hold gives nil.
+    public func clickForCommand(_ key: ItemKey, button: ClickButton) async -> ClickResult? {
+        guard let row = rows().first(where: { $0.key == key }) else { return nil }
+        if let reason = delegator.refusal() {
+            delegator.refuse(reason)
+            return .refused(reason)
+        }
+        return await delegator.click(row.member, button: button)
+    }
+
     /// Refused at once: the panel stays, or opens, with the reason (R3.f); otherwise the panel closes and the click is
     /// delegated, and one that failed after its lease opens Quick Search again with the reason (R3.g).
     private func click(_ row: SearchRow, button: ClickButton) async {

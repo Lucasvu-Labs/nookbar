@@ -11,6 +11,66 @@
         }
       }
     },
+    "Arranges the menu bar as one of NookBar's profiles." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xếp thanh menu theo một hồ sơ của NookBar."
+          }
+        }
+      }
+    },
+    "Click Menu Bar Item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm một mục trên thanh menu"
+          }
+        }
+      }
+    },
+    "Clicks a menu bar item for you, as Quick Search does." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm một mục trên thanh menu thay bạn, như Tìm nhanh."
+          }
+        }
+      }
+    },
+    "For some seconds, shows every menu bar item NookBar hides, then hides them again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện trong vài giây mọi mục trên thanh menu mà NookBar ẩn, rồi ẩn lại."
+          }
+        }
+      }
+    },
+    "Item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục"
+          }
+        }
+      }
+    },
+    "Menu Bar Item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mục trên thanh menu"
+          }
+        }
+      }
+    },
     "Menu Bar Profile" : {
       "localizations" : {
         "vi" : {
@@ -31,12 +91,102 @@
         }
       }
     },
+    "NookBar found no menu bar item named %@." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không tìm thấy mục nào trên thanh menu tên %@."
+          }
+        }
+      }
+    },
+    "NookBar found no profile named %@." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không tìm thấy hồ sơ nào tên %@."
+          }
+        }
+      }
+    },
+    "NookBar is still starting. Try again in a moment." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar vẫn đang khởi động. Hãy thử lại sau giây lát."
+          }
+        }
+      }
+    },
+    "NookBar needs Accessibility to read and click the menu bar's items. Allow it in NookBar's Settings › Permissions." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar cần Trợ năng để đọc và bấm các mục trên thanh menu. Hãy cho phép trong Cài đặt › Quyền của NookBar."
+          }
+        }
+      }
+    },
+    "Open Quick Search" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Tìm nhanh"
+          }
+        }
+      }
+    },
+    "Opens NookBar's Quick Search to find a menu bar item by name." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Tìm nhanh của NookBar để tìm một mục trên thanh menu theo tên."
+          }
+        }
+      }
+    },
     "Profile" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hồ sơ"
+          }
+        }
+      }
+    },
+    "Quick Search" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm nhanh"
+          }
+        }
+      }
+    },
+    "Right-Click" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm chuột phải"
+          }
+        }
+      }
+    },
+    "Seconds" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Số giây"
           }
         }
       }
@@ -51,12 +201,62 @@
         }
       }
     },
+    "Show All Menu Bar Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện mọi mục trên thanh menu"
+          }
+        }
+      }
+    },
+    "Shows or hides the menu bar items in NookBar's Hidden zone." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn các mục trên thanh menu trong vùng Ẩn của NookBar."
+          }
+        }
+      }
+    },
+    "Switch Menu Bar Profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đổi hồ sơ thanh menu"
+          }
+        }
+      }
+    },
     "Switches NookBar to a profile while this Focus is on, and back when it ends." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển NookBar sang một hồ sơ khi chế độ Tập trung này bật, và quay lại khi nó tắt."
+          }
+        }
+      }
+    },
+    "The command is missing a name." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lệnh còn thiếu tên."
+          }
+        }
+      }
+    },
+    "Toggle Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn các mục bị ẩn"
           }
         }
       }

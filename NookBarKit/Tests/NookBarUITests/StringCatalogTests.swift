@@ -15,6 +15,7 @@ nonisolated struct StringCatalogTests {
         "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings",
         "NookBar/Localizable.xcstrings",
         "NookBar/InfoPlist.xcstrings",
+        "NookBar/AppShortcuts.xcstrings",
     ]
 
     @Test("the project ships English and Vietnamese")

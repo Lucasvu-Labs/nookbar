@@ -8,6 +8,8 @@ public enum CommandSource: String, Sendable {
     case hotkey
     case menu
     case rule
+    /// Settings › Rules' Run (R8 of slice 12).
+    case settings
 }
 
 /// The profile an outside command names: by name, which `NameMatch` resolves, or by ID.
@@ -30,6 +32,9 @@ public enum Command: Equatable, Sendable {
     case switchProfile(ProfileReference)
     /// AppleScript and Shortcuts only.
     case clickItem(name: String, secondary: Bool)
+    /// Shortcuts' Click Menu Bar Item: an item by the key its entity keeps, which Quick Search must still list (R6 of
+    /// slice 12).
+    case clickItemKey(ItemKey, secondary: Bool)
     /// AppleScript only.
     case listItems
 
@@ -52,7 +57,7 @@ public enum Command: Equatable, Sendable {
         case .openSettings: .settings
         case .toggleFocusMode: .focus
         case .switchProfile: .profile
-        case .clickItem: .clickItem
+        case .clickItem, .clickItemKey: .clickItem
         case .listItems: .listItems
         }
     }

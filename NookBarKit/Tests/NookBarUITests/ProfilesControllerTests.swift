@@ -306,6 +306,17 @@ struct ProfilesControllerTests {
         #expect(rig.attention == 4)
     }
 
+    @Test(
+        "R5.e of slice 12: a refused request from AppleScript, Shortcuts or a link opens no window; the caller gets it",
+        .tags(.negative))
+    func automationRefusals() {
+        let rig = rig(accessibility: false)
+        #expect(rig.controller.request(ProfileSample.workID, source: .automation) == .refused(.noAccessibility))
+        #expect(rig.controller.toggleFocusMode(from: .automation) == .noAccessibility)
+        #expect(rig.attention == 0)
+        #expect(rig.controller.message == .refused(.noAccessibility))
+    }
+
     @Test("the log's profile lines hold case names and counts, never a profile's name (R9, INV3)", .tags(.negative))
     func logLinesHoldNoName() async {
         let canary = "canary\(UInt32.random(in: 1000...9999))"

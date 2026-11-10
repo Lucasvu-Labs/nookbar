@@ -719,7 +719,7 @@ extension Command {
         case .switchProfile(.id(let id)):
             String(localized: "Switch to \(profiles.first { $0.id == id }?.name ?? "")", bundle: .module)
         case .switchProfile(.name(let name)): String(localized: "Switch to \(name)", bundle: .module)
-        case .clickItem, .listItems: ""
+        case .clickItem, .clickItemKey, .listItems: ""
         }
     }
 }

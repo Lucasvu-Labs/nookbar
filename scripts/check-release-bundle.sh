@@ -8,6 +8,10 @@
 #     AXIsProcessTrusted;
 #   - the App Intents metadata the build extracts into the bundle names NookBarFocusFilter, since macOS offers NookBar's
 #     Focus filter in System Settings › Focus only through it (PROF-03, D6 of SPEC-FURL-2026-11-09-010);
+#   - the Info.plist registers exactly the URL scheme nookbar and turns AppleScript on with NookBar.sdef, which the
+#     bundle holds, which sdef.dtd accepts and which has the five commands; the App Intents metadata names the four
+#     automation intents, the item intent, ProfileEntity and ItemEntity, and at least two App Shortcuts (R7 of
+#     SPEC-FURL-2026-11-10-003);
 #   - the app's signature carries the Location entitlement, which a Release build with the Hardened Runtime needs for
 #     its Wi-Fi rules (finding 7), and its Info.plist the three usage descriptions macOS shows when NookBar asks for
 #     Location or Bluetooth, in English and, in vi.lproj/InfoPlist.strings, in Vietnamese (D9 of
@@ -123,6 +127,58 @@ for key in NSLocationUsageDescription NSLocationWhenInUseUsageDescription NSBlue
     failed=1
   fi
 done
+info="$app/Contents/Info.plist"
+plist() {
+  plutil -extract "$1" raw -o - "$2" 2>/dev/null || true
+}
+if [[ "$(plist CFBundleURLTypes "$info")" != 1 || "$(plist CFBundleURLTypes.0.CFBundleURLSchemes "$info")" != 1 ||
+  "$(plist CFBundleURLTypes.0.CFBundleURLSchemes.0 "$info")" != nookbar ||
+  "$(plist CFBundleURLTypes.0.CFBundleURLName "$info")" != com.lucasvu-labs.nookbar ]]; then
+  echo "check-release-bundle: the Info.plist of $app does not register exactly the URL scheme nookbar" >&2
+  failed=1
+fi
+if [[ "$(plist NSAppleScriptEnabled "$info")" != true || "$(plist OSAScriptingDefinition "$info")" != NookBar.sdef ]]; then
+  echo "check-release-bundle: the Info.plist of $app does not turn on AppleScript with NookBar.sdef" >&2
+  failed=1
+fi
+sdef="$app/Contents/Resources/NookBar.sdef"
+if [[ ! -f "$sdef" ]] || ! xmllint --noout --dtdvalid /System/Library/DTDs/sdef.dtd "$sdef" 2>/dev/null; then
+  echo "check-release-bundle: $app has no NookBar.sdef that its DTD accepts" >&2
+  failed=1
+else
+  for command in 'toggle hidden zone' 'open quick search' 'list items' 'click item' 'switch profile'; do
+    status=0
+    grep -q "<command name=\"$command\"" "$sdef" || status=$?
+    ((status <= 1)) || unreadable grep "$sdef"
+    if ((status == 1)); then
+      echo "check-release-bundle: NookBar.sdef of $app has no command $command" >&2
+      failed=1
+    fi
+  done
+fi
+if [[ -f "$metadata" ]]; then
+  actions="$(plist actions "$metadata")"
+  entities="$(plist entities "$metadata")"
+  for intent in ToggleHiddenItemsIntent ShowAllMenuBarItemsIntent OpenQuickSearchIntent SwitchMenuBarProfileIntent \
+    ClickMenuBarItemIntent; do
+    if ! grep -qx "$intent" <<<"$actions"; then
+      echo "check-release-bundle: the App Intents metadata of $app names no $intent" >&2
+      failed=1
+    fi
+  done
+  for entity in ProfileEntity ItemEntity; do
+    if ! grep -qx "$entity" <<<"$entities"; then
+      echo "check-release-bundle: the App Intents metadata of $app names no $entity" >&2
+      failed=1
+    fi
+  done
+  shortcuts="$(plist autoShortcuts "$metadata")"
+  if ((${shortcuts:-0} < 2)); then
+    echo "check-release-bundle: the App Intents metadata of $app has fewer than two App Shortcuts" >&2
+    failed=1
+  fi
+fi
 ((failed == 0)) || exit 1
 echo "check-release-bundle: $files Mach-O files hold no Debug-only argument, only NookBarScanner calls AXUIElement," \
-  "the App Intents metadata names the Focus filter, and the Location entitlement and usage descriptions are there"
+  "the App Intents metadata names the Focus filter, the automation intents and two App Shortcuts, the Location" \
+  "entitlement and usage descriptions are there, the URL scheme is nookbar, and AppleScript has a valid NookBar.sdef"
