@@ -124,6 +124,8 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var rules: RuleDiagnostics?
     /// Nil before the style is set up, as in tests of other lines (slice 11, R7.f).
     public var style: StyleDiagnostics?
+    /// Nil when not read, as in tests of other lines (slice 13, R4).
+    public var systemSpacing: SpacingReading?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
@@ -132,9 +134,10 @@ public struct DiagnosticsFacts: Equatable, Sendable {
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
         layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil,
         shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil, rules: RuleDiagnostics? = nil,
-        style: StyleDiagnostics? = nil
+        style: StyleDiagnostics? = nil, systemSpacing: SpacingReading? = nil
     ) {
         self.style = style
+        self.systemSpacing = systemSpacing
         self.zones = zones
         self.rules = rules
         self.profiles = profiles
@@ -232,6 +235,7 @@ public enum DiagnosticsReport {
             facts.shortcuts?.line ?? "Shortcuts: not set up yet",
             facts.rules?.line ?? "Rules: not set up yet",
             facts.style?.line ?? "Style: not set up yet",
+            facts.systemSpacing?.diagnosticsLine ?? "System spacing: not read",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no"), "
                 + "\(facts.zones?.rememberedDisplays ?? facts.settings.menuBar.displays.count) remembered, "
                 + "items moved from the notch: \(hiding.moveFromNotch ? "on" : "off")",

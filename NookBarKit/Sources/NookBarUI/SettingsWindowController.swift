@@ -169,9 +169,9 @@ extension SettingsSection {
         case .appearance: String(localized: "Appearance", bundle: .module)
         case .shortcuts: String(localized: "Shortcuts", bundle: .module)
         case .widgets: String(localized: "Widgets", bundle: .module)
+        case .advanced: String(localized: "Advanced", bundle: .module)
         case .permissions: String(localized: "Permissions", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
-        default: rawValue
         }
     }
 
@@ -185,9 +185,9 @@ extension SettingsSection {
         case .appearance: "paintbrush"
         case .shortcuts: "keyboard"
         case .widgets: "square.grid.2x2"
+        case .advanced: "slider.horizontal.3"
         case .permissions: "hand.raised"
         case .about: "info.circle"
-        default: "square.dashed"
         }
     }
 }
@@ -243,6 +243,10 @@ struct SettingsView: View {
             case .widgets:
                 if let ownItems = model.ownItems {
                     WidgetsPane(ownItems: ownItems)
+                }
+            case .advanced:
+                if let spacing = model.spacing {
+                    AdvancedPane(spacing: spacing)
                 }
             case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)

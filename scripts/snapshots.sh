@@ -47,7 +47,7 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-rules-unreadable settings-rules-editor settings-rules-editor-shell settings-rules-approve \
   settings-permissions-rules settings-menu-bar-displays settings-appearance settings-appearance-dark \
   settings-appearance-gradient settings-appearance-warning settings-appearance-opaque settings-appearance-per-display \
-  settings-appearance-covered style-overlays style-overlays-dark; do
+  settings-appearance-covered settings-advanced settings-advanced-applied style-overlays style-overlays-dark; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

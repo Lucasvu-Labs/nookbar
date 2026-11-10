@@ -40,6 +40,7 @@ struct DiagnosticsReportTests {
                 "Shortcuts: not set up yet",
                 "Rules: not set up yet",
                 "Style: not set up yet",
+                "System spacing: not read",
                 "Displays: 2, notch: yes, 0 remembered, items moved from the notch: off",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -229,6 +230,18 @@ struct DiagnosticsReportTests {
         #expect(index.map { lines[$0 - 1].hasPrefix("Rules:") } == true)
         other.style = StyleDiagnostics(on: false, fill: .none, perDisplay: false, overlays: 0, displays: 2, hidden: 0)
         #expect(DiagnosticsReport.text(other).split(separator: "\n").contains("Style: off"))
+    }
+
+    @Test("R4.a, R4.c of slice 13: the system spacing's line follows the style's, with numbers or macOS default")
+    func systemSpacingLine() {
+        var other = facts
+        other.systemSpacing = SpacingReading()
+        var lines = DiagnosticsReport.text(other).split(separator: "\n").map(String.init)
+        let index = lines.firstIndex(of: "System spacing: macOS default and macOS default")
+        #expect(index.map { lines[$0 - 1].hasPrefix("Style") } == true)
+        other.systemSpacing = SpacingReading(spacing: 30)
+        lines = DiagnosticsReport.text(other).split(separator: "\n").map(String.init)
+        #expect(lines.contains("System spacing: 16 and macOS default"))
     }
 
     @Test("the layout lines name no key of the saved layout (R9.c)", .tags(.negative))

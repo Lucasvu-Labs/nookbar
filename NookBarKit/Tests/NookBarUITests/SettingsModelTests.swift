@@ -101,11 +101,12 @@ struct SettingsModelTests {
             layout: layout.controller, secondaryBar: rig.controller, ownItems: own,
             shortcuts: ShortcutsController(settings: store, registrar: FakeHotkeys()),
             profiles: ProfilesController(layout: layout.controller, settings: store, files: FakeProfileFiles()),
-            rules: RulesRig().controller, style: style.controller)
+            rules: RulesRig().controller, style: style.controller, spacing: SpacingModel(store: MemorySpacingStore()))
+        // R4 of slice 13: Advanced after Widgets, before Permissions.
         #expect(
             model.sections == [
-                .general, .menuBar, .secondaryBar, .rules, .profiles, .appearance, .shortcuts, .widgets, .permissions,
-                .about,
+                .general, .menuBar, .secondaryBar, .rules, .profiles, .appearance, .shortcuts, .widgets, .advanced,
+                .permissions, .about,
             ])
         model.open(at: .appearance)
         #expect(model.selection == .appearance)
