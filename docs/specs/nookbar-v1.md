@@ -506,7 +506,7 @@ A floating, non-activating panel below the menu bar holds what does not fit or s
   - Given spacing 8 and padding 6, When Apply is pressed, Then both keys read back as 8 and 6 through the adapter
   - Given spacing 40, When Apply is pressed, Then it is clamped to 16 (neg)
   - Given the write fails, When Apply is pressed, Then a notice shows and the stored setting is unchanged (neg)
-  - Draft: implemented (writes to AnyHost; reset also in 'Reset all settings'). Check: measure, unit.
+  - Draft: implemented (writes to AnyHost; reset also in 'Reset all settings'). Check: owner, unit. Slice 13: the current host only, read back, the previous values put back on a failure (`SystemSpacingError`, domain `NookBar.SystemSpacing`); Reset All Settings leaves the keys alone.
 - **BAR-09** [MUST] WHEN the user presses Restore Apple's Spacing, NookBar deletes both keys from every host layer so macOS uses its own defaults, and never writes 16 or 8.
   - Given both keys set, When Restore is pressed, Then both read back as nil
   - Given the keys were never set, When Restore is pressed, Then nothing fails (neg)
@@ -1164,6 +1164,13 @@ The same standing word applies, so slice 12 took the recommended defaults and li
 - **Toggle.** A link's or a script's toggle takes the icon's click path, which may open the secondary bar when the items do not fit (Q4).
 - **Real runs.** AppleScript, Shortcuts and links run for real only while the owner watches (Q6).
 
+### Owner, 2026-11-10 (slice 13)
+
+The same standing word applies, so slice 13 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-10-004:
+- **The steppers** start at what macOS uses for each key, clamped, or at 8 and 6 while a key is not set, a suggestion NookBar never writes by itself (Q1); they are whole-number steppers, read again each time the pane shows (Q2).
+- **A failed Apply** puts back the values the current host had (Q3). ADR-FURL-2026-11-03-005 already holds the rule, so there is no new record.
+- **Real writes** to the global domain happen only in the owner's check (Q4).
+
 ### From the research
 
 The owner may change any of these. Each slice spec restates the ones it relies on.
@@ -1249,6 +1256,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 10 (2026-11-10).** Replaced: HIDE-09's examples, with checks a command runs. Sharpened: HIDE-08 (the switch, Visible, the projection, the run, what holds it), HIDE-09 (the records, the triggering display, a display change, one physical state, a bar per display), DIAG-01's displays line. Written first: the geometry (`MenuBarGeometryTests`), the notch (`NotchCheckTests`, `NotchRunTests`), the records (`DisplayRecordsTests`, `DisplayZonesTests`, `DisplaysSectionTests`), the bars and clicks per display (`SecondaryBarControllerTests`, `ShortcutAnchorTests`) and smoke's steps 11 and 19.
 - **Done in slice 11 (2026-11-10).** Fixed: STYLE-02's materials, STYLE-04's shadow (4 pt), STYLE-11's height rule, STYLE-15's limits (256 px thumbnails, 64 MB, 100 megapixels, 2 s). Replaced: STYLE-06's first example and STYLE-10's negative one. Sharpened: STYLE-07 (`make measure`), STYLE-12 (a bar that hides itself). Written first: the overlays (`StyleControllerTests`, `StyleOverlayTests`, `StyleTransitionTests`), their order and presence (`MenuBarPresenceTests`), the contrast and the wallpaper (`StyleContrastTests`, `WallpaperFitTests`, `WallpaperSamplerTests`) and smoke step 20.
 - **Done in slice 12 (2026-11-10).** Built: AUTO-01 to AUTO-07 through one router in NookBarUI, which holds commands that come before the launch's scan ends. Sharpened: AUTO-06 (16 held commands, a new profile request source that opens no window), AUTO-07 (the item entity's ID is the item's key, and no item is offered while one is known only by its place). Moved: AUTO's smoke checks to the owner, since no command runs real AppleScript, Shortcuts or links; `make sign-check CONFIG=Release` checks the URL scheme, AppleScript's keys, the sdef against its DTD and the App Intents metadata.
+- **Done in slice 13 (2026-11-10).** Built: BAR-08 and BAR-09 in Settings › Advanced through one adapter, `SystemSpacingDefaults`. Sharpened: BAR-08 (the current host only, read back, the old values put back on a failure, `NookBar.SystemSpacing` codes 1 and 2), BAR-09 (both host layers, nothing written when nothing is set). Moved: BAR-08's measure check to the owner, since no command writes the real global domain; smoke hashes both keys at both layers before and after its run.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display. Slice 10 keys it by UUID and looks again 1 s after a display change; a click counts for the display whose menu bar the pointer is on, since whether the icon's window moves to the display clicked is not measured (Q7 of SPEC-FURL-2026-11-10-001).
 
 ## 10. Slices
@@ -1276,7 +1284,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 10. **Notch and displays** (SPEC-FURL-2026-11-10-001): HIDE-08, HIDE-09, and finding 4's one geometry function.
 11. **Menu bar styling** (SPEC-FURL-2026-11-10-002): STYLE-01 to STYLE-08, STYLE-10 to STYLE-15; STYLE-09 and STYLE-16 stay in slice 14.
 12. **Automation** (SPEC-FURL-2026-11-10-003): AUTO-01 to AUTO-07; the router lives in NookBarUI, and real AppleScript, Shortcuts and links are the owner's check.
-13. **System-wide spacing** (BAR-08, BAR-09; ADR-FURL-2026-11-03-005).
+13. **System-wide spacing** (SPEC-FURL-2026-11-10-004): BAR-08, BAR-09 in Settings › Advanced, per ADR-FURL-2026-11-03-005; the real global domain is written only in the owner's check.
 14. **Last:**
     - the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10);
     - the AppleScript trigger, with its decision record (RULE-14, PERM-07's AppleScript part);
