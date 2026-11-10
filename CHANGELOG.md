@@ -6,6 +6,11 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- Settings › Appearance › Pills Behind Items paints a rounded pill behind each menu bar item instead of one bar, with the style's fill, radius, border and shadow; it needs Accessibility to know where the items are, says so when it is missing, and draws the pills again a moment after the zones show or hide. (SPEC-FURL-2026-11-10-005)
+- Settings › Appearance › Measure the Menu Bar checks the contrast against a picture of the menu bar itself, without NookBar's own paint, once you have allowed Screen Recording; until then it says so and the desktop picture is used. (SPEC-FURL-2026-11-10-005)
+- A rule can watch an item's icon: with Check Icon Changes on and Screen Recording allowed, NookBar looks at the item every 10 to 600 seconds while it is on the bar and runs the rule when its picture changes, not when the menu bar only turns light or dark. (SPEC-FURL-2026-11-10-005)
+- Navigate the Menu Bar, a shortcut you record in Settings › Shortcuts, opens Quick Search over the items in their order on the bar: ← and → move, typing keeps the matching items in that order, Return clicks the item and ⌥Return right-clicks it. (SPEC-FURL-2026-11-10-005)
+
 - Settings › Advanced sets the spacing between every app's menu bar items (2 to 16 points) and their selection padding (2 to 12) for this Mac, with Apply Spacing and Restore Apple's Spacing; other apps take a change when they restart or after you log out and in, and Copy Diagnostics names both values. (SPEC-FURL-2026-11-10-004)
 
 - AppleScript: NookBar's dictionary has `toggle hidden zone`, `open quick search`, `list items`, `click item <name> [secondary <boolean>]` and `switch profile <name>`; a name may be the start of an item's or a profile's name, and a command that cannot run ends with an error number and says why. (SPEC-FURL-2026-11-10-003)
@@ -86,6 +91,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- A left click NookBar makes for you on an item that the menu bar has no room to show, off the bar, under the front app's menus or under the notch, now presses the item once through NookBarScanner instead of only saying there is no room; NookBarScanner presses nothing else. (ADR-FURL-2026-11-10-003; SPEC-FURL-2026-11-10-005)
 - Settings › Rules' Run runs a link through the same command router as AppleScript, Shortcuts and links, and the log says so. (SPEC-FURL-2026-11-10-003)
 - Settings › Menu Bar arranges no item, and groups do not change, while the profile in use is locked or Focus Mode or Clean Setup is on; the notice says why. (SPEC-FURL-2026-11-09-010)
 - A zone starts to move as soon as you click NookBar's icon or press a shortcut: the first step of the dividers' spring no longer waits for the display's next frame, which could take 16 to 42 ms. (SPEC-FURL-2026-11-09-008)
