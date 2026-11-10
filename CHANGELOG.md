@@ -6,6 +6,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- AppleScript: NookBar's dictionary has `toggle hidden zone`, `open quick search`, `list items`, `click item <name> [secondary <boolean>]` and `switch profile <name>`; a name may be the start of an item's or a profile's name, and a command that cannot run ends with an error number and says why. (SPEC-FURL-2026-11-10-003)
+- Shortcuts: Toggle Hidden Items, Show All Menu Bar Items (1 to 3600 seconds), Open Quick Search, Switch Menu Bar Profile and Click Menu Bar Item, with two App Shortcuts, in English and Vietnamese. (SPEC-FURL-2026-11-10-003)
+- `nookbar://` links open NookBar's commands from anywhere: `toggle`, `show`, `hide`, `bar`, `search`, `settings`, `focus` and `profile`; a link NookBar does not handle does nothing. Commands that come while NookBar is starting wait for it, up to 16. (SPEC-FURL-2026-11-10-003)
+
 - Settings › Appearance paints the menu bar: no fill, a solid colour, a gradient, one of four system materials or Liquid Glass, rounded corners, a border and a soft shadow, one style for every display or one per display, kept by the display's UUID. Changes show at once and fade in; Use the macOS Look takes the menu bar back to Apple's look. NookBar paints behind the menu bar's own window, so every title, item, click and drag stays the system's, and it changes no setting of macOS. (ADR-FURL-2026-11-10-001, proposed; SPEC-FURL-2026-11-10-002)
 - The style hides on a display whose menu bar is not shown, as under a full-screen app, and paints nothing on a menu bar set to hide itself; should macOS ever put the paint in front of the menu bar, NookBar hides it at once and says so in Settings › Appearance. (ADR-FURL-2026-11-10-001, proposed; SPEC-FURL-2026-11-10-002)
 - Settings › Appearance warns when the menu bar's items may be hard to read on the fill you chose, using the wallpaper behind the bar, read from the desktop picture's file and never from a folder macOS would ask you about, and notes when Reduce Transparency or Increase Contrast makes macOS draw a material opaque. The warning never stops a change. (SPEC-FURL-2026-11-10-002)
@@ -80,6 +84,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- Settings › Rules' Run runs a link through the same command router as AppleScript, Shortcuts and links, and the log says so. (SPEC-FURL-2026-11-10-003)
 - Settings › Menu Bar arranges no item, and groups do not change, while the profile in use is locked or Focus Mode or Clean Setup is on; the notice says why. (SPEC-FURL-2026-11-09-010)
 - A zone starts to move as soon as you click NookBar's icon or press a shortcut: the first step of the dividers' spring no longer waits for the display's next frame, which could take 16 to 42 ms. (SPEC-FURL-2026-11-09-008)
 
