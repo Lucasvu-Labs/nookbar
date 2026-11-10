@@ -4,7 +4,7 @@
 #     a name of 15 bytes or fewer, which an optimized build keeps inside its code where `strings` cannot see it, one
 #     of its stand-ins; DebugArgumentTests fails when the code reads or passes an argument this script cannot see;
 #   - outside NookBarScanner, no Mach-O file imports an AXUIElement or AXObserver call: only NookBarScanner reads
-#     other apps through Accessibility (SCAN-01, ADR-FURL-2026-11-08-001), and NookBar's own permission check is
+#     other apps through Accessibility (SCAN-01, ADR-FURL-2026-11-10-003), and NookBar's own permission check is
 #     AXIsProcessTrusted;
 #   - the App Intents metadata the build extracts into the bundle names NookBarFocusFilter, since macOS offers NookBar's
 #     Focus filter in System Settings › Focus only through it (PROF-03, D6 of SPEC-FURL-2026-11-09-010);

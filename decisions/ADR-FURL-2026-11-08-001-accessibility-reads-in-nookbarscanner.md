@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-08-001
-status: accepted
+status: superseded
 date: 2026-11-08
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarScanning/**", "NookBarScanner/**", "NookBarKit/Sources/NookBarScannerInterface/**", "NookBarKit/Sources/NookBarPlatform/**", "NookBarKit/Package.swift", "NookBar.xcodeproj/**", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-10-003
 refs: ["owner option card 2026-11-08: 'Duyệt, bắt đầu' (SPEC-FURL-2026-11-08-001)", SPEC-FURL-2026-11-08-001, SCAN-01, SCAN-02, SCAN-04, SCAN-06, SCAN-07, HIDE-33]
 ---
 

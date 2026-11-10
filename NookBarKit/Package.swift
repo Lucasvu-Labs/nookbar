@@ -44,7 +44,7 @@ let package = Package(
         // NookBar's data files in the folder it is given: versions, atomic writes, set-aside copies, session.lock.
         .target(name: "NookBarStorage", dependencies: ["NookBarCore"], swiftSettings: common),
         // The Accessibility reads of the NookBarScanner service, which alone links it: no other target calls
-        // Accessibility on another app (SCAN-01, ADR-FURL-2026-11-08-001).
+        // Accessibility on another app (SCAN-01, ADR-FURL-2026-11-10-003).
         .target(name: "NookBarScanning", dependencies: ["NookBarScannerInterface"], swiftSettings: common),
         .testTarget(name: "NookBarCoreTests", dependencies: ["NookBarCore"], swiftSettings: common),
         .testTarget(

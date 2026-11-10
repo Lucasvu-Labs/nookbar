@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// Where NookBar may read other apps through Accessibility, that nothing presses or changes another app's element, and
-/// that only EventDragger posts events (SCAN-01, HIDE-29, ADR-FURL-2026-11-08-001, ADR-FURL-2026-11-08-003). S0's
+/// that only EventDragger posts events (SCAN-01, HIDE-29, ADR-FURL-2026-11-10-003, ADR-FURL-2026-11-08-003). S0's
 /// Debug-only probes in `NookBar/Probes/` stay apart.
 @Suite("Scan boundaries")
 struct ScanBoundaryTests {
