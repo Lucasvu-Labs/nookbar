@@ -1,12 +1,12 @@
 ---
 id: ADR-FURL-2026-11-10-002
-status: proposed
+status: accepted
 date: 2026-11-10
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarUI/CommandRouter.swift", "NookBarKit/Sources/NookBarCore/CommandResults.swift", "NookBarKit/Sources/NookBarCore/Commands.swift", "NookBar/NookBarScripting.swift", "NookBar/CommandIntents.swift", "NookBar/CommandBridge.swift", "NookBar/NookBar.sdef", "NookBar/Info.plist", "NookBar/AppDelegate.swift", "NookBar/NookBarRuntime.swift"]
 supersedes: []
 superseded-by:
-refs: [SPEC-FURL-2026-11-10-003, AUTO-01, AUTO-02, AUTO-03, AUTO-04, AUTO-05, AUTO-06, AUTO-07, AUTO-08, ADR-FURL-2026-10-22-004, ADR-FURL-2026-11-09-001, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-002, "owner's standing word of 2026-11-08 and 2026-11-10: 'làm hết các slice 1 lần đi em', no option cards (Q1 to Q6 of SPEC-FURL-2026-11-10-003)"]
+refs: [SPEC-FURL-2026-11-10-003, AUTO-01, AUTO-02, AUTO-03, AUTO-04, AUTO-05, AUTO-06, AUTO-07, AUTO-08, ADR-FURL-2026-10-22-004, ADR-FURL-2026-11-09-001, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-002, "owner's standing word of 2026-11-08 and 2026-11-10: 'làm hết các slice 1 lần đi em', no option cards (Q1 to Q6 of SPEC-FURL-2026-11-10-003)", "owner option card 2026-11-10: 'Chấp nhận cả ba' for ADR-FURL-2026-11-09-002, ADR-FURL-2026-11-10-001 and ADR-FURL-2026-11-10-002"]
 ---
 
 # AppleScript, Shortcuts and nookbar:// links go through one command router that runs a closed set of commands

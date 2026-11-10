@@ -1,12 +1,12 @@
 ---
 id: ADR-FURL-2026-11-10-001
-status: proposed
+status: accepted
 date: 2026-11-10
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBarKit/Sources/NookBarUI/StyleOverlay.swift", "NookBarKit/Sources/NookBarCore/StyleGeometry.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarWindows.swift", "NookBarKit/Sources/NookBarPlatform/WallpaperSampler.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
 superseded-by:
-refs: [SPEC-FURL-2026-11-10-002, STYLE-01, STYLE-07, STYLE-08, STYLE-11, STYLE-12, STYLE-15, "S0 gate G9: a mouse-transparent window at level 24 sits right behind its display's Menubar window", "owner's standing word of 2026-11-08 and 2026-11-10: 'làm hết các slice 1 lần đi em', no option cards (Q1 to Q13 of SPEC-FURL-2026-11-10-002)"]
+refs: [SPEC-FURL-2026-11-10-002, STYLE-01, STYLE-07, STYLE-08, STYLE-11, STYLE-12, STYLE-15, "S0 gate G9: a mouse-transparent window at level 24 sits right behind its display's Menubar window", "owner's standing word of 2026-11-08 and 2026-11-10: 'làm hết các slice 1 lần đi em', no option cards (Q1 to Q13 of SPEC-FURL-2026-11-10-002)", "owner option card 2026-11-10: 'Chấp nhận cả ba' for ADR-FURL-2026-11-09-002, ADR-FURL-2026-11-10-001 and ADR-FURL-2026-11-10-002"]
 ---
 
 # The menu bar's style paints in overlay windows behind the Window Server's menu bar, and hides whenever that is not sure
