@@ -939,7 +939,7 @@ NookBar paints its own mouse-transparent window per display behind the menu bar'
 
 ### Automation (AUTO)
 
-AppleScript, App Intents and nookbar:// links are three entrances onto one command router in NookBarCore; none of them can create or run a shell rule.
+AppleScript, App Intents and nookbar:// links are three entrances onto one command router, `CommandRouter` in NookBarUI (slice 12), while NookBarCore keeps the closed set (`Command`), the name rule (`NameMatch`) and the results (`CommandResult`, `CommandFailure`); none of them can create or run a shell rule. No command, smoke step or script runs real AppleScript, Shortcuts or links: they are the owner's check.
 
 - **AUTO-01** [MUST] NookBar ships an AppleScript dictionary (NookBar.sdef, suite "NookBar Suite") with five commands: `toggle hidden zone`, `open quick search`, `list items`, `click item <name> [secondary <boolean>]` and `switch profile <name>`, implemented as NSScriptCommand subclasses in the app target that only call the command router. WHEN a command cannot run, NookBar ends it with a script error number and a localized message and changes nothing.
   - Given NookBar runs, When `tell application id "com.lucasvu-labs.nookbar" to toggle hidden zone` runs, Then the hidden zone toggles and the script ends without error.
@@ -947,19 +947,19 @@ AppleScript, App Intents and nookbar:// links are three entrances onto one comma
   - Given no item matches, When `click item "Nope"` runs, Then the script fails with errAENoSuchObject (-1728) and the localized text "NookBar found no menu bar item named Nope.", and nothing is clicked. (neg)
   - Given Accessibility is not granted, When `list items` runs, Then the script fails with a localized error saying Accessibility is needed; it never returns an empty list as if the bar were empty. (neg)
   - Given the built app, When `sdef <app>` is piped to `xmllint --noout --dtdvalid /System/Library/DTDs/sdef.dtd -`, Then it is valid and lists the five commands.
-  - Draft: implemented. Check: owner, smoke, unit.
+  - Draft: implemented. Check: owner, unit.
 - **AUTO-02** [MUST] NookBar provides App Intents for Shortcuts: Toggle Hidden Items, Show All Menu Bar Items (parameter seconds, 1 to 3600, default 10), Open Quick Search and Switch Menu Bar Profile (parameter: ProfileEntity), plus an AppShortcutsProvider with at least the Toggle and Quick Search shortcuts. Every intent only calls the command router, and titles, descriptions and parameter names have English and reviewed Vietnamese text.
   - Given profiles Work and Home exist, When Shortcuts asks ProfileQuery.suggestedEntities, Then both come back by name with their IDs.
   - Given a shortcut saved with profile Work's ID, When Work is deleted and the intent runs, Then the intent throws a localized error and moves nothing. (neg)
   - Given Show All Menu Bar Items, When seconds is 0 or 5000, Then the parameter range 1...3600 rejects it before perform runs. (neg)
   - Given the built app, When Contents/Resources/Metadata.appintents/extract.actionsdata is read, Then its `actions` hold the four intents, `entities` and `queries` hold the profile entity and its query, and `autoShortcuts` holds at least two shortcuts.
-  - Draft: implemented (untested). Check: owner, smoke, unit.
+  - Draft: implemented (untested). Check: owner, unit.
 - **AUTO-03** [MUST] NookBar registers one URL scheme, `nookbar`, through CFBundleURLTypes (URL name com.lucasvu-labs.nookbar) and handles `nookbar://toggle` (optional `zone=hidden|always-hidden`, default hidden), `nookbar://search` and `nookbar://profile?name=<name>`. A link is read as host plus query; anything else is ignored and logged.
   - Given NookBar runs, When `open -g -a <Debug app> "nookbar://toggle"` runs, Then the hidden zone toggles and the log has one line naming the command kind and source `url`.
   - Given the same, When `nookbar://toggle?zone=always-hidden` arrives, Then the always-hidden zone toggles.
   - Given the built Info.plist, When CFBundleURLSchemes is read, Then it is exactly [nookbar], so a link in the draft's legacy scheme is not routed to NookBar. (neg)
   - Given `nookbar://toggle?zone=bogus`, When it arrives, Then nothing happens and the log says it was ignored. (neg)
-  - Draft: implemented. Check: owner, smoke, unit.
+  - Draft: implemented. Check: owner, unit.
 - **AUTO-04** [MUST] NookBar handles these further links: `show?zone=<zone>&seconds=<n>` (n from 1 to 3600, clamped; the zone closes again after n seconds through the RULE-09 lease), `hide`, `bar` (open the secondary bar), `settings?section=<section>`, `focus` (NookBar's own Focus Mode) and `profile?id=<UUID>`. A present but non-numeric `seconds` makes the link invalid.
   - Given NookBar runs, When `nookbar://show?zone=hidden&seconds=10` arrives, Then the hidden zone shows and closes after 10 seconds unless another lease holds it open.
   - Given `show?seconds=99999`, When it arrives, Then it is clamped to 3600 seconds.
@@ -967,7 +967,7 @@ AppleScript, App Intents and nookbar:// links are three entrances onto one comma
   - Given `profile?id=not-a-uuid`, When it arrives, Then nothing happens. (neg)
   - Given `settings?section=unknown`, When it arrives, Then Settings opens at its default section.
   - Given `profile?id=<UUID of Work>`, When it arrives, Then NookBar switches to Work exactly as the Switch Profile command does.
-  - Draft: implemented (B1). Check: smoke, unit.
+  - Draft: implemented (B1). Check: owner, unit.
 - **AUTO-05** [MUST] NookBar decides which item or profile a name from AppleScript, Shortcuts or a link means by one rule in NookBarCore: the only exact match ignoring case and diacritics, else the only name that starts with it; blank, missing or ambiguous names match nothing, so a script never acts on a guess.
   - Given profiles "Work" and "Workshop", When the name is "work", Then "Work" is chosen (exact beats prefix).
   - Given the same profiles, When the name is "Wor", Then nothing is chosen (two prefix matches). (neg)
@@ -980,12 +980,12 @@ AppleScript, App Intents and nookbar:// links are three entrances onto one comma
   - Given a `show?seconds=60` lease is running, When NookBar receives SIGTERM, Then it quits with every item shown (the existing safety rule).
   - Given a click item command for a name, When it is logged, Then the log line holds the command kind and result but not the name. (neg)
   - Given Accessibility is not granted, When `toggle` or `show` arrives, Then it still works through the dividers; click, switch profile and list items fail with a localized message naming Accessibility.
-  - Draft: partial (no queue, no tests of the glue). Check: smoke, unit.
+  - Draft: partial (no queue, no tests of the glue). Check: owner, unit.
 - **AUTO-07** [SHOULD] NookBar provides a Click Menu Bar Item intent (parameters: an item entity and a secondary-click flag) whose ItemEntity and EntityQuery offer items only while every item's name is known (ADR-FURL-2026-11-06-001).
   - Given Accessibility is granted and item names are known, When Shortcuts asks ItemQuery.suggestedEntities, Then the named third-party items come back.
   - Given item names are unknown, When Shortcuts asks for suggestions, Then the list is empty and the intent fails with a localized message if run. (neg)
   - Given an entity whose item has since disappeared, When the intent runs, Then it throws and clicks nothing. (neg)
-  - Draft: missing (new). Check: smoke, unit.
+  - Draft: missing (new). Check: owner, unit.
 - **AUTO-08** [MUST] NookBarCore reads every `nookbar://` link of AUTO-03 and AUTO-04 into exactly one command of a closed set, or none: `toggle` and `show` take Hidden without `zone`, `show` lasts 10 s without `seconds` and clamps it to 1 to 3600, an unknown `section` opens General, any other wrong value or unknown host makes the link invalid, and no command removes items, touches rules or shell commands, or exports data (AUTO-06).
   - Given `nookbar://show?zone=hidden&seconds=99999`, When read, Then it is show Hidden for 3600 s.
   - (neg) Given `nookbar://approve?command=x` or `nookbar://show?seconds=abc`, When read, Then there is no command.
@@ -1155,6 +1155,15 @@ The owner's standing word of 2026-11-08, said again on 2026-11-10 ("làm hết c
 - **Contrast.** The rules of STYLE-06 above (Q5); the bar's items are white or black as NookBar's icon button draws (Q12); the wallpaper is read from its file, with the limits of STYLE-15 (Q9).
 - **Settings.** Use the macOS Look keeps the displays' own styles but turns them off; Reset All Settings erases them (Q6); at most 16 displays' styles, the one edited last first (Q7); item pills and exact capture stay in slice 14 (Q10).
 
+### Owner, 2026-11-10 (slice 12)
+
+The same standing word applies, so slice 12 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-10-003:
+- **One router.** AppleScript, Shortcuts, links and Settings › Rules' Run go through `CommandRouter`, which runs only the closed set through existing paths and logs kind, source and result, never a name (ADR-FURL-2026-11-10-002, proposed). Run uses the new source `settings` (Q5).
+- **Before NookBar is ready.** Up to 16 commands wait until the launch's scan ends, as the Focus filter does; later ones end at once with "not ready" (Q2).
+- **AppleScript's answers.** -1728 when no item or profile matches, -10000 for every other refusal, with NookBar's own words (Q1); `list items` gives the names Quick Search lists, left to right (Q3).
+- **Toggle.** A link's or a script's toggle takes the icon's click path, which may open the secondary bar when the items do not fit (Q4).
+- **Real runs.** AppleScript, Shortcuts and links run for real only while the owner watches (Q6).
+
 ### From the research
 
 The owner may change any of these. Each slice spec restates the ones it relies on.
@@ -1239,6 +1248,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 8 (2026-11-09).** Sharpened: PROF-01 (the rest of the profile, the file's schema version, Everyday while none is in use, 50 at most), PROF-02 (the state within 100 ms, the sources), PROF-03 (the filter with no profile, the stored return), PROF-04 (the envelope, missing fields, an empty file), PROF-05, PROF-06 (what the lock refuses, the move back once per arrangement), PROF-07 (Stop), PROF-09, PROF-11, HIDE-14, HIDE-15, SEARCH-05, SEARCH-09, BAR-11. Fixed: 20 SF Symbols, 500 keys in a Focus Mode list. Written first: the switch's 100 ms on fakes (`ProfileSwitchTests`), the lock's move back (`ProfileLockTests`), the modes (`ProfileModeTests`), the import's checks (`ProfileTransferTests`), smoke step 17 and the Release check of the Focus filter's metadata.
 - **Done in slice 10 (2026-11-10).** Replaced: HIDE-09's examples, with checks a command runs. Sharpened: HIDE-08 (the switch, Visible, the projection, the run, what holds it), HIDE-09 (the records, the triggering display, a display change, one physical state, a bar per display), DIAG-01's displays line. Written first: the geometry (`MenuBarGeometryTests`), the notch (`NotchCheckTests`, `NotchRunTests`), the records (`DisplayRecordsTests`, `DisplayZonesTests`, `DisplaysSectionTests`), the bars and clicks per display (`SecondaryBarControllerTests`, `ShortcutAnchorTests`) and smoke's steps 11 and 19.
 - **Done in slice 11 (2026-11-10).** Fixed: STYLE-02's materials, STYLE-04's shadow (4 pt), STYLE-11's height rule, STYLE-15's limits (256 px thumbnails, 64 MB, 100 megapixels, 2 s). Replaced: STYLE-06's first example and STYLE-10's negative one. Sharpened: STYLE-07 (`make measure`), STYLE-12 (a bar that hides itself). Written first: the overlays (`StyleControllerTests`, `StyleOverlayTests`, `StyleTransitionTests`), their order and presence (`MenuBarPresenceTests`), the contrast and the wallpaper (`StyleContrastTests`, `WallpaperFitTests`, `WallpaperSamplerTests`) and smoke step 20.
+- **Done in slice 12 (2026-11-10).** Built: AUTO-01 to AUTO-07 through one router in NookBarUI, which holds commands that come before the launch's scan ends. Sharpened: AUTO-06 (16 held commands, a new profile request source that opens no window), AUTO-07 (the item entity's ID is the item's key, and no item is offered while one is known only by its place). Moved: AUTO's smoke checks to the owner, since no command runs real AppleScript, Shortcuts or links; `make sign-check CONFIG=Release` checks the URL scheme, AppleScript's keys, the sdef against its DTD and the App Intents metadata.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display. Slice 10 keys it by UUID and looks again 1 s after a display change; a click counts for the display whose menu bar the pointer is on, since whether the icon's window moves to the display clicked is not measured (Q7 of SPEC-FURL-2026-11-10-001).
 
 ## 10. Slices
@@ -1265,7 +1275,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 9. **Rules, approvals and leases** (SPEC-FURL-2026-11-09-013): RULE-01 to RULE-07, RULE-09 to RULE-13, RULE-15, RULE-16, RULE-18, PERM-05, and Location and Bluetooth in PERM-02 and PERM-08.
 10. **Notch and displays** (SPEC-FURL-2026-11-10-001): HIDE-08, HIDE-09, and finding 4's one geometry function.
 11. **Menu bar styling** (SPEC-FURL-2026-11-10-002): STYLE-01 to STYLE-08, STYLE-10 to STYLE-15; STYLE-09 and STYLE-16 stay in slice 14.
-12. **Automation** (AUTO-01 to AUTO-07).
+12. **Automation** (SPEC-FURL-2026-11-10-003): AUTO-01 to AUTO-07; the router lives in NookBarUI, and real AppleScript, Shortcuts and links are the owner's check.
 13. **System-wide spacing** (BAR-08, BAR-09; ADR-FURL-2026-11-03-005).
 14. **Last:**
     - the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10);
