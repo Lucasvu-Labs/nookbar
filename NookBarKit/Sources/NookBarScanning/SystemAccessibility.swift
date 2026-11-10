@@ -3,7 +3,7 @@ import Foundation
 import NookBarScannerInterface
 
 /// Accessibility as NookBarScanner reads it (SCAN-01): the only code of NookBar's that calls Accessibility on another
-/// app, linked by the NookBarScanner service alone (ADR-FURL-2026-11-08-001). Every element it hands out has the
+/// app, linked by the NookBarScanner service alone (ADR-FURL-2026-11-10-003). Every element it hands out has the
 /// 100 ms messaging timeout, and so does the process as a whole.
 public struct SystemAccessibility: AccessibilityReading {
     private static let timeout = Float(ExtrasBarScan<SystemAccessibility>.messagingTimeout / .seconds(1))

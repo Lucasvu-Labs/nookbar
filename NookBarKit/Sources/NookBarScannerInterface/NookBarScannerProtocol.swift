@@ -1,7 +1,7 @@
 import Foundation
 
 /// The XPC contract between NookBar and NookBarScanner, the service that runs Accessibility scans outside the app so
-/// that a scan that hangs cannot freeze it (SCAN-01, ADR-FURL-2026-11-08-001).
+/// that a scan that hangs cannot freeze it (SCAN-01, ADR-FURL-2026-11-10-003).
 @objc(NookBarScannerProtocol)
 public protocol NookBarScannerProtocol {
     /// Replies with the service's version: `CFBundleShortVersionString (CFBundleVersion)`.
@@ -15,7 +15,7 @@ public protocol NookBarScannerProtocol {
     /// Reads the right edge of the menus of the app with `processIdentifier`, read-only, and replies whether the
     /// service was trusted and that edge in the coordinates of events, or NaN when the app shows no menu or the read
     /// failed (HIDE-06, R8). The service reads its own trust first, as for a scan (ADR-FURL-2026-11-09-001 extends
-    /// ADR-FURL-2026-11-08-001's contract with this read).
+    /// the scanner's contract with this read).
     func menusEnd(ofProcess processIdentifier: Int32, withReply reply: @escaping @Sendable (Bool, Double) -> Void)
 }
 

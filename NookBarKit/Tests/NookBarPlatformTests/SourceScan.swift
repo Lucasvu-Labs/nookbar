@@ -74,7 +74,7 @@ enum SourceScan {
     }
 
     /// The one folder whose code may call Accessibility on another app: NookBarScanning, which NookBarScanner alone
-    /// links (SCAN-01, ADR-FURL-2026-11-08-001).
+    /// links (SCAN-01, ADR-FURL-2026-11-10-003).
     static let scannerModule = "NookBarKit/Sources/NookBarScanning/"
 
     /// What reads another app through Accessibility.
