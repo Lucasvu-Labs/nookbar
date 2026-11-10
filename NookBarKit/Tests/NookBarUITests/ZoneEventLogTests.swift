@@ -20,6 +20,16 @@ struct ZoneEventLogTests {
                 == "Zones: hidden shown, always hidden collapsed (click); collapsed length 1080 pt on a 2560 pt main display"
         )
         #expect(
+            ZoneEvent.changed(
+                hiddenShown, cause: .click, length: 1080, width: 2560, display: DisplayPosition(index: 2, count: 2)
+            ).logLine
+                == "Zones: hidden shown, always hidden collapsed (click) from display 2 of 2; collapsed length 1080 pt on a 2560 pt main display"
+        )
+        #expect(
+            ZoneEvent.changed(.collapsed, cause: .display, length: 637, width: 1512).logLine
+                == "Zones: hidden collapsed, always hidden collapsed (display); collapsed length 637 pt on a 1512 pt main display"
+        )
+        #expect(
             ZoneEvent.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080).logLine
                 == "Collapsed: the hidden pair's right item is against the icon at 1080 pt; its left item is out of view"
         )

@@ -56,7 +56,8 @@ struct NookBarSettingsTests {
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden", "revealOnHover": false, "revealOnClick": false,
-                                 "revealOnScroll": false, "hoverDelay": 300, "iconHidden": false},
+                                 "revealOnScroll": false, "hoverDelay": 300, "iconHidden": false,
+                                 "moveFromNotch": false, "displays": []},
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
@@ -126,10 +127,70 @@ struct NookBarSettingsTests {
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
                 "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
                 "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
-                "iconHidden": false,
+                "iconHidden": false, "moveFromNotch": false, "displays": [],
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test("R2: moving items out from under the notch is off until the user turns it on, and is written and read back")
+    func moveFromNotch() throws {
+        #expect(!(try decode(#"{"schemaVersion": 1}"#)).menuBar.moveFromNotch)
+        #expect(!(try decode(#"{"menuBar": {"moveFromNotch": "yes"}}"#)).menuBar.moveFromNotch)
+        var settings = NookBarSettings.defaults
+        settings.menuBar.moveFromNotch = true
+        let data = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data).menuBar.moveFromNotch)
+    }
+
+    @Test("R3.a: a display's record, with a field this build does not know, is read and written back as it was")
+    func displayRecordsRoundTrip() throws {
+        let settings = try decode(
+            #"""
+            {"schemaVersion": 1, "menuBar": {"displays": [{"display": "5a1e0000-0000-4000-8000-00000000000a",
+            "zones": {"hidden": true, "alwaysHidden": false}, "autoCollapse": "off", "colour": "teal"}]}}
+            """#)
+        let key = try #require(DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000A"))
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        #expect(
+            settings.menuBar.displays.records == [
+                DisplayRecord(
+                    display: key, zones: hiddenShown, autoCollapse: .off, otherFields: ["colour": .string("teal")])
+            ])
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        let menuBar = try #require(written["menuBar"] as? NSDictionary)
+        #expect(
+            menuBar["displays"] as? NSArray == [
+                [
+                    "display": "5A1E0000-0000-4000-8000-00000000000A",
+                    "zones": ["hidden": true, "alwaysHidden": false],
+                    "autoCollapse": "off", "colour": "teal",
+                ]
+            ])
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test(
+        "R3.b: of 17 records 16 are kept; one without a UUID is left out; an unknown choice is Same as all displays",
+        .tags(.negative))
+    func displayRecordsHandEdited() throws {
+        let many = (1...17).map { index in
+            #"{"display": "00000000-0000-0000-0000-\#(String(format: "%012d", index))"}"#
+        }
+        let settings = try decode(#"{"menuBar": {"displays": [\#(many.joined(separator: ","))]}}"#)
+        #expect(settings.menuBar.displays.count == 16)
+        let odd = try decode(
+            #"""
+            {"menuBar": {"displays": [{"display": "built-in", "autoCollapse": "on"},
+            {"display": "5A1E0000-0000-4000-8000-00000000000B", "autoCollapse": "sometimes"}, 3]}}
+            """#)
+        let key = try #require(DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000B"))
+        #expect(odd.menuBar.displays.records == [DisplayRecord(display: key, autoCollapse: .sameAsAll)])
+        let notAList = try decode(#"{"menuBar": {"displays": {"a": 1}, "iconStyle": "chevron"}}"#)
+        #expect(notAList.menuBar.displays.count == 0)
+        #expect(notAList.menuBar.iconStyle == .chevron)
     }
 
     @Test("the welcome and the permission history are written and read back")

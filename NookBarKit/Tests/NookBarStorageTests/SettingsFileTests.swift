@@ -136,7 +136,7 @@ struct SettingsFileTests {
              "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true, "autoCollapseDelay": 5,
                          "zonesAtQuit": {"hidden": true, "alwaysHidden": true}, "newItemZone": "hidden",
                          "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
-                         "iconHidden": false},
+                         "iconHidden": false, "moveFromNotch": false, "displays": []},
              "secondaryBar": {"itemPictures": false},
              "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                            "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]}, "hideIcon": null,

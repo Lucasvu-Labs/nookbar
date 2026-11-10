@@ -61,6 +61,7 @@ struct MenuBarPane: View {
                 CustomizeSection(
                     zones: zones, secondaryBar: secondaryBar, pointerReveal: pointerReveal, permissions: permissions,
                     openSection: openSection)
+                DisplaysSection(zones: zones)
             }
             Section {
                 DisclosureGroup(String(localized: "Details", bundle: .module), isExpanded: $details) {
@@ -238,6 +239,17 @@ struct CustomizeSection: View {
                             bundle: .module))
                 }
             }
+            Toggle(
+                String(localized: "Move items out from under the notch", bundle: .module), isOn: $zones.moveFromNotch
+            )
+            .toggleStyle(.switch)
+            Text(
+                "On a display with a notch, NookBar moves Visible items that would sit under it into Hidden. Moving items needs Accessibility.",
+                bundle: .module
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             if let pointerReveal {
                 RevealRows(reveal: pointerReveal)
             }
@@ -255,6 +267,67 @@ struct CustomizeSection: View {
                 Button(String(localized: "Open Secondary Bar…", bundle: .module)) { openSection(.secondaryBar) }
             }
         }
+    }
+}
+
+/// Settings › Menu Bar › Displays (HIDE-09, R6 of slice 10): with more than one display plugged in, each with its own
+/// auto-collapse choice; the zones each display was left with come back by themselves.
+struct DisplaysSection: View {
+    @Bindable var zones: ZonesController
+
+    var body: some View {
+        if !zones.displayRows.isEmpty {
+            Section(String(localized: "Displays", bundle: .module)) {
+                ForEach(zones.displayRows) { row in
+                    Picker(
+                        selection: Binding(
+                            get: { zones.autoCollapseChoice(for: row.key) },
+                            set: { zones.setAutoCollapseChoice($0, for: row.key) })
+                    ) {
+                        ForEach(AutoCollapseChoice.allCases, id: \.self) { choice in
+                            Text(choice.title).tag(choice)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.title)
+                            if row.position == 1 {
+                                Text("Main display", bundle: .module)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "NookBar remembers whether you left the zones shown on each display, and collapses them as that display's choice says.",
+                    bundle: .module
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension AutoCollapseChoice {
+    /// The choice in the user's words (R6 of slice 10).
+    var title: String {
+        switch self {
+        case .sameAsAll: String(localized: "Same as all displays", bundle: .module)
+        case .on: String(localized: "Collapse automatically", bundle: .module)
+        case .off: String(localized: "Keep shown", bundle: .module)
+        }
+    }
+}
+
+extension ZonesController.DisplayRow {
+    /// The display's name, or its place when macOS gives it none (R6 of slice 10).
+    var title: String {
+        if let name, !name.isEmpty {
+            return name
+        }
+        return String(localized: "Display \(position)", bundle: .module)
     }
 }
 

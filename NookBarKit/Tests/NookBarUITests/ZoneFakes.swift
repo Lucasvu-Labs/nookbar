@@ -209,7 +209,8 @@ extension ZonesController {
         otherDisplayWidths: [Double] = [],
         uncleanStart: Bool = false,
         time: FakeTime = FakeTime(),
-        ticker: FakeTicker? = nil
+        ticker: FakeTicker? = nil,
+        displays: ZoneDisplays? = nil
     ) -> (ZonesController, FakeStatusItem) {
         let icon = bar.makeIcon()
         let controller = ZonesController(
@@ -219,7 +220,41 @@ extension ZonesController {
             sleep: { duration in
                 try await time.sleep(duration)
                 await bar.placePending()
-            })
+            },
+            displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon })
         return (controller, icon)
+    }
+}
+
+/// The displays as a test sets them: those plugged in, the main one first, and the one that shows NookBar's icon.
+final class ZoneDisplays {
+    var connected: [DisplayMetrics]
+    var icon: DisplayKey?
+
+    init(_ connected: [DisplayMetrics], icon: DisplayKey? = nil) {
+        self.connected = connected
+        self.icon = icon ?? connected.first?.key
+    }
+
+    /// A made-up display UUID's key.
+    static func key(_ uuid: String) -> DisplayKey {
+        guard let key = DisplayKey(uuid: uuid) else { preconditionFailure("not a display UUID: \(uuid)") }
+        return key
+    }
+
+    /// The 2560 pt display A, main, and the 1512 pt built-in display B right of it.
+    static let a = key("5A1E0000-0000-4000-8000-00000000000A")
+    static let b = key("5A1E0000-0000-4000-8000-00000000000B")
+    static let mainA = DisplayMetrics(
+        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410), key: a, name: "Studio")
+    static let builtInB = DisplayMetrics(
+        frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+        visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32,
+        auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+        auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32), key: b, name: "Built-in")
+
+    static func both(icon: DisplayKey? = nil) -> ZoneDisplays {
+        ZoneDisplays([mainA, builtInB], icon: icon)
     }
 }

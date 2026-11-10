@@ -126,6 +126,11 @@
                     await Snapshots.settingsWindow(model: zoned, section: .menuBar, appearance: .aqua),
                     as: "settings-menu-bar-\(name)")
             }
+            // Slice 10 (R6 of SPEC-FURL-2026-11-10-001): the notch switch on, and two displays with their choices.
+            let displays = await menuBarSettings(language: language, replies: [MenuBarSample.scan], zones: .displays)
+            write(
+                await Snapshots.settingsWindow(model: displays, section: .menuBar, appearance: .aqua, height: 1240),
+                as: "settings-menu-bar-displays")
             for scenario in ArrangementScenario.allCases {
                 let arranged = await arrangementSettings(language: language, scenario: scenario)
                 write(
@@ -1043,6 +1048,22 @@
         case outOfOrder
         /// Hidden collapsed with its pair still drawn, the icon without room, and a narrower second display.
         case notices
+        /// Two displays, the built-in one set to keep the zones shown, and the notch switch on (slice 10).
+        case displays
+
+        /// The two displays of the Displays picture: a 2560 pt main display and the built-in one with its notch.
+        static let sampleDisplays = [
+            DisplayMetrics(
+                frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410),
+                key: DisplayKey(uuid: "00000000-0000-0000-0000-00000000000A"), name: "Studio Display"),
+            DisplayMetrics(
+                frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+                visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32,
+                auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+                auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32),
+                key: DisplayKey(uuid: "00000000-0000-0000-0000-00000000000B"), name: "Built-in Retina Display"),
+        ]
     }
 
     /// NookBar's zones over items in memory, in `scenario`: no status item is made.
@@ -1050,14 +1071,21 @@
     private func zones(store: MemorySettingsStore, scenario: ZoneScenario) async -> ZonesController {
         let bar = MemoryBar()
         let icon = bar.make(.icon, length: 22)
+        if scenario == .displays, let builtIn = ZoneScenario.sampleDisplays.last?.key {
+            var settings = store.settings
+            settings.menuBar.moveFromNotch = true
+            settings.menuBar.displays = DisplayRecords([DisplayRecord(display: builtIn, autoCollapse: .off)])
+            store.update(settings)
+        }
         let zones = ZonesController(
             icon: icon, makeItem: { bar.make($0, length: 0) }, store: store, windows: MemoryWindows(),
             pointerInMenuBar: { false }, otherDisplayWidths: { scenario == .notices ? [2560, 1512] : [2560] },
-            reduceMotion: { true }, ticker: DisplayLinkTicker(), uncleanStart: scenario == .unclean)
+            reduceMotion: { true }, ticker: DisplayLinkTicker(), uncleanStart: scenario == .unclean,
+            displays: { scenario == .displays ? ZoneScenario.sampleDisplays : [] })
         await zones.start()
         zones.noteLaunchScanEnded()
         switch scenario {
-        case .plain, .unclean:
+        case .plain, .unclean, .displays:
             break
         case .outOfOrder:
             bar.swap(.alwaysHiddenDivider, .hiddenDivider)

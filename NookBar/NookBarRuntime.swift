@@ -221,7 +221,9 @@ final class NookBarRuntime {
             reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
             ticker: DisplayLinkTicker(),
             uncleanStart: previousSession == .endedAbnormally,
-            collapseAfterLaunch: Self.collapseAfterLaunch)
+            collapseAfterLaunch: Self.collapseAfterLaunch,
+            displays: { Self.displayMetrics() },
+            iconDisplay: { Self.key(of: statusItem.host.anchor) })
         self.zones = zones
         zonesForReadings = zones
         zones.onIconStyleChange = { style in statusItem.setStyle(style) }
@@ -312,13 +314,16 @@ final class NookBarRuntime {
         }
         secondaryBar.onEvent = barLog
         ownItems.onEvent = barLog
-        ownItems.onGroupClick = { id, anchor in secondaryBar.openGroup(id, anchor: anchor) }
+        ownItems.onGroupClick = { id, anchor in secondaryBar.openGroup(id, anchor: Self.clickAnchor(anchor)) }
         ownItems.onWidgetClick = { action, anchor in
+            let anchor = Self.clickAnchor(anchor)
             Task { @MainActor in await secondaryBar.perform(action, anchor: anchor) }
         }
         // HIDE-06: a click on the icon that would show a zone whose items do not fit opens the secondary bar instead.
+        // HIDE-09: the click counts for the display whose menu bar the pointer is on, read at the click.
         statusItem.onClick = { action in
-            Task { @MainActor in await secondaryBar.iconClicked(action, anchor: statusItem.host.anchor) }
+            let anchor = Self.clickAnchor(statusItem.host.anchor)
+            Task { @MainActor in await secondaryBar.iconClicked(action, anchor: anchor) }
         }
         // HIDE-05: on a main display wider than 2560 pt where Hidden fits, auto-collapse leaves it shown.
         zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
@@ -412,11 +417,14 @@ final class NookBarRuntime {
             case .toggleHidden, .toggleAlwaysHidden:
                 // HIDE-06's path, as a click or an Option-click on the icon: the zones' first frame, or the secondary
                 // bar opening or closing instead.
+                // The bar of the display the press is for, since each display has one (review F3).
                 let frames = zones.lengthFrames
-                let wasOpen = secondaryBar.isOpen
+                let anchor = shortcutAnchor()
+                let display = Self.key(of: anchor)
+                let wasOpen = secondaryBar.isOpen(on: display)
                 await secondaryBar.iconClicked(
-                    action == .toggleHidden ? .toggleHidden : .toggleAlwaysHidden, anchor: shortcutAnchor())
-                await Self.wait { zones.lengthFrames != frames || secondaryBar.isOpen != wasOpen }
+                    action == .toggleHidden ? .toggleHidden : .toggleAlwaysHidden, anchor: anchor)
+                await Self.wait { zones.lengthFrames != frames || secondaryBar.isOpen(on: display) != wasOpen }
             case .secondaryBar:
                 await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor())
             case .quickSearch:
@@ -455,7 +463,10 @@ final class NookBarRuntime {
         pointerReveal.onShow = {
             Task { @MainActor in await secondaryBar.iconClicked(.toggleHidden, anchor: shortcutAnchor()) }
         }
-        pointerReveal.onHide = { zones.click(.toggleHidden) }
+        // HIDE-09: the gesture counts for the display under the pointer.
+        pointerReveal.onHide = {
+            zones.click(.toggleHidden, from: BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key)
+        }
 
         dragGuard.onSpaceChange = {
             layout.spaceChanged()
@@ -638,6 +649,11 @@ final class NookBarRuntime {
             shortcuts.start()
             pointerReveal.start()
             NookBarLog.zones.notice("A menu is open at launch: \(windows.isMenuOpen)")
+            // R7 of slice 10: the displays in numbers, never their UUIDs or names.
+            let displays = Self.displayMetrics()
+            let notched = displays.count { MenuBarGeometry.menuBar(on: $0).notch != nil }
+            NookBarLog.zones.notice(
+                "Displays: \(displays.count), \(notched) with a notch, \(zones.displayRecords.count) remembered")
             await logScannerVersion()
             menuBar.note(.launch)
             // Slice 9: the rules start once NookBar's items are placed, so that a hold shows its zone at once.
@@ -695,9 +711,26 @@ final class NookBarRuntime {
         return MenuBarGeometry.menuBarContains(x: pointer.x, y: pointer.y, displays: displayMetrics())
     }
 
-    /// Each display as AppKit reports it, the main display first, for the menu bar's geometry, its notch included.
-    private static func displayMetrics() -> [DisplayMetrics] {
-        NSScreen.screens.map(DisplayMetrics.init)
+    /// Each display as AppKit reports it, the main display first, for the menu bar's geometry, its notch included, with
+    /// its UUID (HIDE-09).
+    static func displayMetrics() -> [DisplayMetrics] {
+        NSScreen.screens.map { screen in
+            var display = DisplayMetrics(screen)
+            display.key = DisplayKeys.key(of: screen)
+            return display
+        }
+    }
+
+    /// The UUID of the display `anchor` is on, from the displays' frames (HIDE-09).
+    private static func key(of anchor: BarAnchor?) -> DisplayKey? {
+        guard let anchor else { return nil }
+        return displayMetrics().first { $0.frame == anchor.display.frame }?.key
+    }
+
+    /// Where a click on one of NookBar's status items opens the secondary bar, and so the display it came from: the one
+    /// whose menu bar the pointer is on now (R4 of slice 10).
+    private static func clickAnchor(_ item: BarAnchor?) -> BarAnchor? {
+        BarAnchor.forClick(item: item, pointer: pointer(), displays: displayMetrics())
     }
 
     /// The pointer, in AppKit's coordinates.
@@ -842,7 +875,7 @@ private final class DiagnosticsSource {
 
     func facts() -> DiagnosticsFacts {
         let info = Bundle.main.infoDictionary ?? [:]
-        let displays = SystemFacts.displays()
+        let displays = NookBarRuntime.displayMetrics()
         let choice =
             switch language.selection {
             case .system: "system"
@@ -857,7 +890,7 @@ private final class DiagnosticsSource {
             languageChoice: choice,
             scanner: scanner,
             displays: displays.count,
-            notch: displays.notch,
+            notch: MenuBarGeometry.hasNotch(displays),
             settings: settingsFile.settings,
             previousSession: previousSession,
             setAsideFiles: store.setAsideCopies().count,

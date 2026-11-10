@@ -19,6 +19,14 @@ struct LayoutEventLogTests {
             LayoutEvent.finished(.settings, .failed(.blocked(.spotlight), drags: 2)).logLine
                 == "Arranged (settings): failed: blocked spotlight after 2 drags")
         #expect(LayoutEvent.resumed(.matched).logLine == "Layout matches the saved one; recording resumes")
+        #expect(LayoutEvent.notchCheck(under: 2, of: 9).logLine == "Notch check: 2 of 9 visible items under a notch")
+        #expect(
+            LayoutEvent.notchNotMoving(1, .noAccessibility).logLine
+                == "Notch check: not moving 1 items: no-accessibility")
+        #expect(LayoutEvent.notchNotMoving(3, .unsettled).logLine == "Notch check: not moving 3 items: unsettled")
+        #expect(LayoutEvent.notchNoIcon.logLine == "Notch check: no icon in the reading")
+        #expect(
+            LayoutEvent.finished(.notch, .done(drags: 1)).logLine == "Arranged (notch): done after 1 drag")
         #expect(LayoutEvent.unplaced(2).logLine == "New items recorded as unplaced: 2")
         #expect(
             LayoutEvent.accessibilityFrames([.icon: ScreenRect(x: 2003, y: 3, width: 24, height: 24)]).logLine

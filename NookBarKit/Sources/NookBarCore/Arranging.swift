@@ -105,6 +105,8 @@ public enum ArrangeJob: Equatable, Sendable {
     case capture(ProfileDraft)
     /// Back to the locked profile in use after the user moved an item (PROF-06).
     case moveBack
+    /// Visible items under a display's notch, first into Hidden (HIDE-08, R2 of slice 10).
+    case notch([ItemKey])
 
     public enum Kind: String, CaseIterable, Sendable {
         case settings
@@ -116,6 +118,7 @@ public enum ArrangeJob: Equatable, Sendable {
         case cleanSetup = "clean-setup"
         case newProfile = "new-profile"
         case moveBack = "move-back"
+        case notch
     }
 
     public var kind: Kind {
@@ -129,6 +132,7 @@ public enum ArrangeJob: Equatable, Sendable {
         case .cleanSetup: .cleanSetup
         case .capture: .newProfile
         case .moveBack: .moveBack
+        case .notch: .notch
         }
     }
 
@@ -139,6 +143,21 @@ public enum ArrangeJob: Equatable, Sendable {
         default: true
         }
     }
+}
+
+/// Why NookBar does not try to move the items it found under a notch (HIDE-08, R2 and R7 of slice 10), for the log.
+public enum NotchHold: String, CaseIterable, Sendable {
+    /// A Debug or measure copy that records its drags.
+    case recording
+    case noAccessibility = "no-accessibility"
+    /// macOS does not let NookBar post events while Accessibility is allowed.
+    case cannotPost = "cannot-post"
+    /// The profile in use is locked (PROF-06).
+    case locked
+    /// Focus Mode or Clean Setup is on.
+    case modeOn = "mode-on"
+    /// The bar is away from the saved layout (HIDE-22).
+    case unsettled
 }
 
 /// Why a run of arranging was refused before its first drag, or stopped after it (R1, R4, R5, R6).

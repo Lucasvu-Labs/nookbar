@@ -63,6 +63,12 @@ public enum LayoutEvent: Equatable, Sendable {
     case mode(ProfileMode?)
     /// How long a switch took from its start to its last reading (PROF-02's physical switch).
     case switchTook(milliseconds: Int)
+    /// How many of the Visible items checked are under a notch (HIDE-08, R7 of slice 10).
+    case notchCheck(under: Int, of: Int)
+    /// NookBar does not try to move the items it found under a notch, and why (R2, R7 of slice 10).
+    case notchNotMoving(Int, NotchHold)
+    /// A reading without NookBar's icon, so no Visible item can be told (Q13 of slice 10).
+    case notchNoIcon
 
     public var logLine: String {
         switch self {
@@ -110,6 +116,12 @@ public enum LayoutEvent: Equatable, Sendable {
             return "Focus Mode or Clean Setup ended"
         case .switchTook(let milliseconds):
             return "Switching profiles took \(milliseconds) ms"
+        case .notchCheck(let under, let checked):
+            return "Notch check: \(under) of \(checked) visible items under a notch"
+        case .notchNotMoving(let count, let hold):
+            return "Notch check: not moving \(count) items: \(hold.rawValue)"
+        case .notchNoIcon:
+            return "Notch check: no icon in the reading"
         }
     }
 }
@@ -233,6 +245,13 @@ public final class LayoutController {
     @ObservationIgnored private var switchStarted: ContinuousClock.Instant?
     /// Set by `stop()`: NookBar quits, so no reading, edit or run starts anything any more (HIDE-34).
     @ObservationIgnored private var stopped = false
+    /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10).
+    @ObservationIgnored private var notchAttempted: Set<ItemKey> = []
+    /// What the last notch check logged, so that it logs again only when the counts change (R7 of slice 10).
+    @ObservationIgnored private var notchCounts: (under: Int, checked: Int)?
+    /// The reasons logged this session for not moving items from under a notch, and the missing icon (R7).
+    @ObservationIgnored private var notchHoldsLogged: Set<NotchHold> = []
+    @ObservationIgnored private var notchNoIconLogged = false
     /// The runner holds every zone shown, from a run that will show them until the queue is empty (D9).
     @ObservationIgnored private var holdsZones = false
 
@@ -285,7 +304,7 @@ public final class LayoutController {
             case .focusMode: return .focusMode
             case .cleanSetup: return .cleanSetup
             case .restore, .switchTo, .capture: return nil
-            case .apply, .keep, .place, .moveBack: continue
+            case .apply, .keep, .place, .moveBack, .notch: continue
             }
         }
         return mode
@@ -597,6 +616,7 @@ public final class LayoutController {
             if case .temporary = identity { true } else { false }
         }
         logFramesOnce(reading)
+        checkNotch(reading, mainMenuBarOnScreen: mainMenuBarOnScreen)
         guard reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
         var holds: Set<LayoutSaveGate.HoldReason> =
@@ -630,6 +650,49 @@ public final class LayoutController {
         } else {
             record(reading, unplaced: newKeys(in: reading))
         }
+    }
+
+    // MARK: - The notch (HIDE-08, slice 10)
+
+    /// Moves the Visible items a reading shows under a display's notch into Hidden, each once a session, with the
+    /// setting on (R2): it says how many it found when that changes, and why it does not move them once per reason.
+    private func checkNotch(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
+        guard settings.settings.menuBar.moveFromNotch, mainMenuBarOnScreen else { return }
+        let displays = displays()
+        guard MenuBarGeometry.hasNotch(displays) else { return }
+        let found = NotchCheck.check(reading, displays: displays)
+        guard found.iconFound else {
+            if !notchNoIconLogged {
+                notchNoIconLogged = true
+                onEvent?(.notchNoIcon)
+            }
+            return
+        }
+        if notchCounts?.under != found.keys.count || notchCounts?.checked != found.visible {
+            notchCounts = (found.keys.count, found.visible)
+            onEvent?(.notchCheck(under: found.keys.count, of: found.visible))
+        }
+        let keys = found.keys.filter { !notchAttempted.contains($0) }
+        guard !keys.isEmpty else { return }
+        if let hold = notchHold {
+            if notchHoldsLogged.insert(hold).inserted {
+                onEvent?(.notchNotMoving(keys.count, hold))
+            }
+            return
+        }
+        notchAttempted.formUnion(keys)
+        enqueue(.notch(keys))
+    }
+
+    /// Why NookBar may not move items out from under a notch now (R2), or nil.
+    private var notchHold: NotchHold? {
+        if recordsDrags { return .recording }
+        if !accessibilityGranted() { return .noAccessibility }
+        if !dragger.canPost { return .cannotPost }
+        if activeIsLocked { return .locked }
+        if mode != nil { return .modeOn }
+        if isUnsettled { return .unsettled }
+        return nil
     }
 
     /// A Space change: a drag under way is released at its start (HIDE-25).
@@ -915,6 +978,16 @@ public final class LayoutController {
                         present: keys, newItemZone: zone)
                     profile.unplaced.removeAll { keys.contains($0) }
                 })
+        case (.notch(let keys), .done):
+            // The items stay in Hidden from now on, first in it, as the run put them (R2 of slice 10).
+            guard let profiles, !activeIsLocked else { break }
+            save(
+                profiles.updatingActive { profile in
+                    let rest = profile.arrangement.removing(Set(keys))
+                    profile.arrangement = Arrangement(
+                        visible: rest.visible, hidden: keys + rest.hidden, alwaysHidden: rest.alwaysHidden)
+                    profile.unplaced.removeAll { keys.contains($0) }
+                })
         case (.restore, .done):
             resume(.restored)
         case (.switchTo(let id), .done(let drags)):
@@ -1009,6 +1082,8 @@ public final class LayoutController {
             target = ProfileTargets.cleanSetup(present: observed.allKeys)
         case .moveBack:
             target = profiles?.active?.arrangement ?? observed
+        case .notch(let keys):
+            target = observed.applying(keys.map { ArrangementEdit.move($0, to: .hidden) })
         case .capture:
             return (.done(drags: 0), reading)
         }
@@ -1086,7 +1161,7 @@ public final class LayoutController {
     /// not ready, or a drag check that does not pass (R5.a).
     private func refusalBeforeShowing(_ job: ArrangeJob) -> ArrangeReason? {
         switch job {
-        case .apply, .keep:
+        case .apply, .keep, .notch:
             if let block = editBlock { return block }
         case .switchTo(let id):
             if profiles?.profile(id) == nil { return .noLayout }

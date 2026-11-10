@@ -430,6 +430,7 @@ extension DisplayMetrics {
             frame: ScreenRect(screen.frame), visibleFrame: ScreenRect(screen.visibleFrame),
             safeAreaTop: Double(screen.safeAreaInsets.top),
             auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea.map(ScreenRect.init),
-            auxiliaryTopRightArea: screen.auxiliaryTopRightArea.map(ScreenRect.init))
+            auxiliaryTopRightArea: screen.auxiliaryTopRightArea.map(ScreenRect.init),
+            name: screen.localizedName)
     }
 }
