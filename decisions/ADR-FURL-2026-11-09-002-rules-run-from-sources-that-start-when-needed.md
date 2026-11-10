@@ -1,12 +1,12 @@
 ---
 id: ADR-FURL-2026-11-09-002
-status: proposed
+status: accepted
 date: 2026-11-09
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/RuleEngine.swift", "NookBarKit/Sources/NookBarCore/RevealLeases.swift", "NookBarKit/Sources/NookBarUI/RulesController.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarPlatform/SystemPermissions.swift", "NookBarKit/Sources/NookBarPlatform/WiFiNetwork.swift", "NookBarKit/Sources/NookBarPlatform/BluetoothDevices.swift", "NookBarKit/Sources/NookBarPlatform/PowerSources.swift", "NookBarKit/Sources/NookBarPlatform/ClockChanges.swift", "NookBarKit/Sources/NookBarPlatform/CommandApprovals.swift", "NookBarKit/Sources/NookBarPlatform/ShellCommandRunner.swift", "NookBar/NookBar.entitlements", "NookBar.xcodeproj/project.pbxproj", "NookBar/InfoPlist.xcstrings", "docs/specs/nookbar-v1.md"]
 supersedes: []
 superseded-by:
-refs: [SPEC-FURL-2026-11-09-013, ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-09-001, RULE-01, RULE-04, RULE-05, RULE-09, PERM-02, PERM-05, "owner's decision of 2026-11-07 in the product spec, section 8: 'Each permission joins with its first feature: Location and Bluetooth with slice 9'", "owner's standing word of 2026-11-08: 'e cứ triển khai hết toàn bộ slice để app chạy được ko cần hỏi', no option cards (Q1, Q9, Q11 of SPEC-FURL-2026-11-09-013)"]
+refs: [SPEC-FURL-2026-11-09-013, ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-09-001, RULE-01, RULE-04, RULE-05, RULE-09, PERM-02, PERM-05, "owner's decision of 2026-11-07 in the product spec, section 8: 'Each permission joins with its first feature: Location and Bluetooth with slice 9'", "owner's standing word of 2026-11-08: 'e cứ triển khai hết toàn bộ slice để app chạy được ko cần hỏi', no option cards (Q1, Q9, Q11 of SPEC-FURL-2026-11-09-013)", "owner option card 2026-11-10: 'Chấp nhận cả ba' for ADR-FURL-2026-11-09-002, ADR-FURL-2026-11-10-001 and ADR-FURL-2026-11-10-002"]
 ---
 
 # Rules watch only what an enabled rule needs, show zones through holds, and ask for Location and Bluetooth with their entitlement and usage strings

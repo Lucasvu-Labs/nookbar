@@ -1148,7 +1148,7 @@ The owner's standing word of 2026-11-08 applies again, so slice 9 took the recom
 - **Show item** holds the item's zone through a lease; nothing is dragged for a rule (Q1).
 - **Baselines.** Apps, power, Wi-Fi and Bluetooth start with a baseline; a time window that holds at launch fires once; the first check of a shell command that exits 0 fires (Q2, Q3); a name lost and back within 10 s is roaming (Q4).
 - **The rule log** keeps the rule's ID, not its name (Q6); a change to a rule ends no hold (Q15).
-- **Location and Bluetooth** join as ADR-FURL-2026-11-07-001 and the owner's decision of 2026-11-07 say, with the Location entitlement and three Info.plist usage descriptions, recorded in ADR-FURL-2026-11-09-002, proposed (Q9, Q11).
+- **Location and Bluetooth** join as ADR-FURL-2026-11-07-001 and the owner's decision of 2026-11-07 say, with the Location entitlement and three Info.plist usage descriptions, recorded in ADR-FURL-2026-11-09-002, accepted on 2026-11-10 (Q9, Q11).
 - **The shell runner** is tested with a spawner that starts nothing; the real runs, `.zshenv` included, are owner-watched (Q14).
 
 ### Owner, 2026-11-10 (slice 10)
@@ -1160,7 +1160,7 @@ The owner's standing word of 2026-11-08 applies again, so slice 10 took the reco
 ### Owner, 2026-11-10 (slice 11)
 
 The owner's standing word of 2026-11-08, said again on 2026-11-10 ("làm hết các slice 1 lần đi em"), applies, so slice 11 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-10-002:
-- **The overlay** covers the Window Server's 33 pt bar on a display with a notch (Q1); a bar set to hide itself gets no overlay (Q2); one that macOS puts in front of the bar is hidden until the next rebuild, logged once a session (Q13). Recorded in ADR-FURL-2026-11-10-001, proposed.
+- **The overlay** covers the Window Server's 33 pt bar on a display with a notch (Q1); a bar set to hide itself gets no overlay (Q2); one that macOS puts in front of the bar is hidden until the next rebuild, logged once a session (Q13). Recorded in ADR-FURL-2026-11-10-001, accepted on 2026-11-10.
 - **The look.** Four materials, the overlay taking the bar's light or dark look (Q4); a fixed 4 pt shadow, so the secondary bar keeps its 4 pt gap (Q3); a change fades in 0.25 s, at once with Reduce Motion (Q8).
 - **Contrast.** The rules of STYLE-06 above (Q5); the bar's items are white or black as NookBar's icon button draws (Q12); the wallpaper is read from its file, with the limits of STYLE-15 (Q9).
 - **Settings.** Use the macOS Look keeps the displays' own styles but turns them off; Reset All Settings erases them (Q6); at most 16 displays' styles, the one edited last first (Q7); item pills and exact capture stay in slice 14 (Q10).
@@ -1168,7 +1168,7 @@ The owner's standing word of 2026-11-08, said again on 2026-11-10 ("làm hết c
 ### Owner, 2026-11-10 (slice 12)
 
 The same standing word applies, so slice 12 took the recommended defaults and lists each as an `[assumed]` question in SPEC-FURL-2026-11-10-003:
-- **One router.** AppleScript, Shortcuts, links and Settings › Rules' Run go through `CommandRouter`, which runs only the closed set through existing paths and logs kind, source and result, never a name (ADR-FURL-2026-11-10-002, proposed). Run uses the new source `settings` (Q5).
+- **One router.** AppleScript, Shortcuts, links and Settings › Rules' Run go through `CommandRouter`, which runs only the closed set through existing paths and logs kind, source and result, never a name (ADR-FURL-2026-11-10-002, accepted on 2026-11-10). Run uses the new source `settings` (Q5).
 - **Before NookBar is ready.** Up to 16 commands wait until the launch's scan ends, as the Focus filter does; later ones end at once with "not ready" (Q2).
 - **AppleScript's answers.** -1728 when no item or profile matches, -10000 for every other refusal, with NookBar's own words (Q1); `list items` gives the names Quick Search lists, left to right (Q3).
 - **Toggle.** A link's or a script's toggle takes the icon's click path, which may open the secondary bar when the items do not fit (Q4).
@@ -1189,6 +1189,16 @@ The same standing word applies, so slice 14 took the recommended defaults and li
 - **AXPress** is for a left click only; a right click with no room reports it (Q5). ADR-FURL-2026-11-10-003 supersedes the read-only scanner record, as the owner chose on 2026-11-09.
 - **Check Icon Changes** is one switch for every icon rule (Q6); **Navigate the Menu Bar** uses Quick Search's panel and items (Q7); **pills** sit 2 pt out from their item and redraw 300 ms after the zones settle (Q8).
 - **Real presses, pictures and key navigation** are the owner's check (Q9, T9).
+
+### Owner, 2026-11-10
+
+The owner answered slice 14's open points and the three proposed records with option cards:
+- **Three records accepted** ("Chấp nhận cả ba"): ADR-FURL-2026-11-09-002 (rule sources, holds, Location and Bluetooth), ADR-FURL-2026-11-10-001 (the style painted behind the Window Server's menu bar) and ADR-FURL-2026-11-10-002 (one router for outside commands).
+- **RULE-14 as proposed** ("Làm theo đề xuất", Q1 of SPEC-FURL-2026-11-10-005): a one-line script, so ADR-FURL-2026-10-22-006 holds; one target app named in the rule; Automation becomes a permission of `SystemPermissions`, asked with `AEDeterminePermissionToAutomateTarget` only when the user presses Allow…, so ADR-FURL-2026-11-07-001 holds; the check runs in the background only once the target app allows it. A new decision record holds the choice. Two risks stay: a script can still send events to another app than the one it names, and scripting additions the user installed load into it.
+- **The concealer waits for G6** ("Đo G6 trong lượt kiểm tay", Q2): `make probes PROBE=G6-activate` runs in the owner's check of slices 4 to 14, and the concealer (HIDE-20, HIDE-21, PROF-10) follows only if G6 passes there.
+- **No Compatibility mode and no event tap** ("Giữ không làm", Q3, Q4): HIDE-13 and the locked profile's event tap stay out.
+- **Pills as they are** ("Giữ như hiện tại"): a pill behind every visible item with a stable name, Apple's items and NookBar's own included.
+- **Every other default of slices 9 to 14 stays** ("Giữ hết").
 
 ### From the research
 
@@ -1307,8 +1317,9 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 13. **System-wide spacing** (SPEC-FURL-2026-11-10-004): BAR-08, BAR-09 in Settings › Advanced, per ADR-FURL-2026-11-03-005; the real global domain is written only in the owner's check.
 14. **Last** (SPEC-FURL-2026-11-10-005):
     - built: AXPress on an item that has no room (BAR-15), with ADR-FURL-2026-11-10-003, which supersedes the read-only scanner record so that NookBarScanner may press (owner, 2026-11-09); icon-change rules and exact capture (RULE-08, STYLE-16); item pills (STYLE-09); keyboard navigation (SEARCH-07);
-    - waiting for the owner: the AppleScript trigger, with its decision record (RULE-14, PERM-07's AppleScript part); the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10), and with it G10's open measure of a MenuBarAgent item left of NookBar's divider pairs;
-    - not built: Compatibility mode, since G10 found the dividers sound (HIDE-13); the profile lock's event tap.
+    - the AppleScript trigger (RULE-14, PERM-07's AppleScript part), as the owner chose on 2026-11-10: a one-line script, one target app named in the rule, Automation asked through `SystemPermissions` on Allow…, and the check only once the target allows it, with a new decision record;
+    - waiting for G6 in the owner's check of slices 4 to 14: the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10), and with it G10's open measure of a MenuBarAgent item left of NookBar's divider pairs;
+    - not built, as the owner said on 2026-11-10: Compatibility mode, since G10 found the dividers sound (HIDE-13); the profile lock's event tap.
 
 ## 11. Parity with the draft
 
