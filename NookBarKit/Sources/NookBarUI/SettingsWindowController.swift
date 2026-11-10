@@ -166,6 +166,7 @@ extension SettingsSection {
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
         case .rules: String(localized: "Rules", bundle: .module)
         case .profiles: String(localized: "Profiles", bundle: .module)
+        case .appearance: String(localized: "Appearance", bundle: .module)
         case .shortcuts: String(localized: "Shortcuts", bundle: .module)
         case .widgets: String(localized: "Widgets", bundle: .module)
         case .permissions: String(localized: "Permissions", bundle: .module)
@@ -181,6 +182,7 @@ extension SettingsSection {
         case .secondaryBar: "rectangle.split.3x1"
         case .rules: "bolt.badge.clock"
         case .profiles: "rectangle.stack"
+        case .appearance: "paintbrush"
         case .shortcuts: "keyboard"
         case .widgets: "square.grid.2x2"
         case .permissions: "hand.raised"
@@ -229,6 +231,10 @@ struct SettingsView: View {
                     ProfilesPane(
                         profiles: profiles, layout: profiles.layout, permissions: model.permissions,
                         menuBar: model.menuBar, appIcon: model.appIcon, openSection: { model.select($0) })
+                }
+            case .appearance:
+                if let style = model.style {
+                    AppearancePane(style: style)
                 }
             case .shortcuts:
                 if let shortcuts = model.shortcuts {

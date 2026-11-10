@@ -70,7 +70,12 @@ struct SettingsWindowTests {
         displays.all = [main]
         let again = controller.placedWindow()
         #expect(again === first)
-        #expect(again.frame == NSRect(x: main.midX - 350, y: main.midY - 250, width: 700, height: 500))
+        // AppKit puts a window on whole points: with the built-in display alone, whose visible frame has an odd
+        // height, the centre falls on half a point and the window lands half a point lower (2026-11-10).
+        let centred = NSRect(x: main.midX - 350, y: main.midY - 250, width: 700, height: 500)
+        #expect(again.frame.size == centred.size)
+        #expect(abs(again.frame.minX - centred.minX) <= 0.5)
+        #expect(abs(again.frame.minY - centred.minY) <= 0.5)
     }
 
     @Test(

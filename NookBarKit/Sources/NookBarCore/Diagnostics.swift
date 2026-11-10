@@ -122,6 +122,8 @@ public struct DiagnosticsFacts: Equatable, Sendable {
     public var profiles: ProfileDiagnostics?
     /// Nil before the rules are set up, as in tests of other lines (slice 9, R8.f).
     public var rules: RuleDiagnostics?
+    /// Nil before the style is set up, as in tests of other lines (slice 11, R7.f).
+    public var style: StyleDiagnostics?
 
     public init(
         appVersion: String, appBuild: String, macOSVersion: String, architecture: String, interfaceLanguage: String,
@@ -129,8 +131,10 @@ public struct DiagnosticsFacts: Equatable, Sendable {
         previousSession: PreviousSession, setAsideFiles: Int, permissions: [Permission: PermissionState],
         loginItem: LoginItemStatus, menuBar: MenuBarDiagnostics = MenuBarDiagnostics(), zones: ZoneDiagnostics? = nil,
         layout: LayoutDiagnostics? = nil, secondaryBar: SecondaryBarDiagnostics? = nil,
-        shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil, rules: RuleDiagnostics? = nil
+        shortcuts: ShortcutDiagnostics? = nil, profiles: ProfileDiagnostics? = nil, rules: RuleDiagnostics? = nil,
+        style: StyleDiagnostics? = nil
     ) {
+        self.style = style
         self.zones = zones
         self.rules = rules
         self.profiles = profiles
@@ -227,6 +231,7 @@ public enum DiagnosticsReport {
             facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
             facts.shortcuts?.line ?? "Shortcuts: not set up yet",
             facts.rules?.line ?? "Rules: not set up yet",
+            facts.style?.line ?? "Style: not set up yet",
             "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no"), "
                 + "\(facts.zones?.rememberedDisplays ?? facts.settings.menuBar.displays.count) remembered, "
                 + "items moved from the notch: \(hiding.moveFromNotch ? "on" : "off")",

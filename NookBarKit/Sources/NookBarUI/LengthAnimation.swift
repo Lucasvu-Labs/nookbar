@@ -22,10 +22,22 @@ public final class DisplayLinkTicker: NSObject, FrameTicker {
     /// When a time was last handed on, on the same clock.
     private var lastDelivery = 0.0
     private let screen: () -> NSScreen?
+    private let fullRate: Bool
+    /// Called with each display link frame's time stamp, never the fallback timer's: `make measure`'s fade grades only
+    /// the display link (R6.b of slice 11).
+    public var onLinkTick: ((Double) -> Void)?
 
-    /// `screen` gives the display whose refreshes pace the steps: the main one, unless a test has none.
-    public init(screen: @escaping () -> NSScreen? = { NSScreen.main }) {
+    /// `screen` gives the display whose refreshes pace the steps: the main one, unless a test has none. `fullRate`
+    /// asks the link for the display's highest rate, 120 Hz on a ProMotion display: left to macOS, the built-in
+    /// display's link ticked at 60 Hz in the measure build on 2026-11-10 (R6.b of SPEC-FURL-2026-11-10-002).
+    public init(screen: @escaping () -> NSScreen? = { NSScreen.main }, fullRate: Bool = false) {
         self.screen = screen
+        self.fullRate = fullRate
+    }
+
+    /// The rate range the running display link asks for, nil while none runs.
+    public var linkRateRange: CAFrameRateRange? {
+        link?.preferredFrameRateRange
     }
 
     public func start(_ frame: @escaping @MainActor (Double) -> Void) {
@@ -35,6 +47,10 @@ public final class DisplayLinkTicker: NSObject, FrameTicker {
         lastDelivery = CACurrentMediaTime()
         if let screen = screen() {
             let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
+            if fullRate {
+                let rate = Float(max(screen.maximumFramesPerSecond, 1))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
+            }
             link.add(to: .main, forMode: .common)
             self.link = link
         }
@@ -60,6 +76,7 @@ public final class DisplayLinkTicker: NSObject, FrameTicker {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
+        onLinkTick?(link.timestamp)
         deliver(link.timestamp)
     }
 

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import NookBarCore
 import NookBarPlatform
@@ -49,5 +50,53 @@ struct MenuBarWindowsTests {
             WindowFacts(owner: "Window Server", layer: 25, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
         ]
         #expect(!MenuBarWindows.mainMenuBarShown(in: others, mainDisplay: main, menuLevel: 24))
+    }
+
+    /// The window list as `CGWindowListCopyWindowInfo` gives it, front to back.
+    private func window(_ owner: String, pid: Int32, number: Int, layer: Int, x: Double, height: Double) -> [String:
+        Any]
+    {
+        [
+            kCGWindowOwnerName as String: owner, kCGWindowOwnerPID as String: pid, kCGWindowNumber as String: number,
+            kCGWindowLayer as String: layer,
+            kCGWindowBounds as String: ["X": x, "Y": 0.0, "Width": 2560.0, "Height": height],
+        ]
+    }
+
+    @Test("R2, R9: the windows at the menu level, front to back: the Window Server's, this copy's by number, others")
+    func menuLevelWindows() {
+        let list = [
+            window("Window Server", pid: 400, number: 10, layer: 24, x: 0, height: 30),
+            window("NookBar", pid: 777, number: 41, layer: 24, x: 0, height: 34),
+            window("NookBar", pid: 778, number: 52, layer: 24, x: 0, height: 30),
+            window("OtherBarManager", pid: 900, number: 60, layer: 24, x: 0, height: 30),
+            window("Window Server", pid: 400, number: 11, layer: 0, x: 0, height: 1440),
+        ]
+        let bar = ScreenRect(x: 0, y: 0, width: 2560, height: 30)
+        #expect(
+            MenuBarWindows.menuLevelWindows(in: list, ownProcess: 777, menuLevel: 24) == [
+                MenuLevelWindow(owner: .windowServer, bounds: bar),
+                MenuLevelWindow(owner: .this(window: 41), bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 34)),
+                MenuLevelWindow(owner: .otherNookBar, bounds: bar),
+                MenuLevelWindow(owner: .other, bounds: bar),
+            ])
+    }
+
+    @Test("a window with no owner, layer or bounds is left out", .tags(.negative))
+    func incompleteWindows() {
+        var noBounds = window("Window Server", pid: 400, number: 10, layer: 24, x: 0, height: 30)
+        noBounds[kCGWindowBounds as String] = nil
+        var noLayer = window("Window Server", pid: 400, number: 12, layer: 24, x: 0, height: 30)
+        noLayer[kCGWindowLayer as String] = nil
+        #expect(MenuBarWindows.menuLevelWindows(in: [noBounds, noLayer], ownProcess: 777, menuLevel: 24).isEmpty)
+    }
+
+    @Test("STYLE-01: the menu level is read at run time, 24 on macOS 26 and 27")
+    @MainActor
+    func menuLevel() {
+        #expect(MenuBarWindows().menuLevel == 24)
+        // This Mac's window list can be read with no permission and holds each display's menu bar.
+        let windows = MenuBarWindows().menuLevelWindows()
+        #expect(windows != nil)
     }
 }

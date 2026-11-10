@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import NookBarCore
 import Testing
@@ -192,6 +193,23 @@ struct DisplayLinkTickerTests {
         let count = times.all.count
         try? await Task.sleep(for: .milliseconds(100))
         #expect(times.all.count == count)
+    }
+
+    @Test("R6.b of slice 11: a ticker that asks for its display's full rate gives its link that rate, 120 on ProMotion")
+    @MainActor
+    func fullRate() throws {
+        let screen = try #require(NSScreen.screens.max { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond })
+        let rate = Float(screen.maximumFramesPerSecond)
+        let full = DisplayLinkTicker(screen: { screen }, fullRate: true)
+        full.start { _ in }
+        defer { full.stop() }
+        #expect(full.linkRateRange?.preferred == rate)
+        #expect(full.linkRateRange?.maximum == rate)
+        // The zones' ticker leaves the rate to macOS, as slices 4 to 10 did.
+        let plain = DisplayLinkTicker(screen: { screen })
+        plain.start { _ in }
+        defer { plain.stop() }
+        #expect(plain.linkRateRange?.preferred != rate || rate == 0 || plain.linkRateRange == .default)
     }
 
     @Test("a change the timer alone carries ends exactly at its length")

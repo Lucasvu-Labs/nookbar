@@ -67,3 +67,48 @@ public struct MenuBarWindows: MenuBarWindowChecking {
         }
     }
 }
+
+/// The windows at the menu bar's level for the style's overlays (R2, R9 of slice 11): owners, process IDs, numbers and
+/// bounds, which macOS gives without Screen Recording, never names.
+extension MenuBarWindows: MenuLevelWindowReading {
+    public var menuLevel: Int {
+        Int(CGWindowLevelForKey(.mainMenuWindow))
+    }
+
+    public func menuLevelWindows() -> [MenuLevelWindow]? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        return Self.menuLevelWindows(in: list, ownProcess: getpid(), menuLevel: menuLevel)
+    }
+
+    /// The windows of `list` (front to back, as the window list gives it) at `menuLevel`, with their owners: the Window
+    /// Server, this process by window number, another process named NookBar, or another app. A window without an owner,
+    /// a level or bounds is left out.
+    nonisolated public static func menuLevelWindows(in list: [[String: Any]], ownProcess: Int32, menuLevel: Int)
+        -> [MenuLevelWindow]
+    {
+        list.compactMap { window -> MenuLevelWindow? in
+            guard let layer = window[kCGWindowLayer as String] as? Int, layer == menuLevel,
+                let name = window[kCGWindowOwnerName as String] as? String,
+                let bounds = window[kCGWindowBounds as String] as? [String: Double]
+            else { return nil }
+            let process = window[kCGWindowOwnerPID as String] as? Int32
+            let owner: MenuLevelWindow.Owner
+            if name == "Window Server" {
+                owner = .windowServer
+            } else if process == ownProcess, let number = window[kCGWindowNumber as String] as? Int {
+                owner = .this(window: number)
+            } else if name == "NookBar" {
+                owner = .otherNookBar
+            } else {
+                owner = .other
+            }
+            return MenuLevelWindow(
+                owner: owner,
+                bounds: ScreenRect(
+                    x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0
+                ))
+        }
+    }
+}

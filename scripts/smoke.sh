@@ -62,7 +62,11 @@
 #      no canary or command reaches the log or rule-log.json, and SIGTERM ends the hold (slice 9, R4, R6, R7, R8);
 #  19. with "Move items out from under the notch" on, a copy whose Mac has a display with a notch checks its launch
 #      reading for Visible items under the notch and, as it records its drags, moves none and says why; with no notch
-#      it checks nothing; and no copy's log holds the UUID of the display that shows the icon (slice 10, R2, R7).
+#      it checks nothing; and no copy's log holds the UUID of the display that shows the icon (slice 10, R2, R7);
+#  20. a copy in a data folder of its own whose settings.json holds a style (a solid fill, a border and the shadow)
+#      puts one overlay on every display whose menu bar shows, behind that display's menu bar window, and logs no
+#      overlay covering a menu bar; SIGTERM closes them as it quits; another such copy is killed with kill -9, and the
+#      next copy, with no style, counts no window of a NookBar at the menu level (slice 11, R1, R2, R7, R9, INV1).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -694,6 +698,49 @@ logged "$ruled" "Rule lease ended (hidden): quit" || fail "process $ruled did no
 ok "process $ruled fired a time window that holds now and held Hidden until it quit, ran no command it has no" \
   "approval for, waited for Location without asking, and kept names, networks and commands out of the log and" \
   "rule-log.json (0600)"
+
+# Slice 11 (R1, R2, R7, R9, INV1): the style's overlays, in a data folder of their own. A display whose menu bar is not
+# on screen, as under a full-screen app, gets its overlay hidden, so the counts compare overlays with displays shown.
+STYLE_DATA="$DATA_ROOT/style"
+mkdir -m 700 "$STYLE_DATA"
+cat >"$STYLE_DATA/settings.json" <<'JSON'
+{"schemaVersion": 1, "welcome": {"done": true, "step": "settings"},
+ "appearance": {"style": {"fill": {"kind": "solid", "color": {"red": 0.1, "green": 0.1, "blue": 0.12, "alpha": 0.6}},
+                          "cornerRadius": 8, "borderWidth": 1,
+                          "borderColor": {"red": 1, "green": 1, "blue": 1, "alpha": 0.25}, "shadow": true},
+                "perDisplay": false, "displays": []}}
+JSON
+chmod 600 "$STYLE_DATA/settings.json"
+styled="$(DATA="$STYLE_DATA" start_copy)"
+logged "$styled" "Style: on, " || fail "process $styled did not log its style at launch: $(log_text "$styled" "Style")"
+style_line="$(log_text "$styled" "Style overlays: ")"
+overlays='Style overlays: ([0-9]+) of ([0-9]+) displays \(launch\)'
+[[ "$style_line" =~ $overlays ]] || fail "process $styled logged no overlays at launch: ${style_line#*] }"
+made="${BASH_REMATCH[1]}"
+shown_displays="${BASH_REMATCH[2]}"
+((made > 0)) || fail "process $styled made no overlay for its style"
+order_line="$(log_text "$styled" "Style overlay order: ")"
+behind='behind the menu bar on ([0-9]+) of ([0-9]+) displays'
+[[ "$order_line" =~ $behind ]] || fail "process $styled did not check its overlays' order: ${order_line#*] }"
+[[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] ||
+  fail "an overlay of process $styled was not behind its menu bar: ${order_line#*] }"
+[[ "$(pid_log_count "$styled" "covered the menu bar")" == 0 ]] ||
+  fail "an overlay of process $styled stood in front of a menu bar"
+kill -TERM "$styled"
+wait_for_count 0 20 || fail "process $styled did not quit within 2 s of SIGTERM"
+logged "$styled" "Style overlays closed: $made" || fail "process $styled did not close its $made overlays as it quit"
+crashed="$(DATA="$STYLE_DATA" start_copy)"
+logged "$crashed" "Style: on, " || fail "process $crashed did not log its style at launch"
+kill -9 "$crashed"
+wait_for_count 0 20 || fail "process $crashed did not end within 2 s of kill -9"
+quit_relaunched
+plain="$(DATA="$OWN_DATA" start_copy)"
+logged "$plain" "Style: off, 0 overlays, 0 NookBar windows at the menu level" ||
+  fail "process $plain found a window of a NookBar at the menu level after kill -9: $(log_text "$plain" "Style:")"
+kill -TERM "$plain"
+wait_for_count 0 20 || fail "process $plain did not quit within 2 s of SIGTERM"
+ok "process $styled put $made overlays behind the menu bars of $shown_displays displays and closed them as it quit;" \
+  "after kill -9 of process $crashed the next copy found no window of a NookBar at the menu level"
 
 warnings="$(/usr/bin/log show --start "$START" --style compact \
   --predicate 'process == "NookBar" AND eventMessage CONTAINS "attempt to set length"' 2>/dev/null |

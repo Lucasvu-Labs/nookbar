@@ -18,6 +18,9 @@ public enum NookBarLog {
     public static let shortcuts = Logger(subsystem: subsystem, category: "shortcuts")
     /// The rules: what fired, what was skipped and why, sources, leases and checks, never a name or a command (slice 9).
     public static let rules = Logger(subsystem: subsystem, category: "rules")
+    /// The menu bar's style: its overlays made, hidden, shown and closed, their order, never a colour, a display's name
+    /// or UUID, or a wallpaper's path (slice 11).
+    public static let style = Logger(subsystem: subsystem, category: "style")
     /// Intervals `make measure` reads back with `log show --signpost`, such as the launch.
     public static let signposter = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
 
