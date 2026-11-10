@@ -140,8 +140,8 @@ extension ArrangeResult {
 }
 
 extension ArrangeReason {
-    /// The reason in the user's words.
-    var explanation: String {
+    /// The reason in the user's words, which AppleScript and Shortcuts get too (R5.e of slice 12).
+    public var explanation: String {
         switch self {
         case .noAccessibility:
             String(localized: "NookBar could not move items: Accessibility is not allowed.", bundle: .module)

@@ -52,10 +52,14 @@ struct PermissionBoundaryTests {
         #expect(problems.isEmpty, "Input Monitoring would be needed:\n\(problems.joined(separator: "\n"))")
     }
 
-    /// The app's Info.plist comes from the project's build settings; NookBarScanner has a file of its own.
+    /// The app's Info.plist merges the project's build settings with `NookBar/Info.plist` (slice 12); NookBarScanner has
+    /// a file of its own.
     @Test("the entitlements and Info.plist settings hold no Apple Events key")
     func noAppleEvents() throws {
-        for path in ["NookBar/NookBar.entitlements", "NookBar.xcodeproj/project.pbxproj", "NookBarScanner/Info.plist"] {
+        for path in [
+            "NookBar/NookBar.entitlements", "NookBar.xcodeproj/project.pbxproj", "NookBarScanner/Info.plist",
+            "NookBar/Info.plist",
+        ] {
             let text = try String(contentsOf: SourceScan.repository.appending(path: path), encoding: .utf8)
             #expect(!text.contains("com.apple.security.automation.apple-events"), "\(path)")
             #expect(!text.contains("NSAppleEventsUsageDescription"), "\(path)")

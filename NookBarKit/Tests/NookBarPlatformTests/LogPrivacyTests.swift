@@ -35,6 +35,8 @@ struct LogPrivacyTests {
         "ruleLine":
             "RulesEvent.logLine: case names, counts and exit codes only, never a rule's name, an item, a network, a device, a bundle or a command (RulesEventLogTests)",
         "command.kind.rawValue": "a Command.Kind case's name, such as toggle: never a link's profile or item name",
+        "commandLine":
+            "CommandEvent.logLine: a command's kind, source and result in case names, never an item's or a profile's name or a link's text (CommandResultTests, CommandRouterTests)",
         "styleLine":
             "StyleEvent.logLine: counts, case names and a display's place only, never a display's name or UUID, a colour or a path (StyleEventLogTests)",
         "startLine": "StyleBench's first line (Debug and measure builds): a count and yes or no",

@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Search the menu bar with ${applicationName}" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm trên thanh menu bằng ${applicationName}"
+          }
+        }
+      }
+    },
+    "Toggle hidden items in ${applicationName}" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện hoặc ẩn các mục bị ẩn trong ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

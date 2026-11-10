@@ -190,16 +190,18 @@ public final class ProfilesController {
         return result
     }
 
-    /// Focus Mode from Settings, the icon's menu (or a widget) or its shortcut, which say why it is refused as a
-    /// request does (Q9).
-    public func toggleFocusMode(from source: ProfileRequestSource = .settings) {
+    /// Focus Mode from Settings, the icon's menu (or a widget), its shortcut or an outside command, which say why it is
+    /// refused as a request does (Q9); the refusal comes back too, for the caller of an outside command (R5 of slice 12).
+    @discardableResult
+    public func toggleFocusMode(from source: ProfileRequestSource = .settings) -> ArrangeReason? {
         setFocusMode(layout.comingMode != .focusMode, from: source)
     }
 
-    public func setFocusMode(_ on: Bool, from source: ProfileRequestSource = .settings) {
-        if let refusal = layout.setFocusMode(on) {
-            refuse(refusal, from: source)
-        }
+    @discardableResult
+    public func setFocusMode(_ on: Bool, from source: ProfileRequestSource = .settings) -> ArrangeReason? {
+        guard let refusal = layout.setFocusMode(on) else { return nil }
+        refuse(refusal, from: source)
+        return refusal
     }
 
     public func startCleanSetup(from source: ProfileRequestSource = .settings) {

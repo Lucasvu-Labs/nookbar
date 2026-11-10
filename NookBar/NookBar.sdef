@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="NookBar Terminology">
+  <suite name="NookBar Suite" code="NkBr" description="Commands for NookBar, the menu bar manager.">
+    <command name="toggle hidden zone" code="NkBrTgHd" description="Shows or hides the Hidden zone, as a click on NookBar's icon does.">
+      <cocoa class="NookBarToggleHiddenZoneCommand"/>
+    </command>
+    <command name="open quick search" code="NkBrQkSr" description="Opens Quick Search.">
+      <cocoa class="NookBarOpenQuickSearchCommand"/>
+    </command>
+    <command name="list items" code="NkBrLsIt" description="The names of the menu bar items NookBar can name, left to right.">
+      <cocoa class="NookBarListItemsCommand"/>
+      <result description="The items' names.">
+        <type type="text" list="yes"/>
+      </result>
+    </command>
+    <command name="click item" code="NkBrClIt" description="Clicks a menu bar item for you, as Quick Search does.">
+      <cocoa class="NookBarClickItemCommand"/>
+      <direct-parameter description="The item's name, or the start of it.">
+        <type type="text"/>
+      </direct-parameter>
+      <parameter name="secondary" code="NkSc" description="Right-clicks the item instead." optional="yes">
+        <cocoa key="secondary"/>
+        <type type="boolean"/>
+      </parameter>
+    </command>
+    <command name="switch profile" code="NkBrSwPr" description="Switches to a profile, as Settings › Profiles does.">
+      <cocoa class="NookBarSwitchProfileCommand"/>
+      <direct-parameter description="The profile's name, or the start of it.">
+        <type type="text"/>
+      </direct-parameter>
+    </command>
+  </suite>
+</dictionary>

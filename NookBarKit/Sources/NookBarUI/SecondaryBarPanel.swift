@@ -316,8 +316,8 @@ final class SecondaryBarCell: NSButton {
 }
 
 extension ClickReason {
-    /// The notice the bar shows (R3).
-    var text: String {
+    /// The notice the bar shows (R3), and the words AppleScript and Shortcuts get (R2 of slice 12).
+    public var text: String {
         switch self {
         case .noAccessibility:
             String(localized: "NookBar needs Accessibility to click hidden items.", bundle: .module)

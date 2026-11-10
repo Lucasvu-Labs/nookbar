@@ -277,4 +277,35 @@ struct QuickSearchControllerTests {
         #expect(rig.clicker.clicks.map(\.button) == [.left])
         #expect(!rig.controller.isOpen)
     }
+
+    @Test("R4, R6: outside commands see the named items left to right, and none without Accessibility")
+    func commandItems() {
+        let expected = QuickSearchRows.rows(
+            reading: BarFixture.reading(), running: BarFixture.running, layoutUnsettled: false)
+        let items = Rig().controller.commandItems()
+        #expect(items?.map(\.key) == expected.map(\.key))
+        #expect(items?.map(\.name) == expected.map(\.name))
+        #expect(Rig(accessibility: false).controller.commandItems() == nil)
+    }
+
+    @Test("R2.b, R6: a command's click is delegated as Quick Search's own and opens no panel")
+    func commandClick() async {
+        let rig = Rig()
+        let result = await rig.controller.clickForCommand(BarFixture.key("h1"), button: .right)
+        #expect(rig.clicker.clicks.map(\.button) == [.right])
+        #expect(rig.presenter.presented.isEmpty)
+        #expect(!rig.controller.isOpen)
+        #expect(result.map { if case .clicked = $0 { true } else { false } } == true)
+    }
+
+    @Test(
+        "a command's click refused at once returns its reason and opens no panel; an unlisted key is not found",
+        .tags(.negative))
+    func commandClickRefused() async {
+        let rig = Rig(recording: true)
+        #expect(await rig.controller.clickForCommand(BarFixture.key("h1"), button: .left) == .refused(.recording))
+        #expect(rig.presenter.presented.isEmpty)
+        #expect(rig.clicker.clicks.isEmpty)
+        #expect(await Rig().controller.clickForCommand(BarFixture.key("gone"), button: .left) == nil)
+    }
 }

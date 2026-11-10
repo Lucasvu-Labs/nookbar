@@ -17,7 +17,7 @@ extension Command {
         case .switchProfile(.id(let id)): "nookbar://profile?id=\(id.uuidString)"
         case .switchProfile(.name(let name)):
             name.addingPercentEncoding(withAllowedCharacters: .alphanumerics).map { "nookbar://profile?name=\($0)" }
-        case .clickItem, .listItems: nil
+        case .clickItem, .clickItemKey, .listItems: nil
         }
     }
 

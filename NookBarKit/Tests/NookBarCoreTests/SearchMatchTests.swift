@@ -91,6 +91,16 @@ struct QuickSearchRowsTests {
         #expect(!rows.contains { $0.key.bundleIdentifier == "com.apple.MenuBarAgent" })
     }
 
+    @Test(
+        "R6 of slice 12: Shortcuts gets items only while no item of the reading is known only by its place",
+        .tags(.negative))
+    func allNamed() {
+        #expect(!QuickSearchRows.allNamed(in: Fixture.reading()))
+        #expect(
+            QuickSearchRows.allNamed(in: Fixture.reading(Fixture.items.filter { $0.reading.bundleIdentifier != nil })))
+        #expect(!QuickSearchRows.allNamed(in: nil))
+    }
+
     @Test("an app that quit has no row, and no reading gives none", .tags(.negative))
     func notRunning() {
         let running = Fixture.running.subtracting(["com.example.h1"])
