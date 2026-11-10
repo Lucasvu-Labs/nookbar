@@ -109,6 +109,8 @@ public enum RuleSource: String, CaseIterable, Sendable {
     case bluetooth
     case clock
     case shell
+    /// The icon checks of RULE-08 (slice 14): one loop per enabled rule, while Check Icon Changes is on.
+    case icon
 }
 
 /// What the rule engine takes in (RULE-02 to RULE-07).
@@ -126,6 +128,8 @@ public enum RuleEvent: Equatable, Sendable {
     case clock
     /// A rule's approved command was checked: true when it exited with 0 (RULE-07).
     case shellChecked(rule: UUID, succeeded: Bool)
+    /// A rule's item showed another picture than the one before (RULE-08, R2 of slice 14).
+    case iconChanged(rule: UUID)
     /// A source stopped: its next reading is a baseline again.
     case stopped(RuleSource)
 }
@@ -204,6 +208,11 @@ public struct RuleEngine: Sendable {
             succeeded[id] = ok
             guard ok, before != true else { return [] }
             return rules.filter { $0.id == id && $0.isEnabled && Self.isShell($0.trigger) }
+        case .iconChanged(let id):
+            return rules.filter { rule in
+                guard rule.id == id, rule.isEnabled, case .iconChanged = rule.trigger else { return false }
+                return true
+            }
         case .stopped(let source):
             switch source {
             case .apps: frontmost = nil
@@ -212,7 +221,7 @@ public struct RuleEngine: Sendable {
                 network = nil
                 lostNetwork = nil
             case .bluetooth: devices = nil
-            case .clock, .shell: break
+            case .clock, .shell, .icon: break
             }
             return []
         }
@@ -311,7 +320,7 @@ extension RuleTrigger {
         case .bluetoothConnected: .bluetooth
         case .timeWindow: .clock
         case .shellCommand: .shell
-        case .iconChanged: nil
+        case .iconChanged: .icon
         }
     }
 
@@ -320,6 +329,7 @@ extension RuleTrigger {
         switch self {
         case .wifiJoined: .location
         case .bluetoothConnected: .bluetooth
+        case .iconChanged: .screenRecording
         default: nil
         }
     }

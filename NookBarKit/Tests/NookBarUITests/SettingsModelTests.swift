@@ -130,6 +130,26 @@ struct SettingsModelTests {
         #expect(style.overlays.allSatisfy { $0.closed })
     }
 
+    @Test("R2.e of slice 14: Reset All Settings turns Check Icon Changes off in Settings › Rules too")
+    func resetTurnsIconChecksOff() {
+        var settings = NookBarSettings.defaults
+        settings.rules.checkIconChanges = true
+        let store = FakeSettingsStore(settings)
+        let rules = RulesRig()
+        rules.controller.iconSource = IconCheckSource(
+            isOn: { store.settings.rules.checkIconChanges }, granted: { true }, menuBarShown: { true },
+            read: { nil }, menusEnd: { nil }, displays: { [] }, grays: { _ in nil })
+        rules.controller.checkIconChanges = true
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            rules: rules.controller)
+        model.confirmReset()
+        #expect(!store.settings.rules.checkIconChanges)
+        #expect(!rules.controller.checkIconChanges)
+    }
+
     @Test("Reset All Settings keeps the Focus filter's profile to return to and the mode, which are state (R10)")
     func resetKeepsProfileState() {
         var settings = NookBarSettings.defaults

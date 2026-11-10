@@ -86,8 +86,18 @@ struct StyleSettingsTests {
         #expect(settings.ownStyle(for: studio) == red)
     }
 
+    @Test("R4, R5: Pills and Measure the Menu Bar start off and are written back as set")
+    func pillsAndMeasure() throws {
+        #expect(!StyleSettings().pills && !StyleSettings().measureMenuBar)
+        #expect(!NookBarSettings.defaults.appearance.pills && !NookBarSettings.defaults.appearance.measureMenuBar)
+        let settings = StyleSettings(shared: shared, pills: true, measureMenuBar: true)
+        let read = try JSONDecoder().decode(StyleSettings.self, from: JSONEncoder().encode(settings))
+        #expect(read.pills && read.measureMenuBar)
+        #expect(read.otherFields.isEmpty)
+    }
+
     @Test(
-        "a hand-edited appearance reads safely: a bad entry drops alone and fields it does not know stay",
+        "R4.f: a hand-edited appearance reads safely: a bad entry drops alone and fields it does not know stay",
         .tags(.negative))
     func handEdited() throws {
         let json = #"""
@@ -96,17 +106,21 @@ struct StyleSettingsTests {
              "displays": [{"display": "not-a-uuid", "style": {}},
                           {"display": "37D8832A-2D66-4A47-9B5A-7F0C2B5E8E01", "name": "Studio Display",
                            "style": {"shadow": true}, "pinned": 1}],
-             "pills": true}
+             "pills": true, "glow": 2}
             """#
         let settings = try JSONDecoder().decode(StyleSettings.self, from: Data(json.utf8))
         #expect(settings.shared.fill == .solid(StyleColor(red: 1, green: 1, blue: 1, alpha: 0.5)))
         #expect(!settings.perDisplay)
         #expect(settings.displays.map(\.display) == [studio])
         #expect(settings.displays.first?.style == MenuBarStyle(shadow: true))
-        #expect(settings.otherFields["pills"] == .bool(true))
+        // Slice 14 knows `pills` (R4); a field it does not know still stays (R4.f).
+        #expect(settings.pills)
+        #expect(!settings.measureMenuBar)
+        #expect(settings.otherFields["glow"] == .integer(2))
         let written = try #require(
             try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
         #expect(written["pills"] as? Bool == true)
+        #expect(written["glow"] as? Int == 2)
         let entry = try #require((written["displays"] as? [[String: Any]])?.first)
         #expect(entry["pinned"] as? Int == 1)
         #expect(entry["name"] as? String == "Studio Display")

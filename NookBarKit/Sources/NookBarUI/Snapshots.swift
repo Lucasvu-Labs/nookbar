@@ -91,9 +91,11 @@
         }
 
         /// The style's overlays as they paint a 30 pt bar (STYLE-02 to STYLE-04, STYLE-13; R3, R12 of slice 11), one
-        /// look per row over a backdrop of light and dark stripes, as a wallpaper behind the menu bar: its text names
-        /// each look's fill, radius, border and shadow.
-        public static func styleOverlays(_ styles: [MenuBarStyle], appearance: NSAppearance.Name) async -> Picture {
+        /// look per row over a backdrop of light and dark stripes, as a wallpaper behind the menu bar, as `pills` when
+        /// given (STYLE-09, slice 14): its text names each look's fill, radius, border, shadow and pills.
+        public static func styleOverlays(
+            _ styles: [MenuBarStyle], pills: [ScreenRect]? = nil, appearance: NSAppearance.Name
+        ) async -> Picture {
             let width = 640.0
             let rowHeight = 30 + StyleShadow.extent + 12
             let window = NSWindow(
@@ -116,14 +118,14 @@
                 let height = 30 + (style.shadow ? StyleShadow.extent : 0)
                 let top = content.bounds.height - 12 - Double(index) * rowHeight
                 let view = StyleLookView(
-                    look: OverlayLook(style: style, barHeight: 30, darkBar: appearance == .darkAqua),
+                    look: OverlayLook(style: style, barHeight: 30, darkBar: appearance == .darkAqua, pills: pills),
                     frame: NSRect(x: 12, y: top - height, width: width - 24, height: height))
                 view.autoresizingMask = []
                 content.addSubview(view)
                 view.place()
                 names.append(
                     "\(style.fill.kind.rawValue), radius \(Int(style.cornerRadius)), border \(style.borderWidth), "
-                        + "shadow \(style.shadow ? "on" : "off")")
+                        + "shadow \(style.shadow ? "on" : "off")" + (pills.map { ", \($0.count) pills" } ?? ""))
             }
             window.contentView = content
             return await showing(window, appearance: appearance) { window in

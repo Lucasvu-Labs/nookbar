@@ -92,6 +92,13 @@ public enum SearchMatch {
     }
 
     /// `rows` that match `query`, best first and in their own order on a tie; every row in its order for an empty query.
+    /// The rows that match `query`, in their own order, which is the bar's (SEARCH-07, R3.d of slice 14); all of them
+    /// for an empty query.
+    public static func filter(_ rows: [SearchRow], query: String) -> [SearchRow] {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return rows }
+        return rows.filter { score(query, in: $0.fields) != nil }
+    }
+
     public static func rank(_ rows: [SearchRow], query: String) -> [SearchRow] {
         guard NameMatch.folded(query).contains(where: { !$0.isWhitespace }) else { return rows }
         return rows.enumerated()

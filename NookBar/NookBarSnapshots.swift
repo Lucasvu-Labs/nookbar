@@ -203,6 +203,13 @@
             ]
             write(await Snapshots.styleOverlays(looks, appearance: .aqua), as: "style-overlays")
             write(await Snapshots.styleOverlays(looks, appearance: .darkAqua), as: "style-overlays-dark")
+            // Slice 14: the same looks as pills behind five items of 24 to 60 pt (STYLE-09, R4 of
+            // SPEC-FURL-2026-11-10-005).
+            let margin = StyleGeometry.pillMargin
+            let pills = [(330.0, 24.0), (362, 40), (410, 22), (440, 60), (508, 30)].map { x, width in
+                ScreenRect(x: x - margin, y: margin, width: width + 2 * margin, height: 30 - 2 * margin)
+            }
+            write(await Snapshots.styleOverlays(looks, pills: pills, appearance: .aqua), as: "style-overlays-pills")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -579,6 +586,9 @@
         case perDisplay = "settings-appearance-per-display"
         /// An overlay that stood in front of the built-in display's menu bar (R2.b).
         case covered = "settings-appearance-covered"
+        /// Pills and Measure the Menu Bar on, with neither Accessibility nor Screen Recording: both notes (R4.d, R5.b
+        /// of slice 14).
+        case pills = "settings-appearance-pills"
     }
 
     /// Settings › Appearance over overlays in memory, two displays as slice 10 measured them, a wallpaper of luminance
@@ -598,6 +608,10 @@
                 borderWidth: 1, shadow: true)
         case .warning:
             settings.appearance.shared = MenuBarStyle(fill: .solid(StyleColor(red: 1, green: 1, blue: 1, alpha: 0.5)))
+        case .pills:
+            settings.appearance.shared = MenuBarStyle(fill: .solid(gray), cornerRadius: 8, borderWidth: 1)
+            settings.appearance.pills = true
+            settings.appearance.measureMenuBar = true
         case .opaque:
             settings.appearance.shared = MenuBarStyle(fill: .material(.sidebar))
         case .perDisplay:
@@ -630,6 +644,12 @@
         style.start()
         if scenario == .perDisplay {
             style.select(.display(builtIn))
+        }
+        if scenario == .pills {
+            style.itemsRead(
+                MenuBarReading(
+                    scan: MenuBarSample.untrusted, readAt: .now, readDate: Date(timeIntervalSince1970: 1_800_000_000)),
+                trusted: false)
         }
         await style.refreshContrast()
         let access = permissions(store: store)
@@ -748,6 +768,8 @@
         case editorShell = "settings-rules-editor-shell"
         /// Approve… on a command another program wrote.
         case approve = "settings-rules-approve"
+        /// The editor on an icon-changed rule, with the item picked from the last reading (RULE-08, slice 14).
+        case editorIcon = "settings-rules-editor-icon"
     }
 
     private enum RuleSample {
@@ -777,6 +799,9 @@
         static let presenting = rule(
             5, "Presenting", .appActivated(bundleIdentifier: "com.apple.iWork.Keynote"), .switchProfile(work))
         static let all = [office, slack, workHours, battery, presenting]
+        static let badge = rule(
+            6, "Weather alert", .iconChanged(item: MenuBarSample.key("com.example.weather"), intervalSeconds: 60),
+            .showItem(MenuBarSample.key("com.example.weather"), seconds: 30))
 
         static var log: RuleLog {
             let start = Date(timeIntervalSince1970: 1_794_211_200)
@@ -813,6 +838,12 @@
             rules.openEditor(RuleSample.office)
         case .editorShell:
             rules.openEditor(RuleSample.slack)
+        case .editorIcon:
+            rules.noteReading(
+                MenuBarReading(
+                    scan: MenuBarSample.arrangeable, readAt: .now, readDate: Date(timeIntervalSince1970: 1_800_000_000)),
+                mainMenuBarOnScreen: true)
+            rules.openEditor(RuleSample.badge)
         case .approve:
             rules.approving = RuleSample.slack
         case .plain, .empty, .unreadable:
@@ -1081,6 +1112,8 @@
                 ("quick-search", QuickSearchContent(query: "ex", rows: rows, selection: 1)),
                 ("quick-search-empty", QuickSearchContent(query: "xyz")),
                 ("quick-search-no-access", QuickSearchContent(notice: .noAccessibility)),
+                // Slice 14: Navigate the Menu Bar, the items in their order on the bar (SEARCH-07, R3).
+                ("quick-search-navigation", QuickSearchContent(query: "", rows: rows, selection: 2, navigation: true)),
             ]
         }
     }

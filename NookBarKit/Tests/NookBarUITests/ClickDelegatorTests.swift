@@ -24,14 +24,14 @@ struct ClickDelegatorTests {
 
         init(
             replies: [MenuBarScan] = [BarFixture.scan(BarFixture.leasedItems())], menusEnd: Double? = 700,
-            accessibility: Bool = true, records: Bool = false
+            accessibility: Bool = true, records: Bool = false, targets: [ScanTarget] = BarFixture.targets
         ) {
             scanner = FakeClickScanner(replies, menusEnd: menusEnd)
             scanner.time = time
             let time = time
             let arranging = arranging
             delegator = ClickDelegator(
-                zones: leases, scanner: scanner, apps: FakeRunningApps(BarFixture.targets), clicker: clicker,
+                zones: leases, scanner: scanner, apps: FakeRunningApps(targets), clicker: clicker,
                 conditions: conditions, windows: windows, displays: { [BarFixture.main] },
                 accessibilityGranted: { accessibility }, menuBarOwner: { 42 }, isArranging: { arranging.value },
                 recordsClicks: records,
@@ -125,6 +125,88 @@ struct ClickDelegatorTests {
         #expect(rig.scanner.scans >= 2)
         #expect(rig.clicker.clicks.isEmpty)
         #expect(rig.leases.ended == 1)
+    }
+
+    /// The bar with the Hidden zone shown and h1 read off the main display, where no click can reach it.
+    private static func offBar() -> MenuBarScan {
+        var items = BarFixture.leasedItems()
+        items[2] = BarFixture.item("com.example.h1", x: -600, width: 24, app: "H1")
+        return BarFixture.scan(items)
+    }
+
+    @Test(
+        "R1.a of slice 14: a left click on an item read off the bar asks NookBarScanner to press it once, then watches its menu"
+    )
+    func pressOffBar() async {
+        let rig = Rig(replies: [Self.offBar()])
+        rig.scanner.pressOutcome = .pressed
+        var outcomes: [PressOutcome] = []
+        rig.delegator.onPress = { outcomes.append($0) }
+        let result = await rig.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect({ if case .clicked = result { true } else { false } }())
+        #expect(rig.scanner.presses.count == 1)
+        #expect(
+            rig.scanner.presses.first?.process
+                == BarFixture.targets.first { $0.bundleIdentifier == "com.example.h1" }?.processIdentifier)
+        #expect(rig.clicker.clicks.isEmpty)
+        #expect(outcomes == [.pressed])
+        #expect(outcomes.first?.logLine == "Pressed an item that had no room: pressed")
+    }
+
+    @Test(
+        "R1.b of slice 14: a press that fails or times out shows no room once and is not tried again", .tags(.negative))
+    func pressFails() async {
+        for outcome in [PressOutcome.failed(-25204), .timedOut, .notTrusted, .notFound] {
+            let rig = Rig(replies: [Self.offBar()])
+            rig.scanner.pressOutcome = outcome
+            #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+            #expect(rig.scanner.presses.count == 1)
+            #expect(rig.leases.ended == 1)
+        }
+    }
+
+    @Test(
+        "R1.c, R1.d, R1.e of slice 14: no press for an item no reading found, a right click, or two processes of its app",
+        .tags(.negative))
+    func noPress() async {
+        let notRead = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
+        #expect(await notRead.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(notRead.scanner.presses.isEmpty)
+        let right = Rig(replies: [Self.offBar()])
+        right.scanner.pressOutcome = .pressed
+        #expect(await right.delegator.click(BarFixture.member("h1"), button: .right) == .failed(.noRoom))
+        #expect(right.scanner.presses.isEmpty)
+        let twin = ScanTarget(processIdentifier: 99, bundleIdentifier: "com.example.h1", name: "H1")
+        let twice = Rig(replies: [Self.offBar()], targets: BarFixture.targets + [twin])
+        twice.scanner.pressOutcome = .pressed
+        #expect(await twice.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(twice.scanner.presses.isEmpty)
+    }
+
+    @Test(
+        "R1 of slice 14: no press once NookBar starts arranging, or when the user collapses during the last reading",
+        .tags(.negative))
+    func noPressAfterTheReadings() async {
+        let arranging = Rig(replies: [Self.offBar()])
+        arranging.scanner.pressOutcome = .pressed
+        let flag = arranging.arranging
+        arranging.scanner.onScan = { flag.value = true }
+        #expect(await arranging.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.arranging))
+        #expect(arranging.scanner.presses.isEmpty)
+        // The readings run for 0.5 s, one each 100 ms: the user collapses during the last one.
+        let last = Int((ClickDelegator.readingWindow / ClickDelegator.readingGap).rounded(.up))
+        let collapsed = Rig(replies: [Self.offBar()])
+        collapsed.scanner.pressOutcome = .pressed
+        let leases = collapsed.leases
+        let scanner = collapsed.scanner
+        scanner.onScan = { [unowned scanner] in
+            if scanner.scans == last {
+                leases.userCollapses()
+            }
+        }
+        #expect(await collapsed.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.interrupted))
+        #expect(collapsed.scanner.scans == last)
+        #expect(collapsed.scanner.presses.isEmpty)
     }
 
     @Test("an item left of the app menus' end gets no click (R3)", .tags(.negative))

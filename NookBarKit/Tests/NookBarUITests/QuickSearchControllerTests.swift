@@ -54,7 +54,7 @@ struct QuickSearchControllerTests {
 
         /// The display under the pointer, which a test may move.
         final class Screen {
-            var display = BarFixture.main
+            var display: DisplayMetrics? = BarFixture.main
         }
 
         init(

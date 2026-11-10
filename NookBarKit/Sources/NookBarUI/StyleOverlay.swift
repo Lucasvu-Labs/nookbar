@@ -9,11 +9,15 @@ public struct OverlayLook: Equatable, Sendable {
     public var style: MenuBarStyle
     public var barHeight: Double
     public var darkBar: Bool
+    /// STYLE-09's pills, measured from the overlay's top-left corner: nil paints one bar, an empty list nothing (R4 of
+    /// slice 14).
+    public var pills: [ScreenRect]?
 
-    public init(style: MenuBarStyle, barHeight: Double, darkBar: Bool) {
+    public init(style: MenuBarStyle, barHeight: Double, darkBar: Bool, pills: [ScreenRect]? = nil) {
         self.style = style
         self.barHeight = barHeight
         self.darkBar = darkBar
+        self.pills = pills
     }
 }
 
@@ -232,6 +236,9 @@ final class StyleLookView: NSView {
     private(set) var effectView: NSVisualEffectView?
     private(set) var glassView: NSGlassEffectView?
     private let shadowMask = CALayer()
+    /// With pills, the bar shows only inside them, and their border is drawn as one path (R4 of slice 14).
+    private(set) var pillMask: CAShapeLayer?
+    private(set) var pillBorder: CAShapeLayer?
 
     var barLayer: CALayer {
         barView.layer ?? CALayer()
@@ -269,25 +276,51 @@ final class StyleLookView: NSView {
         glassView?.frame = barView.bounds
         shadowHost.frame = bounds
         shadowMask.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - height, 0))
+        let pillsPath = look.pills.map { pillPath($0, in: bar.size) }
+        pillMask?.frame = barView.bounds
+        pillMask?.path = pillsPath
+        pillBorder?.frame = barView.bounds
+        pillBorder?.path = pillsPath
         if let shadowLayer {
             shadowLayer.frame = bar
             let radius = look.style.cornerRadius(forBarHeight: height)
-            shadowLayer.shadowPath = CGPath(
-                roundedRect: CGRect(origin: .zero, size: bar.size), cornerWidth: radius, cornerHeight: radius,
-                transform: nil)
+            shadowLayer.shadowPath =
+                pillsPath
+                ?? CGPath(
+                    roundedRect: CGRect(origin: .zero, size: bar.size), cornerWidth: radius, cornerHeight: radius,
+                    transform: nil)
         }
+    }
+
+    /// The pills as one path in the bar's own coordinates, whose origin is its bottom-left corner.
+    private func pillPath(_ pills: [ScreenRect], in size: CGSize) -> CGPath {
+        let path = CGMutablePath()
+        for pill in pills {
+            let rect = CGRect(x: pill.x, y: size.height - pill.y - pill.height, width: pill.width, height: pill.height)
+            let radius = min(look.style.cornerRadius, rect.height / 2, rect.width / 2)
+            path.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
+        }
+        return path
     }
 
     private func build() {
         let style = look.style
         let radius = style.cornerRadius(forBarHeight: look.barHeight)
         let layer = barLayer
-        layer.cornerRadius = radius
         layer.cornerCurve = .continuous
         layer.masksToBounds = true
-        // A border draws inside the layer's bounds, above its sublayers (STYLE-03).
-        layer.borderWidth = style.borderWidth
-        layer.borderColor = style.borderWidth > 0 ? style.borderColor.cgColor : nil
+        if look.pills != nil {
+            // Pills (STYLE-09): the fill shows only inside them, and the mask clips the outer half of the border's
+            // stroke, so a stroke twice as wide draws the border inside each pill.
+            let mask = CAShapeLayer()
+            layer.mask = mask
+            pillMask = mask
+        } else {
+            layer.cornerRadius = radius
+            // A border draws inside the layer's bounds, above its sublayers (STYLE-03).
+            layer.borderWidth = style.borderWidth
+            layer.borderColor = style.borderWidth > 0 ? style.borderColor.cgColor : nil
+        }
         switch style.fill {
         case .none:
             break
@@ -320,6 +353,15 @@ final class StyleLookView: NSView {
             view.autoresizingMask = [.width, .height]
             barView.addSubview(view)
             glassView = view
+        }
+        // The pills' border goes on top of the fill, the material or the glass.
+        if look.pills != nil, style.borderWidth > 0 {
+            let border = CAShapeLayer()
+            border.fillColor = nil
+            border.strokeColor = style.borderColor.cgColor
+            border.lineWidth = style.borderWidth * 2
+            layer.addSublayer(border)
+            pillBorder = border
         }
         if style.shadow {
             let shadow = CALayer()

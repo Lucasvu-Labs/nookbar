@@ -8,7 +8,7 @@ import Observation
 @Observable
 public final class RuleEditor {
     public enum TriggerKind: String, CaseIterable, Sendable {
-        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell
+        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell, icon
     }
 
     public enum ActionKind: String, CaseIterable, Sendable {
@@ -38,6 +38,9 @@ public final class RuleEditor {
     public var untilWindowEnds: Bool
     public var item: ItemKey?
     public var profile: UUID?
+    /// The item an icon-changed rule watches, and how often it is checked (RULE-08, R2 of slice 14).
+    public var iconItem: ItemKey?
+    public var iconIntervalSeconds: Int = 60
     /// Whether the command differs from the one the rule had, so the user typed it: Save approves only such a command.
     /// A command changed and changed back is the rule's again, which only Approve… approves (review F2).
     public var commandTyped: Bool {
@@ -102,7 +105,11 @@ public final class RuleEditor {
             command = check.command
             approval = check.approval
             intervalMinutes = max(1, check.intervalSeconds / 60)
-        case .iconChanged, nil:
+        case .iconChanged(let watched, let interval):
+            triggerKind = .icon
+            iconItem = watched
+            iconIntervalSeconds = interval
+        case nil:
             break
         }
         self.command = command
@@ -137,6 +144,9 @@ public final class RuleEditor {
         case .wifi: .wifiJoined(networkName: networkName)
         case .bluetooth: .bluetoothConnected(nameContains: anyDevice ? nil : deviceText)
         case .timeWindow: .timeWindow(TimeWindow(startMinute: startMinute, endMinute: endMinute, weekdays: weekdays))
+        case .icon:
+            // A rule without its item yet is still an icon rule while it is edited; `build()` refuses it.
+            .iconChanged(item: iconItem ?? Self.noItem, intervalSeconds: iconIntervalSeconds)
         case .shell:
             // The approval is the controller's to keep or make; a command left as it was keeps the one it had.
             .shellCommand(
@@ -146,8 +156,19 @@ public final class RuleEditor {
         }
     }
 
+    /// The item an icon rule shows while none is chosen; `build()` never saves it.
+    static let noItem: ItemKey = {
+        guard let key = ItemKey(text: "com.lucasvu-labs.nookbar/no item") else {
+            preconditionFailure("not an item key")
+        }
+        return key
+    }()
+
     /// The rule the fields describe, or what is missing that the controller's checks cannot see.
     public func build() -> Result<Rule, RuleEditError> {
+        if triggerKind == .icon, iconItem == nil {
+            return .failure(.missingItem)
+        }
         let length: Int? = triggerKind == .timeWindow && untilWindowEnds ? nil : seconds
         let action: RuleAction
         switch actionKind {

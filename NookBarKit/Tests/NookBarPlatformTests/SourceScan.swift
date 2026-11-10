@@ -85,9 +85,19 @@ enum SourceScan {
 
     /// What presses, changes or sends events to another app's items, or posts an event (INV2). The Swift spellings
     /// of CGEvent's initializers and posts are listed rather than `CGEvent`, which `kCGEventSourceUserData` holds.
-    static let actionTokens = [
-        "AXUIElementPerformAction", "AXUIElementSetAttributeValue", "AXUIElementPostKeyboardEvent", "CGEvent(",
-        "CGEventCreate", "CGEventPost", ".post(tap:", "postToPid",
+    static let actionTokens =
+        [
+            "AXUIElementPerformAction", "AXUIElementSetAttributeValue", "AXUIElementPostKeyboardEvent", "CGEvent(",
+            "CGEventCreate", "CGEventPost", ".post(tap:", "postToPid",
+        ] + actionNames
+
+    /// Accessibility's actions, by their constants and their strings, so that the one action allowed is pinned
+    /// (ADR-FURL-2026-11-10-003).
+    static let actionNames = [
+        "kAXPressAction", "kAXShowMenuAction", "kAXPickAction", "kAXCancelAction", "kAXConfirmAction",
+        "kAXIncrementAction", "kAXDecrementAction", "kAXRaiseAction", "kAXShowAlternateUIAction",
+        "kAXShowDefaultUIAction", "\"AXPress\"", "\"AXShowMenu\"", "\"AXPick\"", "\"AXCancel\"", "\"AXConfirm\"",
+        "\"AXIncrement\"", "\"AXDecrement\"", "\"AXRaise\"", "\"AXShowAlternateUI\"", "\"AXShowDefaultUI\"",
     ]
 
     /// The Accessibility reads `text` names, in the order of `accessibilityReadTokens`.
@@ -113,10 +123,15 @@ enum SourceScan {
         files.flatMap { file in
             actions(in: file.text).filter { token in
                 !(file.path == eventAdapter && eventTokens.contains(token))
+                    && !(file.path == pressAdapter && ["AXUIElementPerformAction", "kAXPressAction"].contains(token))
             }
             .map { "\(file.path): \($0)" }
         }
     }
+
+    /// The one file of the shipped code that presses another app's item: AXPress from NookBarScanner, for a click that
+    /// found no room (BAR-15, ADR-FURL-2026-11-10-003).
+    static let pressAdapter = "NookBarKit/Sources/NookBarScanning/ItemPress.swift"
 
     /// The one file of the shipped code that registers global shortcuts (slice 7, R1.d, INV1).
     static let hotkeyAdapter = "NookBarKit/Sources/NookBarPlatform/CarbonHotkeys.swift"

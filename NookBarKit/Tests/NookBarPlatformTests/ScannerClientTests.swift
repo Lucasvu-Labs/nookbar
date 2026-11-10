@@ -12,12 +12,30 @@ private final class FakeScanner: NSObject, NookBarScannerProtocol, Sendable {
     let scanReply: ScanReply?
     /// The menus read's reply: whether trusted and the edge, or no reply at all.
     let menusReply: (trusted: Bool, end: Double)?
+    /// The press's wire code (BAR-15).
+    let pressReply: Int32?
     let requested = Mutex<[Int32]>([])
+    let pressed = Mutex<[String?]>([])
 
-    init(answer: String?, scanReply: ScanReply? = nil, menusReply: (trusted: Bool, end: Double)? = nil) {
+    init(
+        answer: String?, scanReply: ScanReply? = nil, menusReply: (trusted: Bool, end: Double)? = nil,
+        pressReply: Int32? = nil
+    ) {
         self.answer = answer
         self.scanReply = scanReply
         self.menusReply = menusReply
+        self.pressReply = pressReply
+    }
+
+    func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?,
+        withReply reply: @escaping @Sendable (Int32) -> Void
+    ) {
+        requested.withLock { $0 = [processIdentifier] }
+        pressed.withLock { $0 = [identifier, title, description] }
+        if let pressReply {
+            reply(pressReply)
+        }
     }
 
     func version(withReply reply: @escaping @Sendable (String) -> Void) {
@@ -224,6 +242,23 @@ struct ScannerClientTests {
         let service = FakeService(exporting: scanner)
         #expect(try await service.client(timeout: .seconds(2)).menusEnd(of: 314) == 700)
         #expect(scanner.requested.withLock { $0 } == [314])
+    }
+
+    @Test("R1 of slice 14: a press goes to the service for the process and item NookBar names, and its code comes back")
+    func press() async throws {
+        let scanner = FakeScanner(answer: "1.0 (1)", pressReply: PressCode.pressed.wire)
+        let service = FakeService(exporting: scanner)
+        let client = service.client(timeout: .seconds(2))
+        #expect(
+            try await client.press(processIdentifier: 314, identifier: nil, title: "Wi-Fi", description: "Wi-Fi")
+                == .pressed)
+        #expect(scanner.requested.withLock { $0 } == [314])
+        #expect(scanner.pressed.withLock { $0 } == [nil, "Wi-Fi", "Wi-Fi"])
+        let failing = FakeService(exporting: FakeScanner(answer: "1.0 (1)", pressReply: PressCode.failed(-25204).wire))
+        #expect(
+            try await failing.client(timeout: .seconds(2)).press(
+                processIdentifier: 314, identifier: "a", title: nil, description: nil) == .failed(-25204))
+        #expect(ScannerClient.defaultPressTimeout == .milliseconds(2500))
     }
 
     @Test("an untrusted service, or an app with no menus, gives no menus' end", .tags(.negative))

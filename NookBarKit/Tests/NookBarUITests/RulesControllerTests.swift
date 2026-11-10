@@ -426,6 +426,76 @@ struct RulesControllerTests {
         rig.controller.openFocusSettings()
         #expect(rig.controller.message == .focusSettingsDidNotOpen)
     }
+
+    /// An icon rule on the fixture's visible item, its checks over `box`, and the switch kept in `box.on` as
+    /// settings.json keeps it.
+    private static func iconRig(_ box: IconCheckTests.Box, interval: Int = 60) -> Rig {
+        let rig = Rig([Rig.rule(1, .iconChanged(item: IconCheckTests.visible, intervalSeconds: interval))])
+        rig.controller.iconSource = IconCheckTests.source(box)
+        rig.controller.onCheckIconChanges = { box.on = $0 }
+        return rig
+    }
+
+    @Test("R2.a of slice 14: an icon rule is checked at once and every interval, and fires once when its icon changes")
+    func iconChecks() async {
+        let box = IconCheckTests.Box()
+        let rig = Self.iconRig(box)
+        rig.controller.checkIconChanges = true
+        await rig.controller.start(granted: [.screenRecording])
+        await rig.settle { box.captures.count == 1 && !rig.clock.sleepingUntil.isEmpty }
+        #expect(rig.clock.sleepingUntil == [Rig.monday9.addingTimeInterval(60)])
+        #expect(rig.outcomes.isEmpty)
+        box.grays = IconCheckTests.badged
+        rig.clock.advance(by: 60)
+        await rig.settle { box.captures.count == 2 && rig.clock.sleepingUntil.count == 1 }
+        #expect(rig.outcomes == [.showedZone(.hidden, seconds: 10)])
+        rig.clock.advance(by: 60)
+        await rig.settle { box.captures.count == 3 && rig.clock.sleepingUntil.count == 1 }
+        #expect(rig.outcomes == [.showedZone(.hidden, seconds: 10)])
+    }
+
+    @Test(
+        "R2.e of slice 14: with Check Icon Changes off nothing is read; the switch starts and stops the checks",
+        .tags(.negative))
+    func iconSwitch() async {
+        let box = IconCheckTests.Box()
+        box.on = false
+        let rig = Self.iconRig(box)
+        await rig.controller.start(granted: [.screenRecording])
+        await rig.settle()
+        #expect(box.reads == 0 && box.captures.isEmpty)
+        rig.controller.checkIconChanges = true
+        await rig.settle { box.captures.count == 1 && !rig.clock.sleepingUntil.isEmpty }
+        rig.controller.checkIconChanges = false
+        #expect(!box.on)
+        await rig.settle()
+        let reads = box.reads
+        rig.clock.advance(by: 120)
+        await rig.settle()
+        #expect(box.reads == reads)
+    }
+
+    @Test(
+        "Reset All Settings turns the saved switch off: the checks read it, stop, and the switch shows off",
+        .tags(.negative))
+    func iconReset() async {
+        let box = IconCheckTests.Box()
+        let rig = Self.iconRig(box)
+        rig.controller.checkIconChanges = true
+        await rig.controller.start(granted: [.screenRecording])
+        await rig.settle { box.captures.count == 1 && !rig.clock.sleepingUntil.isEmpty }
+        // settings.json was put back to its defaults behind the controller's back.
+        box.on = false
+        rig.clock.advance(by: 60)
+        await rig.settle { rig.clock.sleepingUntil == [Rig.monday9.addingTimeInterval(120)] }
+        #expect(box.reads == 1 && box.captures.count == 1)
+        rig.controller.reloadSettings()
+        #expect(!rig.controller.checkIconChanges)
+        await rig.settle()
+        rig.clock.advance(by: 120)
+        await rig.settle()
+        #expect(box.reads == 1 && box.captures.count == 1)
+    }
 }
 
 /// What the rules tell the log (R8 of slice 9, DIAG-03): case names, counts and exit codes only.
@@ -461,4 +531,5 @@ struct RulesEventLogTests {
         #expect(!lines.joined().contains("Home-5G"))
         #expect(!lines.joined().contains("touch"))
     }
+
 }

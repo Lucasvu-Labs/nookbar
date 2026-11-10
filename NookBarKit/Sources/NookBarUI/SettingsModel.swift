@@ -159,6 +159,8 @@ public final class SettingsModel {
         secondaryBar?.reloadSettings()
         shortcuts?.reloadSettings()
         pointerReveal?.reloadSettings()
+        // Check Icon Changes goes back off with the file, and the icon checks stop (R2.e of slice 14).
+        rules?.reloadSettings()
         // The style is a setting: Reset puts Apple's look back, the displays' own styles included (R7.g of slice 11).
         style?.reloadSettings()
         selection = .general

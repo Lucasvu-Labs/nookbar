@@ -116,8 +116,10 @@ struct RuleStatusTests {
         #expect(status(rule(.powerAdapter(connected: true), .switchProfile(profile))) == .profileNotFound)
         #expect(status(rule(.powerAdapter(connected: true), .switchProfile(profile)), profiles: [profile]) == .active)
         #expect(status(rule(.powerAdapter(connected: true)), enabled: false) == .off)
-        #expect(
-            status(rule(.iconChanged(item: Fixture.key("h1"), intervalSeconds: 60))) == .unsupported)
+        // Slice 14 watches icons: an icon rule needs Screen Recording (R2.c of SPEC-FURL-2026-11-10-005).
+        let icon = rule(.iconChanged(item: Fixture.key("h1"), intervalSeconds: 60))
+        #expect(status(icon) == .needs(.screenRecording))
+        #expect(status(icon, granted: [.screenRecording]) == .active)
     }
 
     func status(_ rule: Rule, enabled: Bool) -> RuleStatus {
@@ -134,6 +136,15 @@ struct RuleStatusTests {
         #expect(status(showStats, reading: nil) == .waitingForStableName)
         #expect(status(rule(.powerAdapter(connected: true), .showItem(Fixture.key("h1"), seconds: 10))) == .active)
         #expect(status(rule(.powerAdapter(connected: true)), reading: nil) == .active)
+    }
+
+    @Test("R2.d of slice 14: an icon rule waits while its item may be one known only by position", .tags(.negative))
+    func iconWaiting() {
+        let watchStats = rule(.iconChanged(item: Fixture.key("stats"), intervalSeconds: 60))
+        #expect(status(watchStats, granted: [.screenRecording]) == .waitingForStableName)
+        #expect(status(watchStats, granted: [.screenRecording], reading: nil) == .waitingForStableName)
+        let watchH1 = rule(.iconChanged(item: Fixture.key("h1"), intervalSeconds: 60))
+        #expect(status(watchH1, granted: [.screenRecording]) == .active)
     }
 
     @Test("an item is placed, waits for a name, or is not found, by the last full reading (R7, R7.h)")

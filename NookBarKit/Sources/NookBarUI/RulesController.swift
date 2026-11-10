@@ -71,6 +71,8 @@ public enum RulesEvent: Equatable, Sendable {
     case sources([RuleSource])
     case leaseEnded(Zone, reason: String)
     case checked(ShellOutcome)
+    /// An icon rule's check (RULE-08, slice 14), by its outcome only.
+    case iconChecked(IconCheckOutcome)
     case approved
     case approvalFailed(Int32)
 
@@ -88,6 +90,7 @@ public enum RulesEvent: Equatable, Sendable {
             "Rule sources: \(sources.isEmpty ? "none" : sources.map(\.rawValue).joined(separator: ", "))"
         case .leaseEnded(let zone, let reason): "Rule lease ended (\(zone.rawValue)): \(reason)"
         case .checked(let outcome): "Rule check: \(outcome.logName)"
+        case .iconChecked(let outcome): "Icon check: \(outcome.logName)"
         case .approved: "Approved a command"
         case .approvalFailed(let code): "Could not approve a command: keychain \(code)"
         }
@@ -163,6 +166,20 @@ public final class RulesController {
     @ObservationIgnored private var shellChecks: [UUID: Task<Void, Never>] = [:]
     /// The check each loop runs, so that a changed command or interval restarts its loop.
     @ObservationIgnored private var checking: [UUID: ShellCheck] = [:]
+    /// What the icon rules need (RULE-08, slice 14); none until the composition root gives it.
+    @ObservationIgnored public var iconSource: IconCheckSource?
+    /// Settings › Rules' Check Icon Changes, kept in `settings.json` through `onCheckIconChanges`.
+    public var checkIconChanges = false {
+        didSet {
+            guard checkIconChanges != oldValue else { return }
+            onCheckIconChanges?(checkIconChanges)
+            iconOptionsChanged()
+        }
+    }
+    @ObservationIgnored public var onCheckIconChanges: ((Bool) -> Void)?
+    @ObservationIgnored private var iconChecks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var iconWatching: [UUID: IconWatch] = [:]
+    @ObservationIgnored private var iconHashes: [UUID: IconHash] = [:]
     @ObservationIgnored private var windowTimer: Task<Void, Never>?
     @ObservationIgnored private var leaseTimer: Task<Void, Never>?
     @ObservationIgnored private var copyTimer: Task<Void, Never>?
@@ -531,6 +548,10 @@ public final class RulesController {
         if !granted.contains(.bluetooth) {
             wanted.remove(.bluetooth)
         }
+        // RULE-08: icon checks run only while Check Icon Changes is on and Screen Recording is granted.
+        if !(iconSource?.isOn() ?? false) || !(iconSource?.granted() ?? false) {
+            wanted.remove(.icon)
+        }
         for source in running.subtracting(wanted) {
             stopSource(source)
             running.remove(source)
@@ -541,6 +562,7 @@ public final class RulesController {
             startSource(source)
         }
         updateShellChecks()
+        updateIconChecks()
         if running.contains(.clock) {
             receive(.clock)
             armWindowTimer()
@@ -576,7 +598,7 @@ public final class RulesController {
                 self?.armWindowTimer()
                 self?.armLeaseTimer()
             }
-        case .shell:
+        case .shell, .icon:
             break
         }
     }
@@ -594,6 +616,69 @@ public final class RulesController {
             }
             shellChecks = [:]
             checking = [:]
+        case .icon:
+            for task in iconChecks.values {
+                task.cancel()
+            }
+            iconChecks = [:]
+            iconWatching = [:]
+            iconHashes = [:]
+        }
+    }
+
+    /// After Reset All Settings: the switch as settings.json now has it, which stops or starts the icon checks.
+    public func reloadSettings() {
+        checkIconChanges = iconSource?.isOn() ?? false
+    }
+
+    /// Check Icon Changes or Screen Recording changed: the icon checks start or stop (R2 of slice 14).
+    public func iconOptionsChanged() {
+        guard ready, !stopped else { return }
+        refresh()
+    }
+
+    /// What an icon rule's loop watches, so that a changed item or interval restarts it.
+    private struct IconWatch: Equatable {
+        let key: ItemKey
+        let interval: Int
+    }
+
+    /// One check loop per enabled icon rule: a check at once, then one each interval after the last ended (R2).
+    private func updateIconChecks() {
+        var wanted: [UUID: IconWatch] = [:]
+        if running.contains(.icon) {
+            for rule in rules where rule.isEnabled {
+                if case .iconChanged(let key, let interval) = rule.trigger {
+                    wanted[rule.id] = IconWatch(key: key, interval: interval)
+                }
+            }
+        }
+        for (id, task) in iconChecks where wanted[id] == nil || wanted[id] != iconWatching[id] {
+            task.cancel()
+            iconChecks[id] = nil
+            iconWatching[id] = nil
+            iconHashes[id] = nil
+        }
+        for (id, watch) in wanted where iconChecks[id] == nil {
+            iconWatching[id] = watch
+            iconChecks[id] = Task { [weak self, clock] in
+                while !Task.isCancelled {
+                    guard let self, let source = self.iconSource else { return }
+                    let (outcome, hash) = await source.check(watch.key, previous: self.iconHashes[id])
+                    guard !Task.isCancelled, self.iconWatching[id] == watch else { return }
+                    self.iconHashes[id] = hash
+                    self.onEvent?(.iconChecked(outcome))
+                    if outcome == .changed {
+                        self.receive(.iconChanged(rule: id))
+                    }
+                    let next = clock.now().addingTimeInterval(TimeInterval(watch.interval))
+                    do {
+                        try await ruleSleep(clock, until: next)
+                    } catch {
+                        return
+                    }
+                }
+            }
         }
     }
 

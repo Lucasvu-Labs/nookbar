@@ -109,6 +109,96 @@ struct AppearancePaneTests {
         #expect(rig.wallpaper.requests.isEmpty)
     }
 
+    @Test("R4.d: the Pills toggle shows, with its note once a reading came back without Accessibility")
+    func pillsNote() {
+        var settings = StyleFixture.settings()
+        settings.appearance.pills = true
+        let rig = StyleRig(settings)
+        rig.controller.start()
+        #expect(rows(rig).contains(.pills) && rows(rig).contains(.measure))
+        #expect(!rows(rig).contains(.pillsNote))
+        rig.controller.itemsRead(BarFixture.reading([]), trusted: false)
+        #expect(rows(rig).contains(.pillsNote))
+        rig.controller.itemsRead(BarFixture.reading(), trusted: true)
+        #expect(!rows(rig).contains(.pillsNote))
+    }
+
+    /// Measure the Menu Bar on, with Screen Recording `granted`, the bar measuring `luminance` and both wallpapers
+    /// light.
+    private func measuring(granted: Bool, luminance: Double?) -> (StyleRig, FakeBarMeasure) {
+        var settings = StyleFixture.settings()
+        settings.appearance.measureMenuBar = true
+        let rig = StyleRig(settings)
+        let measure = FakeBarMeasure(luminance)
+        rig.controller.screenRecordingGranted = { granted }
+        rig.controller.measureBar = { measure.measure($0) }
+        rig.wallpaper.samples[StyleFixture.externalKey] = .luminance(0.8)
+        rig.wallpaper.samples[StyleFixture.builtInKey] = .luminance(0.8)
+        return (rig, measure)
+    }
+
+    @Test("R5.a: with Screen Recording and Measure the Menu Bar on, the contrast uses each bar's measured luminance")
+    func measuredBar() async {
+        let (rig, measure) = measuring(granted: true, luminance: 0.8)
+        // The wallpapers are dark: only the measured bars warn.
+        rig.wallpaper.samples[StyleFixture.externalKey] = .luminance(0)
+        rig.wallpaper.samples[StyleFixture.builtInKey] = .luminance(0)
+        rig.controller.start()
+        rig.controller.edit { $0.fill = .solid(StyleColor.white.withAlpha(0.5)) }
+        await rig.controller.pendingContrast?.value
+        #expect(rows(rig).contains(.contrastWarning(1.1)))
+        #expect(rig.wallpaper.requests.isEmpty)
+        #expect(
+            measure.strips == [
+                ScreenRect(x: 0, y: 0, width: 2560, height: 30), ScreenRect(x: 2560, y: 363, width: 1512, height: 32),
+            ])
+        #expect(!rows(rig).contains(.measureNeedsScreenRecording) && !rows(rig).contains(.measureUnknown))
+        #expect(rig.events.contains(.measured(display: 1, of: 2, known: true)))
+        #expect(rig.events.contains(.measured(display: 2, of: 2, known: true)))
+    }
+
+    @Test(
+        "R5.b: without Screen Recording the measure explains it, captures nothing and reads the wallpaper",
+        .tags(.negative))
+    func measureWithoutPermission() async {
+        let (rig, measure) = measuring(granted: false, luminance: 0.8)
+        var settings = rig.store.settings
+        settings.appearance.measureMenuBar = false
+        rig.store.settings = settings
+        rig.controller.start()
+        rig.controller.edit { $0.fill = .solid(StyleColor.white.withAlpha(0.5)) }
+        await rig.controller.pendingContrast?.value
+        rig.controller.setMeasureMenuBar(true)
+        await rig.controller.pendingContrast?.value
+        #expect(rig.store.settings.appearance.measureMenuBar)
+        #expect(rows(rig).contains(.measureNeedsScreenRecording))
+        #expect(measure.strips.isEmpty)
+        #expect(rig.wallpaper.requests.count == 4)
+        #expect(rows(rig).contains(.contrastWarning(1.1)))
+        // Granted later: the note goes and the next check measures the bars.
+        rig.controller.screenRecordingGranted = { true }
+        rig.controller.screenRecordingChanged()
+        await rig.controller.pendingContrast?.value
+        #expect(!rows(rig).contains(.measureNeedsScreenRecording))
+        #expect(measure.strips.count == 2)
+    }
+
+    @Test(
+        "R5.c: a measure that gives nothing leaves the contrast unknown and suggests restarting NookBar",
+        .tags(.negative))
+    func measureGivesNothing() async {
+        let (rig, measure) = measuring(granted: true, luminance: nil)
+        rig.controller.start()
+        // A material shows the bar's backdrop whole, so with no picture of it the contrast is not known.
+        rig.controller.edit { $0.fill = .material(.menu) }
+        await rig.controller.pendingContrast?.value
+        #expect(measure.strips.count == 2)
+        #expect(rig.controller.contrast == .unknown)
+        #expect(rows(rig).contains(.measureUnknown))
+        #expect(rig.events.contains(.measured(display: 1, of: 2, known: false)))
+        #expect(!rows(rig).contains { if case .contrastWarning = $0 { true } else { false } })
+    }
+
     @Test("R10.a, R10.b: with Reduce Transparency a material shows the opaque note, which goes when it is turned off")
     func opaqueNote() {
         let rig = StyleRig(StyleFixture.settings(MenuBarStyle(fill: .material(.sidebar))))

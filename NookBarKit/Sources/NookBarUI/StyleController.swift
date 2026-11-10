@@ -21,6 +21,12 @@ public final class StyleController {
         /// Reduce Transparency or Increase Contrast is on and the fill is a material or Liquid Glass: macOS draws it
         /// opaque.
         case opaqueMaterials
+        /// Pills are on, and NookBar cannot read the items' frames without Accessibility (R4.d of slice 14).
+        case pillsNeedAccessibility
+        /// Measure the Menu Bar is on, and Screen Recording is not granted (R5.b of slice 14).
+        case measureNeedsScreenRecording
+        /// Measure the Menu Bar took no picture, as right after Screen Recording was granted (R5.c of slice 14).
+        case measureUnknown
     }
 
     /// A display the picker lists: one connected now, or one with a saved style that is not.
@@ -84,6 +90,24 @@ public final class StyleController {
     @ObservationIgnored private var backdropSamples: [String: Double?] = [:]
     /// Counts the times the samples were dropped, so that a read begun before is not kept.
     @ObservationIgnored private var backdropGeneration = 0
+    /// The frames the pills go behind, from the last reading, in the coordinates of events (R4 of slice 14).
+    @ObservationIgnored private var itemFrames: [ScreenRect] = []
+    /// Whether NookBarScanner could read the items in the last reading, nil before the first: without it pills draw
+    /// nothing and Settings says why (R4.d).
+    public private(set) var itemsTrusted: Bool?
+    /// The pills' one reading after the zones changed (R4.c).
+    @ObservationIgnored public private(set) var pendingPillRead: Task<Void, Never>?
+    /// A reading of the bar now, which the composition root gives: the pills' read after a zone change (R4.c).
+    @ObservationIgnored public var readBar: (() async -> MenuBarReading?)?
+    /// The bar's strip as Screen Recording sees it without NookBar's windows (R5): its mean luminance, or nil.
+    @ObservationIgnored public var measureBar: ((ScreenRect) async -> Double?)?
+    /// Screen Recording, read without a prompt (ADR-FURL-2026-11-07-001).
+    @ObservationIgnored public var screenRecordingGranted: () -> Bool = { false }
+    /// Screen Recording as last read: at launch, when the pane shows and when the permission changes (R5.b).
+    public private(set) var screenRecording = false
+    /// The last measure of the bar gave nothing (R5.c).
+    public private(set) var measureFailed = false
+    @ObservationIgnored private var lastPills: (count: Int, displays: Int)?
     @ObservationIgnored private var lastOverlays: (count: Int, displays: Int)?
     @ObservationIgnored private var lastOrder: (behind: Int, of: Int)?
     /// The menu bar window each display had when last seen, so that an overlay hidden with its bar keeps its frame
@@ -116,6 +140,7 @@ public final class StyleController {
     public func start() {
         started = false
         options = readOptions()
+        screenRecording = screenRecordingGranted()
         let leftOver = MenuBarPresence.nookBarWindows(in: windows.menuLevelWindows())
         rebuild(.launch)
         started = true
@@ -146,7 +171,18 @@ public final class StyleController {
             }
             let frame = StyleGeometry.overlayFrame(on: display, menuBarWindow: barWindows[id], shadow: style.shadow)
             let barHeight = frame.height - (style.shadow ? StyleShadow.extent : 0)
-            wanted.append((id, index, display, frame, OverlayLook(style: style, barHeight: barHeight, darkBar: dark)))
+            // STYLE-09: pills from the last reading's frames, none without Accessibility (R4).
+            let pills: [ScreenRect]? =
+                settings.pills
+                ? (itemsTrusted == true
+                    ? StyleGeometry.pills(frames: itemFrames, overlay: frame, barHeight: barHeight, main: screens[0])
+                    : [])
+                : nil
+            wanted.append(
+                (
+                    id, index, display, frame,
+                    OverlayLook(style: style, barHeight: barHeight, darkBar: dark, pills: pills)
+                ))
         }
         let wantedIDs = Set(wanted.map(\.id))
         for (id, overlay) in overlays where !wantedIDs.contains(id) {
@@ -181,6 +217,17 @@ public final class StyleController {
         if lastOverlays.map({ $0 != (overlays.count, screens.count) }) ?? !overlays.isEmpty {
             lastOverlays = (overlays.count, screens.count)
             onEvent?(.overlays(overlays.count, of: screens.count, cause: cause))
+        }
+        // With Pills on, a line whenever the number of pills or of the displays they are on changes (R4).
+        if settings.pills {
+            let drawn = wanted.compactMap(\.look.pills)
+            let pills = (count: drawn.reduce(0) { $0 + $1.count }, displays: drawn.count { !$0.isEmpty })
+            if lastPills.map({ $0 != pills }) ?? true {
+                lastPills = pills
+                onEvent?(.pills(pills.count, displays: pills.displays))
+            }
+        } else {
+            lastPills = nil
         }
         guard list != nil else {
             pendingCheck?.cancel()
@@ -301,7 +348,16 @@ public final class StyleController {
 
     /// Settings › Appearance came on screen: the options and the contrast are read again (R10, R11).
     public func paneShown() {
+        screenRecording = screenRecordingGranted()
         accessibilityOptionsChanged()
+    }
+
+    /// Screen Recording was granted or taken back (R5 of slice 14): the notes and the contrast check read it again.
+    public func screenRecordingChanged() {
+        screenRecording = screenRecordingGranted()
+        measureFailed = false
+        forgetBackdrops()
+        refreshContrastSoon()
     }
 
     /// Reduce Transparency, Increase Contrast or Reduce Motion changed (R10).
@@ -311,12 +367,76 @@ public final class StyleController {
         refreshContrastSoon()
     }
 
-    /// The notes Settings shows beside the fill (R10).
+    /// The notes Settings shows beside the fill (R10), and those of pills and Measure the Menu Bar (R4.d, R5.b, R5.c of
+    /// slice 14).
     public var notes: [Note] {
-        switch editedStyle.fill {
-        case .material, .glass: options.opaqueMaterials ? [.opaqueMaterials] : []
-        default: []
+        var notes: [Note] =
+            switch editedStyle.fill {
+            case .material, .glass: options.opaqueMaterials ? [.opaqueMaterials] : []
+            default: []
+            }
+        if settings.pills, itemsTrusted == false {
+            notes.append(.pillsNeedAccessibility)
         }
+        if settings.measureMenuBar {
+            if !screenRecording {
+                notes.append(.measureNeedsScreenRecording)
+            } else if measureFailed {
+                notes.append(.measureUnknown)
+            }
+        }
+        return notes
+    }
+
+    /// A reading of the bar (R4 of slice 14): its stable items' frames for the pills; the overlays draw them at once.
+    public func itemsRead(_ reading: MenuBarReading, trusted: Bool) {
+        let frames = StyleGeometry.pillFrames(in: reading)
+        guard frames != itemFrames || trusted != itemsTrusted else { return }
+        itemFrames = frames
+        if trusted != itemsTrusted {
+            itemsTrusted = trusted
+        }
+        if settings.pills {
+            rebuild(.items)
+        }
+    }
+
+    /// The zones began to show, collapsed or sprang (R4.c of slice 14): the pills hide, and one reading 300 ms later
+    /// draws them again.
+    public func zonesChanged() {
+        guard settings.pills, settings.isOn else { return }
+        itemFrames = []
+        rebuild(.items)
+        pendingPillRead?.cancel()
+        pendingPillRead = Task { @MainActor [weak self, sleep] in
+            try? await pause(sleep, for: Self.pillSettle)
+            guard !Task.isCancelled, let self, let reading = await self.readBar?() else { return }
+            // A zone change while the reading was on its way started a newer one: this one is stale.
+            guard !Task.isCancelled else { return }
+            self.itemsRead(reading, trusted: reading.scan.trusted)
+        }
+    }
+
+    /// How long after a zone change the pills' reading waits.
+    public static let pillSettle: Duration = .milliseconds(300)
+
+    /// Pills on or off (R4 of slice 14).
+    public func setPills(_ on: Bool) {
+        var appearance = settings
+        appearance.pills = on
+        save(appearance)
+        rebuild(.edit)
+    }
+
+    /// Measure the Menu Bar on or off (R5 of slice 14): the contrast is checked again.
+    public func setMeasureMenuBar(_ on: Bool) {
+        var appearance = settings
+        appearance.measureMenuBar = on
+        save(appearance)
+        screenRecording = screenRecordingGranted()
+        measureFailed = false
+        forgetBackdrops()
+        refreshContrastSoon()
     }
 
     /// The displays the picker lists: the connected ones in AppKit's order, then the ones with a saved style.
@@ -338,6 +458,7 @@ public final class StyleController {
     public func refreshContrast() async {
         let fill = editedStyle.fill
         var backdrops: [Double?] = [nil]
+        var measureMissed = false
         if Self.showsBackdrop(fill, opaqueMaterials: options.opaqueMaterials), let wallpaper {
             let targets = contrastDisplays()
             if !targets.isEmpty {
@@ -353,7 +474,29 @@ public final class StyleController {
                     display: display.key, displayWidth: display.frame.width, displayHeight: display.frame.height,
                     barHeight: MenuBarGeometry.barHeight(of: display))
                 let generation = backdropGeneration
-                let luminance = await wallpaper.sample(request).luminance
+                let luminance: Double?
+                let granted = screenRecordingGranted()
+                if granted != screenRecording {
+                    screenRecording = granted
+                }
+                if settings.measureMenuBar, granted, let measureBar, let main = displays().first {
+                    // STYLE-16 (R5 of slice 14): the bar itself, without NookBar's windows, in the coordinates of events.
+                    let bar = StyleGeometry.barRect(on: display, menuBarWindow: nil)
+                    let strip = StyleGeometry.listBounds(
+                        of: DisplayMetrics(frame: bar, visibleFrame: bar), main: main)
+                    luminance = await measureBar(strip)
+                    let screens = displays()
+                    onEvent?(
+                        .measured(
+                            display: (screens.firstIndex { Self.id(of: $0) == id } ?? 0) + 1, of: screens.count,
+                            known: luminance != nil))
+                    measureMissed = measureMissed || luminance == nil
+                    if measureFailed != measureMissed {
+                        measureFailed = measureMissed
+                    }
+                } else {
+                    luminance = await wallpaper.sample(request).luminance
+                }
                 // Kept even when a newer check replaced this one, so that its read is not lost; a read that began
                 // before the wallpaper could have changed is not kept.
                 if generation == backdropGeneration {
@@ -408,6 +551,7 @@ public final class StyleController {
         pendingLook?.cancel()
         pendingCheck?.cancel()
         pendingContrast?.cancel()
+        pendingPillRead?.cancel()
         let count = overlays.count
         for overlay in overlays.values {
             overlay.host.close()

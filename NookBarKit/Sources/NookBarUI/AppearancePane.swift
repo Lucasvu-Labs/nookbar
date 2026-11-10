@@ -21,6 +21,13 @@ enum AppearanceRow: Equatable {
     case borderWidth
     case borderColor
     case shadow
+    /// STYLE-09's pills, for every display (R4 of slice 14), and why they draw nothing without Accessibility.
+    case pills
+    case pillsNote
+    /// STYLE-16's Measure the Menu Bar (R5 of slice 14), and its notes.
+    case measure
+    case measureNeedsScreenRecording
+    case measureUnknown
     /// Displays, by their place from 1, where the overlay stood in front of the menu bar and is hidden (R2).
     case covered([Int])
     case macOSLook
@@ -51,6 +58,16 @@ enum AppearanceRow: Equatable {
             rows.append(.borderColor)
         }
         rows.append(.shadow)
+        rows.append(.pills)
+        if style.notes.contains(.pillsNeedAccessibility) {
+            rows.append(.pillsNote)
+        }
+        rows.append(.measure)
+        if style.notes.contains(.measureNeedsScreenRecording) {
+            rows.append(.measureNeedsScreenRecording)
+        } else if style.notes.contains(.measureUnknown) {
+            rows.append(.measureUnknown)
+        }
         if !style.coveredDisplays.isEmpty {
             rows.append(.covered(style.coveredDisplays))
         }
@@ -130,6 +147,29 @@ struct AppearancePane: View {
                 Toggle(
                     String(localized: "Shadow", bundle: .module),
                     isOn: Binding(get: { style.editedStyle.shadow }, set: { on in style.edit { $0.shadow = on } }))
+                Toggle(
+                    String(localized: "Pills Behind Items", bundle: .module),
+                    isOn: Binding(get: { style.settings.pills }, set: { on in style.setPills(on) }))
+                if rows.contains(.pillsNote) {
+                    Text("Pills need Accessibility, which shows NookBar where the items are.", bundle: .module)
+                        .foregroundStyle(.secondary)
+                }
+                Toggle(
+                    String(localized: "Measure the Menu Bar", bundle: .module),
+                    isOn: Binding(get: { style.settings.measureMenuBar }, set: { on in style.setMeasureMenuBar(on) }))
+                if rows.contains(.measureNeedsScreenRecording) {
+                    Text(
+                        "Measuring the menu bar needs Screen Recording. Allow it in Settings › Permissions; until then the desktop picture is used.",
+                        bundle: .module
+                    )
+                    .foregroundStyle(.secondary)
+                } else if rows.contains(.measureUnknown) {
+                    Text(
+                        "NookBar could not take a picture of the menu bar. If you just allowed Screen Recording, restart NookBar.",
+                        bundle: .module
+                    )
+                    .foregroundStyle(.secondary)
+                }
             }
             Section {
                 ForEach(rows.indices, id: \.self) { index in
