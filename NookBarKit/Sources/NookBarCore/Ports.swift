@@ -46,6 +46,21 @@ public protocol MenuBarWindowChecking {
     var isMenuOpen: Bool { get }
 }
 
+/// The windows at the menu bar's level (R2, R9 of slice 11), as the window list gives them with no permission: who owns
+/// each, its bounds and, for NookBar's own, its number; never a name.
+@MainActor
+public protocol MenuLevelWindowReading {
+    /// The menu bar's window level, read at run time: 24 on macOS 27.2 (STYLE-01).
+    var menuLevel: Int { get }
+    /// The windows on screen at `menuLevel`, front to back, or nil when the window list cannot be read.
+    func menuLevelWindows() -> [MenuLevelWindow]?
+}
+
+/// The wallpaper strip behind a display's menu bar, read from the desktop picture's file (STYLE-15, R11 of slice 11).
+public protocol WallpaperSampling: Sendable {
+    func sample(_ request: WallpaperRequest) async -> WallpaperSample
+}
+
 /// NookBar's settings as `settings.json` keeps them (DATA-01, DATA-02, SETT-03).
 @MainActor
 public protocol SettingsStoring: AnyObject {

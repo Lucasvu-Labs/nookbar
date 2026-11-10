@@ -86,6 +86,49 @@ struct SettingsModelTests {
         #expect(model.selection == .rules)
     }
 
+    @Test("with the style the sidebar adds Appearance after Profiles, before Shortcuts, in SETT-01's order (R8)")
+    func appearanceSection() throws {
+        let store = FakeSettingsStore()
+        let rig = SecondaryBarControllerTests.Rig()
+        let own = OwnItemsController(
+            store: FakeOwnItemsStore(), makeItem: { FakeOwnItem($0, id: $1) }, mover: FakeMover(), showEveryZone: {})
+        let layout = LayoutRig()
+        let style = StyleRig()
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            layout: layout.controller, secondaryBar: rig.controller, ownItems: own,
+            shortcuts: ShortcutsController(settings: store, registrar: FakeHotkeys()),
+            profiles: ProfilesController(layout: layout.controller, settings: store, files: FakeProfileFiles()),
+            rules: RulesRig().controller, style: style.controller)
+        #expect(
+            model.sections == [
+                .general, .menuBar, .secondaryBar, .rules, .profiles, .appearance, .shortcuts, .widgets, .permissions,
+                .about,
+            ])
+        model.open(at: .appearance)
+        #expect(model.selection == .appearance)
+    }
+
+    @Test("R7.g: Reset All Settings resets the style, the displays' own styles included, and closes the overlays")
+    func resetTheStyle() throws {
+        var settings = StyleFixture.settings()
+        settings.appearance.perDisplay = true
+        settings.appearance.set(StyleFixture.solid, for: StyleFixture.builtInKey, name: "Built-in Retina Display")
+        let style = StyleRig(settings)
+        style.controller.start()
+        try #require(style.overlays.count == 2)
+        let model = SettingsModel(
+            store: style.store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: style.store), loginItem: .fake(), menuBar: .fake(),
+            style: style.controller)
+        model.confirmReset()
+        #expect(style.store.settings.appearance == StyleSettings())
+        #expect(style.overlays.allSatisfy { $0.closed })
+    }
+
     @Test("Reset All Settings keeps the Focus filter's profile to return to and the mode, which are state (R10)")
     func resetKeepsProfileState() {
         var settings = NookBarSettings.defaults

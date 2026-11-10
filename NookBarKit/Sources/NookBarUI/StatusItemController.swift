@@ -64,6 +64,13 @@ public final class StatusItemController: NSObject {
 
     /// The icon's image, its label for VoiceOver, and the accessibility identifier by which NookBar finds its own icon
     /// in a reading of the menu bar (HIDE-33, BAR-16).
+    /// Whether the menu bar's items are white, as the icon's button draws in the bar, or the app's look without one: the
+    /// style's contrast check and its materials follow it (R5, Q4, Q12 of slice 11).
+    public var barIsDark: Bool {
+        let appearance = item.button?.effectiveAppearance ?? NSApp.effectiveAppearance
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
     static func configure(_ button: NSButton, image: NSImage?) {
         image?.isTemplate = true
         button.image = image

@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import NookBarCore
+    import QuartzCore
 
     /// What `make snapshots` draws (Debug builds only): NookBar's windows as the app shows them, and its menus as text,
     /// in the language the snapshot run starts with.
@@ -86,6 +87,48 @@
             return await showing(window, appearance: appearance) { window in
                 await picture(
                     of: window, text: describe(window) + "\nstyles: " + names.joined(separator: ", "), capture: capture)
+            }
+        }
+
+        /// The style's overlays as they paint a 30 pt bar (STYLE-02 to STYLE-04, STYLE-13; R3, R12 of slice 11), one
+        /// look per row over a backdrop of light and dark stripes, as a wallpaper behind the menu bar: its text names
+        /// each look's fill, radius, border and shadow.
+        public static func styleOverlays(_ styles: [MenuBarStyle], appearance: NSAppearance.Name) async -> Picture {
+            let width = 640.0
+            let rowHeight = 30 + StyleShadow.extent + 12
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: width, height: rowHeight * Double(styles.count) + 12),
+                styleMask: [.titled], backing: .buffered, defer: false)
+            window.title = String(localized: "Appearance", bundle: .module)
+            let content = NSView(frame: NSRect(origin: .zero, size: window.contentLayoutRect.size))
+            content.wantsLayer = true
+            let stripes = CAGradientLayer()
+            stripes.frame = content.bounds
+            stripes.colors = [
+                CGColor(srgbRed: 0.93, green: 0.85, blue: 0.62, alpha: 1),
+                CGColor(srgbRed: 0.18, green: 0.32, blue: 0.5, alpha: 1),
+            ]
+            stripes.startPoint = CGPoint(x: 0, y: 0.5)
+            stripes.endPoint = CGPoint(x: 1, y: 0.5)
+            content.layer?.addSublayer(stripes)
+            var names: [String] = []
+            for (index, style) in styles.enumerated() {
+                let height = 30 + (style.shadow ? StyleShadow.extent : 0)
+                let top = content.bounds.height - 12 - Double(index) * rowHeight
+                let view = StyleLookView(
+                    look: OverlayLook(style: style, barHeight: 30, darkBar: appearance == .darkAqua),
+                    frame: NSRect(x: 12, y: top - height, width: width - 24, height: height))
+                view.autoresizingMask = []
+                content.addSubview(view)
+                view.place()
+                names.append(
+                    "\(style.fill.kind.rawValue), radius \(Int(style.cornerRadius)), border \(style.borderWidth), "
+                        + "shadow \(style.shadow ? "on" : "off")")
+            }
+            window.contentView = content
+            return await showing(window, appearance: appearance) { window in
+                await picture(
+                    of: window, text: describe(window) + "\nlooks: " + names.joined(separator: "; "), capture: capture)
             }
         }
 

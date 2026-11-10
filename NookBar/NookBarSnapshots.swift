@@ -170,6 +170,31 @@
                 await Snapshots.settingsWindow(
                     model: rulePermissions, section: .permissions, appearance: .aqua, height: 1100),
                 as: "settings-permissions-rules")
+            // Slice 11: Settings › Appearance in each state, and the overlays' looks (R3, R5, R8, R10, R12 of
+            // SPEC-FURL-2026-11-10-002).
+            for scenario in AppearanceScenario.allCases {
+                let appearanceModel = await appearanceSettings(language: language, scenario: scenario)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: appearanceModel, section: .appearance, appearance: scenario == .dark ? .darkAqua : .aqua,
+                        height: 1100),
+                    as: scenario.rawValue)
+            }
+            let looks = [
+                MenuBarStyle(
+                    fill: .solid(StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6)), cornerRadius: 8,
+                    borderWidth: 1),
+                MenuBarStyle(
+                    fill: .gradient(
+                        StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6),
+                        StyleColor(red: 0.25, green: 0.2, blue: 0.35, alpha: 0.6)), cornerRadius: 15, shadow: true),
+                MenuBarStyle(fill: .material(.menu), borderWidth: 2),
+                MenuBarStyle(
+                    fill: .glass(.clear, tint: StyleColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5)),
+                    cornerRadius: 12),
+            ]
+            write(await Snapshots.styleOverlays(looks, appearance: .aqua), as: "style-overlays")
+            write(await Snapshots.styleOverlays(looks, appearance: .darkAqua), as: "style-overlays-dark")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -529,6 +554,145 @@
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
             pointerReveal: pointerReveal(store: store), profiles: profiles, appIcon: { SecondaryBarSample.icon($0) })
+    }
+
+    /// What Settings › Appearance shows in a picture (slice 11).
+    private enum AppearanceScenario: String, CaseIterable {
+        /// Apple's look: no overlay.
+        case plain = "settings-appearance"
+        case dark = "settings-appearance-dark"
+        /// A gradient with a radius, a border and the shadow.
+        case gradient = "settings-appearance-gradient"
+        /// Translucent white over a light wallpaper, with the bar's items white: the contrast warning (R5.a).
+        case warning = "settings-appearance-warning"
+        /// A material with Reduce Transparency on: the opaque note (R10.a).
+        case opaque = "settings-appearance-opaque"
+        /// Styles per display, the built-in display's own, and a display with a saved style that is not connected.
+        case perDisplay = "settings-appearance-per-display"
+        /// An overlay that stood in front of the built-in display's menu bar (R2.b).
+        case covered = "settings-appearance-covered"
+    }
+
+    /// Settings › Appearance over overlays in memory, two displays as slice 10 measured them, a wallpaper of luminance
+    /// 0.8 and nothing drawn on screen but the window.
+    @MainActor
+    private func appearanceSettings(language: LanguageModel, scenario: AppearanceScenario) async -> SettingsModel {
+        var settings = NookBarSettings.defaults
+        let main = displayKey("37D8832A-2D66-4A47-9B5A-7F0C2B5E8E01")
+        let builtIn = displayKey("39EC9B15-6C3B-4F8E-A2D4-1B9E0C7D5A22")
+        let gray = StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6)
+        switch scenario {
+        case .plain, .dark:
+            break
+        case .gradient, .covered:
+            settings.appearance.shared = MenuBarStyle(
+                fill: .gradient(gray, StyleColor(red: 0.25, green: 0.2, blue: 0.35, alpha: 0.6)), cornerRadius: 12,
+                borderWidth: 1, shadow: true)
+        case .warning:
+            settings.appearance.shared = MenuBarStyle(fill: .solid(StyleColor(red: 1, green: 1, blue: 1, alpha: 0.5)))
+        case .opaque:
+            settings.appearance.shared = MenuBarStyle(fill: .material(.sidebar))
+        case .perDisplay:
+            settings.appearance.shared = MenuBarStyle(fill: .solid(gray))
+            settings.appearance.perDisplay = true
+            settings.appearance.set(
+                MenuBarStyle(fill: .material(.hud), cornerRadius: 8),
+                for: displayKey("0F0F0F0F-0000-4000-8000-000000000001"), name: "LG HDR 4K")
+            settings.appearance.set(
+                MenuBarStyle(fill: .glass(.regular, tint: nil), cornerRadius: 10), for: builtIn,
+                name: "Built-in Retina Display")
+        }
+        let store = MemorySettingsStore(settings)
+        let displays = [
+            DisplayMetrics(
+                frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410), key: main, name: "Studio Display"),
+            DisplayMetrics(
+                frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+                visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32, key: builtIn,
+                name: "Built-in Retina Display"),
+        ]
+        let overlays = MemoryOverlays()
+        let style = StyleController(
+            store: store, windows: MemoryMenuLevelWindows(overlays: overlays, coverSecond: scenario == .covered),
+            displays: { displays }, makeOverlay: { _, _ in overlays.make() },
+            darkBar: { scenario == .dark || scenario == .warning },
+            options: { AccessibilityOptions(reduceTransparency: scenario == .opaque) },
+            wallpaper: MemoryWallpaper(luminance: 0.8))
+        style.start()
+        if scenario == .perDisplay {
+            style.select(.display(builtIn))
+        }
+        await style.refreshContrast()
+        let access = permissions(store: store)
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), style: style)
+    }
+
+    /// A display's key from a made-up UUID.
+    private func displayKey(_ uuid: String) -> DisplayKey {
+        guard let key = DisplayKey(uuid: uuid) else { preconditionFailure("not a display UUID: \(uuid)") }
+        return key
+    }
+
+    /// The style's overlays in memory: shown as asked, never on screen.
+    @MainActor
+    private final class MemoryOverlays {
+        private(set) var all: [MemoryOverlay] = []
+
+        func make() -> MemoryOverlay {
+            let overlay = MemoryOverlay(windowNumber: 900 + all.count)
+            all.append(overlay)
+            return overlay
+        }
+    }
+
+    @MainActor
+    private final class MemoryOverlay: StyleOverlayHosting {
+        let windowNumber: Int
+        var overlayFrame = ScreenRect(x: 0, y: 0, width: 0, height: 0)
+        var isShown = false
+        var isTransitioning: Bool { false }
+
+        init(windowNumber: Int) {
+            self.windowNumber = windowNumber
+        }
+
+        func place(_ frame: ScreenRect) { overlayFrame = frame }
+        func apply(_ look: OverlayLook, animated: Bool) {}
+        func show() { isShown = true }
+        func reveal() {}
+        func hide() { isShown = false }
+        func close() { isShown = false }
+    }
+
+    /// The window list at the menu level: both menu bars, each overlay behind its own, or the second one in front of
+    /// its menu bar when `coverSecond`.
+    @MainActor
+    private struct MemoryMenuLevelWindows: MenuLevelWindowReading {
+        let overlays: MemoryOverlays
+        let coverSecond: Bool
+        var menuLevel: Int { 24 }
+
+        func menuLevelWindows() -> [MenuLevelWindow]? {
+            let bars = [
+                MenuLevelWindow(owner: .windowServer, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
+                MenuLevelWindow(owner: .windowServer, bounds: ScreenRect(x: 2560, y: 363, width: 1512, height: 33)),
+            ]
+            let shown = overlays.all.filter(\.isShown).enumerated().map { index, overlay in
+                (index, MenuLevelWindow(owner: .this(window: overlay.windowNumber), bounds: overlay.overlayFrame))
+            }
+            let front = shown.filter { coverSecond && $0.0 == 1 }.map(\.1)
+            return front + bars + shown.filter { !(coverSecond && $0.0 == 1) }.map(\.1)
+        }
+    }
+
+    /// A wallpaper strip of one luminance on every display.
+    private struct MemoryWallpaper: WallpaperSampling {
+        let luminance: Double
+
+        func sample(_ request: WallpaperRequest) async -> WallpaperSample { .luminance(luminance) }
     }
 
     /// What Settings › Rules shows in a picture (slice 9).

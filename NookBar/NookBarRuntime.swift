@@ -128,6 +128,7 @@ final class NookBarRuntime {
     private let pointerReveal: PointerRevealController
     private let profiles: ProfilesController
     private let rules: RulesController
+    private let style: StyleController
     private let session: SessionMarker
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
@@ -137,6 +138,9 @@ final class NookBarRuntime {
     private var activation: AppActivation?
     private var displayChanges: (any NSObjectProtocol)?
     private var appActivations: (any NSObjectProtocol)?
+    private var spaceChanges: (any NSObjectProtocol)?
+    private var wakes: (any NSObjectProtocol)?
+    private var accessibilityOptions: (any NSObjectProtocol)?
 
     init() {
         let launch = NookBarLog.signposter.beginInterval("Launch")
@@ -384,6 +388,28 @@ final class NookBarRuntime {
         }
         // PERM-05: Location and Bluetooth are read, and offered, only while a rule needs them.
         rules.onNeedsChange = { needs in permissions.setNeeded(needs) }
+        // Slice 11: the style's overlays, one per styled display at the menu bar's level, behind the Window Server's
+        // menu bar windows, made from settings.json alone; NookBar writes no setting of macOS for them (STYLE-08).
+        let style = StyleController(
+            store: settingsFile, windows: windows, displays: { Self.displayMetrics() },
+            makeOverlay: { display, level in
+                StyleOverlayPanel(
+                    level: level,
+                    makeTicker: {
+                        DisplayLinkTicker(
+                            screen: {
+                                NSScreen.screens.first { DisplayKeys.key(of: $0) == display.key && display.key != nil }
+                                    ?? NSScreen.screens.first { DisplayMetrics($0).frame == display.frame }
+                                    ?? NSScreen.main
+                            }, fullRate: true)
+                    })
+            },
+            darkBar: { statusItem.barIsDark }, options: { Self.accessibilityOptions() }, wallpaper: WallpaperSampler())
+        self.style = style
+        style.onEvent = { event in
+            let styleLine = event.logLine
+            NookBarLog.style.notice("\(styleLine, privacy: .public)")
+        }
         rules.appChoices = { Self.appChoices() }
         let logPermission = permissions.onChange
         permissions.onChange = { permission, state in
@@ -508,6 +534,9 @@ final class NookBarRuntime {
             #if DEBUG
                 HotkeyBench.startOnce(shortcuts: shortcuts, quickSearch: quickSearch)
             #endif
+            #if DEBUG || NOOKBAR_MEASURE
+                StyleBench.startOnce(style: style)
+            #endif
         }
         menuBar.onNotAnswering = { trigger, error in
             NookBarLog.scanner.error(
@@ -522,7 +551,7 @@ final class NookBarRuntime {
         let diagnostics = DiagnosticsSource(
             store: store, settingsFile: settingsFile, language: language, previousSession: previousSession,
             permissions: permissions, loginItem: loginItem, menuBar: menuBar, zones: zones, layout: layout,
-            secondaryBar: secondaryBar, shortcuts: shortcuts, profiles: profiles, rules: rules)
+            secondaryBar: secondaryBar, shortcuts: shortcuts, profiles: profiles, rules: rules, style: style)
         self.diagnostics = diagnostics
         appsChanged = { ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running) }
         let notice = settingsFile.setAside.map { SetAsideNotice(file: $0.file.fileName, copy: $0.name) }
@@ -545,7 +574,7 @@ final class NookBarRuntime {
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
                 menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
-                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules,
+                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules, style: style,
                 appIcon: { Self.appIcon($0) }))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
@@ -623,6 +652,7 @@ final class NookBarRuntime {
         ) { _ in
             MainActor.assumeIsolated {
                 menuBar.note(.displaysChanged)
+                style.rebuild(.displays)
                 zones.displaysChanged()
                 secondaryBar.close(.displaysChanged)
                 quickSearch.close(.displaysChanged)
@@ -632,13 +662,35 @@ final class NookBarRuntime {
         appActivations = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { secondaryBar.close(.appActivated) }
+            MainActor.assumeIsolated {
+                secondaryBar.close(.appActivated)
+                style.rebuild(.appActivated)
+            }
+        }
+        // R9 of slice 11: a change of Space, a wake and the accessibility display options bring the style's overlays in
+        // line; a full-screen app's Space never shows them, and its menu bar's window goes a moment after the change.
+        spaceChanges = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { style.spaceChanged() }
+        }
+        wakes = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { style.rebuild(.wake) }
+        }
+        accessibilityOptions = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { style.accessibilityOptionsChanged() }
         }
         // NookBar's items are placed one after another, then the version handshake, then the first scan, which so reads
         // the bar with every zone shown; all of it off the launch path (PERF-04). The zones wait through `pause`, so that
         // they come back to the main actor after each wait (2026-11-08: an injected sleep returned off it and AppKit
         // crashed).
         Task { @MainActor in
+            // Slice 11: the style's overlays come first, off the launch path, after the status item (PERF-04).
+            style.start()
             await zones.start()
             // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
             ownItems.start()
@@ -678,6 +730,8 @@ final class NookBarRuntime {
         // R5.e, R6.e of slice 9: no source, timer or check is left, every check's process group is killed and every
         // hold ends, before the zones go.
         rules.stop()
+        // R7.c of slice 11: the style's overlays close with the rest, within the 2 s of a signal.
+        style.stop()
         // HIDE-34: no run goes on, and a drag under way is released, before NookBar's items go; a delegated click under
         // way ends its lease and the secondary bar closes.
         layout.stop()
@@ -703,6 +757,15 @@ final class NookBarRuntime {
             .filter { $0.activationPolicy == .regular && !$0.isTerminated }
             .compactMap { app in app.bundleIdentifier.map { (name: app.localizedName ?? $0, bundle: $0) } }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Reduce Transparency, Increase Contrast and Reduce Motion, as the style reads them (R6, R10 of slice 11).
+    private static func accessibilityOptions() -> AccessibilityOptions {
+        let workspace = NSWorkspace.shared
+        return AccessibilityOptions(
+            reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+            increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast,
+            reduceMotion: workspace.accessibilityDisplayShouldReduceMotion)
     }
 
     /// Whether the pointer is on the menu bar of the display it is on (HIDE-04).
@@ -850,16 +913,18 @@ private final class DiagnosticsSource {
     private let shortcuts: ShortcutsController
     private let profiles: ProfilesController
     private let rules: RulesController
+    private let style: StyleController
     var scanner: ScannerHealth = .notAsked
 
     init(
         store: DataStore, settingsFile: SettingsFile, language: LanguageModel, previousSession: PreviousSession,
         permissions: PermissionsModel, loginItem: LoginItemModel, menuBar: MenuBarModel, zones: ZonesController,
         layout: LayoutController, secondaryBar: SecondaryBarController, shortcuts: ShortcutsController,
-        profiles: ProfilesController, rules: RulesController
+        profiles: ProfilesController, rules: RulesController, style: StyleController
     ) {
         self.zones = zones
         self.rules = rules
+        self.style = style
         self.shortcuts = shortcuts
         self.profiles = profiles
         self.layout = layout
@@ -904,7 +969,8 @@ private final class DiagnosticsSource {
             secondaryBar: secondaryBar.diagnostics,
             shortcuts: shortcuts.diagnostics,
             profiles: profiles.diagnostics,
-            rules: rules.diagnostics
+            rules: rules.diagnostics,
+            style: style.diagnostics
         )
     }
 }

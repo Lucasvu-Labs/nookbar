@@ -39,6 +39,7 @@ struct DiagnosticsReportTests {
                 "Secondary bar: not set up yet",
                 "Shortcuts: not set up yet",
                 "Rules: not set up yet",
+                "Style: not set up yet",
                 "Displays: 2, notch: yes, 0 remembered, items moved from the notch: off",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
@@ -217,6 +218,17 @@ struct DiagnosticsReportTests {
         #expect(
             location.map { lines[$0 - 1].hasPrefix("Screen Recording:") && lines[$0 + 1] == "Bluetooth: restricted" }
                 == true)
+    }
+
+    @Test("R7.f: the style's line gives kinds and counts after the rules, and says off with no style")
+    func styleLine() {
+        var other = facts
+        other.style = StyleDiagnostics(on: true, fill: .solid, perDisplay: false, overlays: 2, displays: 2, hidden: 0)
+        let lines = DiagnosticsReport.text(other).split(separator: "\n").map(String.init)
+        let index = lines.firstIndex(of: "Style: on, fill solid, per-display off, overlays 2 of 2 displays, hidden 0")
+        #expect(index.map { lines[$0 - 1].hasPrefix("Rules:") } == true)
+        other.style = StyleDiagnostics(on: false, fill: .none, perDisplay: false, overlays: 0, displays: 2, hidden: 0)
+        #expect(DiagnosticsReport.text(other).split(separator: "\n").contains("Style: off"))
     }
 
     @Test("the layout lines name no key of the saved layout (R9.c)", .tags(.negative))

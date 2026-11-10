@@ -63,6 +63,10 @@ struct NookBarSettingsTests {
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
                                    "hideIcon": null, "focusMode": null, "items": [], "profiles": []},
                      "profiles": {},
+                     "appearance": {"style": {"fill": {"kind": "none"}, "cornerRadius": 0, "borderWidth": 0,
+                                              "borderColor": {"red": 1, "green": 1, "blue": 1, "alpha": 0.25},
+                                              "shadow": false},
+                                    "perDisplay": false, "displays": []},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -141,6 +145,25 @@ struct NookBarSettingsTests {
         settings.menuBar.moveFromNotch = true
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data).menuBar.moveFromNotch)
+    }
+
+    @Test("R7, R8.b: the style is Apple's look until the user picks one, and a style is written and read back")
+    func appearance() throws {
+        #expect(try decode(#"{"schemaVersion": 1}"#).appearance == StyleSettings())
+        #expect(!(try decode(#"{"appearance": 7}"#)).appearance.isOn)
+        var settings = NookBarSettings.defaults
+        settings.appearance.shared = MenuBarStyle(
+            fill: .gradient(StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6), .white), cornerRadius: 12,
+            borderWidth: 2, shadow: true)
+        settings.appearance.perDisplay = true
+        settings.appearance.set(
+            MenuBarStyle(fill: .material(.hud)), for: DisplayKey(uuid: "37D8832A-2D66-4A47-9B5A-7F0C2B5E8E01"),
+            name: "Studio Display")
+        let data = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let appearance = try #require(written["appearance"] as? [String: Any])
+        #expect(Set(appearance.keys) == ["style", "perDisplay", "displays"])
     }
 
     @Test("R3.a: a display's record, with a field this build does not know, is read and written back as it was")

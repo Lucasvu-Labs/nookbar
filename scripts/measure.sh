@@ -13,6 +13,12 @@
 #     display's menu bar on screen without Screen Recording (HIDE-19);
 #   - the median of 10 warm launches, from process start to the status item, after one launch that is not counted
 #     (PERF-04).
+# Then, for the menu bar's style (STYLE-07, R6 of SPEC-FURL-2026-11-10-002), a second idle run with a style on every
+# display (a material, a radius, a border and the shadow) in a data folder of its own: CPU and wakeups against the same
+# budgets, no look drawn after launch, and its footprint less the first run's against style_footprint_delta_mb; and a
+# run with -NookBarStyleBench (STYLE_BENCH=slow blocks 25 ms a frame, to see it fail) that fades each overlay for 1 s:
+# the 95th percentile of its display link's intervals against style_frame_factor times the nominal one, with at least
+# half the nominal frames.
 # The data folder holds rules.json with an app rule, a battery rule and a time window that does not hold
 # now, so that the idle run counts the cost of the sources they start: notifications and one timer, no poll (RULE-01,
 # R9 of SPEC-FURL-2026-11-09-013). The app rule names an app that never runs, so that no rule fires and nothing is
@@ -35,6 +41,8 @@ DERIVED="$OUT/DerivedData"
 APP="$DERIVED/Build/Products/Release/NookBar.app"
 EXECUTABLE="$APP/Contents/MacOS/NookBar"
 DATA="$OUT/data"
+STYLE_DATA="$OUT/style-data"
+STYLE_BENCH="${STYLE_BENCH:-run}"
 REAL_DATA="$HOME/Library/Application Support/$APP_ID"
 BUDGETS="${MEASURE_BUDGETS:-scripts/measure-budgets.txt}"
 ARCH="$(uname -m)"
@@ -62,7 +70,7 @@ others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
 [[ -z "$others" ]] || stop "NookBar already runs (pid ${others% }); quit it first (make kill quits the Debug build)"
 [[ -r "$BUDGETS" ]] || stop "no budgets file at $BUDGETS"
 budget() { awk -v key="$1" '$1 == key { print $2 }' "$BUDGETS"; }
-for key in footprint_mb cpu_percent idle_wakeups_per_second launch_ms; do
+for key in footprint_mb cpu_percent idle_wakeups_per_second launch_ms style_footprint_delta_mb style_frame_factor; do
   [[ -n "$(budget "$key")" ]] || stop "$BUDGETS has no $key"
 done
 
@@ -73,8 +81,15 @@ defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum 
 DEFAULTS_BEFORE="$(defaults_hash)"
 
 mkdir -p "$OUT"
-rm -rf "$DATA" "$OUT"/*.txt
-mkdir -m 700 "$DATA"
+rm -rf "$DATA" "$STYLE_DATA" "$OUT"/*.txt
+mkdir -m 700 "$DATA" "$STYLE_DATA"
+cat >"$STYLE_DATA/settings.json" <<'JSON'
+{"schemaVersion": 1, "welcome": {"done": true, "step": "settings"},
+ "appearance": {"style": {"fill": {"kind": "material", "material": "menu"}, "cornerRadius": 12, "borderWidth": 2,
+                          "borderColor": {"red": 1, "green": 1, "blue": 1, "alpha": 0.25}, "shadow": true},
+                "perDisplay": false, "displays": []}}
+JSON
+chmod 600 "$STYLE_DATA/settings.json"
 window_start=$(((10#$(date +%H) * 60 + 10#$(date +%M) + 360) % 1440))
 cat >"$DATA/rules.json" <<JSON
 {"schemaVersion": 1, "rules": [
@@ -117,10 +132,12 @@ log_line() {
   return 1
 }
 
-# Opens the measure build and prints its pid once it runs.
+# Opens the measure build on data folder $1 (the first run's by default), with any further arguments, and prints its
+# pid once it runs.
 launch() {
-  local pid i
-  open -g -n "$APP" --args -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record
+  local pid i folder="${1:-$DATA}"
+  (($# > 0)) && shift
+  open -g -n "$APP" --args -NookBarDataFolder "$folder" -NookBarOnboarding skip -NookBarDrags record "$@"
   for ((i = 0; i < 100; i++)); do
     pid="$(copies | head -n 1)"
     [[ -n "$pid" ]] && { echo "$pid"; return 0; }
@@ -208,6 +225,41 @@ if grep -qxE 'apps-launched|apps-quit' "$OUT/idle-scans.txt"; then
 fi
 printf '%s\n--- after %s s\n%s\n' "$data_before" "$IDLE_SECONDS" "$data_after" >"$OUT/data-folder.txt"
 
+echo "measure: idle run with a style on every display, $IDLE_SECONDS s"
+pid="$(launch "$STYLE_DATA")" || missing "the styled measure build did not start"
+log_line "$pid" "Added the status item" >/dev/null || missing "process $pid did not add its status item"
+style_line="$(log_line "$pid" "Style: on, ")" || missing "process $pid did not put its style on"
+sleep "$SETTLE_SECONDS"
+style_cpu_start="$(cpu_seconds "$pid")"
+style_wakeups_start="$(idle_wakeups "$pid")"
+sleep "$IDLE_SECONDS"
+style_cpu_end="$(cpu_seconds "$pid")"
+style_wakeups_end="$(idle_wakeups "$pid")"
+footprint -p "$pid" >"$OUT/style-footprint.txt" 2>&1 || true
+style_footprint_mb="$(awk '/phys_footprint:/ { value = $2; unit = $3
+  if (unit == "KB") value /= 1024; if (unit == "GB") value *= 1024; printf "%.1f", value; exit }' "$OUT/style-footprint.txt")"
+quit "$pid"
+closed_line="$(log_line "$pid" "Style overlays closed: ")" || missing "process $pid did not close its overlays as it quit"
+style_redraws="$(sed -n 's/.*looks applied after launch: \([0-9][0-9]*\).*/\1/p' <<<"$closed_line")"
+style_cpu="$(rate "$style_cpu_start" "$style_cpu_end" "$IDLE_SECONDS" 100 %.3f)"
+style_wakeups="$(rate "$style_wakeups_start" "$style_wakeups_end" "$IDLE_SECONDS" 1 %.2f)"
+style_delta=""
+[[ "$footprint_mb" =~ $NUMBER && "$style_footprint_mb" =~ $NUMBER ]] &&
+  style_delta="$(awk -v a="$footprint_mb" -v b="$style_footprint_mb" 'BEGIN { d = b - a; if (d < 0) d = 0; printf "%.1f", d }')"
+echo "${style_line#*] }" >"$OUT/style.txt"
+
+echo "measure: the style's fade on each display ($STYLE_BENCH)"
+pid="$(launch "$STYLE_DATA" -NookBarStyleBench "$STYLE_BENCH")" || missing "the bench's measure build did not start"
+for ((i = 0; i < 6; i++)); do
+  log_line "$pid" "Style bench finished" >/dev/null && break
+done
+log_line "$pid" "Style bench finished" >/dev/null || missing "process $pid did not finish the style's bench"
+/usr/bin/log show --start "$START" --style compact \
+  --predicate "subsystem == \"$APP_ID\" AND processID == $pid" 2>/dev/null |
+  sed -n 's/.*\(Style bench: display .*\)$/\1/p' >"$OUT/style-bench.txt" || true
+quit "$pid"
+[[ -s "$OUT/style-bench.txt" ]] || missing "the style's bench measured no display"
+
 echo "measure: 1 + 10 launches"
 launches=()
 for i in $(seq 0 10); do
@@ -240,6 +292,15 @@ report() { # name, value, unit, budget; a value that is not a number is a readin
   fi
   printf '%-15s %10s %-8s budget %8s %-8s %s\n' "$name" "$value" "$unit" "$limit" "$unit" "$verdict"
 }
+report_least() { # name, value, unit, least; a value that is not a number is a reading that is missing
+  local name="$1" value="$2" unit="$3" least="$4" verdict=pass
+  if [[ ! "$value" =~ $NUMBER ]]; then
+    value=missing verdict=fail failed=1
+  elif ! awk -v v="$value" -v l="$least" 'BEGIN { exit !(v >= l) }'; then
+    verdict=fail failed=1
+  fi
+  printf '%-15s %10s %-8s least  %8s %-8s %s\n' "$name" "$value" "$unit" "$least" "$unit" "$verdict"
+}
 {
   echo "NookBar make measure, $(date '+%Y-%m-%d %H:%M'), macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $ARCH"
   report footprint "$footprint_mb" MB "$(budget footprint_mb)"
@@ -249,8 +310,23 @@ report() { # name, value, unit, budget; a value that is not a number is a readin
   report "network" "$sockets" sockets 0
   report "data writes" "$written" files 0
   report "idle scans" "$idle_scans" scans 0
+  report "style cpu" "$style_cpu" % "$(budget cpu_percent)"
+  report "style wakeups" "$style_wakeups" "/s" "$(budget idle_wakeups_per_second)"
+  report "style redraws" "$style_redraws" looks 0
+  report "style memory" "$style_delta" MB "$(budget style_footprint_delta_mb)"
+  # Each display's fade: its p95 against the factor times the nominal interval, and at least half the nominal frames.
+  while IFS= read -r bench; do
+    hz="$(sed -n 's/.*, \([0-9][0-9]*\) Hz,.*/\1/p' <<<"$bench")"
+    p95="$(sed -n 's/.* p95 \([0-9.]*\) ms.*/\1/p' <<<"$bench")"
+    ticks="$(sed -n 's/.* ticks \([0-9][0-9]*\)$/\1/p' <<<"$bench")"
+    place="$(sed -n 's/.*display \([0-9][0-9]* of [0-9][0-9]*\),.*/\1/p' <<<"$bench")"
+    limit="$(awk -v hz="$hz" -v f="$(budget style_frame_factor)" 'BEGIN { if (hz > 0) printf "%.1f", 1000 / hz * f }')"
+    report "fade ${place// /-}" "$p95" ms "$limit"
+    report_least "ticks ${place// /-}" "$ticks" ticks "$((hz / 2))"
+  done <"$OUT/style-bench.txt"
   echo "launch signposts: median ${interval_ms:-?} ms from NookBarRuntime's start to the status item over $intervals launches"
   echo "launches (ms): $(tr '\n' ' ' <"$OUT/launches.txt")"
+  echo "style: $(cat "$OUT/style.txt"); footprint $style_footprint_mb MB with it, $footprint_mb MB without"
 } | tee "$OUT/summary.txt" | sed 's/^/measure: /'
 grep -q ' fail$' "$OUT/summary.txt" && failed=1
 

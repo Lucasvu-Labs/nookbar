@@ -130,6 +130,9 @@ public struct NookBarSettings: Equatable, Sendable {
     public var shortcuts: ShortcutBindings
     /// The Focus filter's profile to return to and the mode that is on (slice 8). Reset All Settings keeps it.
     public var profiles: ProfileState
+    /// The menu bar's style (STYLE-05, STYLE-08, STYLE-10, slice 11): Apple's look until the user picks one. Reset All
+    /// Settings resets it, the styles of each display included (R7).
+    public var appearance: StyleSettings
     /// Set after an unclean session, so that no layout is recorded until slice 5 sees the bar match (HIDE-17, HIDE-22).
     /// Reset All Settings keeps it.
     public var layoutUnsettled: Bool
@@ -141,7 +144,8 @@ public struct NookBarSettings: Equatable, Sendable {
         settingsWindow: SettingsWindowState = SettingsWindowState(), welcome: WelcomeState = WelcomeState(),
         permissions: PermissionHistory = PermissionHistory(), menuBar: MenuBarSettings = MenuBarSettings(),
         secondaryBar: SecondaryBarSettings = SecondaryBarSettings(), shortcuts: ShortcutBindings = .defaults,
-        profiles: ProfileState = ProfileState(), layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
+        profiles: ProfileState = ProfileState(), appearance: StyleSettings = StyleSettings(),
+        layoutUnsettled: Bool = false, otherFields: [String: JSONValue] = [:]
     ) {
         self.settingsWindow = settingsWindow
         self.welcome = welcome
@@ -150,6 +154,7 @@ public struct NookBarSettings: Equatable, Sendable {
         self.secondaryBar = secondaryBar
         self.shortcuts = shortcuts
         self.profiles = profiles
+        self.appearance = appearance
         self.layoutUnsettled = layoutUnsettled
         self.otherFields = otherFields
     }
@@ -289,7 +294,8 @@ extension ProfileState: Codable {
 
 extension NookBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case settingsWindow, welcome, permissions, menuBar, secondaryBar, shortcuts, profiles, layoutUnsettled
+        case settingsWindow, welcome, permissions, menuBar, secondaryBar, shortcuts, profiles, appearance,
+            layoutUnsettled
     }
 
     /// A missing or unreadable value reads as its default.
@@ -302,6 +308,7 @@ extension NookBarSettings: Codable {
         let secondaryBar = try? container.decodeIfPresent(SecondaryBarSettings.self, forKey: .secondaryBar)
         let shortcuts = try? container.decodeIfPresent(ShortcutBindings.self, forKey: .shortcuts)
         let profiles = try? container.decodeIfPresent(ProfileState.self, forKey: .profiles)
+        let appearance = try? container.decodeIfPresent(StyleSettings.self, forKey: .appearance)
         let unsettled = try? container.decodeIfPresent(Bool.self, forKey: .layoutUnsettled)
         self.init(
             settingsWindow: window ?? SettingsWindowState(),
@@ -311,12 +318,13 @@ extension NookBarSettings: Codable {
             secondaryBar: secondaryBar ?? SecondaryBarSettings(),
             shortcuts: shortcuts ?? .defaults,
             profiles: profiles ?? ProfileState(),
+            appearance: appearance ?? StyleSettings(),
             layoutUnsettled: unsettled ?? false,
             otherFields: JSONValue.otherFields(
                 in: decoder,
                 besides: [
                     "settingsWindow", "welcome", "permissions", "menuBar", "secondaryBar", "shortcuts", "profiles",
-                    "layoutUnsettled",
+                    "appearance", "layoutUnsettled",
                 ]))
     }
 
@@ -330,6 +338,7 @@ extension NookBarSettings: Codable {
         try container.encode(secondaryBar, forKey: .secondaryBar)
         try container.encode(shortcuts, forKey: .shortcuts)
         try container.encode(profiles, forKey: .profiles)
+        try container.encode(appearance, forKey: .appearance)
         try container.encode(layoutUnsettled, forKey: .layoutUnsettled)
     }
 }

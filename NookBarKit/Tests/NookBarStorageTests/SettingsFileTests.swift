@@ -142,6 +142,10 @@ struct SettingsFileTests {
                            "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]}, "hideIcon": null,
                            "focusMode": null, "items": [], "profiles": []},
              "profiles": {},
+             "appearance": {"style": {"fill": {"kind": "none"}, "cornerRadius": 0, "borderWidth": 0,
+                                      "borderColor": {"red": 1, "green": 1, "blue": 1, "alpha": 0.25},
+                                      "shadow": false},
+                            "perDisplay": false, "displays": []},
              "layoutUnsettled": false}
             """#,
             to: "settings.json")

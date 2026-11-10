@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (not connected)" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (không kết nối)"
+          }
+        }
+      }
+    },
     "%@ could not be read; kept as %@" : {
       "localizations" : {
         "en" : {
@@ -13,6 +23,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không đọc được %1$@; đã giữ lại thành %2$@"
+          }
+        }
+      }
+    },
+    "%@ pt" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pt"
           }
         }
       }
@@ -537,6 +557,16 @@
         }
       }
     },
+    "Appearance" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giao diện"
+          }
+        }
+      }
+    },
     "Approve" : {
       "localizations" : {
         "vi" : {
@@ -623,6 +653,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bluetooth không còn được cho phép với NookBar, nên các quy tắc Bluetooth đang chờ. Hãy cho phép lại trong Cài đặt hệ thống."
+          }
+        }
+      }
+    },
+    "Border" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viền"
+          }
+        }
+      }
+    },
+    "Border Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu viền"
           }
         }
       }
@@ -737,6 +787,16 @@
         }
       }
     },
+    "Clear" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trong suốt"
+          }
+        }
+      }
+    },
     "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too." : {
       "localizations" : {
         "vi" : {
@@ -773,6 +833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tự thu lại"
+          }
+        }
+      }
+    },
+    "Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu"
           }
         }
       }
@@ -833,6 +903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sao chép thông tin chẩn đoán"
+          }
+        }
+      }
+    },
+    "Corner Radius" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bo góc"
           }
         }
       }
@@ -967,6 +1047,16 @@
         }
       }
     },
+    "Display" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màn hình"
+          }
+        }
+      }
+    },
     "Display %lld" : {
       "localizations" : {
         "vi" : {
@@ -1077,6 +1167,16 @@
         }
       }
     },
+    "Every Other Display" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mọi màn hình khác"
+          }
+        }
+      }
+    },
     "Every day" : {
       "localizations" : {
         "vi" : {
@@ -1177,6 +1277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không được: hồ sơ không còn nữa"
+          }
+        }
+      }
+    },
+    "Fill" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nền"
           }
         }
       }
@@ -1301,12 +1411,32 @@
         }
       }
     },
+    "Glass" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kính"
+          }
+        }
+      }
+    },
     "Global shortcuts work whichever app is in front. Each needs ⌘ or ⌃; press Escape to stop recording and Delete to clear a shortcut." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Phím tắt toàn cục chạy dù ứng dụng nào đang ở phía trước. Mỗi phím tắt cần ⌘ hoặc ⌃; nhấn Escape để thôi ghi và Delete để xoá một phím tắt."
+          }
+        }
+      }
+    },
+    "Gradient" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dải chuyển màu"
           }
         }
       }
@@ -1347,6 +1477,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các nhóm"
+          }
+        }
+      }
+    },
+    "HUD" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HUD"
           }
         }
       }
@@ -1541,6 +1681,16 @@
         }
       }
     },
+    "Left Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu bên trái"
+          }
+        }
+      }
+    },
     "Lets NookBar read, move and click menu bar items. Hiding and showing items work without it." : {
       "localizations" : {
         "vi" : {
@@ -1557,6 +1707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ba gạch"
+          }
+        }
+      }
+    },
+    "Liquid Glass" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liquid Glass"
           }
         }
       }
@@ -1607,6 +1767,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Màn hình chính"
+          }
+        }
+      }
+    },
+    "Material" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chất liệu"
+          }
+        }
+      }
+    },
+    "Menu" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu"
           }
         }
       }
@@ -1857,6 +2037,16 @@
         }
       }
     },
+    "None" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có"
+          }
+        }
+      }
+    },
     "NookBar" : {
       "localizations" : {
         "vi" : {
@@ -1963,6 +2153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không chuyển được các mục: thanh menu cứ dịch chuyển mãi."
+          }
+        }
+      }
+    },
+    "NookBar could not paint behind the menu bar on display %@, so the style is hidden there." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không vẽ được phía sau thanh menu trên màn hình %@, nên kiểu dáng bị ẩn ở đó."
           }
         }
       }
@@ -2957,6 +3157,26 @@
         }
       }
     },
+    "Reduce Transparency or Increase Contrast is on, so macOS draws this fill opaque." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giảm độ trong suốt hoặc Tăng độ tương phản đang bật, nên macOS vẽ nền này đục."
+          }
+        }
+      }
+    },
+    "Regular" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thường"
+          }
+        }
+      }
+    },
     "Remove" : {
       "localizations" : {
         "vi" : {
@@ -3063,6 +3283,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện %@ trong Finder"
+          }
+        }
+      }
+    },
+    "Right Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu bên phải"
           }
         }
       }
@@ -3243,6 +3473,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cài đặt…"
+          }
+        }
+      }
+    },
+    "Shadow" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bóng đổ"
+          }
+        }
+      }
+    },
+    "Shape" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hình dạng"
           }
         }
       }
@@ -3515,6 +3765,16 @@
         }
       }
     },
+    "Sidebar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh bên"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "vi" : {
@@ -3571,6 +3831,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bỏ qua: lệnh chưa được duyệt"
+          }
+        }
+      }
+    },
+    "Solid Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu đơn"
           }
         }
       }
@@ -4027,6 +4297,16 @@
         }
       }
     },
+    "The menu bar's items may be hard to read on this fill: contrast %@:1, where 3:1 or more reads well." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục trên thanh menu có thể khó đọc trên nền này: độ tương phản %@:1, trong khi từ 3:1 trở lên mới dễ đọc."
+          }
+        }
+      }
+    },
     "The power adapter changes" : {
       "localizations" : {
         "vi" : {
@@ -4103,6 +4383,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lần đọc chưa đầy đủ."
+          }
+        }
+      }
+    },
+    "The style changes no setting of macOS. Use the macOS Look shows the menu bar as Apple draws it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểu dáng không đổi cài đặt nào của macOS. Dùng giao diện macOS hiện thanh menu đúng như Apple vẽ."
           }
         }
       }
@@ -4227,6 +4517,26 @@
         }
       }
     },
+    "Tint" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phủ màu"
+          }
+        }
+      }
+    },
+    "Tint Colour" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu phủ"
+          }
+        }
+      }
+    },
     "Turn Focus Mode on or off" : {
       "localizations" : {
         "vi" : {
@@ -4277,6 +4587,16 @@
         }
       }
     },
+    "Under Window" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dưới cửa sổ"
+          }
+        }
+      }
+    },
     "Unlock" : {
       "localizations" : {
         "vi" : {
@@ -4293,6 +4613,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tới hết khung giờ"
+          }
+        }
+      }
+    },
+    "Use a Style for Each Display" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng kiểu dáng riêng cho từng màn hình"
+          }
+        }
+      }
+    },
+    "Use the macOS Look" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng giao diện macOS"
           }
         }
       }

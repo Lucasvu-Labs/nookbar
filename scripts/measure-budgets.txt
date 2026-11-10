@@ -9,3 +9,9 @@ footprint_mb 24
 cpu_percent 0.3
 idle_wakeups_per_second 1
 launch_ms 500
+# style_footprint_delta_mb: what the style's overlays may add to the footprint, a material, a radius, a border and the
+# shadow on every display, against the idle run with no style (STYLE-07, R6.c of SPEC-FURL-2026-11-10-002).
+style_footprint_delta_mb 15
+# style_frame_factor: a style's fade keeps at least 95 percent of its display link's intervals within this many times
+# the display's nominal interval: 10.4 ms at 120 Hz, 20.8 ms at 60 Hz (STYLE-07, R6.b).
+style_frame_factor 1.25

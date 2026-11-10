@@ -36,6 +36,8 @@ public final class SettingsModel {
     public let profiles: ProfilesController?
     /// Settings › Rules (slice 9); nil where there are none, as in some tests.
     public let rules: RulesController?
+    /// Settings › Appearance (slice 11); nil where there is no style, as in some tests.
+    public let style: StyleController?
     /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
     @ObservationIgnored public let appIcon: (String) -> NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
@@ -51,9 +53,11 @@ public final class SettingsModel {
         layout: LayoutController? = nil, secondaryBar: SecondaryBarController? = nil,
         ownItems: OwnItemsController? = nil, shortcuts: ShortcutsController? = nil,
         pointerReveal: PointerRevealController? = nil, profiles: ProfilesController? = nil,
-        rules: RulesController? = nil, appIcon: @escaping (String) -> NSImage? = { _ in nil }
+        rules: RulesController? = nil, style: StyleController? = nil,
+        appIcon: @escaping (String) -> NSImage? = { _ in nil }
     ) {
         self.rules = rules
+        self.style = style
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
@@ -63,11 +67,12 @@ public final class SettingsModel {
         self.pointerReveal = pointerReveal
         self.profiles = profiles
         wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
-        // SETT-01's order: General, Menu Bar, Secondary Bar, Rules, Profiles, Shortcuts, Widgets, Permissions, About.
+        // SETT-01's order: General, Menu Bar, Secondary Bar, Rules, Profiles, Appearance, Shortcuts, Widgets,
+        // Permissions, About.
         let bar = secondaryBar != nil && ownItems != nil
         sections =
             [.general, .menuBar] + (bar ? [.secondaryBar] : []) + (rules != nil ? [.rules] : [])
-            + (profiles != nil ? [.profiles] : [])
+            + (profiles != nil ? [.profiles] : []) + (style != nil ? [.appearance] : [])
             + (shortcuts != nil ? [.shortcuts] : []) + (bar ? [.widgets] : []) + [.permissions, .about]
         self.store = store
         self.language = language
@@ -150,6 +155,8 @@ public final class SettingsModel {
         secondaryBar?.reloadSettings()
         shortcuts?.reloadSettings()
         pointerReveal?.reloadSettings()
+        // The style is a setting: Reset puts Apple's look back, the displays' own styles included (R7.g of slice 11).
+        style?.reloadSettings()
         selection = .general
         updateWatch()
         onReset?()
