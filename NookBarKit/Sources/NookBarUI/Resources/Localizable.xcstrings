@@ -437,6 +437,16 @@
         }
       }
     },
+    "Advanced" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nâng cao"
+          }
+        }
+      }
+    },
     "After %lld seconds away from the menu bar" : {
       "localizations" : {
         "vi" : {
@@ -563,6 +573,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Giao diện"
+          }
+        }
+      }
+    },
+    "Applied. Other apps take the new spacing when they restart, or after you log out and in." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã áp dụng. Các ứng dụng khác nhận khoảng cách mới khi chúng khởi động lại, hoặc sau khi bạn đăng xuất rồi đăng nhập lại."
+          }
+        }
+      }
+    },
+    "Apply Spacing" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áp dụng khoảng cách"
           }
         }
       }
@@ -1177,6 +1207,16 @@
         }
       }
     },
+    "Every app's menu bar items use these settings. Other apps take a change when they restart, or after you log out and in." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các mục trên thanh menu của mọi ứng dụng dùng các thiết lập này. Các ứng dụng khác nhận thay đổi khi chúng khởi động lại, hoặc sau khi bạn đăng xuất rồi đăng nhập lại."
+          }
+        }
+      }
+    },
     "Every day" : {
       "localizations" : {
         "vi" : {
@@ -1581,6 +1621,16 @@
         }
       }
     },
+    "Item Spacing" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng cách giữa các mục"
+          }
+        }
+      }
+    },
     "Items" : {
       "localizations" : {
         "vi" : {
@@ -1797,6 +1847,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh menu"
+          }
+        }
+      }
+    },
+    "Menu Bar Item Spacing" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng cách các mục trên thanh menu"
           }
         }
       }
@@ -2103,6 +2163,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không thể chuyển mục đó."
+          }
+        }
+      }
+    },
+    "NookBar could not change the spacing (%@)." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không đổi được khoảng cách (%@)."
           }
         }
       }
@@ -3257,6 +3327,26 @@
         }
       }
     },
+    "Restore Apple's Spacing" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khôi phục khoảng cách của Apple"
+          }
+        }
+      }
+    },
+    "Restored. Other apps take Apple's spacing when they restart, or after you log out and in." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã khôi phục. Các ứng dụng khác nhận khoảng cách của Apple khi chúng khởi động lại, hoặc sau khi bạn đăng xuất rồi đăng nhập lại."
+          }
+        }
+      }
+    },
     "Restricted" : {
       "localizations" : {
         "vi" : {
@@ -3453,6 +3543,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh phụ"
+          }
+        }
+      }
+    },
+    "Selection Padding" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lề vùng chọn"
           }
         }
       }
@@ -3911,6 +4011,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các khoảng trống"
+          }
+        }
+      }
+    },
+    "Spacing %@, padding %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Spacing %1$@, padding %2$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng cách %1$@, lề %2$@"
           }
         }
       }
@@ -4863,6 +4979,26 @@
         }
       }
     },
+    "macOS Uses" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS đang dùng"
+          }
+        }
+      }
+    },
+    "macOS default" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mặc định của macOS"
+          }
+        }
+      }
+    },
     "macOS does not let NookBar click items right now." : {
       "localizations" : {
         "vi" : {
@@ -4889,6 +5025,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS không cho NookBar gửi các sự kiện để chuyển mục, dù Trợ năng đã được cho phép. Hãy tắt rồi bật lại NookBar trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng."
+          }
+        }
+      }
+    },
+    "macOS may ignore these settings in a later version. Restore Apple's Spacing undoes them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS có thể bỏ qua các thiết lập này ở một bản sau. Khôi phục khoảng cách của Apple sẽ hoàn tác chúng."
           }
         }
       }

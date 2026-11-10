@@ -46,6 +46,14 @@ public protocol MenuBarWindowChecking {
     var isMenuOpen: Bool { get }
 }
 
+/// The two spacing keys every app's status items use (BAR-08, BAR-09; ADR-FURL-2026-11-03-005): read at any time,
+/// written or deleted only when the user presses Apply Spacing or Restore Apple's Spacing, through one adapter.
+public protocol SystemSpacingStoring: Sendable {
+    func current() -> SpacingReading
+    func apply(_ spacing: SystemSpacing) throws
+    func restore() throws
+}
+
 /// The windows at the menu bar's level (R2, R9 of slice 11), as the window list gives them with no permission: who owns
 /// each, its bounds and, for NookBar's own, its number; never a name.
 @MainActor

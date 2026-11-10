@@ -570,12 +570,18 @@ final class NookBarRuntime {
             ),
             logs: LogExporter()
         )
+        // BAR-08, BAR-09 (slice 13): the global spacing keys, written only by Apply Spacing and Restore Apple's Spacing.
+        let spacing = SpacingModel(store: SystemSpacingDefaults())
+        spacing.onEvent = { event in
+            let spacingLine = event.logLine
+            NookBarLog.app.notice("\(spacingLine, privacy: .public)")
+        }
         let settings = SettingsWindowController(
             model: SettingsModel(
                 store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
                 menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
                 shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules, style: style,
-                appIcon: { Self.appIcon($0) }))
+                spacing: spacing, appIcon: { Self.appIcon($0) }))
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         rules.onOpenPermissions = { settings.show(section: .permissions) }
@@ -973,7 +979,8 @@ private final class DiagnosticsSource {
             shortcuts: shortcuts.diagnostics,
             profiles: profiles.diagnostics,
             rules: rules.diagnostics,
-            style: style.diagnostics
+            style: style.diagnostics,
+            systemSpacing: SystemSpacingDefaults().current()
         )
     }
 }

@@ -180,6 +180,14 @@
                         height: 1100),
                     as: scenario.rawValue)
             }
+            // Slice 13: Settings › Advanced with no key set, and after Apply Spacing (R4 of SPEC-FURL-2026-11-10-004).
+            for applied in [false, true] {
+                let spacingModel = await advancedSettings(language: language, applied: applied)
+                write(
+                    await Snapshots.settingsWindow(
+                        model: spacingModel, section: .advanced, appearance: .aqua, height: 760),
+                    as: applied ? "settings-advanced-applied" : "settings-advanced")
+            }
             let looks = [
                 MenuBarStyle(
                     fill: .solid(StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6)), cornerRadius: 8,
@@ -628,6 +636,38 @@
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), style: style)
+    }
+
+    /// Settings › Advanced over a spacing store in memory: nothing reads or writes the real global domain.
+    private func advancedSettings(language: LanguageModel, applied: Bool) async -> SettingsModel {
+        let store = MemorySettingsStore(NookBarSettings())
+        let spacing = SpacingModel(store: MemorySpacingStore())
+        if applied {
+            spacing.spacing = 6
+            spacing.padding = 4
+            spacing.apply()
+        }
+        let access = permissions(store: store)
+        return SettingsModel(
+            store: store, language: language, about: about(), permissions: access,
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), spacing: spacing)
+    }
+
+    /// The spacing keys in memory, for the pictures.
+    private final class MemorySpacingStore: SystemSpacingStoring, @unchecked Sendable {
+        private var reading = SpacingReading()
+
+        func current() -> SpacingReading {
+            reading
+        }
+
+        func apply(_ spacing: SystemSpacing) throws {
+            reading = SpacingReading(spacing: spacing.spacing, padding: spacing.padding)
+        }
+
+        func restore() throws {
+            reading = SpacingReading()
+        }
     }
 
     /// A display's key from a made-up UUID.

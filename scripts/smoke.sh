@@ -124,6 +124,15 @@ REAL_BEFORE="$(real_listing)"
 # A hash of NookBar's real defaults, as scripts/snapshots.sh takes it.
 defaults_hash() { { defaults export "$APP_ID" - 2>/dev/null || true; } | shasum | cut -d ' ' -f 1; }
 DEFAULTS_BEFORE="$(defaults_hash)"
+# The two system spacing keys, at any host and the current host (R3.b of slice 13): smoke only reads them.
+spacing_hash() {
+  local key
+  for key in NSStatusItemSpacing NSStatusItemSelectionPadding; do
+    defaults read -g "$key" 2>/dev/null || echo unset
+    defaults -currentHost read -g "$key" 2>/dev/null || echo unset
+  done | shasum | cut -d ' ' -f 1
+}
+SPACING_BEFORE="$(spacing_hash)"
 
 # The running copies of this build, one pid per line, with or without launch arguments.
 copies() { pgrep -f "^${EXECUTABLE}( |\$)" || true; }
@@ -774,5 +783,6 @@ ok "no copy wrote a data file besides settings.json, session.lock and profiles.j
 
 [[ "$(real_listing)" == "$REAL_BEFORE" ]] || fail "the real data folder changed during the smoke test"
 [[ "$(defaults_hash)" == "$DEFAULTS_BEFORE" ]] || fail "NookBar's real defaults changed during the smoke test"
-ok "the real data folder and NookBar's defaults are as they were"
+[[ "$(spacing_hash)" == "$SPACING_BEFORE" ]] || fail "the system spacing keys changed during the smoke test"
+ok "the real data folder, NookBar's defaults and the system spacing keys are as they were"
 echo "smoke: PASS"
