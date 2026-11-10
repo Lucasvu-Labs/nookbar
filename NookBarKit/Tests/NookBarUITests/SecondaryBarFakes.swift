@@ -96,6 +96,21 @@ enum BarFixture {
 
     static let anchor = BarAnchor(frame: ScreenRect(x: 1980, y: 1410, width: 40, height: 30), display: main)
 
+    /// The 2560 pt main display A and the 1512 pt built-in display B right of it, with their keys (slice 10).
+    static let keyA = ZoneDisplays.a
+    static let keyB = ZoneDisplays.b
+    static let mainA = DisplayMetrics(
+        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410), key: keyA)
+    static let builtInB = DisplayMetrics(
+        frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+        visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32,
+        auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+        auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32), key: keyB)
+    /// The icon's place on each display's menu bar, as a click there anchors the bar.
+    static let anchorA = BarAnchor(frame: ScreenRect(x: 1980, y: 1410, width: 40, height: 30), display: mainA)
+    static let anchorB = BarAnchor(frame: ScreenRect(x: 3492, y: 1045, width: 40, height: 32), display: builtInB)
+
     static func member(_ name: String, zone: Zone = .hidden) -> BarMember {
         BarMember(key: key(name), appName: name.uppercased(), zone: zone, width: 24)
     }
@@ -244,13 +259,15 @@ final class FakeBarPresenter: BarPresenting {
     var last: BarContent? { presented.last?.content }
 }
 
-/// The zones a click on the icon would change, recorded.
+/// The zones a click on the icon would change, recorded with the display each click came from.
 final class FakeZoneClicker: ZoneClicking {
     var visibility = ZoneVisibility.collapsed
     private(set) var clicks: [IconClick.Action] = []
+    private(set) var displays: [DisplayKey?] = []
 
-    func click(_ action: IconClick.Action) {
+    func click(_ action: IconClick.Action, from display: DisplayKey?) {
         clicks.append(action)
+        displays.append(display)
     }
 }
 

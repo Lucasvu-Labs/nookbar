@@ -65,6 +65,114 @@ struct SecondaryBarControllerTests {
         }
     }
 
+    /// A controller on the two displays of slice 10, with one recorded window per display.
+    struct TwoDisplays {
+        let zones = FakeZoneClicker()
+        let controller: SecondaryBarController
+        let made = Made()
+
+        final class Made {
+            var presenters: [FakeBarPresenter] = []
+        }
+
+        init(ownItems: OwnItems = OwnItems()) {
+            let time = FakeTime()
+            let displays = [BarFixture.mainA, BarFixture.builtInB]
+            let delegator = ClickDelegator(
+                zones: FakeLeases(), scanner: FakeClickScanner([BarFixture.scan(BarFixture.leasedItems())]),
+                apps: FakeRunningApps(BarFixture.targets), clicker: FakeClicker(), conditions: FakeDragConditions(),
+                windows: FakeMenuWindows(), displays: { displays }, accessibilityGranted: { true },
+                menuBarOwner: { 42 }, now: { time.now() }, sleep: { try await time.sleep($0) })
+            let made = made
+            controller = SecondaryBarController(
+                settings: FakeSettingsStore(), zones: zones, delegator: delegator,
+                scanner: FakeClickScanner([], menusEnd: 700), apps: FakeRunningApps(BarFixture.targets),
+                pictures: FakePictures(), screenRecordingGranted: { false }, accessibilityGranted: { true },
+                zonesShown: { true }, menuBarOwner: { 42 }, displays: { displays }, ownItems: { ownItems },
+                presenter: {
+                    let presenter = FakeBarPresenter()
+                    made.presenters.append(presenter)
+                    return presenter
+                })
+            controller.noteReading(BarFixture.reading(), mainMenuBarOnScreen: true)
+        }
+    }
+
+    @Test("R5.a: with bars open on both displays, a click on display 1's icon closes its bar alone")
+    func barsPerDisplay() async {
+        let rig = TwoDisplays()
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorA)
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorB)
+        #expect(rig.made.presenters.count == 2)
+        #expect(rig.controller.isOpen(on: BarFixture.keyA))
+        #expect(rig.controller.isOpen(on: BarFixture.keyB))
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorA)
+        #expect(!rig.controller.isOpen(on: BarFixture.keyA))
+        #expect(rig.controller.isOpen(on: BarFixture.keyB))
+        #expect(rig.made.presenters.map(\.dismissals) == [1, 0])
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.members.map(\.key) == [BarFixture.key("h1"), BarFixture.key("h2")])
+        #expect(rig.zones.clicks.isEmpty)
+    }
+
+    @Test("R5.b: opening the bar on display 2 leaves display 1's open", .tags(.negative))
+    func openingAnotherLeavesTheFirst() {
+        let rig = TwoDisplays()
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorA)
+        rig.controller.open(.zones([.alwaysHidden, .hidden]), anchor: BarFixture.anchorB)
+        #expect(rig.made.presenters.map(\.dismissals) == [0, 0])
+        #expect(rig.made.presenters.first?.presented.last?.anchor == BarFixture.anchorA)
+        #expect(rig.made.presenters.last?.presented.last?.anchor == BarFixture.anchorB)
+    }
+
+    @Test(
+        "R5.c: a display change, a Space change, Escape or quitting closes every bar; a click outside one closes it alone",
+        .tags(.negative))
+    func closingEveryBar() {
+        let rig = TwoDisplays()
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorA)
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorB)
+        rig.made.presenters.last?.onDismissRequest?(.outsideClick)
+        #expect(rig.controller.isOpen(on: BarFixture.keyA))
+        #expect(!rig.controller.isOpen(on: BarFixture.keyB))
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorB)
+        rig.controller.close(.displaysChanged)
+        #expect(!rig.controller.isOpen)
+        #expect(rig.made.presenters.allSatisfy { $0.dismissals >= 1 })
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorA)
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchorB)
+        rig.made.presenters.first?.onDismissRequest?(.escape)
+        #expect(!rig.controller.isOpen)
+    }
+
+    @Test("on one display, another group's button switches its bar to that group; the same button closes it (R5)")
+    func groupsSwitchOnOneDisplay() {
+        let first = UUID()
+        let second = UUID()
+        let rig = TwoDisplays(
+            ownItems: OwnItems(groups: [ItemGroup(id: first, name: "One"), ItemGroup(id: second, name: "Two")]))
+        rig.controller.openGroup(first, anchor: BarFixture.anchorA)
+        rig.controller.openGroup(second, anchor: BarFixture.anchorB)
+        rig.controller.openGroup(second, anchor: BarFixture.anchorA)
+        #expect(rig.controller.isOpen(on: BarFixture.keyA))
+        #expect(rig.controller.isOpen(on: BarFixture.keyB))
+        rig.controller.openGroup(second, anchor: BarFixture.anchorB)
+        #expect(!rig.controller.isOpen(on: BarFixture.keyB))
+        #expect(rig.controller.isOpen(on: BarFixture.keyA))
+        #expect(rig.controller.opening == .group(second))
+    }
+
+    @Test("R4: a click on the icon whose items fit reaches the zones with the display it came from")
+    func clickCarriesItsDisplay() async {
+        let rig = TwoDisplays()
+        // Hidden's leftmost item at x 900 fits right of the app menus' end at 700.
+        rig.controller.noteReading(
+            BarFixture.reading(BarFixture.items(hiddenStart: 900)), mainMenuBarOnScreen: true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(rig.zones.clicks == [.toggleHidden])
+        #expect(rig.zones.displays == [BarFixture.keyB])
+    }
+
     @Test("opening the bar tells Quick Search to close (slice 7, R1)")
     func opensClosesQuickSearch() {
         let rig = Rig()

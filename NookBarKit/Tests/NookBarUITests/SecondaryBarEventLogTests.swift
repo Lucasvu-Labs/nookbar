@@ -16,6 +16,10 @@ struct SecondaryBarEventLogTests {
         #expect(
             BarEvent.opened(.group(group), members: 2, pictures: 0).logLine
                 == "Opened the secondary bar for a group: 2 members, 0 with a picture")
+        #expect(
+            BarEvent.opened(.zones([.hidden]), members: 3, pictures: 0, display: DisplayPosition(index: 2, count: 2))
+                .logLine
+                == "Opened the secondary bar for the hidden zone on display 2 of 2: 3 members, 0 with a picture")
         #expect(BarEvent.closed(.outsideClick).logLine == "Closed the secondary bar: click-outside")
         #expect(
             BarEvent.openedForRoom.logLine

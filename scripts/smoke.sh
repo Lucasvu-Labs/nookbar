@@ -31,7 +31,10 @@
 #      items of other apps as the first copy's (HIDE-17, R8); SIGHUP and SIGINT quit the copies they reach within 2 s
 #      with their five items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
-#      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8);
+#      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8); the copy
+#      that quit wrote the record of the display that shows its icon, by that display's UUID, with its zones collapsed,
+#      and the next copy collapses back as that record says though zonesAtQuit, set to every zone shown in between,
+#      says otherwise, and logs the displays it knows in numbers (slice 10, R3, R4.d, R7);
 #  12. AppKit never logged "attempt to set length" in any copy (HIDE-31);
 #  13. every copy that added its status item, the restarted one included, logged that its drags are recorded, not
 #      posted (-NookBarDrags record, Debug only), and no copy logged a posted drag (slice 5, R7, INV4);
@@ -56,7 +59,10 @@
 #      holds now and shows Hidden until it ends, a shell rule with no approval whose command would make a file, and a
 #      Wi-Fi rule for a canary network: the window fires and holds Hidden, the shell rule is skipped as not approved and
 #      no process runs it, the Wi-Fi rule waits for Location with no prompt, rule-log.json is 0600 with schemaVersion 1,
-#      no canary or command reaches the log or rule-log.json, and SIGTERM ends the hold (slice 9, R4, R6, R7, R8).
+#      no canary or command reaches the log or rule-log.json, and SIGTERM ends the hold (slice 9, R4, R6, R7, R8);
+#  19. with "Move items out from under the notch" on, a copy whose Mac has a display with a notch checks its launch
+#      reading for Visible items under the notch and, as it records its drags, moves none and says why; with no notch
+#      it checks nothing; and no copy's log holds the UUID of the display that shows the icon (slice 10, R2, R7).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -425,6 +431,25 @@ logged "$clean" "Received SIGINT; quitting" || fail "process $clean did not log 
 logged "$clean" "Removed NookBar's 5 status items" || fail "process $clean did not remove its items on SIGINT"
 [[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after SIGINT quit process $clean"
 ok "SIGHUP quit $after and SIGINT quit $clean within 2 s, each after removing its five items and session.lock"
+# Slice 10 (HIDE-09, R3, R4.d): the record of the display that shows the icon, by its UUID, with the zones collapsed;
+# zonesAtQuit then says every zone shown, so that only the record can collapse the next copy.
+DISPLAY_UUID="$(json_value "$DATA/settings.json" menuBar.displays.0.display)"
+[[ "$DISPLAY_UUID" =~ ^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$ ]] ||
+  fail "process $clean did not write its display's record by a UUID: '$DISPLAY_UUID'"
+[[ "$(json_value "$DATA/settings.json" menuBar.displays.0.zones.hidden)" == false &&
+  "$(json_value "$DATA/settings.json" menuBar.displays.0.zones.alwaysHidden)" == false ]] ||
+  fail "process $clean did not record every zone collapsed for its display"
+python3 -I - "$DATA/settings.json" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+with open(path) as file:
+    settings = json.load(file)
+settings["menuBar"]["zonesAtQuit"] = {"hidden": True, "alwaysHidden": True}
+with open(path, "w") as file:
+    json.dump(settings, file)
+PY
+ok "process $clean wrote its display's record with every zone collapsed; zonesAtQuit now says every zone shown"
 restorer="$(start_copy)"
 logged "$restorer" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
   fail "process $restorer did not collapse back as $clean left the zones"
@@ -440,8 +465,46 @@ if grep -qF "on a 2560 pt main display" <<<"$changed"; then
     fail "on the 2560 pt main display the zones did not hide as S0 measured: ${collapsed#*] }"
 fi
 ok "process $restorer collapsed back as saved: ${collapsed#*] }"
+displays_line="$(log_text "$restorer" "Displays: ")"
+remembered='([0-9]+) remembered'
+[[ "$displays_line" =~ $remembered ]] && ((BASH_REMATCH[1] >= 1)) ||
+  fail "process $restorer did not log the displays it knows, one of them remembered: ${displays_line#*] }"
+ok "process $restorer collapsed back as its display's record says, not as zonesAtQuit: ${displays_line#*] }"
 kill -TERM "$restorer"
 wait_for_count 0 20 || fail "process $restorer did not quit within 2 s of SIGTERM"
+
+# Slice 10 (HIDE-08, R2, R7): the notch switch on; a copy that records its drags never moves an item from the notch.
+python3 -I - "$DATA/settings.json" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+with open(path) as file:
+    settings = json.load(file)
+settings["menuBar"]["moveFromNotch"] = True
+with open(path, "w") as file:
+    json.dump(settings, file)
+PY
+notcher="$(start_copy)"
+logged "$notcher" "Scan launch:" || fail "process $notcher did not read the menu bar once launching ended"
+notcher_displays="$(log_text "$notcher" "Displays: ")"
+notched='([0-9]+) with a notch'
+[[ "$notcher_displays" =~ $notched ]] || fail "process $notcher did not log its displays: ${notcher_displays#*] }"
+if ((BASH_REMATCH[1] > 0)); then
+  logged "$notcher" "Notch check: " || fail "process $notcher has a display with a notch but logged no notch check"
+  under_line="$(log_text "$notcher" "visible items under a notch")"
+  under='Notch check: ([0-9]+) of'
+  if [[ "$under_line" =~ $under ]] && ((BASH_REMATCH[1] > 0)); then
+    logged "$notcher" "Notch check: not moving ${BASH_REMATCH[1]} items: recording" ||
+      fail "process $notcher found items under a notch and did not say that it records its drags: ${under_line#*] }"
+  fi
+  ok "with a display with a notch, process $notcher checked its reading: $(log_text "$notcher" "Notch check: " | sed 's/.*Notch check: //')"
+else
+  [[ "$(pid_log_count "$notcher" "Notch check: ")" == 0 ]] ||
+    fail "process $notcher logged a notch check with no display with a notch"
+  ok "with no display with a notch, process $notcher checked nothing"
+fi
+kill -TERM "$notcher"
+wait_for_count 0 20 || fail "process $notcher did not quit within 2 s of SIGTERM"
 
 # Started directly, so that its process ID is known; the restart helper opens the new copy the way Finder does.
 "$EXECUTABLE" -NookBarRestartAfterLaunch YES -NookBarDataFolder "$DATA" -NookBarOnboarding skip -NookBarDrags record \
@@ -655,6 +718,8 @@ ok "no copy posted a delegated click"
   "$(copy_log_count "register NookBar as a login item")" == 0 ]] ||
   fail "a copy registered NookBar as a login item, or tried to, without the user's action"
 ok "no copy asked macOS for a permission or registered NookBar as a login item"
+[[ "$(log_count "$DISPLAY_UUID")" == 0 ]] || fail "a line of NookBar's log holds the UUID of the display it remembers"
+ok "no line of NookBar's log holds a display's UUID"
 
 written="$(ls -A "$DATA" | grep -vxE 'settings\.json|session\.lock|profiles\.json' | tr '\n' ' ' || true)"
 [[ -z "${written// /}" ]] || fail "a copy wrote a data file besides settings.json, session.lock and profiles.json: $written"

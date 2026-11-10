@@ -53,6 +53,33 @@ struct ShortcutAnchorTests {
         #expect(BarAnchor.display(under: ScreenPoint(x: 9000, y: -50), in: displays) == Self.main)
     }
 
+    @Test("R4.g: a click with the pointer on display 2's menu bar opens there, as far from its right edge as the icon")
+    func clickOnTheOtherDisplay() throws {
+        let anchor = try #require(
+            BarAnchor.forClick(
+                item: BarFixture.anchorA, pointer: ScreenPoint(x: 3500, y: 1060),
+                displays: [BarFixture.mainA, BarFixture.builtInB]))
+        #expect(anchor.display == BarFixture.builtInB)
+        #expect(anchor.frame.maxX == 3532)
+        #expect(anchor.frame.maxY == 1077)
+        #expect(anchor.frame.width == 40)
+    }
+
+    @Test("a click with the pointer on the icon's own display, or on no menu bar, opens under the icon's window")
+    func clickOnTheIconsDisplay() throws {
+        let same = try #require(
+            BarAnchor.forClick(
+                item: BarFixture.anchorA, pointer: ScreenPoint(x: 2000, y: 1430),
+                displays: [BarFixture.mainA, BarFixture.builtInB]))
+        #expect(same == BarFixture.anchorA)
+        let nowhere = BarAnchor.forClick(
+            item: BarFixture.anchorA, pointer: ScreenPoint(x: 3500, y: 500),
+            displays: [BarFixture.mainA, BarFixture.builtInB])
+        #expect(nowhere == BarFixture.anchorA)
+        #expect(
+            BarAnchor.forClick(item: nil, pointer: ScreenPoint(x: 3500, y: 1060), displays: [BarFixture.mainA]) == nil)
+    }
+
     @Test("without a display there is no anchor", .tags(.negative))
     func noDisplay() {
         #expect(

@@ -37,6 +37,28 @@ public struct BarAnchor: Equatable, Sendable {
         return underPointer ?? displays.first
     }
 
+    /// Where a click on one of NookBar's status items (its icon, a widget, a group's button) opens the secondary bar, and
+    /// so which display the click came from (R4 of slice 10, BAR-17): the display whose menu bar the pointer is on, under
+    /// the item's place there, as far from that display's right edge as the item's window is from the right edge of its
+    /// own display (Q1, Q7); the item's window when the pointer is on no menu bar.
+    public static func forClick(item: BarAnchor?, pointer: ScreenPoint, displays: [DisplayMetrics]) -> BarAnchor? {
+        guard let item else { return nil }
+        guard
+            let display = displays.first(where: { display in
+                let frame = display.frame
+                let barHeight = max(MenuBarGeometry.barHeight(of: display), MenuBarGeometry.leastBarHeight)
+                return pointer.x >= frame.minX && pointer.x < frame.maxX && pointer.y <= frame.maxY
+                    && pointer.y >= frame.maxY - barHeight
+            })
+        else { return item }
+        let shift = display.frame.maxX - item.display.frame.maxX
+        let rise = display.frame.maxY - item.display.frame.maxY
+        return BarAnchor(
+            frame: ScreenRect(
+                x: item.frame.x + shift, y: item.frame.y + rise, width: item.frame.width, height: item.frame.height),
+            display: display)
+    }
+
     /// `MenuBarGeometry.panelMargin` from the right end of `display`'s menu bar, for an opening no status item anchors.
     static func rightEnd(of display: DisplayMetrics) -> BarAnchor {
         BarAnchor(
@@ -89,16 +111,18 @@ public protocol BarPresenting: AnyObject {
     var onDismissRequest: ((SecondaryBarController.CloseReason) -> Void)? { get set }
 }
 
-/// What the secondary bar needs of the zones for a click on NookBar's icon (R8).
+/// What the secondary bar needs of the zones for a click on NookBar's icon (R8), with the display the click came from
+/// (HIDE-09, R4 of slice 10).
 @MainActor
 public protocol ZoneClicking: AnyObject {
     var visibility: ZoneVisibility { get }
-    func click(_ action: IconClick.Action)
+    func click(_ action: IconClick.Action, from display: DisplayKey?)
 }
 
 /// What the secondary bar tells the log (DIAG-03): numbers and case names only, never a key, a name or a bundle.
 public enum BarEvent: Equatable, Sendable {
-    case opened(SecondaryBarController.Opening, members: Int, pictures: Int)
+    /// The bar opened on the display at `display` (R7 of slice 10), when known.
+    case opened(SecondaryBarController.Opening, members: Int, pictures: Int, display: DisplayPosition? = nil)
     case closed(SecondaryBarController.CloseReason)
     /// A click on the icon opened the bar instead of the zones, as their items do not fit (R8).
     case openedForRoom
@@ -110,8 +134,9 @@ public enum BarEvent: Equatable, Sendable {
 
     public var logLine: String {
         switch self {
-        case .opened(let opening, let members, let pictures):
-            "Opened the secondary bar for \(opening.logName): \(members) members, \(pictures) with a picture"
+        case .opened(let opening, let members, let pictures, let display):
+            "Opened the secondary bar for \(opening.logName)\(display.map { " on " + $0.text } ?? ""): \(members) "
+                + "members, \(pictures) with a picture"
         case .closed(let reason):
             "Closed the secondary bar: \(reason.rawValue)"
         case .openedForRoom:
@@ -163,6 +188,8 @@ public final class SecondaryBarController {
         case quickSearch = "quick-search"
     }
 
+    /// Whether a bar is open on some display; `opening`, `members` and `notice` are those of the bar opened or shown
+    /// last (R5 of slice 10).
     public private(set) var isOpen = false
     public private(set) var opening: Opening?
     public private(set) var members: [BarMember] = []
@@ -190,9 +217,7 @@ public final class SecondaryBarController {
                 capture?.cancel()
                 capture = nil
                 pictures = [:]
-                if isOpen {
-                    present()
-                }
+                presentAll()
             }
         }
     }
@@ -225,8 +250,25 @@ public final class SecondaryBarController {
     @ObservationIgnored private let displays: () -> [DisplayMetrics]
     @ObservationIgnored private let ownItems: () -> OwnItems
     @ObservationIgnored private let makePresenter: () -> any BarPresenting
-    @ObservationIgnored private var presenter: (any BarPresenting)?
-    @ObservationIgnored private var anchor: BarAnchor?
+    /// The display a bar is on, by its key; a display NookBar has no key for is one slot of its own.
+    private struct Slot: Hashable {
+        var display: DisplayKey?
+    }
+
+    /// One display's bar while it is open (R5 of slice 10).
+    private struct OpenBar {
+        var opening: Opening
+        var anchor: BarAnchor
+        var notice: ClickReason?
+        var members: [BarMember] = []
+    }
+
+    /// Each display's window, made when its bar first shows.
+    @ObservationIgnored private var presenters: [Slot: any BarPresenting] = [:]
+    /// The bars that are open, one per display at most.
+    @ObservationIgnored private var bars: [Slot: OpenBar] = [:]
+    /// The bar opened or shown last, which `opening`, `members` and `notice` follow.
+    @ObservationIgnored private var front: Slot?
     @ObservationIgnored private var capture: Task<Void, Never>?
     /// The most pictures NookBar keeps; past it, pictures of items the newest reading lacks go first.
     public static let picturesKept = 200
@@ -269,9 +311,7 @@ public final class SecondaryBarController {
     public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
         guard reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
-        if isOpen {
-            present()
-        }
+        presentAll()
         takePictures(from: reading)
     }
 
@@ -280,45 +320,73 @@ public final class SecondaryBarController {
     public func open(_ opening: Opening, anchor: BarAnchor?, notice: ClickReason? = nil) {
         guard let anchor = anchor ?? defaultAnchor() else { return }
         onOpen?()
-        self.opening = opening
-        self.anchor = anchor
-        self.notice = notice
-        isOpen = true
-        present()
+        let slot = slot(of: anchor)
+        bars[slot] = OpenBar(opening: opening, anchor: anchor, notice: notice)
+        front = slot
+        present(slot)
+        sync()
+        let shown = bars[slot]?.members ?? []
         onEvent?(
-            .opened(opening, members: members.count, pictures: members.count { pictures[$0.key] != nil }))
+            .opened(
+                opening, members: shown.count, pictures: shown.count { pictures[$0.key] != nil },
+                display: DisplayPosition.of(slot.display, in: displays())))
     }
 
+    /// Whether the bar of `display` is open (R5 of slice 10).
+    public func isOpen(on display: DisplayKey?) -> Bool {
+        bars[Slot(display: display)] != nil
+    }
+
+    /// Closes the bar of `display` alone (R5 of slice 10).
+    public func close(_ reason: CloseReason, on display: DisplayKey?) {
+        close(reason, in: Slot(display: display))
+    }
+
+    /// Closes every bar (R5 of slice 10): a Space or display change, another app, Escape, Quick Search, quitting.
     public func close(_ reason: CloseReason) {
-        guard isOpen else { return }
-        isOpen = false
-        opening = nil
-        notice = nil
-        presenter?.dismiss()
+        guard !bars.isEmpty else { return }
+        for slot in bars.keys {
+            presenters[slot]?.dismiss()
+        }
+        bars = [:]
+        front = nil
+        sync()
+        onEvent?(.closed(reason))
+    }
+
+    private func close(_ reason: CloseReason, in slot: Slot) {
+        guard bars.removeValue(forKey: slot) != nil else { return }
+        presenters[slot]?.dismiss()
+        if front == slot {
+            front = bars.keys.first
+        }
+        sync()
         onEvent?(.closed(reason))
     }
 
     /// A click on NookBar's icon or the Show/Hide widget (HIDE-06, R8): the zones open as before unless their items do
     /// not fit, when the bar opens instead; with the bar open, the click closes it.
     public func iconClicked(_ action: IconClick.Action, anchor: BarAnchor?) async {
-        if isOpen, action != .openMenu {
-            close(.iconClicked)
+        // HIDE-09 (R4, R5 of slice 10): the click came from the display it anchors on, whose bar it closes when open.
+        let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
+        if bars[slot] != nil, action != .openMenu {
+            close(.iconClicked, in: slot)
             return
         }
         guard let shown = Self.zones(shownBy: action, visibility: zones.visibility), accessibilityGranted(),
             let reading = lastFullReading, let leftmost = RoomCheck.leftmostX(of: shown, in: reading),
             let owner = menuBarOwner()
         else {
-            zones.click(action)
+            zones.click(action, from: slot.display)
             return
         }
         guard let end = (try? await performMenusEnd(scanner, owner)) ?? nil else {
-            zones.click(action)
+            zones.click(action, from: slot.display)
             return
         }
         let notch = displays().first.flatMap { MenuBarGeometry.notchSpan(of: $0) }
         if RoomCheck.fits(leftmostX: leftmost, menusEnd: end, notch: notch) {
-            zones.click(action)
+            zones.click(action, from: slot.display)
         } else {
             onEvent?(.openedForRoom)
             open(.zones(shown), anchor: anchor)
@@ -342,17 +410,26 @@ public final class SecondaryBarController {
     /// A click on a member (R3): refused at once, the bar stays with the reason; otherwise the bar closes and the click
     /// is delegated, and a click that could not be made opens the bar again with the reason.
     public func memberClicked(_ key: ItemKey, button: ClickButton) async {
-        guard isOpen, let member = members.first(where: { $0.key == key }), let opening else { return }
+        guard let slot = front ?? bars.keys.first else { return }
+        await memberClicked(key, button: button, in: slot)
+    }
+
+    /// A click on a member of `slot`'s bar.
+    private func memberClicked(_ key: ItemKey, button: ClickButton, in slot: Slot) async {
+        guard let bar = bars[slot], let member = bar.members.first(where: { $0.key == key }) else { return }
         if let reason = delegator.refusal() {
             // Refused at once: the bar stays open with the reason, and the delegator, which would check again, does
             // not run, so that a click is never made with the bar still open.
             delegator.refuse(reason)
-            notice = reason
-            present()
+            bars[slot]?.notice = reason
+            front = slot
+            present(slot)
+            sync()
             return
         }
-        let anchor = anchor
-        close(.memberClicked)
+        let opening = bar.opening
+        let anchor = bar.anchor
+        close(.memberClicked, in: slot)
         switch await delegator.click(member, button: button) {
         case .clicked, .refused(.interrupted), .failed(.interrupted):
             // A click made, or one the user's own collapse or quitting stopped: nothing to say.
@@ -371,8 +448,10 @@ public final class SecondaryBarController {
         case .toggleHidden:
             await iconClicked(.toggleHidden, anchor: anchor)
         case .secondaryBar:
-            if isOpen {
-                close(.iconClicked)
+            // R5 of slice 10: the widget opens or closes the bar of the display it was clicked on.
+            let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
+            if bars[slot] != nil {
+                close(.iconClicked, in: slot)
             } else {
                 open(.zones([.alwaysHidden, .hidden]), anchor: anchor)
             }
@@ -385,8 +464,10 @@ public final class SecondaryBarController {
 
     /// A group button's click: its members, or closing the bar it opened.
     public func openGroup(_ id: UUID, anchor: BarAnchor?) {
-        if isOpen, opening == .group(id) {
-            close(.iconClicked)
+        // R5 of slice 10: on the display it was clicked on, the same group's button closes the bar, another's switches it.
+        let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
+        if bars[slot]?.opening == .group(id) {
+            close(.iconClicked, in: slot)
         } else {
             open(.group(id), anchor: anchor)
         }
@@ -425,10 +506,10 @@ public final class SecondaryBarController {
     }
 
     /// Hands the window the members of the opening now, with their pictures and the notice.
-    private func present() {
-        guard let opening, let anchor else { return }
-        members =
-            switch opening {
+    private func present(_ slot: Slot) {
+        guard var bar = bars[slot] else { return }
+        bar.members =
+            switch bar.opening {
             case .zones(let zones):
                 BarMembers.members(in: zones, reading: lastFullReading, running: running)
             case .group(let id):
@@ -436,30 +517,58 @@ public final class SecondaryBarController {
                     BarMembers.members(of: $0, reading: lastFullReading, running: running)
                 } ?? []
             }
-        let cells = members.map { member in
+        bars[slot] = bar
+        let cells = bar.members.map { member in
             BarContent.Cell(
                 key: member.key, appName: member.appName, width: SecondaryBarLayout.cellWidth(member.width),
                 picture: pictures[member.key])
         }
-        window().present(BarContent(cells: cells, notice: notice), anchor: anchor)
+        window(for: slot).present(BarContent(cells: cells, notice: bar.notice), anchor: bar.anchor)
     }
 
-    private func window() -> any BarPresenting {
-        if let presenter {
+    /// Hands every open bar its members now, as after a reading or new pictures.
+    private func presentAll() {
+        for slot in bars.keys {
+            present(slot)
+        }
+        sync()
+    }
+
+    /// `isOpen`, `opening`, `members` and `notice` from the bars, the front one's.
+    private func sync() {
+        let bar = front.flatMap { bars[$0] } ?? bars.values.first
+        isOpen = !bars.isEmpty
+        opening = bar?.opening
+        members = bar?.members ?? []
+        notice = bar?.notice
+    }
+
+    /// The display `anchor` is on, by the key the displays give it when the anchor's own display has none.
+    private func slot(of anchor: BarAnchor) -> Slot {
+        Slot(display: anchor.display.key ?? displays().first { $0.frame == anchor.display.frame }?.key)
+    }
+
+    /// `slot`'s window: a click outside it closes it alone, Escape every bar (R5 of slice 10).
+    private func window(for slot: Slot) -> any BarPresenting {
+        if let presenter = presenters[slot] {
             return presenter
         }
         let made = makePresenter()
         made.onClick = { [weak self] key, button in
-            Task { @MainActor in await self?.memberClicked(key, button: button) }
+            Task { @MainActor in await self?.memberClicked(key, button: button, in: slot) }
         }
         made.onOpenSettings = { [weak self] in
-            self?.close(.memberClicked)
+            self?.close(.memberClicked, in: slot)
             self?.onOpenSettings?(.permissions)
         }
         made.onDismissRequest = { [weak self] reason in
-            self?.close(reason)
+            if reason == .outsideClick {
+                self?.close(reason, in: slot)
+            } else {
+                self?.close(reason)
+            }
         }
-        presenter = made
+        presenters[slot] = made
         return made
     }
 
@@ -495,9 +604,7 @@ public final class SecondaryBarController {
                 self.pictures = self.pictures.filter { keys.contains($0.key) }
             }
             self.onEvent?(.pictures(taken.count))
-            if self.isOpen {
-                self.present()
-            }
+            self.presentAll()
         }
     }
 }

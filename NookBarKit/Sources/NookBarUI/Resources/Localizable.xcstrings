@@ -967,6 +967,26 @@
         }
       }
     },
+    "Display %lld" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màn hình %lld"
+          }
+        }
+      }
+    },
+    "Displays" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màn hình"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "vi" : {
@@ -1461,6 +1481,16 @@
         }
       }
     },
+    "Keep shown" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ hiện"
+          }
+        }
+      }
+    },
     "Keep visible in Focus Mode" : {
       "localizations" : {
         "vi" : {
@@ -1571,6 +1601,16 @@
         }
       }
     },
+    "Main display" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màn hình chính"
+          }
+        }
+      }
+    },
     "Menu Bar" : {
       "localizations" : {
         "vi" : {
@@ -1597,6 +1637,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang phải"
+          }
+        }
+      }
+    },
+    "Move items out from under the notch" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dời các mục khỏi chỗ tai thỏ"
           }
         }
       }
@@ -2207,6 +2257,16 @@
         }
       }
     },
+    "NookBar remembers whether you left the zones shown on each display, and collapses them as that display's choice says." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar nhớ các vùng được để hiện hay thu trên mỗi màn hình, và tự thu theo lựa chọn của màn hình đó."
+          }
+        }
+      }
+    },
     "NookBar saves a layout only from a reading taken with every zone shown." : {
       "localizations" : {
         "vi" : {
@@ -2503,6 +2563,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trên màn hình hẹp hơn màn hình chính, macOS có thể bỏ các vạch chia của NookBar, nên các mục ở đó vẫn hiện."
+          }
+        }
+      }
+    },
+    "On a display with a notch, NookBar moves Visible items that would sit under it into Hidden. Moving items needs Accessibility." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trên màn hình có tai thỏ, NookBar dời các mục của vùng Hiện nằm dưới tai thỏ sang vùng Ẩn. Dời mục cần quyền Trợ năng."
           }
         }
       }
@@ -3053,6 +3123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chạy bằng zsh -f, chỉ có công cụ của hệ thống trong đường dẫn; công cụ khác cần đường dẫn đầy đủ. Lưu sẽ duyệt lệnh bạn đã gõ."
+          }
+        }
+      }
+    },
+    "Same as all displays" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Như mọi màn hình"
           }
         }
       }

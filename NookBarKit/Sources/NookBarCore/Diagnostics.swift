@@ -35,11 +35,16 @@ public struct ZoneDiagnostics: Equatable, Sendable {
     public var visibility: ZoneVisibility
     public var collapsedLength: Double
     public var mainDisplayWidth: Double
+    /// How many displays NookBar keeps a record of (HIDE-09, R7 of slice 10), its records in memory included.
+    public var rememberedDisplays: Int
 
-    public init(visibility: ZoneVisibility, collapsedLength: Double, mainDisplayWidth: Double) {
+    public init(
+        visibility: ZoneVisibility, collapsedLength: Double, mainDisplayWidth: Double, rememberedDisplays: Int = 0
+    ) {
         self.visibility = visibility
         self.collapsedLength = collapsedLength
         self.mainDisplayWidth = mainDisplayWidth
+        self.rememberedDisplays = rememberedDisplays
     }
 }
 
@@ -222,7 +227,9 @@ public enum DiagnosticsReport {
             facts.secondaryBar?.line ?? "Secondary bar: not set up yet",
             facts.shortcuts?.line ?? "Shortcuts: not set up yet",
             facts.rules?.line ?? "Rules: not set up yet",
-            "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no")",
+            "Displays: \(facts.displays), notch: \(facts.notch ? "yes" : "no"), "
+                + "\(facts.zones?.rememberedDisplays ?? facts.settings.menuBar.displays.count) remembered, "
+                + "items moved from the notch: \(hiding.moveFromNotch ? "on" : "off")",
             "Last start: \(lastStart)",
             "Data files set aside: \(facts.setAsideFiles)",
             "Accessibility: \(describe(facts.permissions[.accessibility]))",

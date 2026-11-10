@@ -94,6 +94,17 @@ struct SecondaryBarPanelTests {
         #expect(clicks == [BarFixture.key("h1")])
     }
 
+    @Test("R5.d: a click in another display's bar, or in the bar itself, closes no bar; one in Settings does")
+    func clicksInOtherBars() {
+        let one = panel()
+        let other = panel()
+        #expect(!SecondaryBarPanel.dismisses(forClickIn: other, from: one))
+        #expect(!SecondaryBarPanel.dismisses(forClickIn: one, from: one))
+        let settings = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        #expect(SecondaryBarPanel.dismisses(forClickIn: settings, from: one))
+        #expect(SecondaryBarPanel.dismisses(forClickIn: nil, from: one))
+    }
+
     @Test("the bar slides down 16 pt and fades in over 0.24 s (R11.a)")
     func motion() {
         let motion = SecondaryBarPanel.motion(reduceMotion: false)

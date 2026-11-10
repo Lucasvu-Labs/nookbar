@@ -198,7 +198,7 @@ public struct OwnItems: Equatable, Sendable {
 
 /// An array in a data file whose elements NookBar reads one by one: an element it cannot read is left out, so that one
 /// hand-edited entry never loses the others.
-private struct Lenient<Element: Decodable>: Decodable {
+struct Lenient<Element: Decodable>: Decodable {
     var elements: [Element]
 
     init(from decoder: any Decoder) throws {

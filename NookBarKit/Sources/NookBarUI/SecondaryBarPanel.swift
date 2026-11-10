@@ -144,14 +144,21 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
             onDismissRequest?(.escape)
             return true
         }
-        guard event.window !== self else { return false }
-        if let window = event.window,
-            window.level == .statusBar || String(describing: type(of: window)).contains("StatusBar")
-        {
+        if Self.dismisses(forClickIn: event.window, from: self) {
+            onDismissRequest?(.outsideClick)
+        }
+        return false
+    }
+
+    /// Whether a click in `window`, one of NookBar's own, closes `panel` (R5 of slice 10): not a click in the panel
+    /// itself, nor one on one of NookBar's status items, which is that item's to handle, so that a second click on the
+    /// item that opened the bar closes it, nor one in another display's secondary bar, which lives on its own.
+    static func dismisses(forClickIn window: NSWindow?, from panel: NSWindow) -> Bool {
+        guard window !== panel, !(window is SecondaryBarPanel) else { return false }
+        if let window, window.level == .statusBar || String(describing: type(of: window)).contains("StatusBar") {
             return false
         }
-        onDismissRequest?(.outsideClick)
-        return false
+        return true
     }
 }
 

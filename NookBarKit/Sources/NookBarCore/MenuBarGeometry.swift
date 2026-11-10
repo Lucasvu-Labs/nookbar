@@ -7,19 +7,44 @@ public struct DisplayMetrics: Equatable, Sendable {
     /// `NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea`: the strips beside the notch, nil without one.
     public var auxiliaryTopLeftArea: ScreenRect?
     public var auxiliaryTopRightArea: ScreenRect?
+    /// The display's UUID (HIDE-09), nil where nobody read it, as for a status item's own window.
+    public var key: DisplayKey?
+    /// The name macOS gives the display, for Settings only: never logged or copied (DIAG-03).
+    public var name: String?
 
     public init(
         frame: ScreenRect,
         visibleFrame: ScreenRect,
         safeAreaTop: Double = 0,
         auxiliaryTopLeftArea: ScreenRect? = nil,
-        auxiliaryTopRightArea: ScreenRect? = nil
+        auxiliaryTopRightArea: ScreenRect? = nil,
+        key: DisplayKey? = nil,
+        name: String? = nil
     ) {
         self.frame = frame
         self.visibleFrame = visibleFrame
         self.safeAreaTop = safeAreaTop
         self.auxiliaryTopLeftArea = auxiliaryTopLeftArea
         self.auxiliaryTopRightArea = auxiliaryTopRightArea
+        self.key = key
+        self.name = name
+    }
+}
+
+/// One display's menu bar (finding 4, R1): its rectangle in AppKit's screen points, at the top of the display and as
+/// wide, and the x span its notch covers, if any.
+public struct MenuBarArea: Equatable, Sendable {
+    public var rect: ScreenRect
+    public var notch: ClosedRange<Double>?
+
+    public init(rect: ScreenRect, notch: ClosedRange<Double>? = nil) {
+        self.rect = rect
+        self.notch = notch
+    }
+
+    /// Where the secondary bar's top edge goes: `MenuBarGeometry.panelGap` under the menu bar (BAR-10).
+    public var secondaryBarTop: Double {
+        rect.minY - MenuBarGeometry.panelGap
     }
 }
 
@@ -30,23 +55,54 @@ public enum MenuBarGeometry {
     /// How far a panel keeps from every edge of its display (BAR-04, BAR-17).
     public static let panelMargin = 8.0
 
-    /// The menu bar's height: the larger of what the visible frame leaves at the top and the notch's safe area, so
-    /// that a full-screen app, which hides the bar, still never puts anything under the notch.
-    public static func barHeight(of display: DisplayMetrics) -> Double {
-        max(display.frame.maxY - display.visibleFrame.maxY, display.safeAreaTop, 0)
-    }
-
-    /// The x range the notch covers: the gap between the strips beside it, or nil on a display without one.
-    public static func notchSpan(of display: DisplayMetrics) -> ClosedRange<Double>? {
+    /// The one geometry of `display`'s menu bar that hiding, the secondary bar and styling share (finding 4, R1): at the
+    /// top of the display and as wide, as tall as the larger of what the visible frame leaves at the top and the notch's
+    /// safe area, so that a full-screen app, which hides the bar, still never puts anything under the notch; the notch
+    /// is the gap between the strips beside it, when both have width and the left one ends before the right one starts.
+    public static func menuBar(on display: DisplayMetrics) -> MenuBarArea {
+        let height = max(display.frame.maxY - display.visibleFrame.maxY, display.safeAreaTop, 0)
+        let rect = ScreenRect(
+            x: display.frame.minX, y: display.frame.maxY - height, width: display.frame.width, height: height)
         guard let left = display.auxiliaryTopLeftArea, let right = display.auxiliaryTopRightArea,
             left.width > 0, right.width > 0, left.maxX < right.minX
-        else { return nil }
-        return left.maxX...right.minX
+        else { return MenuBarArea(rect: rect) }
+        return MenuBarArea(rect: rect, notch: left.maxX...right.minX)
     }
 
-    /// Where the secondary bar's top edge goes: under the menu bar, `panelGap` below it.
+    /// The display whose menu bar holds the centre of `frame`, which is in the coordinates of events and Accessibility
+    /// (from the main display's top left corner, y growing downwards); the first of `displays` is the main display (R1):
+    /// the top `barHeight` of that display, at least `leastBarHeight`, as `menuBarContains(quartz:displays:)` says.
+    public static func display(holding frame: ScreenRect, in displays: [DisplayMetrics]) -> DisplayMetrics? {
+        guard let main = displays.first, frame.isFinite else { return nil }
+        let x = frame.midX
+        let y = main.frame.maxY - frame.midY
+        guard
+            let display = displays.first(where: {
+                x >= $0.frame.minX && x < $0.frame.maxX && y >= $0.frame.minY && y <= $0.frame.maxY
+            }),
+            y >= display.frame.maxY - max(barHeight(of: display), leastBarHeight)
+        else { return nil }
+        return display
+    }
+
+    /// Whether a display of `displays` has a notch as `menuBar(on:)` finds it, for Copy Diagnostics (R7).
+    public static func hasNotch(_ displays: [DisplayMetrics]) -> Bool {
+        displays.contains { menuBar(on: $0).notch != nil }
+    }
+
+    /// The menu bar's height (`menuBar(on:)`).
+    public static func barHeight(of display: DisplayMetrics) -> Double {
+        menuBar(on: display).rect.height
+    }
+
+    /// The x range the notch covers (`menuBar(on:)`), or nil on a display without one.
+    public static func notchSpan(of display: DisplayMetrics) -> ClosedRange<Double>? {
+        menuBar(on: display).notch
+    }
+
+    /// Where the secondary bar's top edge goes: under the menu bar, `panelGap` below it (`menuBar(on:)`).
     public static func secondaryBarTop(on display: DisplayMetrics) -> Double {
-        display.frame.maxY - barHeight(of: display) - panelGap
+        menuBar(on: display).secondaryBarTop
     }
 
     /// The least height NookBar counts as the menu bar, so that a bar macOS hides until the pointer comes still counts.

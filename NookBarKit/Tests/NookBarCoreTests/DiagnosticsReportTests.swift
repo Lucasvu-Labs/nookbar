@@ -39,7 +39,7 @@ struct DiagnosticsReportTests {
                 "Secondary bar: not set up yet",
                 "Shortcuts: not set up yet",
                 "Rules: not set up yet",
-                "Displays: 2, notch: yes",
+                "Displays: 2, notch: yes, 0 remembered, items moved from the notch: off",
                 "Last start: after an abnormal end",
                 "Data files set aside: 1",
                 "Accessibility: granted",
@@ -50,6 +50,25 @@ struct DiagnosticsReportTests {
                 "Welcome: done",
                 "Settings window section: about",
             ])
+    }
+
+    @Test("R7.a: the displays' line counts the remembered displays and says whether items move from the notch")
+    func displaysLine() throws {
+        var remembered = facts
+        remembered.settings.menuBar.moveFromNotch = true
+        remembered.settings.menuBar.displays = DisplayRecords(
+            [
+                "5A1E0000-0000-4000-8000-00000000000A", "5A1E0000-0000-4000-8000-00000000000B",
+                "00000000-0000-0000-0000-000000000003",
+            ]
+            .compactMap { DisplayKey(uuid: $0) }.map { DisplayRecord(display: $0) })
+        let lines = DiagnosticsReport.text(remembered).split(separator: "\n").map(String.init)
+        #expect(lines.contains("Displays: 2, notch: yes, 3 remembered, items moved from the notch: on"))
+        // The zones' own count, with the records not yet written, wins over settings.json's.
+        remembered.zones = ZoneDiagnostics(
+            visibility: .collapsed, collapsedLength: 1080, mainDisplayWidth: 2560, rememberedDisplays: 4)
+        #expect(DiagnosticsReport.text(remembered).contains("Displays: 2, notch: yes, 4 remembered"))
+        #expect(!DiagnosticsReport.text(remembered).contains("5A1E0000"))
     }
 
     @Test("the scanner, the last start, permissions, Open at login and the welcome read the same way in every state")

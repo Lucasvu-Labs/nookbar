@@ -79,6 +79,76 @@ struct MenuBarGeometryTests {
         #expect(placed == ScreenRect(x: 2568, y: 900, width: 1496, height: 40))
     }
 
+    /// The built-in display as this Mac reports it on 2026-11-10, right of the 2560 pt main display and 95 pt up.
+    private let builtInBeside = DisplayMetrics(
+        frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+        visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950),
+        safeAreaTop: 32,
+        auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+        auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32)
+    )
+
+    @Test("R1.a: the built-in display's menu bar is x 2560 to 4072, y 1045 to 1077, its notch 3223.5 to 3408.5")
+    func builtInMenuBar() {
+        let bar = MenuBarGeometry.menuBar(on: builtInBeside)
+        #expect(bar.rect == ScreenRect(x: 2560, y: 1045, width: 1512, height: 32))
+        #expect(bar.notch == 3223.5...3408.5)
+        #expect(bar.secondaryBarTop == 1041)
+        #expect(MenuBarGeometry.secondaryBarTop(on: builtInBeside) == 1041)
+    }
+
+    @Test("R1.b: the external display's menu bar is 30 pt, with no notch and the secondary bar 34 pt down")
+    func externalMenuBar() {
+        let bar = MenuBarGeometry.menuBar(on: external)
+        #expect(bar.rect == ScreenRect(x: 0, y: 1410, width: 2560, height: 30))
+        #expect(bar.notch == nil)
+        #expect(external.frame.maxY - bar.secondaryBarTop == 34)
+    }
+
+    @Test(
+        "R1.c: a full-screen app on the built-in display keeps its menu bar 32 pt, clear of the notch", .tags(.negative)
+    )
+    func fullScreenMenuBar() {
+        var fullScreen = builtInBeside
+        fullScreen.visibleFrame = fullScreen.frame
+        let bar = MenuBarGeometry.menuBar(on: fullScreen)
+        #expect(bar.rect.height == 32)
+        #expect(bar.secondaryBarTop == 1041)
+    }
+
+    @Test("R1.d: no safe area and no strips, or strips that touch, give no notch", .tags(.negative))
+    func noNotch() {
+        #expect(MenuBarGeometry.menuBar(on: external).notch == nil)
+        var touching = builtInBeside
+        touching.auxiliaryTopRightArea = ScreenRect(x: 3223.5, y: 1045, width: 848.5, height: 32)
+        #expect(MenuBarGeometry.menuBar(on: touching).notch == nil)
+        var empty = builtInBeside
+        empty.auxiliaryTopLeftArea = ScreenRect(x: 2560, y: 1045, width: 0, height: 32)
+        #expect(MenuBarGeometry.menuBar(on: empty).notch == nil)
+    }
+
+    @Test("R1.e: a frame at y 366 to 388 by x 3300 is on the built-in display's menu bar; one at y 600 on none")
+    func displayHoldingAFrame() {
+        let displays = [external, builtInBeside]
+        let held = MenuBarGeometry.display(holding: ScreenRect(x: 3300, y: 366, width: 22, height: 22), in: displays)
+        #expect(held?.frame == builtInBeside.frame)
+        let main = MenuBarGeometry.display(holding: ScreenRect(x: 1900, y: 4, width: 22, height: 22), in: displays)
+        #expect(main?.frame == external.frame)
+        #expect(
+            MenuBarGeometry.display(holding: ScreenRect(x: 3300, y: 600, width: 22, height: 22), in: displays) == nil)
+        #expect(MenuBarGeometry.display(holding: ScreenRect(x: 3300, y: 366, width: 22, height: 22), in: []) == nil)
+    }
+
+    @Test("R7.a, R7.d: Copy Diagnostics' notch is R1's, from the strips beside it, not the safe area")
+    func notchForDiagnostics() {
+        #expect(MenuBarGeometry.hasNotch([external, builtInBeside]))
+        var safeAreaOnly = builtInBeside
+        safeAreaOnly.auxiliaryTopLeftArea = nil
+        safeAreaOnly.auxiliaryTopRightArea = nil
+        #expect(!MenuBarGeometry.hasNotch([external, safeAreaOnly]))
+        #expect(!MenuBarGeometry.hasNotch([]))
+    }
+
     @Test("a divider never grows past 1200 pt, and a length that is not a positive number is the shown length")
     func dividerLength() {
         #expect(DividerLength.limited(1201) == 1200)
