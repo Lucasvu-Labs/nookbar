@@ -59,6 +59,7 @@ extension ShortcutAction {
         case .quickSearch: String(localized: "Quick Search", bundle: .module)
         case .hideIcon: String(localized: "Show or Hide NookBar's Icon", bundle: .module)
         case .focusMode: String(localized: "Focus Mode", bundle: .module)
+        case .navigate: String(localized: "Navigate the Menu Bar", bundle: .module)
         case .profile(let id): profileName(id)
         case .item(let key): itemName(key)
         }

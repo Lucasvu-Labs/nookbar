@@ -24,6 +24,12 @@ struct StyleOverlayTests {
         return (converted.components ?? []).map { (Double($0) * 1000).rounded() / 1000 }
     }
 
+    /// `rect` to a thousandth of a point, as the path's arithmetic leaves it.
+    private func rounded(_ rect: CGRect) -> CGRect {
+        func round(_ value: CGFloat) -> CGFloat { (value * 1000).rounded() / 1000 }
+        return CGRect(x: round(rect.minX), y: round(rect.minY), width: round(rect.width), height: round(rect.height))
+    }
+
     @Test("R1.a, INV2: a borderless, non-activating panel at the given level that takes no click and never becomes key")
     func windowKind() {
         let panel = panel()
@@ -169,5 +175,54 @@ struct StyleOverlayTests {
         panel.close()
         #expect(!panel.isShown)
         #expect(!panel.isVisible)
+    }
+
+    @Test(
+        "R4.a: pills show the fill only inside them, with the style's radius, at most half their height, border and shadow"
+    )
+    func pills() throws {
+        let panel = panel()
+        panel.place(ScreenRect(x: 0, y: 1406, width: 2560, height: 34))
+        let pills = [
+            ScreenRect(x: 1998, y: 2, width: 28, height: 26), ScreenRect(x: 2028, y: 2, width: 44, height: 26),
+            ScreenRect(x: 2078, y: 2, width: 26, height: 26),
+        ]
+        let style = MenuBarStyle(fill: .solid(.black), cornerRadius: 6, borderWidth: 1, shadow: true)
+        panel.apply(OverlayLook(style: style, barHeight: 30, darkBar: true, pills: pills), animated: false)
+        let drawn = try #require(panel.drawn)
+        let mask = try #require(drawn.pillMask)
+        #expect(drawn.barLayer.mask === mask)
+        let path = try #require(mask.path)
+        // The bar's own coordinates start at its bottom-left corner: 2 pt from its top is 2 pt from its bottom too.
+        #expect(rounded(path.boundingBox) == CGRect(x: 1998, y: 2, width: 106, height: 26))
+        #expect(path.contains(CGPoint(x: 2012, y: 15)))
+        #expect(!path.contains(CGPoint(x: 2027, y: 15)))
+        #expect(!path.contains(CGPoint(x: 1998.5, y: 2.5)))
+        #expect(path.contains(CGPoint(x: 2001, y: 5)))
+        #expect(drawn.barLayer.cornerRadius == 0 && drawn.barLayer.borderWidth == 0)
+        let border = try #require(drawn.pillBorder)
+        #expect(border.path == path)
+        #expect(border.lineWidth == 2)
+        #expect(srgb(border.strokeColor) == srgb(style.borderColor.cgColor))
+        #expect(drawn.shadowLayer?.shadowPath == path)
+        // Radius 20 on a 26 pt pill is drawn as 13: the corner at 3 pt in is cut off.
+        var round = style
+        round.cornerRadius = 20
+        panel.apply(OverlayLook(style: round, barHeight: 30, darkBar: true, pills: pills), animated: false)
+        let roundPath = try #require(panel.drawn?.pillMask?.path)
+        #expect(!roundPath.contains(CGPoint(x: 2001, y: 5)))
+        #expect(roundPath.contains(CGPoint(x: 2000, y: 15)))
+    }
+
+    @Test("R4.d: an empty list of pills draws nothing: no fill, border or shadow", .tags(.negative))
+    func noPills() throws {
+        let panel = panel()
+        panel.place(ScreenRect(x: 0, y: 1406, width: 2560, height: 34))
+        let style = MenuBarStyle(fill: .solid(.black), borderWidth: 1, shadow: true)
+        panel.apply(OverlayLook(style: style, barHeight: 30, darkBar: true, pills: []), animated: false)
+        let drawn = try #require(panel.drawn)
+        #expect(drawn.pillMask?.path?.isEmpty == true)
+        #expect(drawn.pillBorder?.path?.isEmpty == true)
+        #expect(drawn.shadowLayer?.shadowPath?.isEmpty == true)
     }
 }

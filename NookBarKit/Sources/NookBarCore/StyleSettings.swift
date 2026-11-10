@@ -25,16 +25,22 @@ public struct StyleSettings: Equatable, Sendable {
     public var shared: MenuBarStyle
     public var perDisplay: Bool
     public private(set) var displays: [DisplayStyle]
+    /// A pill behind each visible item instead of one bar (STYLE-09, R4 of slice 14), for every display.
+    public var pills: Bool
+    /// The contrast check measures the bar with a screenshot without NookBar's windows (STYLE-16, R5 of slice 14).
+    public var measureMenuBar: Bool
     /// The fields this build does not know, written back as they were.
     public var otherFields: [String: JSONValue]
 
     /// `displays`, the first entry of each display, the first `mostDisplays` of them.
     public init(
         shared: MenuBarStyle = .macOSLook, perDisplay: Bool = false, displays: [DisplayStyle] = [],
-        otherFields: [String: JSONValue] = [:]
+        pills: Bool = false, measureMenuBar: Bool = false, otherFields: [String: JSONValue] = [:]
     ) {
         self.shared = shared
         self.perDisplay = perDisplay
+        self.pills = pills
+        self.measureMenuBar = measureMenuBar
         var seen: Set<DisplayKey> = []
         self.displays = Array(displays.filter { seen.insert($0.display).inserted }.prefix(Self.mostDisplays))
         self.otherFields = otherFields
@@ -103,7 +109,7 @@ extension DisplayStyle: Codable {
 
 extension StyleSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case style, perDisplay, displays
+        case style, perDisplay, displays, pills, measureMenuBar
     }
 
     /// A missing or unreadable value reads as its default; an entry whose display is not a UUID is dropped.
@@ -114,7 +120,10 @@ extension StyleSettings: Codable {
             shared: ((try? container.decodeIfPresent(MenuBarStyle.self, forKey: .style)) ?? nil) ?? .macOSLook,
             perDisplay: ((try? container.decodeIfPresent(Bool.self, forKey: .perDisplay)) ?? nil) ?? false,
             displays: entries ?? [],
-            otherFields: JSONValue.otherFields(in: decoder, besides: ["style", "perDisplay", "displays"]))
+            pills: ((try? container.decodeIfPresent(Bool.self, forKey: .pills)) ?? nil) ?? false,
+            measureMenuBar: ((try? container.decodeIfPresent(Bool.self, forKey: .measureMenuBar)) ?? nil) ?? false,
+            otherFields: JSONValue.otherFields(
+                in: decoder, besides: ["style", "perDisplay", "displays", "pills", "measureMenuBar"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -123,5 +132,7 @@ extension StyleSettings: Codable {
         try container.encode(shared, forKey: .style)
         try container.encode(perDisplay, forKey: .perDisplay)
         try container.encode(displays, forKey: .displays)
+        try container.encode(pills, forKey: .pills)
+        try container.encode(measureMenuBar, forKey: .measureMenuBar)
     }
 }

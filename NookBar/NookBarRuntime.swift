@@ -298,6 +298,11 @@ final class NookBarRuntime {
             displays: { Self.displayMetrics() },
             accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, menuBarOwner: menuBarOwner,
             isArranging: { layout.isArranging }, recordsClicks: Self.recordDrags)
+        // BAR-15 (slice 14): a press of an item that had no room, by its outcome only.
+        delegator.onPress = { outcome in
+            let pressLine = outcome.logLine
+            NookBarLog.scanner.notice("\(pressLine, privacy: .public)")
+        }
         let secondaryBar = SecondaryBarController(
             settings: settingsFile, zones: zones, delegator: delegator, scanner: scanner, apps: runningApps,
             pictures: MenuBarPictures(),
@@ -381,6 +386,29 @@ final class NookBarRuntime {
                 clock: ClockChanges()),
             runner: ShellCommandRunner(), approvals: CommandApprovals(), holder: zones, profiles: profiles,
             copier: Pasteboard(), systemSettings: SystemSettingsPanes())
+        // RULE-08 (slice 14): icon checks read the bar through NookBarScanner, then picture the item without NookBar's
+        // windows, only while Check Icon Changes is on and Screen Recording is granted.
+        let capture = MenuBarCapture()
+        rules.iconSource = IconCheckSource(
+            isOn: { [settingsFile] in settingsFile.settings.rules.checkIconChanges },
+            granted: { permissions.state(of: .screenRecording) == .granted },
+            menuBarShown: { windows.mainMenuBarOnScreen },
+            read: {
+                guard let scan = try? await scanner.scan(runningApps.scanTargets()) else { return nil }
+                return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+            },
+            menusEnd: {
+                guard let owner = menuBarOwner() else { return nil }
+                return (try? await scanner.menusEnd(of: owner)) ?? nil
+            },
+            displays: { Self.displayMetrics() },
+            grays: { frame in await capture.grays(of: frame) })
+        rules.checkIconChanges = settingsFile.settings.rules.checkIconChanges
+        rules.onCheckIconChanges = { [settingsFile] on in
+            var settings = settingsFile.settings
+            settings.rules.checkIconChanges = on
+            settingsFile.update(settings)
+        }
         self.rules = rules
         rules.onEvent = { event in
             let ruleLine = event.logLine
@@ -410,11 +438,31 @@ final class NookBarRuntime {
             let styleLine = event.logLine
             NookBarLog.style.notice("\(styleLine, privacy: .public)")
         }
+        // Slice 14: the pills read the bar once after the zones change (STYLE-09), and Measure the Menu Bar pictures
+        // the bar without NookBar's windows while Screen Recording is granted (STYLE-16).
+        style.readBar = {
+            guard let scan = try? await scanner.scan(runningApps.scanTargets()) else { return nil }
+            return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+        }
+        style.measureBar = { strip in await capture.luminance(of: strip) }
+        style.screenRecordingGranted = { permissions.state(of: .screenRecording) == .granted }
+        let logZone = zones.onEvent
+        zones.onEvent = { event in
+            logZone?(event)
+            switch event {
+            case .changed, .collapsed: style.zonesChanged()
+            default: break
+            }
+        }
         rules.appChoices = { Self.appChoices() }
         let logPermission = permissions.onChange
         permissions.onChange = { permission, state in
             logPermission?(permission, state)
             rules.permissionsChanged(granted: permissions.ruleGrants)
+            if permission == .screenRecording {
+                rules.iconOptionsChanged()
+                style.screenRecordingChanged()
+            }
         }
         // R7.b: macOS's answer to a Location or Bluetooth prompt reaches the rules without a relaunch.
         permissionsAccess.onAuthorizationChange = { permissions.refresh() }
@@ -455,6 +503,8 @@ final class NookBarRuntime {
                 await secondaryBar.perform(.secondaryBar, anchor: shortcutAnchor())
             case .quickSearch:
                 quickSearch.toggle()
+            case .navigate:
+                quickSearch.toggleNavigation()
             case .hideIcon:
                 shortcuts.toggleIconHidden()
             case .focusMode:
@@ -510,6 +560,7 @@ final class NookBarRuntime {
             }
             secondaryBar.noteReading(reading, mainMenuBarOnScreen: onScreen)
             rules.noteReading(reading, mainMenuBarOnScreen: onScreen)
+            style.itemsRead(reading, trusted: reading.scan.trusted)
             ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running)
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed

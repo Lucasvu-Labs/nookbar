@@ -257,6 +257,22 @@ struct RuleEngineTests {
         #expect(set.neededSources == [.apps, .clock])
         #expect(set.neededPermissions == [.location])
         #expect(RuleTrigger.bluetoothConnected(nameContains: nil).neededPermission == .bluetooth)
-        #expect(RuleTrigger.iconChanged(item: ItemKey(text: "com.example.app")!, intervalSeconds: 60).source == nil)
+        let icon = RuleTrigger.iconChanged(item: ItemKey(text: "com.example.app")!, intervalSeconds: 60)
+        #expect(icon.source == .icon)
+        #expect(icon.neededPermission == .screenRecording)
+    }
+
+    @Test("R2.a of slice 14: an icon change fires its own enabled rule once, and no other", .tags(.negative))
+    func iconChanged() throws {
+        let key = try #require(ItemKey(text: "com.example.app"))
+        let watched = Rule(
+            id: UUID(), name: "W", isEnabled: true, trigger: .iconChanged(item: key, intervalSeconds: 60),
+            action: .showZone(.hidden, seconds: 10))
+        let off = Rule(
+            id: UUID(), name: "O", isEnabled: false, trigger: .iconChanged(item: key, intervalSeconds: 60),
+            action: .showZone(.hidden, seconds: 10))
+        var engine = RuleEngine(rules: [watched, off])
+        #expect(engine.receive(.iconChanged(rule: watched.id), at: .now, calendar: .current).map(\.id) == [watched.id])
+        #expect(engine.receive(.iconChanged(rule: off.id), at: .now, calendar: .current).isEmpty)
     }
 }

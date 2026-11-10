@@ -129,6 +129,22 @@ nonisolated final class FakeWallpaper: WallpaperSampling, @unchecked Sendable {
     }
 }
 
+/// The bar's measured luminance, as a test sets it, and the strips measured (R5 of slice 14).
+@MainActor
+final class FakeBarMeasure {
+    var luminance: Double?
+    private(set) var strips: [ScreenRect] = []
+
+    init(_ luminance: Double?) {
+        self.luminance = luminance
+    }
+
+    func measure(_ strip: ScreenRect) -> Double? {
+        strips.append(strip)
+        return luminance
+    }
+}
+
 /// A style controller over fakes, with every event it logs.
 @MainActor
 final class StyleRig {

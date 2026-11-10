@@ -20,6 +20,8 @@ public struct ScannerClient: ScannerConnecting {
     public static let defaultScanTimeout: Duration = .seconds(1)
     /// How long the read of the app menus' end waits, as a click on NookBar's icon waits for it (R8).
     public static let defaultMenusTimeout: Duration = .milliseconds(300)
+    /// A press may wait 2 s for the app, and the reply a little more (BAR-15, ADR-FURL-2026-11-10-003).
+    public static let defaultPressTimeout: Duration = .milliseconds(2500)
 
     private let timeout: Duration
     private let scanTimeout: Duration
@@ -65,6 +67,29 @@ public struct ScannerClient: ScannerConnecting {
             proxy.scan(request) { answer.finish(.success($0)) }
         }
         return Self.menuBarScan(reply, targets: targets, duration: start.duration(to: .now))
+    }
+
+    public func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?
+    ) async throws -> PressOutcome {
+        try await call(timeout: Self.defaultPressTimeout) { proxy, answer in
+            proxy.press(
+                processIdentifier: processIdentifier, identifier: identifier, title: title, description: description
+            ) { code in
+                answer.finish(.success(Self.outcome(PressCode(wire: code))))
+            }
+        }
+    }
+
+    /// The service's answer in NookBarCore's terms.
+    static func outcome(_ code: PressCode) -> PressOutcome {
+        switch code {
+        case .pressed: .pressed
+        case .notFound: .notFound
+        case .notTrusted: .notTrusted
+        case .timedOut: .timedOut
+        case .failed(let error): .failed(error)
+        }
     }
 
     public func menusEnd(of processIdentifier: Int32) async throws -> Double? {

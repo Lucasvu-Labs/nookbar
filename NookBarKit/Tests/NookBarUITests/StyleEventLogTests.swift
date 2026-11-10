@@ -47,5 +47,12 @@ struct StyleEventLogTests {
         #expect(
             StyleEvent.covered(display: 1, of: 2).logLine
                 == "Style overlay covered the menu bar on display 1 of 2; hidden")
+        #expect(StyleEvent.pills(3, displays: 1).logLine == "Style pills: 3 on 1 displays")
+        #expect(
+            StyleEvent.measured(display: 1, of: 2, known: true).logLine
+                == "Style contrast: measured the menu bar on display 1 of 2")
+        #expect(
+            StyleEvent.measured(display: 2, of: 2, known: false).logLine
+                == "Style contrast: no picture of the menu bar on display 2 of 2")
     }
 }

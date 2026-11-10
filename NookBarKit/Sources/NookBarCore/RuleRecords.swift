@@ -222,7 +222,7 @@ public enum RuleStatus: Equatable, Sendable {
     case noBattery
     case waitingForStableName
     case profileNotFound
-    /// A trigger this build does not watch, such as a later build's icon change (RULE-08): it never fires.
+    /// A trigger this build does not watch, such as one a later build adds: it never fires.
     case unsupported
 
     /// The status of `rule`, from what NookBar knows now.
@@ -249,8 +249,13 @@ public enum RuleStatus: Equatable, Sendable {
         case .showItem(let key, _) where placement(key) == .unstable:
             return .waitingForStableName
         default:
-            return .active
+            break
         }
+        // An icon rule pictures only an item with a stable name (RULE-15; R2.d of slice 14).
+        if case .iconChanged(let key, _) = rule.trigger, placement(key) == .unstable {
+            return .waitingForStableName
+        }
+        return .active
     }
 
     /// Whether an enabled rule waits for something NookBar does not have yet, as Copy Diagnostics counts it.

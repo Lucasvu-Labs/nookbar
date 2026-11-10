@@ -328,4 +328,134 @@ struct StyleControllerTests {
         let off = StyleRig(.defaults)
         #expect(off.controller.diagnostics.line == "Style: off")
     }
+
+    /// Three named items on the main display's bar, as a scan gives them (R4 of slice 14).
+    private static func threeItems(trusted: Bool = true, x: Double = 2000) -> MenuBarReading {
+        var scan = BarFixture.scan([
+            BarFixture.item("com.example.a", x: x, app: "A"),
+            BarFixture.item("com.example.b", x: x + 30, width: 40, app: "B"),
+            BarFixture.item("com.example.c", x: x + 80, width: 22, app: "C"),
+        ])
+        scan.trusted = trusted
+        return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+    }
+
+    private static func pillsOn() -> StyleRig {
+        var settings = StyleFixture.settings()
+        settings.appearance.pills = true
+        return StyleRig(settings)
+    }
+
+    @Test("R4.a: with Pills on, three items read with Accessibility draw three pills on their display's overlay")
+    func pillsDrawn() throws {
+        let rig = Self.pillsOn()
+        rig.controller.start()
+        try #require(rig.overlays.count == 2)
+        // Before the first reading no frame is known: nothing is drawn, and no note shows yet.
+        #expect(rig.overlays.allSatisfy { $0.looks.last?.look.pills == [] })
+        #expect(!rig.controller.notes.contains(.pillsNeedAccessibility))
+        rig.controller.itemsRead(Self.threeItems(), trusted: true)
+        #expect(
+            rig.overlays[0].looks.last?.look.pills == [
+                ScreenRect(x: 1998, y: 2, width: 28, height: 26), ScreenRect(x: 2028, y: 2, width: 44, height: 26),
+                ScreenRect(x: 2078, y: 2, width: 26, height: 26),
+            ])
+        #expect(rig.overlays[1].looks.last?.look.pills == [])
+        #expect(rig.events.contains(.pills(3, displays: 1)))
+        // The same frames again draw nothing again.
+        let looks = rig.overlays.map(\.looks.count)
+        rig.controller.itemsRead(Self.threeItems(), trusted: true)
+        #expect(rig.overlays.map(\.looks.count) == looks)
+    }
+
+    @Test("R4.c: a zone change hides the pills at once, and one reading 300 ms after the last change draws them again")
+    func pillsAfterZoneChange() async throws {
+        let rig = Self.pillsOn()
+        rig.controller.start()
+        rig.controller.itemsRead(Self.threeItems(), trusted: true)
+        var reads = 0
+        rig.controller.readBar = {
+            reads += 1
+            return Self.threeItems(x: 1500)
+        }
+        rig.controller.zonesChanged()
+        #expect(rig.overlays[0].looks.last?.look.pills == [])
+        #expect(reads == 0)
+        // A second change before the wait ends waits again: still one reading.
+        rig.controller.zonesChanged()
+        await rig.controller.pendingPillRead?.value
+        #expect(reads == 1)
+        #expect(rig.sleeps.durations.contains(.milliseconds(300)))
+        #expect(rig.overlays[0].looks.last?.look.pills?.first == ScreenRect(x: 1498, y: 2, width: 28, height: 26))
+    }
+
+    @Test("R4.c: a zone change while the pills' reading is on its way drops that reading", .tags(.negative))
+    func pillReadCancelled() async {
+        let rig = Self.pillsOn()
+        rig.controller.start()
+        var reads = 0
+        rig.controller.readBar = { [weak controller = rig.controller] in
+            reads += 1
+            if reads == 1 {
+                // The zones change again while the first reading is on its way.
+                controller?.zonesChanged()
+                return Self.threeItems(x: 900)
+            }
+            return Self.threeItems(x: 1500)
+        }
+        rig.controller.zonesChanged()
+        let first = rig.controller.pendingPillRead
+        await first?.value
+        await rig.controller.pendingPillRead?.value
+        #expect(reads == 2)
+        #expect(!rig.overlays[0].looks.contains { $0.look.pills?.first?.x == 898 })
+        #expect(rig.overlays[0].looks.last?.look.pills?.first == ScreenRect(x: 1498, y: 2, width: 28, height: 26))
+    }
+
+    @Test(
+        "R4.d: with Pills on and the scanner not trusted, no pill and no bar is drawn, and Settings says why",
+        .tags(.negative))
+    func pillsUntrusted() throws {
+        let rig = Self.pillsOn()
+        rig.controller.start()
+        rig.controller.itemsRead(Self.threeItems(trusted: false), trusted: false)
+        try #require(rig.overlays.count == 2)
+        #expect(rig.overlays.allSatisfy { $0.looks.last?.look.pills == [] })
+        #expect(rig.controller.notes.contains(.pillsNeedAccessibility))
+        #expect(rig.events.contains(.pills(0, displays: 0)))
+        #expect(!rig.events.contains { if case .pills(let count, _) = $0 { count > 0 } else { false } })
+    }
+
+    @Test("R4: turning Pills on saves it and draws the last reading's pills; off paints the bar again")
+    func pillsToggle() throws {
+        let rig = StyleRig()
+        rig.controller.start()
+        rig.controller.itemsRead(Self.threeItems(), trusted: true)
+        try #require(rig.overlays.count == 2)
+        #expect(rig.overlays[0].looks.last?.look.pills == nil)
+        rig.controller.setPills(true)
+        #expect(rig.store.settings.appearance.pills)
+        #expect(rig.overlays[0].looks.last?.look.pills?.count == 3)
+        rig.controller.setPills(false)
+        #expect(!rig.store.settings.appearance.pills)
+        #expect(rig.overlays[0].looks.last?.look.pills == nil)
+    }
+
+    @Test("U2: with Pills off a zone change reads nothing, and a reading draws nothing again", .tags(.negative))
+    func pillsOffReadNothing() {
+        let rig = StyleRig()
+        rig.controller.start()
+        var reads = 0
+        rig.controller.readBar = {
+            reads += 1
+            return nil
+        }
+        let looks = rig.overlays.map(\.looks.count)
+        rig.controller.zonesChanged()
+        rig.controller.itemsRead(Self.threeItems(), trusted: true)
+        #expect(rig.controller.pendingPillRead == nil)
+        #expect(reads == 0)
+        #expect(rig.overlays.map(\.looks.count) == looks)
+        #expect(!rig.events.contains { if case .pills = $0 { true } else { false } })
+    }
 }

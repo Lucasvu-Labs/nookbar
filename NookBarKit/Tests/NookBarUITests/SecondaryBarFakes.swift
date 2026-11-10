@@ -129,6 +129,16 @@ final class FakeClickScanner: ScannerConnecting, @unchecked Sendable {
     var onScan: (() -> Void)?
     private(set) var scans = 0
     private(set) var menusCalls: [Int32] = []
+    /// What a press answers, and the presses asked for (BAR-15).
+    var pressOutcome: PressOutcome = .notFound
+    private(set) var presses: [(process: Int32, identifier: String?, title: String?, description: String?)] = []
+
+    func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?
+    ) async throws -> PressOutcome {
+        presses.append((processIdentifier, identifier, title, description))
+        return pressOutcome
+    }
 
     init(_ replies: [MenuBarScan] = [], menusEnd: Double? = nil) {
         self.replies = replies

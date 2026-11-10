@@ -40,12 +40,19 @@ public struct QuickSearchContent: Equatable {
     public var rows: [Row]
     public var selection: Int?
     public var notice: QuickSearchNotice?
+    /// Navigate the Menu Bar (SEARCH-07): the rows in the bar's order, ← and → move too, typing keeps the rows that
+    /// match.
+    public var navigation: Bool
 
-    public init(query: String = "", rows: [Row] = [], selection: Int? = nil, notice: QuickSearchNotice? = nil) {
+    public init(
+        query: String = "", rows: [Row] = [], selection: Int? = nil, notice: QuickSearchNotice? = nil,
+        navigation: Bool = false
+    ) {
         self.query = query
         self.rows = rows
         self.selection = selection
         self.notice = notice
+        self.navigation = navigation
     }
 
     /// What the list says when it has no row: nothing matches the query, or nothing is there yet (R2.d).
@@ -92,6 +99,8 @@ public final class QuickSearchController {
     public private(set) var results: [SearchRow] = []
     public private(set) var selection: Int?
     public private(set) var notice: QuickSearchNotice?
+    /// Open as Navigate the Menu Bar rather than as Quick Search (SEARCH-07, R3 of slice 14).
+    public private(set) var isNavigating = false
 
     /// Called as the panel opens, so that the secondary bar closes (R1).
     @ObservationIgnored public var onOpen: (() -> Void)?
@@ -137,6 +146,24 @@ public final class QuickSearchController {
         }
     }
 
+    /// Navigate the Menu Bar's shortcut (SEARCH-07, R3 of slice 14): opens the panel with the items in the bar's order,
+    /// the first one highlighted, or closes it while it is open that way.
+    public func toggleNavigation() {
+        if isOpen, isNavigating {
+            close(.shortcut)
+        } else {
+            if isOpen {
+                close(.shortcut)
+            }
+            isNavigating = true
+            open()
+            // With no display to show the panel on, the mode must not stay on for Quick Search's next open.
+            if !isOpen {
+                isNavigating = false
+            }
+        }
+    }
+
     /// Opens the panel with an empty query, as the key window on the display under the pointer; `notice` says why a
     /// click did not happen.
     public func open(notice: QuickSearchNotice? = nil) {
@@ -153,7 +180,7 @@ public final class QuickSearchController {
         refresh()
         window().present(content, on: display)
         if opening {
-            onEvent?(.opened(rows: results.count))
+            onEvent?(isNavigating ? .navigationOpened(rows: results.count) : .opened(rows: results.count))
         }
     }
 
@@ -161,6 +188,7 @@ public final class QuickSearchController {
     public func close(_ reason: CloseReason) {
         guard isOpen else { return }
         isOpen = false
+        isNavigating = false
         shownOn = nil
         query = ""
         results = []
@@ -279,12 +307,19 @@ public final class QuickSearchController {
                     key: row.key, name: row.name, appName: row.appName, zone: row.showsZone ? row.zone : nil,
                     shortcut: shortcut(row.key), picture: pictures[row.key])
             },
-            selection: selection, notice: notice)
+            selection: selection, notice: notice, navigation: isNavigating)
     }
 
     /// The rows ranked for the query; none without Accessibility (R4.d).
     private func refresh() {
-        results = notice == .noAccessibility ? [] : SearchMatch.rank(rows(), query: query)
+        if notice == .noAccessibility {
+            results = []
+        } else if isNavigating {
+            // The bar's order, kept while typing narrows it (R3.d).
+            results = SearchMatch.filter(rows(), query: query)
+        } else {
+            results = SearchMatch.rank(rows(), query: query)
+        }
         selection = results.isEmpty ? nil : 0
     }
 
@@ -319,11 +354,14 @@ public final class QuickSearchController {
 /// What the log says about Quick Search: counts and case names only (SEARCH-11).
 public enum QuickSearchEvent: Equatable, Sendable {
     case opened(rows: Int)
+    /// Navigate the Menu Bar opened the panel (SEARCH-07, R3 of slice 14).
+    case navigationOpened(rows: Int)
     case closed(QuickSearchController.CloseReason)
 
     public var logLine: String {
         switch self {
         case .opened(let rows): "Opened Quick Search with \(rows) items"
+        case .navigationOpened(let rows): "Opened Navigate the Menu Bar with \(rows) items"
         case .closed(let reason): "Closed Quick Search (\(reason.rawValue))"
         }
     }

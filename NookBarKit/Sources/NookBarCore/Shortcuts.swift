@@ -120,11 +120,13 @@ public enum ShortcutAction: Hashable, Sendable {
     case profile(UUID)
     /// Clicks the item with this stable key, as Quick Search does.
     case item(ItemKey)
+    /// Navigate the Menu Bar (SEARCH-07, R3 of slice 14): Quick Search's panel in the bar's order; no default keys.
+    case navigate
 
-    /// The six actions Settings › Shortcuts lists, in its order, which also decides which of two equal shortcuts
+    /// The seven actions Settings › Shortcuts lists, in its order, which also decides which of two equal shortcuts
     /// keeps its keys (SEARCH-10).
     public static let actions: [ShortcutAction] = [
-        .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode,
+        .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode, .navigate,
     ]
 
     /// The action's name in `settings.json` and in the log; any item's shortcut is `item` and any profile's `profile`,
@@ -139,6 +141,7 @@ public enum ShortcutAction: Hashable, Sendable {
         case .focusMode: "focus-mode"
         case .profile: "profile"
         case .item: "item"
+        case .navigate: "navigate"
         }
     }
 
@@ -152,6 +155,7 @@ public enum ShortcutAction: Hashable, Sendable {
         case .quickSearch: "quickSearch"
         case .hideIcon: "hideIcon"
         case .focusMode: "focusMode"
+        case .navigate: "navigate"
         case .profile, .item: nil
         }
     }

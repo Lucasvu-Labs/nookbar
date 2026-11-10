@@ -11,6 +11,8 @@ public enum StyleCause: String, Sendable {
     case appActivated = "app-activated"
     case edit
     case reset
+    /// A reading of the bar's items, for the pills (R4 of slice 14).
+    case items
 }
 
 /// What the style's overlays did, for the log in category `style`: counts, kinds and a display's place among the
@@ -32,6 +34,10 @@ public enum StyleEvent: Equatable, Sendable {
     case barShown(display: Int, of: Int)
     /// The window list could not be read: every overlay is hidden (R9.d).
     case windowListUnreadable
+    /// With Pills on, the pills drawn and the displays they are on (R4 of slice 14).
+    case pills(Int, displays: Int)
+    /// Measure the Menu Bar pictured the bar of `display` of `displays`, or got nothing (R5 of slice 14).
+    case measured(display: Int, of: Int, known: Bool)
     /// Quitting closed the overlays; the looks applied after the launch's rebuild and the transitions run (R6.a, R7.c).
     case closed(Int, appliedAfterLaunch: Int, transitions: Int)
 
@@ -53,6 +59,12 @@ public enum StyleEvent: Equatable, Sendable {
             "Style overlay shown again: the menu bar is back on display \(display) of \(of)"
         case .windowListUnreadable:
             "Style overlays hidden: the window list could not be read"
+        case .pills(let count, let displays):
+            "Style pills: \(count) on \(displays) displays"
+        case .measured(let display, let of, true):
+            "Style contrast: measured the menu bar on display \(display) of \(of)"
+        case .measured(let display, let of, false):
+            "Style contrast: no picture of the menu bar on display \(display) of \(of)"
         case .closed(let count, let applied, let transitions):
             "Style overlays closed: \(count); looks applied after launch: \(applied), transitions: \(transitions)"
         }

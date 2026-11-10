@@ -145,11 +145,13 @@ struct ShortcutBindingsTests {
         #expect(again == bindings)
     }
 
-    @Test("Focus Mode is the sixth action, and profiles keep their shortcuts by ID (R6, R8)")
+    @Test(
+        "Focus Mode is the sixth action, Navigate the Menu Bar the seventh, and profiles keep their shortcuts by ID (R6, R8)"
+    )
     func profilesAndFocusMode() throws {
         #expect(
             ShortcutAction.actions == [
-                .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode,
+                .toggleHidden, .toggleAlwaysHidden, .secondaryBar, .quickSearch, .hideIcon, .focusMode, .navigate,
             ])
         #expect(ShortcutAction.focusMode.logName == "focus-mode")
         let json = #"""
@@ -225,7 +227,7 @@ struct ShortcutBindingsTests {
         ).line
         #expect(
             line
-                == "Shortcuts: 2 of 6 actions bound, 1 item shortcuts, 1 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
+                == "Shortcuts: 2 of 7 actions bound, 1 item shortcuts, 1 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
         )
     }
 }

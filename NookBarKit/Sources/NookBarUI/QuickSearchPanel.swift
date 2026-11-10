@@ -115,6 +115,10 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
     /// Shows `content` and places the panel on `display` without ordering it in, as `make snapshots` draws it.
     func fill(_ content: QuickSearchContent, on display: DisplayMetrics) {
         self.content = content
+        field.placeholderString =
+            content.navigation
+            ? String(localized: "Type to jump to a menu bar item", bundle: .module)
+            : String(localized: "Search menu bar items", bundle: .module)
         if field.stringValue != content.query {
             field.stringValue = content.query
         }
@@ -208,6 +212,10 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
         case #selector(NSResponder.moveUp(_:)):
             onMove?(-1)
         case #selector(NSResponder.moveDown(_:)):
+            onMove?(1)
+        case #selector(NSResponder.moveLeft(_:)) where content.navigation:
+            onMove?(-1)
+        case #selector(NSResponder.moveRight(_:)) where content.navigation:
             onMove?(1)
         case #selector(NSResponder.insertNewline(_:)):
             onActivate?(.left)

@@ -61,12 +61,14 @@ struct NookBarSettingsTests {
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
-                                   "hideIcon": null, "focusMode": null, "items": [], "profiles": []},
+                                   "hideIcon": null, "focusMode": null, "navigate": null, "items": [], "profiles": []},
                      "profiles": {},
                      "appearance": {"style": {"fill": {"kind": "none"}, "cornerRadius": 0, "borderWidth": 0,
                                               "borderColor": {"red": 1, "green": 1, "blue": 1, "alpha": 0.25},
                                               "shadow": false},
-                                    "perDisplay": false, "displays": []},
+                                    "perDisplay": false, "displays": [], "pills": false,
+                                    "measureMenuBar": false},
+                     "rules": {"checkIconChanges": false},
                      "layoutUnsettled": false}
                     """#.utf8)) as? NSDictionary
         #expect(written == expected)
@@ -163,7 +165,7 @@ struct NookBarSettingsTests {
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
         let written = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let appearance = try #require(written["appearance"] as? [String: Any])
-        #expect(Set(appearance.keys) == ["style", "perDisplay", "displays"])
+        #expect(Set(appearance.keys) == ["style", "perDisplay", "displays", "pills", "measureMenuBar"])
     }
 
     @Test("R3.a: a display's record, with a field this build does not know, is read and written back as it was")

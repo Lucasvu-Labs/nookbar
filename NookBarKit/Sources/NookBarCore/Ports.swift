@@ -21,12 +21,24 @@ public protocol ScannerConnecting: Sendable {
     /// reads them (HIDE-06, R8); nil when the app shows no menu or NookBarScanner is not trusted. It fails when the
     /// service does not answer within 300 ms.
     func menusEnd(of processIdentifier: Int32) async throws -> Double?
+    /// Presses one item of the app with `processIdentifier` through NookBarScanner (BAR-15, R1 of slice 14); it fails
+    /// when the service does not answer within 2.5 s.
+    func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?
+    ) async throws -> PressOutcome
 }
 
 extension ScannerConnecting {
     /// No menus are known: a scanner that cannot read them leaves every zone to open as before (R8's exception).
     public func menusEnd(of processIdentifier: Int32) async throws -> Double? {
         nil
+    }
+
+    /// A scanner that cannot press finds nothing to press: the click shows no room, as before slice 14.
+    public func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?
+    ) async throws -> PressOutcome {
+        .notFound
     }
 }
 
@@ -44,6 +56,13 @@ public protocol MenuBarWindowChecking {
     var mainMenuBarOnScreen: Bool { get }
     /// Whether a window is on screen at the pop-up menu level, as every open menu is (S0, G4).
     var isMenuOpen: Bool { get }
+}
+
+/// Pictures of parts of the menu bar without NookBar's own windows (RULE-08, STYLE-16; slice 14), taken only while
+/// Screen Recording is granted: an item's frame as 64 grey levels, and a bar strip's mean luminance.
+public protocol MenuBarCapturing: Sendable {
+    func grays(of frame: ScreenRect) async -> [UInt8]?
+    func luminance(of strip: ScreenRect) async -> Double?
 }
 
 /// The two spacing keys every app's status items use (BAR-08, BAR-09; ADR-FURL-2026-11-03-005): read at any time,

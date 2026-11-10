@@ -1,3 +1,4 @@
+import Foundation
 import NookBarCore
 import Testing
 
@@ -68,5 +69,70 @@ struct StyleGeometryTests {
     @Test("R3.f: with the shadow off the overlay is exactly the bar", .tags(.negative))
     func noShadowFrame() {
         #expect(StyleGeometry.overlayFrame(on: external, menuBarWindow: nil, shadow: false).height == 30)
+    }
+
+    @Test("R4.a: a pill is its item's frame 2 pt wider each side and 2 pt short of the bar, from the overlay's corner")
+    func pills() {
+        let overlay = ScreenRect(x: 0, y: 1410, width: 2560, height: 30)
+        let frames = [
+            ScreenRect(x: 2000, y: 0, width: 24, height: 30), ScreenRect(x: 2030, y: 0, width: 40, height: 30),
+            ScreenRect(x: 2080, y: 0, width: 22, height: 30),
+        ]
+        #expect(
+            StyleGeometry.pills(frames: frames, overlay: overlay, barHeight: 30, main: external) == [
+                ScreenRect(x: 1998, y: 2, width: 28, height: 26), ScreenRect(x: 2028, y: 2, width: 44, height: 26),
+                ScreenRect(x: 2078, y: 2, width: 26, height: 26),
+            ])
+        // The built-in display's 33 pt bar has its top at y 363 in the coordinates of events.
+        let builtInOverlay = ScreenRect(x: 2560, y: 1044, width: 1512, height: 33)
+        let clock = ScreenRect(x: 3900, y: 363, width: 30, height: 33)
+        #expect(
+            StyleGeometry.pills(frames: [clock], overlay: builtInOverlay, barHeight: 33, main: external) == [
+                ScreenRect(x: 1338, y: 2, width: 34, height: 29)
+            ])
+    }
+
+    @Test("R4.b: an item that is not wholly on the overlay's bar gets no pill", .tags(.negative))
+    func pillsOffTheBar() {
+        let overlay = ScreenRect(x: 0, y: 1410, width: 2560, height: 30)
+        let off = [
+            // Out of view, left of a collapsed zone.
+            ScreenRect(x: -600, y: 0, width: 24, height: 30),
+            // Across the display's right edge, on the other display, and under the bar.
+            ScreenRect(x: 2550, y: 0, width: 24, height: 30), ScreenRect(x: 3900, y: 363, width: 30, height: 33),
+            ScreenRect(x: 2000, y: 40, width: 24, height: 30),
+            // No width, or no number.
+            ScreenRect(x: 2000, y: 0, width: 0, height: 30), ScreenRect(x: .nan, y: 0, width: 24, height: 30),
+        ]
+        #expect(StyleGeometry.pills(frames: off, overlay: overlay, barHeight: 30, main: external).isEmpty)
+    }
+
+    @Test(
+        "R4.e: pills go behind named and Apple's items and NookBar's icon, groups and widgets, never behind the rest",
+        .tags(.negative))
+    func pillFrames() {
+        func item(_ bundle: String?, x: Double, identifier: String? = nil) -> ScannedItem {
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: bundle, identifier: identifier,
+                    frame: ScreenRect(x: x, y: 3, width: 24, height: 24)),
+                appName: "App")
+        }
+        let own = "com.lucasvu-labs.nookbar"
+        let id = UUID(uuidString: "6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8")!
+        let items = [
+            item("com.example.slack", x: 1700),
+            item(nil, x: 1730),
+            item(own, x: 1760, identifier: ControlItem.hiddenDivider.identifier),
+            item(own, x: 1790, identifier: ControlItem.hiddenExtension.identifier),
+            item(own, x: 1820, identifier: OwnItemKind.spacer.identifier(id)),
+            item(own, x: 1850, identifier: OwnItemKind.group.identifier(id)),
+            item(own, x: 1880, identifier: OwnItemKind.widget.identifier(id)),
+            item(own, x: 1910, identifier: ControlItem.icon.identifier),
+            item("com.apple.MenuBarAgent", x: 1940),
+        ]
+        let reading = MenuBarReading(
+            scan: MenuBarScan(trusted: true, apps: [], items: items), readAt: .now, readDate: Date())
+        #expect(StyleGeometry.pillFrames(in: reading).map(\.minX) == [1700, 1850, 1880, 1910, 1940])
     }
 }

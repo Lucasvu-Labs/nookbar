@@ -330,6 +330,23 @@ private struct TriggerFields: View {
             MinutePicker(title: String(localized: "Starts", bundle: .module), minute: $editor.startMinute)
             MinutePicker(title: String(localized: "Ends", bundle: .module), minute: $editor.endMinute)
             WeekdayToggles(weekdays: $editor.weekdays)
+        case .icon:
+            Picker(String(localized: "Item", bundle: .module), selection: $editor.iconItem) {
+                Text("Choose an item", bundle: .module).tag(ItemKey?.none)
+                ForEach(rules.itemChoices) { member in
+                    Text(member.appName).tag(ItemKey?.some(member.key))
+                }
+            }
+            Stepper(
+                String(localized: "Every \(editor.iconIntervalSeconds) seconds", bundle: .module),
+                value: $editor.iconIntervalSeconds, in: RuleLimits.iconIntervalSeconds, step: 10)
+            Toggle(String(localized: "Check Icon Changes", bundle: .module), isOn: $rules.checkIconChanges)
+            Text(
+                "Rules with an icon change take a picture of their item from time to time, which needs Screen Recording.",
+                bundle: .module
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
         case .shell:
             VStack(alignment: .leading, spacing: 4) {
                 TextField(
@@ -533,6 +550,7 @@ extension RuleEditor.TriggerKind {
         case .bluetooth: String(localized: "A Bluetooth device connects", bundle: .module)
         case .timeWindow: String(localized: "A time window starts", bundle: .module)
         case .shell: String(localized: "A shell command succeeds", bundle: .module)
+        case .icon: String(localized: "An item's icon changes", bundle: .module)
         }
     }
 }
@@ -572,8 +590,8 @@ extension RuleTrigger {
             String(
                 localized: "When “\(check.command)” succeeds, checked every \(check.intervalSeconds / 60) min",
                 bundle: .module)
-        case .iconChanged:
-            String(localized: "When an item's icon changes, which this version does not watch", bundle: .module)
+        case .iconChanged(_, let interval):
+            String(localized: "When an item's icon changes, checked every \(interval) s", bundle: .module)
         }
     }
 

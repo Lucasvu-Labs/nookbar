@@ -14,8 +14,10 @@ struct ScanBoundaryTests {
                 == ["AXUIElementCreateApplication", "AXUIElementCopyAttributeValue"])
         #expect(
             SourceScan.actions(in: "AXUIElementPerformAction(item, kAXPressAction as CFString)") == [
-                "AXUIElementPerformAction"
+                "AXUIElementPerformAction", "kAXPressAction",
             ])
+        #expect(SourceScan.actions(in: "perform(item, kAXShowMenuAction)") == ["kAXShowMenuAction"])
+        #expect(SourceScan.actions(in: "perform(item, \"AXShowMenu\" as CFString)") == ["\"AXShowMenu\""])
         #expect(
             SourceScan.actions(
                 in: "let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,\ne.post(tap: .cghidEventTap)")
@@ -41,12 +43,23 @@ struct ScanBoundaryTests {
             ),
             (SourceScan.eventAdapter, "let e = CGEvent(mouseEventSource: nil,\ne.post(tap: .cghidEventTap)"),
             (SourceScan.eventAdapter, "AXUIElementPerformAction(item, kAXPressAction as CFString)"),
+            (SourceScan.pressAdapter, "AXUIElementPerformAction(element, kAXPressAction as CFString)"),
+            (SourceScan.pressAdapter, "let e = CGEvent(mouseEventSource: nil,"),
+            // ADR-FURL-2026-11-10-003: AXPress is the one action, and only in the press file.
+            (SourceScan.pressAdapter, "AXUIElementPerformAction(element, kAXShowMenuAction as CFString)"),
+            (SourceScan.pressAdapter, "AXUIElementPerformAction(element, \"AXPick\" as CFString)"),
+            ("NookBarKit/Sources/NookBarScanning/Elsewhere.swift", "let action = kAXPressAction"),
         ]
         #expect(
             SourceScan.misplacedActions(in: planted) == [
                 "NookBarKit/Sources/NookBarUI/Elsewhere.swift: CGEvent(",
                 "NookBarKit/Sources/NookBarUI/Elsewhere.swift: .post(tap:",
                 "\(SourceScan.eventAdapter): AXUIElementPerformAction",
+                "\(SourceScan.eventAdapter): kAXPressAction",
+                "\(SourceScan.pressAdapter): CGEvent(",
+                "\(SourceScan.pressAdapter): kAXShowMenuAction",
+                "\(SourceScan.pressAdapter): \"AXPick\"",
+                "NookBarKit/Sources/NookBarScanning/Elsewhere.swift: kAXPressAction",
             ])
     }
 

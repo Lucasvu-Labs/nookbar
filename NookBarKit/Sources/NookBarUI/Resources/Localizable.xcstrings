@@ -537,6 +537,16 @@
         }
       }
     },
+    "An item's icon changes" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu tượng của một mục đổi"
+          }
+        }
+      }
+    },
     "Another program wrote or changed this rule's command. Approve it only if you wrote it or trust it: it runs as you, with NookBar's permissions." : {
       "localizations" : {
         "vi" : {
@@ -713,6 +723,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Huỷ"
+          }
+        }
+      }
+    },
+    "Check Icon Changes" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm thay đổi biểu tượng"
           }
         }
       }
@@ -1193,6 +1213,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kết thúc"
+          }
+        }
+      }
+    },
+    "Every %lld seconds" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mỗi %lld giây"
           }
         }
       }
@@ -1831,6 +1861,26 @@
         }
       }
     },
+    "Measure the Menu Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đo thanh menu"
+          }
+        }
+      }
+    },
+    "Measuring the menu bar needs Screen Recording. Allow it in Settings › Permissions; until then the desktop picture is used." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đo thanh menu cần quyền Ghi màn hình. Hãy cho phép trong Cài đặt › Quyền; trong lúc chờ, NookBar dùng hình nền."
+          }
+        }
+      }
+    },
     "Menu" : {
       "localizations" : {
         "vi" : {
@@ -1933,6 +1983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Có tên"
+          }
+        }
+      }
+    },
+    "Navigate the Menu Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điều hướng thanh menu"
           }
         }
       }
@@ -2253,6 +2313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không đọc hay ghi được tệp đó."
+          }
+        }
+      }
+    },
+    "NookBar could not take a picture of the menu bar. If you just allowed Screen Recording, restart NookBar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không chụp được thanh menu. Nếu bạn vừa cho phép Ghi màn hình, hãy khởi động lại NookBar."
           }
         }
       }
@@ -3007,6 +3077,26 @@
         }
       }
     },
+    "Pills Behind Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nền bo tròn sau từng mục"
+          }
+        }
+      }
+    },
+    "Pills need Accessibility, which shows NookBar where the items are." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nền bo tròn cần Trợ năng, để NookBar biết các mục nằm ở đâu."
+          }
+        }
+      }
+    },
     "Power adapter" : {
       "localizations" : {
         "vi" : {
@@ -3413,6 +3503,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quy tắc"
+          }
+        }
+      }
+    },
+    "Rules with an icon change take a picture of their item from time to time, which needs Screen Recording." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quy tắc theo dõi biểu tượng thỉnh thoảng chụp hình mục của nó, việc này cần quyền Ghi màn hình."
           }
         }
       }
@@ -4693,6 +4793,16 @@
         }
       }
     },
+    "Type to jump to a menu bar item" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gõ để nhảy tới một mục trên thanh menu"
+          }
+        }
+      }
+    },
     "Unavailable" : {
       "localizations" : {
         "vi" : {
@@ -4853,12 +4963,12 @@
         }
       }
     },
-    "When an item's icon changes, which this version does not watch" : {
+    "When an item's icon changes, checked every %lld s" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Khi biểu tượng của một mục đổi, điều bản này chưa theo dõi"
+            "value" : "Khi biểu tượng của một mục đổi, kiểm mỗi %lld giây"
           }
         }
       }

@@ -3,7 +3,8 @@ import NookBarScannerInterface
 import NookBarScanning
 
 /// NookBarScanner answers NookBar over XPC from its own process, so that Accessibility scans that hang cannot freeze
-/// the app (SCAN-01). It reads other apps' extras menu bars and never acts on them.
+/// the app (SCAN-01). It reads other apps' extras menu bars, and presses one item only when the app asks for a click
+/// that found no room on the bar (BAR-15, ADR-FURL-2026-11-10-003).
 final class ScannerService: NSObject, NookBarScannerProtocol {
     /// Scans run one at a time, whichever connection asks.
     private static let queue = DispatchQueue(label: "com.lucasvu-labs.nookbar.NookBarScanner.scan")
@@ -19,6 +20,20 @@ final class ScannerService: NSObject, NookBarScannerProtocol {
         let processIdentifiers = request.processIdentifiers
         Self.queue.async {
             reply(ExtrasBarScan(reader: SystemAccessibility()).scan(processIdentifiers))
+        }
+    }
+
+    func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?,
+        withReply reply: @escaping @Sendable (Int32) -> Void
+    ) {
+        // The press waits behind any scan: it starts only while the app still waits for its answer.
+        let requested = ContinuousClock.now
+        Self.queue.async {
+            let code = ItemPress(reader: SystemAccessibility()).press(
+                processIdentifier: processIdentifier, identifier: identifier, title: title, description: description,
+                requestedAt: requested)
+            reply(code.wire)
         }
     }
 

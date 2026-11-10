@@ -35,6 +35,8 @@ struct LogPrivacyTests {
         "ruleLine":
             "RulesEvent.logLine: case names, counts and exit codes only, never a rule's name, an item, a network, a device, a bundle or a command (RulesEventLogTests)",
         "command.kind.rawValue": "a Command.Kind case's name, such as toggle: never a link's profile or item name",
+        "pressLine":
+            "PressOutcome.logLine: the press's outcome in case names and an AXError number, never an item (ClickDelegatorTests)",
         "spacingLine":
             "SpacingEvent.logLine: the two numbers or an error's domain and code, nothing else (SystemSpacingTests)",
         "commandLine":

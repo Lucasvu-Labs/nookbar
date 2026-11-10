@@ -110,6 +110,9 @@ public final class ClickDelegator {
         onFinished?(.refused(reason), 0)
     }
 
+    /// Each press of an item that had no room, for the log (BAR-15, R1 of slice 14).
+    @ObservationIgnored public var onPress: ((PressOutcome) -> Void)?
+
     /// Clicks `member` with `button`; one click at a time.
     public func click(_ member: BarMember, button: ClickButton) async -> ClickResult {
         guard task == nil, !stopped else { return .refused(.interrupted) }
@@ -156,6 +159,8 @@ public final class ClickDelegator {
         // R3: the first reading at once, each next one 100 ms after the reply before, starting only within 0.5 s of the
         // zone settling, and at least two.
         var point: ScreenPoint?
+        // BAR-15 (R1 of slice 14): the last reading that found the item without a place for it.
+        var missed: MenuBarReading?
         while point == nil {
             if readings > 0 {
                 do {
@@ -169,13 +174,15 @@ public final class ClickDelegator {
             readings += 1
             guard let scan = try? await performScan(scanner, apps.scanTargets()) else { continue }
             let reading = MenuBarReading(scan: scan, readAt: now(), readDate: Date())
-            if case .success(let target) = DelegatedClick.target(
-                of: member.key, in: reading, displays: displays(), menusEnd: menusEnd)
-            {
-                point = target
+            switch DelegatedClick.target(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd) {
+            case .success(let target): point = target
+            case .failure(.notInReading): missed = nil
+            case .failure: missed = reading
             }
         }
-        guard var point else { return .failed(.noRoom) }
+        guard var point else {
+            return await press(member, in: missed, button: button, lease: lease)
+        }
         var blocked = Duration.zero
         while let block = DragSafety.block(conditions.conditions()) {
             guard block.passes, blocked < DragSafety.waitLimit else { return .failed(.blocked(block)) }
@@ -189,13 +196,13 @@ public final class ClickDelegator {
         if blocked > .zero {
             // After a wait for a menu or the mouse the bar may have moved: one more reading places the item again.
             readings += 1
-            guard let scan = try? await performScan(scanner, apps.scanTargets()),
-                case .success(let again) = DelegatedClick.target(
-                    of: member.key, in: MenuBarReading(scan: scan, readAt: now(), readDate: Date()),
-                    displays: displays(),
-                    menusEnd: menusEnd)
-            else { return .failed(.noRoom) }
-            point = again
+            guard let scan = try? await performScan(scanner, apps.scanTargets()) else { return .failed(.noRoom) }
+            let reading = MenuBarReading(scan: scan, readAt: now(), readDate: Date())
+            switch DelegatedClick.target(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd) {
+            case .success(let again): point = again
+            case .failure(.notInReading): return .failed(.noRoom)
+            case .failure: return await press(member, in: reading, button: button, lease: lease)
+            }
         }
         // The user may have collapsed the zones meanwhile, and NookBar may have started arranging: no click then.
         guard zones.holdsLease(lease), !stopped, !Task.isCancelled else { return .failed(.interrupted) }
@@ -207,6 +214,11 @@ public final class ClickDelegator {
         } catch {
             return .failed(.interrupted)
         }
+        return await watchMenu(lease: lease)
+    }
+
+    /// Watches the menu a click or a press opened, until it closes, the zones collapse or NookBar stops (BAR-13).
+    private func watchMenu(lease: UUID) async -> ClickResult {
         var watch = MenuWatch()
         let clickedAt = now()
         while true {
@@ -225,6 +237,34 @@ public final class ClickDelegator {
         }
     }
 
+    /// BAR-15 (R1 of slice 14): a left click whose reading found the item but could not place it on the bar asks
+    /// NookBarScanner to press it once; `pressed` keeps the lease and watches the menu as a click does, and any other
+    /// answer, a right click or an item no reading found end with no room, never retried.
+    private func press(
+        _ member: BarMember, in reading: MenuBarReading?, button: ClickButton, lease: UUID
+    ) async -> ClickResult {
+        guard button == .left, let reading, let target = PressTarget(key: member.key, in: reading)
+        else {
+            return .failed(.noRoom)
+        }
+        // As before a click: the user may have collapsed the zones meanwhile, and NookBar may have started arranging.
+        guard zones.holdsLease(lease), !stopped, !Task.isCancelled else { return .failed(.interrupted) }
+        guard !isArranging() else { return .failed(.arranging) }
+        let processes = apps.scanTargets().filter { $0.bundleIdentifier == target.bundleIdentifier }
+        let outcome: PressOutcome
+        if processes.count == 1, let process = processes.first {
+            outcome =
+                (try? await performPress(scanner, process.processIdentifier, target)) ?? .timedOut
+        } else {
+            outcome = .notFound
+        }
+        onPress?(outcome)
+        guard outcome == .pressed else { return .failed(.noRoom) }
+        guard !stopped else { return .clicked(.stopped) }
+        guard zones.holdsLease(lease) else { return .clicked(.zonesCollapsed) }
+        return await watchMenu(lease: lease)
+    }
+
     /// Quitting: the click under way ends its lease and posts nothing more (HIDE-34, INV1).
     public func stop() {
         stopped = true
@@ -236,6 +276,16 @@ public final class ClickDelegator {
 @concurrent
 nonisolated func performMenusEnd(_ scanner: any ScannerConnecting, _ processIdentifier: Int32) async throws -> Double? {
     try await scanner.menusEnd(of: processIdentifier)
+}
+
+/// A press off the main actor (BAR-15), so that the caller comes back to it after the `await`.
+@concurrent
+nonisolated func performPress(
+    _ scanner: any ScannerConnecting, _ processIdentifier: Int32, _ target: PressTarget
+) async throws -> PressOutcome {
+    try await scanner.press(
+        processIdentifier: processIdentifier, identifier: target.identifier, title: target.title,
+        description: target.description)
 }
 
 /// A click off the main actor, so that the caller comes back to it after the `await` (as `pause` does).

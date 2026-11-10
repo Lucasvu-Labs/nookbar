@@ -6,12 +6,17 @@ import Testing
 @Suite("Style boundaries")
 struct StyleBoundaryTests {
     static let sampler = "NookBarKit/Sources/NookBarPlatform/WallpaperSampler.swift"
+    static let capture = "NookBarKit/Sources/NookBarPlatform/MenuBarCapture.swift"
 
     /// Each token and the files of the shipped code that may hold it.
     static let owners: [(token: String, files: Set<String>)] = [
         ("desktopImageURL", [sampler]),
         ("desktopImageOptions", [sampler]),
         ("CGImageSourceCreate", [sampler]),
+        // R5.d of slice 14: pictures only through ScreenCaptureKit, and the bar's measure leaves NookBar's windows out.
+        ("CGWindowListCreateImage", []),
+        ("CGDisplayCreateImage", []),
+        ("excludingWindows", [capture]),
     ]
 
     /// The style's files, which never write a preference, of NookBar's or another domain (STYLE-08, R7.e), and never
@@ -19,6 +24,7 @@ struct StyleBoundaryTests {
     static let styleFiles = [
         sampler, "NookBarKit/Sources/NookBarCore/Style.swift", "NookBarKit/Sources/NookBarCore/StyleSettings.swift",
         "NookBarKit/Sources/NookBarCore/StyleGeometry.swift", "NookBarKit/Sources/NookBarCore/StyleContrast.swift",
+        "NookBarKit/Sources/NookBarCore/StylePills.swift", capture,
     ]
     static let forbidden = ["UserDefaults", "CFPreferences", "defaults write", "NookBarLog", "os_log", "print("]
 

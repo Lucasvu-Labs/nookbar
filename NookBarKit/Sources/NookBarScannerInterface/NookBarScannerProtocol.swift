@@ -17,6 +17,14 @@ public protocol NookBarScannerProtocol {
     /// failed (HIDE-06, R8). The service reads its own trust first, as for a scan (ADR-FURL-2026-11-09-001 extends
     /// the scanner's contract with this read).
     func menusEnd(ofProcess processIdentifier: Int32, withReply reply: @escaping @Sendable (Bool, Double) -> Void)
+
+    /// Presses, once, the item of the extras menu bar of the app with `processIdentifier` that has `identifier`, or,
+    /// without one, `title` and `description`, and replies with a `PressCode`'s wire value (BAR-15; the one action
+    /// ADR-FURL-2026-11-10-003 allows). The service reads its own trust first,
+    /// presses nothing when no element or several match, and gives the press a 2 s messaging timeout.
+    func press(
+        processIdentifier: Int32, identifier: String?, title: String?, description: String?,
+        withReply reply: @escaping @Sendable (Int32) -> Void)
 }
 
 public enum NookBarScannerService {
