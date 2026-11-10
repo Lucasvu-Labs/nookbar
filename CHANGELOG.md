@@ -6,6 +6,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- Settings › Advanced sets the spacing between every app's menu bar items (2 to 16 points) and their selection padding (2 to 12) for this Mac, with Apply Spacing and Restore Apple's Spacing; other apps take a change when they restart or after you log out and in, and Copy Diagnostics names both values. (SPEC-FURL-2026-11-10-004)
+
 - AppleScript: NookBar's dictionary has `toggle hidden zone`, `open quick search`, `list items`, `click item <name> [secondary <boolean>]` and `switch profile <name>`; a name may be the start of an item's or a profile's name, and a command that cannot run ends with an error number and says why. (SPEC-FURL-2026-11-10-003)
 - Shortcuts: Toggle Hidden Items, Show All Menu Bar Items (1 to 3600 seconds), Open Quick Search, Switch Menu Bar Profile and Click Menu Bar Item, with two App Shortcuts, in English and Vietnamese. (SPEC-FURL-2026-11-10-003)
 - `nookbar://` links open NookBar's commands from anywhere: `toggle`, `show`, `hide`, `bar`, `search`, `settings`, `focus` and `profile`; a link NookBar does not handle does nothing. Commands that come while NookBar is starting wait for it, up to 16. (SPEC-FURL-2026-11-10-003)
