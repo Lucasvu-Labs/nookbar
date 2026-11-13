@@ -36,6 +36,26 @@ struct StatusItemControllerTests {
         #expect(StatusItemController.action(for: event(.leftMouseUp, .control)) == .openMenu)
     }
 
+    /// On macOS 27.2 the click that Control Center forwards to the icon came without Option (SPEC-FURL-2026-11-13-001).
+    @Test("Option held as the action runs counts though macOS 27.2's event lacks it (R1.a, R1.b)")
+    func optionHeldWithoutTheEventsFlag() {
+        #expect(StatusItemController.action(for: event(.leftMouseUp), held: .option) == .toggleAlwaysHidden)
+        #expect(StatusItemController.action(for: nil, held: .option) == .toggleAlwaysHidden)
+        #expect(StatusItemController.action(for: event(.leftMouseUp, .option), held: []) == .toggleAlwaysHidden)
+        #expect(StatusItemController.action(for: event(.leftMouseUp), held: []) == .toggleHidden)
+        #expect(StatusItemController.action(for: nil, held: []) == .toggleHidden)
+    }
+
+    @Test("Option held keeps the tag, hidden icon, Control and right-click rules (R1.c, R1.d)", .tags(.negative))
+    func heldKeysKeepTheOtherRules() {
+        let tagged = event(.leftMouseUp)
+        #expect(StatusItemController.action(for: tagged, held: .option, isTagged: { $0 === tagged }) == nil)
+        #expect(StatusItemController.action(for: event(.leftMouseUp), held: .option, hidden: true) == nil)
+        #expect(StatusItemController.action(for: event(.leftMouseUp), held: [.option, .control]) == .openMenu)
+        #expect(StatusItemController.action(for: event(.leftMouseUp, .option), held: .control) == .openMenu)
+        #expect(StatusItemController.action(for: event(.rightMouseUp), held: .option) == .openMenu)
+    }
+
     @Test("NookBar's logo by default, an SF Symbol for the other styles, the chevron in a view that turns")
     func styles() throws {
         let logo = NSImage(size: NSSize(width: 18, height: 18))

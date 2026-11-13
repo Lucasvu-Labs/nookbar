@@ -128,23 +128,29 @@ public final class StatusItemController: NSObject {
         return menu
     }
 
-    /// What a click asks for, from the event AppKit delivers it with (R2); nil for an event NookBar posted itself, which
-    /// it ignores (HIDE-29).
-    static func action(for event: NSEvent?, isTagged: (NSEvent) -> Bool = { _ in false }, hidden: Bool = false)
-        -> IconClick.Action?
-    {
+    /// What a click asks for (R2): the button from the event AppKit delivers it with, and Option or Control from that
+    /// event or from `held`, the keys held as the action runs, since on macOS 27.2 an Option-click on the icon reached
+    /// NookBar as a plain click (SPEC-FURL-2026-11-13-001). Nil for an event NookBar posted itself, which it ignores
+    /// whatever keys are held (HIDE-29).
+    static func action(
+        for event: NSEvent?, held: NSEvent.ModifierFlags = [], isTagged: (NSEvent) -> Bool = { _ in false },
+        hidden: Bool = false
+    ) -> IconClick.Action? {
         guard !hidden else { return nil }
-        guard let event else { return .toggleHidden }
-        if isTagged(event) {
+        if let event, isTagged(event) {
             return nil
         }
-        let button: IconClick.Button = [.rightMouseUp, .rightMouseDown].contains(event.type) ? .right : .left
-        let flags = event.modifierFlags
-        return IconClick.action(button: button, option: flags.contains(.option), control: flags.contains(.control))
+        let right = event.map { [.rightMouseUp, .rightMouseDown].contains($0.type) } ?? false
+        let flags = held.union(event?.modifierFlags ?? [])
+        return IconClick.action(
+            button: right ? .right : .left, option: flags.contains(.option), control: flags.contains(.control))
     }
 
     @objc private func clicked(_ sender: Any?) {
-        guard let action = Self.action(for: NSApplication.shared.currentEvent, isTagged: isTagged, hidden: isHidden)
+        guard
+            let action = Self.action(
+                for: NSApplication.shared.currentEvent, held: NSEvent.modifierFlags, isTagged: isTagged,
+                hidden: isHidden)
         else { return }
         guard action == .openMenu else {
             onClick(action)
