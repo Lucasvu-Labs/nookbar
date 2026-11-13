@@ -160,7 +160,7 @@
             // Slice 9: Settings › Rules in each state, and Permissions with the rules' two (R1, R4, R7, R8, R10 of
             // SPEC-FURL-2026-11-09-013).
             for scenario in RulesScenario.allCases {
-                let rules = rulesSettings(language: language, scenario: scenario)
+                let rules = await rulesSettings(language: language, scenario: scenario)
                 write(
                     await Snapshots.settingsWindow(model: rules, section: .rules, appearance: .aqua, height: 1400),
                     as: scenario.rawValue)
@@ -770,6 +770,13 @@
         case approve = "settings-rules-approve"
         /// The editor on an icon-changed rule, with the item picked from the last reading (RULE-08, slice 14).
         case editorIcon = "settings-rules-editor-icon"
+        /// Three AppleScript rules, started: one whose app denied Automation, with Allow…, one allowed, and one another
+        /// program wrote, not approved (RULE-14, SPEC-FURL-2026-11-10-006).
+        case appleScript = "settings-rules-applescript"
+        /// The editor on an AppleScript rule, with its app, its script and its note.
+        case editorAppleScript = "settings-rules-editor-applescript"
+        /// Approve… on an AppleScript rule's script, with its app.
+        case approveScript = "settings-rules-approve-script"
     }
 
     private enum RuleSample {
@@ -802,6 +809,30 @@
         static let badge = rule(
             6, "Weather alert", .iconChanged(item: MenuBarSample.key("com.example.weather"), intervalSeconds: 60),
             .showItem(MenuBarSample.key("com.example.weather"), seconds: 30))
+        static let music = rule(
+            7, "Music playing",
+            .appleScript(
+                AppleScriptCheck(
+                    target: "com.apple.Music", script: #"tell application "Music" to player state is playing"#,
+                    intervalSeconds: 300, approval: Data([1]))),
+            .showZone(.hidden, seconds: 30))
+        static let keynote = rule(
+            8, "Presenting",
+            .appleScript(
+                AppleScriptCheck(
+                    target: "com.apple.iWork.Keynote", script: #"tell application "Keynote" to playing"#,
+                    intervalSeconds: 600, approval: Data([1]))),
+            .showZone(.alwaysHidden, seconds: 20))
+        static let written = rule(
+            9, "Mail unread",
+            .appleScript(
+                AppleScriptCheck(
+                    target: "com.apple.mail", script: #"tell application "Mail" to unread count of inbox"#,
+                    intervalSeconds: 900)),
+            .showZone(.alwaysHidden, seconds: 60))
+        static let appleScripts = [music, keynote, written]
+        /// The time the AppleScript rules' log names, the same in every picture.
+        static let now = Date(timeIntervalSince1970: 1_794_211_200)
 
         static var log: RuleLog {
             let start = Date(timeIntervalSince1970: 1_794_211_200)
@@ -816,21 +847,34 @@
     }
 
     /// Settings › Rules over stores in memory and sources that watch nothing, in `scenario`. The rules do not start,
-    /// so no source, timer or check runs, and the picture is the same whenever it is taken.
+    /// so no source, timer or check runs, and the picture is the same whenever it is taken; the AppleScript rules'
+    /// scenario starts them on a clock that stands still, reads each app's Automation from memory once and waits for
+    /// those answers, and runs no process.
     @MainActor
-    private func rulesSettings(language: LanguageModel, scenario: RulesScenario) -> SettingsModel {
+    private func rulesSettings(language: LanguageModel, scenario: RulesScenario) async -> SettingsModel {
         let store = MemorySettingsStore()
         let access = permissions(store: store, granted: [.accessibility])
+        let samples: [Rule] =
+            switch scenario {
+            case .empty, .unreadable: []
+            case .appleScript: RuleSample.appleScripts
+            default: RuleSample.all
+            }
         let rules = RulesController(
             store: MemoryRulesStore(
-                rules: scenario == .empty || scenario == .unreadable ? [] : RuleSample.all,
+                rules: samples,
                 kept: scenario == .unreadable ? [.object(["name": .string("Lunar"), "trigger": .object([:])])] : [],
                 setAsideName: scenario == .unreadable ? "rules.unreadable-20261109-101500.json" : nil),
             logStore: MemoryRuleLog(scenario == .plain ? RuleSample.log : RuleLog()),
             sources: RuleSourceSet(
                 apps: QuietSource(), power: QuietSource(), wifi: QuietSource(), bluetooth: QuietSource(),
                 clock: QuietSource()),
-            runner: NoShellRunner(), approvals: NoApprovals(), holder: NoRuleHolder(), profiles: SampleRuleProfiles(),
+            runner: NoShellRunner(),
+            approvals: scenario == .appleScript ? HeldApprovals() : NoApprovals(),
+            automation: scenario == .appleScript
+                ? SampleAutomation(answers: ["com.apple.Music": .denied, "com.apple.iWork.Keynote": .granted])
+                : NoAutomation(),
+            holder: NoRuleHolder(), profiles: SampleRuleProfiles(), clock: StillRuleClock(fixed: RuleSample.now),
             copier: NoCopy(), systemSettings: NoSystemSettings())
         rules.onNeedsChange = { access.setNeeded($0) }
         switch scenario {
@@ -846,6 +890,19 @@
             rules.openEditor(RuleSample.badge)
         case .approve:
             rules.approving = RuleSample.slack
+        case .appleScript:
+            await rules.start(granted: [.accessibility])
+            var tries = 0
+            while rules.automationStates != ["com.apple.Music": .denied, "com.apple.iWork.Keynote": .granted],
+                tries < 200
+            {
+                tries += 1
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        case .editorAppleScript:
+            rules.openEditor(RuleSample.music)
+        case .approveScript:
+            rules.approving = RuleSample.written
         case .plain, .empty, .unreadable:
             break
         }
@@ -927,12 +984,43 @@
 
     nonisolated private final class NoShellRunner: ShellCommandRunning {
         func run(_ command: String) async -> ShellOutcome { .notStarted(ECANCELED) }
+        func runAppleScript(_ script: String, target: String) async -> ShellOutcome { .notStarted(ECANCELED) }
         func stopAll() {}
     }
 
     nonisolated private final class NoApprovals: CommandApproving {
-        func approve(_ command: String) async throws -> Data { throw ApprovalError.keychain(-1) }
-        func verify(_ command: String, approval: Data?) async -> Bool { false }
+        func approve(_ text: ApprovedText) async throws -> Data { throw ApprovalError.keychain(-1) }
+        func verify(_ text: ApprovedText, approval: Data?) async -> Bool { false }
+    }
+
+    /// Automation that answers for no app, as when no target runs; nothing asks macOS.
+    nonisolated private struct NoAutomation: AutomationPermitting {
+        func automation(of bundleIdentifier: String) -> AutomationState { .notRunning }
+        func requestAutomation(of bundleIdentifier: String) -> AutomationState { .notRunning }
+    }
+
+    /// Automation answers in memory for the AppleScript rules' picture; nothing asks macOS.
+    nonisolated private struct SampleAutomation: AutomationPermitting {
+        let answers: [String: AutomationState]
+
+        func automation(of bundleIdentifier: String) -> AutomationState { answers[bundleIdentifier] ?? .notRunning }
+        func requestAutomation(of bundleIdentifier: String) -> AutomationState { automation(of: bundleIdentifier) }
+    }
+
+    /// Approvals without a keychain: every rule that holds an approval is approved, and nothing is approved anew.
+    nonisolated private final class HeldApprovals: CommandApproving {
+        func approve(_ text: ApprovedText) async throws -> Data { throw ApprovalError.keychain(-1) }
+        func verify(_ text: ApprovedText, approval: Data?) async -> Bool { approval != nil }
+    }
+
+    /// A clock that stands still: the time the pictures name, and sleeps that never end, so each check runs once.
+    nonisolated private struct StillRuleClock: RuleClock {
+        let fixed: Date
+
+        func now() -> Date { fixed }
+        func sleep(until date: Date) async throws {
+            try await Task.sleep(for: .seconds(365 * 86_400))
+        }
     }
 
     private final class NoRuleHolder: RuleLeaseHolding {

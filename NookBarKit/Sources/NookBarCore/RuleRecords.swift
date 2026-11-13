@@ -8,6 +8,8 @@ public enum RuleSkip: String, CaseIterable, Sendable {
     case needsAccessibility = "needs-accessibility"
     /// The item it shows is known only by its position, or NookBar has no reading that names it (RULE-15).
     case identityUnstable = "identity-unstable"
+    /// macOS has not asked, or the user denied, Automation of the app an AppleScript rule names (RULE-14).
+    case needsAutomation = "needs-automation"
 }
 
 /// Why a rule's action failed (RULE-10).
@@ -224,17 +226,19 @@ public enum RuleStatus: Equatable, Sendable {
     case profileNotFound
     /// A trigger this build does not watch, such as one a later build adds: it never fires.
     case unsupported
+    /// The app an AppleScript rule names has not been asked, or denied, Automation (RULE-14).
+    case needsAutomation
 
     /// The status of `rule`, from what NookBar knows now.
     public static func of(
         _ rule: Rule, approved: Bool, granted: Set<Permission>, hasBattery: Bool?,
         placement: (ItemKey) -> ItemPlacement,
-        profiles: Set<UUID>
+        profiles: Set<UUID>, automation: (String) -> AutomationState? = { _ in nil }
     ) -> RuleStatus {
         guard rule.isEnabled else { return .off }
         guard rule.trigger.source != nil else { return .unsupported }
         switch rule.trigger {
-        case .shellCommand where !approved:
+        case .shellCommand where !approved, .appleScript where !approved:
             return .notApproved
         case .batteryBelow where hasBattery == false:
             return .noBattery
@@ -255,13 +259,20 @@ public enum RuleStatus: Equatable, Sendable {
         if case .iconChanged(let key, _) = rule.trigger, placement(key) == .unstable {
             return .waitingForStableName
         }
+        // An AppleScript rule follows Automation's last answer for its app; none yet reads Active (R3 of
+        // SPEC-FURL-2026-11-10-006).
+        if case .appleScript(let check) = rule.trigger, let answer = automation(check.target),
+            answer == .denied || answer == .notAsked
+        {
+            return .needsAutomation
+        }
         return .active
     }
 
     /// Whether an enabled rule waits for something NookBar does not have yet, as Copy Diagnostics counts it.
     public var isWaiting: Bool {
         switch self {
-        case .needs, .waitingForStableName: true
+        case .needs, .waitingForStableName, .needsAutomation: true
         default: false
         }
     }

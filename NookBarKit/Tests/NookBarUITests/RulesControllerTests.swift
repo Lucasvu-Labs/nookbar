@@ -532,4 +532,30 @@ struct RulesEventLogTests {
         #expect(!lines.joined().contains("touch"))
     }
 
+    @Test(
+        "AppleScript rules' lines name kinds and outcomes, never a script or an app (R6 of SPEC-FURL-2026-11-10-006)",
+        .tags(.negative))
+    func appleScriptLines() {
+        let trigger = RuleTrigger.appleScript(
+            AppleScriptCheck(target: "com.example.secret", script: "return \"secret\"", intervalSeconds: 60))
+        let events: [RulesEvent] = [
+            .outcome(trigger: trigger.logName, .skipped(.needsAutomation)),
+            .outcome(trigger: trigger.logName, .showedZone(.hidden, seconds: 10)), .sources([.appleScript, .clock]),
+            .appleScriptChecked(.ran(.failed(1))), .appleScriptChecked(.skipped(.denied)), .approvedScript,
+            .scriptApprovalFailed(-25293),
+        ]
+        let lines = events.map(\.logLine)
+        #expect(
+            lines == [
+                "Rule skipped (applescript): needs-automation",
+                "Rule fired (applescript): showed hidden for 10 s",
+                "Rule sources: applescript, clock",
+                "AppleScript check: exit 1",
+                "AppleScript check: not run, automation denied",
+                "Approved an AppleScript",
+                "Could not approve an AppleScript: keychain -25293",
+            ])
+        #expect(!lines.joined().contains("secret"))
+    }
+
 }

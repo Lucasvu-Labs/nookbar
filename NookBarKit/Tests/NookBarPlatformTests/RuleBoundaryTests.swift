@@ -12,6 +12,12 @@ struct RuleBoundaryTests {
         ("waitpid", ["NookBarKit/Sources/NookBarPlatform/ShellCommandRunner.swift"]),
         ("Process()", ["NookBarKit/Sources/NookBarPlatform/AppRestarter.swift"]),
         ("/bin/zsh", ["NookBarKit/Sources/NookBarCore/ShellLaunch.swift"]),
+        // RULE-14 (SPEC-FURL-2026-11-10-006): an AppleScript runs only as osascript through the shell runner, never in
+        // NookBar's own process.
+        ("/usr/bin/osascript", ["NookBarKit/Sources/NookBarCore/ShellLaunch.swift"]),
+        ("NSAppleScript", []),
+        ("OSAScript", []),
+        ("NSUserAppleScriptTask", []),
         ("SecItem", ["NookBarKit/Sources/NookBarPlatform/CommandApprovals.swift"]),
         ("import CryptoKit", ["NookBarKit/Sources/NookBarPlatform/CommandApprovals.swift"]),
         ("import CoreWLAN", ["NookBarKit/Sources/NookBarPlatform/WiFiNetwork.swift"]),

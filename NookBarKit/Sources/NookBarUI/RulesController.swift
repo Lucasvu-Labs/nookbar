@@ -75,6 +75,10 @@ public enum RulesEvent: Equatable, Sendable {
     case iconChecked(IconCheckOutcome)
     case approved
     case approvalFailed(Int32)
+    /// An AppleScript rule's check (RULE-14), by its outcome only: never the script, the target or a result.
+    case appleScriptChecked(AppleScriptOutcome)
+    case approvedScript
+    case scriptApprovalFailed(Int32)
 
     public var logLine: String {
         switch self {
@@ -93,6 +97,9 @@ public enum RulesEvent: Equatable, Sendable {
         case .iconChecked(let outcome): "Icon check: \(outcome.logName)"
         case .approved: "Approved a command"
         case .approvalFailed(let code): "Could not approve a command: keychain \(code)"
+        case .appleScriptChecked(let outcome): "AppleScript check: \(outcome.logName)"
+        case .approvedScript: "Approved an AppleScript"
+        case .scriptApprovalFailed(let code): "Could not approve an AppleScript: keychain \(code)"
         }
     }
 }
@@ -104,12 +111,17 @@ public enum RulesMessage: Equatable, Sendable {
     /// The rule's command changed while Approve… showed it, so nothing was approved.
     case commandChanged
     case focusSettingsDidNotOpen
+    /// Allow… on an AppleScript rule whose target app is not running: macOS answers only for a running app (RULE-14).
+    case openAppFirst(String)
+    /// macOS answered Automation with another status than allowed, denied or not asked.
+    case automationUnavailable(Int32)
 }
 
 /// The rules (slice 9): the user's rules from `rules.json`, the sources they need, the engine that decides what fires,
-/// the actions, the leases that show zones for them, the approvals of shell commands and the rule log. It runs a source
-/// only while an enabled rule needs it and its permission holds (R9), a shell check only for an approved enabled rule
-/// (R4), and ends every hold, check and source when NookBar quits (R5.e, R6.e).
+/// the actions, the leases that show zones for them, the approvals of shell commands and AppleScripts, and the rule log.
+/// It runs a source only while an enabled rule needs it and its permission holds (R9), a shell check only for an
+/// approved enabled rule (R4), an AppleScript only for an approved enabled rule whose app allows Automation (RULE-14,
+/// ADR-FURL-2026-11-10-004), and ends every hold, check and source when NookBar quits (R5.e, R6.e).
 @Observable
 public final class RulesController {
     public private(set) var rules: [Rule]
@@ -135,6 +147,9 @@ public final class RulesController {
     public var editor: RuleEditor?
     /// The rule whose command Approve… shows.
     public var approving: Rule?
+    /// What macOS last answered for each AppleScript rule's target app while NookBar runs: allowed, not asked or
+    /// denied; an app that is not running, or another answer, leaves it as it was (R3 of SPEC-FURL-2026-11-10-006).
+    public private(set) var automationStates: [String: AutomationState] = [:]
 
     /// The permissions the rules need, rules being edited included (PERM-05), whenever they change.
     @ObservationIgnored public var onNeedsChange: ((Set<Permission>) -> Void)?
@@ -152,6 +167,7 @@ public final class RulesController {
     @ObservationIgnored private let sources: RuleSourceSet
     @ObservationIgnored private let runner: any ShellCommandRunning
     @ObservationIgnored private let approvals: any CommandApproving
+    @ObservationIgnored private let automation: any AutomationPermitting
     @ObservationIgnored private let holder: any RuleLeaseHolding
     @ObservationIgnored private weak var profiles: (any RuleProfileSwitching)?
     @ObservationIgnored private let clock: any RuleClock
@@ -166,6 +182,11 @@ public final class RulesController {
     @ObservationIgnored private var shellChecks: [UUID: Task<Void, Never>] = [:]
     /// The check each loop runs, so that a changed command or interval restarts its loop.
     @ObservationIgnored private var checking: [UUID: ShellCheck] = [:]
+    /// One loop per approved enabled AppleScript rule, and the check it runs (RULE-14).
+    @ObservationIgnored private var scriptChecks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var scriptWatching: [UUID: AppleScriptCheck] = [:]
+    /// The target apps whose Automation request waits for the user's answer.
+    @ObservationIgnored private var asking: Set<String> = []
     /// What the icon rules need (RULE-08, slice 14); none until the composition root gives it.
     @ObservationIgnored public var iconSource: IconCheckSource?
     /// Settings › Rules' Check Icon Changes, kept in `settings.json` through `onCheckIconChanges`.
@@ -193,7 +214,8 @@ public final class RulesController {
 
     public init(
         store: any RulesStoring, logStore: any RuleLogStoring, sources: RuleSourceSet, runner: any ShellCommandRunning,
-        approvals: any CommandApproving, holder: any RuleLeaseHolding, profiles: (any RuleProfileSwitching)?,
+        approvals: any CommandApproving, automation: any AutomationPermitting, holder: any RuleLeaseHolding,
+        profiles: (any RuleProfileSwitching)?,
         clock: any RuleClock = SystemRuleClock(), calendar: @escaping () -> Calendar = { Calendar.current },
         copier: any TextCopying, systemSettings: any SystemSettingsOpening
     ) {
@@ -202,6 +224,7 @@ public final class RulesController {
         self.sources = sources
         self.runner = runner
         self.approvals = approvals
+        self.automation = automation
         self.holder = holder
         self.profiles = profiles
         self.clock = clock
@@ -226,8 +249,8 @@ public final class RulesController {
         onEvent?(.loaded(rules: rules.count, notLoaded: notLoaded, setAside: setAsideName != nil))
         reportNeeds()
         for rule in rules {
-            guard case .shellCommand(let check) = rule.trigger else { continue }
-            approved[rule.id] = await verifyApproval(approvals, check.command, check.approval)
+            guard let text = rule.trigger.approvedText else { continue }
+            approved[rule.id] = await verifyApproval(approvals, text, rule.trigger.approval)
         }
         guard !stopped else { return }
         ready = true
@@ -245,6 +268,10 @@ public final class RulesController {
             task.cancel()
         }
         shellChecks = [:]
+        for task in scriptChecks.values {
+            task.cancel()
+        }
+        scriptChecks = [:]
         windowTimer?.cancel()
         leaseTimer?.cancel()
         copyTimer?.cancel()
@@ -291,7 +318,8 @@ public final class RulesController {
         RuleStatus.of(
             rule, approved: approved[rule.id] ?? false, granted: granted, hasBattery: hasBattery,
             placement: { [lastFullReading] key in ItemPlacement.of(key, in: lastFullReading) },
-            profiles: Set((profiles?.ruleProfiles ?? []).map(\.id)))
+            profiles: Set((profiles?.ruleProfiles ?? []).map(\.id)),
+            automation: { [automationStates] target in automationStates[target] })
     }
 
     /// The permissions the rules need: a Wi-Fi or Bluetooth rule that exists, enabled or not, or the one in the editor
@@ -323,12 +351,7 @@ public final class RulesController {
     /// Copy Diagnostics' line (R8.f).
     public var diagnostics: RuleDiagnostics {
         let enabled = rules.filter(\.isEnabled)
-        let notApproved = rules.filter { rule in
-            if case .shellCommand = rule.trigger {
-                return approved[rule.id] != true
-            }
-            return false
-        }
+        let notApproved = rules.filter { rule in rule.trigger.needsApproval && approved[rule.id] != true }
         return RuleDiagnostics(
             rules: rules.count, enabled: enabled.count, notApproved: notApproved.count,
             waiting: enabled.filter { status(of: $0).isWaiting }.count,
@@ -358,9 +381,10 @@ public final class RulesController {
         reportNeeds()
     }
 
-    /// Save of the editor: checks the rule, approves a shell command only when the user typed it there or it already
-    /// had a valid approval (ADR-FURL-2026-10-22-006), and saves. A rule deleted while the keychain is asked is not saved
-    /// back.
+    /// Save of the editor: checks the rule, approves a shell command or an AppleScript only when the user typed it there,
+    /// or keeps the valid approval the rule had for that same text (ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-10-004),
+    /// and saves. An AppleScript whose target alone changed stays not approved until Approve… shows it (R1.e of
+    /// SPEC-FURL-2026-11-10-006). A rule deleted while the keychain is asked is not saved back.
     @discardableResult
     public func save(_ edited: Rule, typedCommand: Bool) async -> RuleEditError? {
         let isNew = !rules.contains { $0.id == edited.id }
@@ -374,35 +398,31 @@ public final class RulesController {
         }
         var verified: Bool?
         var approvalFailed = false
-        if case .shellCommand(var check) = rule.trigger {
+        if let text = rule.trigger.approvedText {
             let before = rules.first { $0.id == rule.id }
-            if case .shellCommand(let old) = before?.trigger, old.command == check.command, approved[rule.id] == true {
-                check.approval = old.approval
+            let unchanged = before?.trigger.approvedText == text
+            if unchanged, approved[rule.id] == true {
+                rule.trigger = rule.trigger.holding(before?.trigger.approval)
                 verified = true
             } else if typedCommand {
                 do {
-                    check.approval = try await approveCommand(approvals, check.command)
+                    rule.trigger = rule.trigger.holding(try await approveCommand(approvals, text))
                     verified = true
-                    onEvent?(.approved)
+                    onEvent?(text.isScript ? .approvedScript : .approved)
                 } catch {
-                    let code = (error as? ApprovalError).map { error -> Int32 in
-                        if case .keychain(let status) = error { return status }
-                        return 0
-                    }
-                    check.approval = nil
+                    let code: Int32 = if case .keychain(let status) = error as? ApprovalError { status } else { 0 }
+                    rule.trigger = rule.trigger.holding(nil)
                     verified = false
                     approvalFailed = true
-                    message = .approvalFailed(code ?? 0)
-                    onEvent?(.approvalFailed(code ?? 0))
+                    message = .approvalFailed(code)
+                    onEvent?(text.isScript ? .scriptApprovalFailed(code) : .approvalFailed(code))
                 }
             } else {
-                // A command another program wrote stays as it was, not approved, until Approve… shows it (R4.d).
-                if case .shellCommand(let old) = before?.trigger, old.command == check.command {
-                    check.approval = old.approval
-                }
+                // Text another program wrote, or an AppleScript with a new target, stays as it was, not approved,
+                // until Approve… shows it (R4.d of slice 9).
+                rule.trigger = rule.trigger.holding(unchanged ? before?.trigger.approval : nil)
                 verified = false
             }
-            rule.trigger = .shellCommand(check)
             if !isNew, !rules.contains(where: { $0.id == rule.id }) {
                 return nil
             }
@@ -437,39 +457,124 @@ public final class RulesController {
         commit()
     }
 
-    /// Approve… of a rule whose command another program wrote, once the user has read `shown` whole (R4.c): refused
-    /// when the rule's command is not that text, as when it changed while the sheet showed it (review F1).
+    /// Approve… of a rule whose command or script another program wrote, or whose AppleScript target changed, once the
+    /// user has read `shown` whole (R4.c of slice 9, R1.e of SPEC-FURL-2026-11-10-006): refused when the rule no longer
+    /// holds that text, as when it changed while the sheet showed it (review F1), and for an AppleScript target that is
+    /// not a bundle identifier.
     @discardableResult
-    public func approve(_ id: UUID, command shown: String) async -> Bool {
-        guard let rule = rules.first(where: { $0.id == id }), case .shellCommand(var check) = rule.trigger else {
-            return false
-        }
-        guard check.command == shown else {
+    public func approve(_ id: UUID, shown: ApprovedText) async -> Bool {
+        guard let rule = rules.first(where: { $0.id == id }), let text = rule.trigger.approvedText else { return false }
+        guard text == shown else {
             message = .commandChanged
             return false
         }
-        if let problem = CommandText.problem(in: shown) {
-            refuse(.command(problem))
+        if let problem = CommandText.problem(in: shown.text) {
+            refuse(shown.isScript ? .script(problem) : .command(problem))
             return false
         }
+        if case .appleScript(_, let target) = shown, !RuleEditCheck.isBundleIdentifier(target) {
+            refuse(.missingApp)
+            return false
+        }
+        let approval: Data
         do {
-            check.approval = try await approveCommand(approvals, shown)
+            approval = try await approveCommand(approvals, shown)
         } catch {
             let code: Int32 = if case .keychain(let status) = error as? ApprovalError { status } else { 0 }
             message = .approvalFailed(code)
-            onEvent?(.approvalFailed(code))
+            onEvent?(shown.isScript ? .scriptApprovalFailed(code) : .approvalFailed(code))
             return false
         }
         // The rule may have changed or gone while the keychain was asked.
-        guard let index = rules.firstIndex(where: { $0.id == id }), case .shellCommand(let now) = rules[index].trigger,
-            now.command == shown
-        else { return false }
-        rules[index].trigger = .shellCommand(check)
+        guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].trigger.approvedText == shown else {
+            return false
+        }
+        rules[index].trigger = rules[index].trigger.holding(approval)
         approved[id] = true
         message = nil
-        onEvent?(.approved)
+        onEvent?(shown.isScript ? .approvedScript : .approved)
         commit()
         return true
+    }
+
+    /// Approve… of a shell rule's command, as `approve(_:shown:)` does.
+    @discardableResult
+    public func approve(_ id: UUID, command shown: String) async -> Bool {
+        await approve(id, shown: .shell(shown))
+    }
+
+    /// Allow… on an approved AppleScript rule that needs Automation (R4 of SPEC-FURL-2026-11-10-006,
+    /// ADR-FURL-2026-11-07-001): it reads macOS's answer without a prompt, then asks macOS once when it has not asked
+    /// yet, opens System Settings at Automation when it answered denied, or says to open the app first when it is not
+    /// running. While one request for that app waits, another press does nothing; a request that macOS answers with
+    /// neither allowed nor denied says so (review F1).
+    public func allowAutomation(_ id: UUID) async {
+        guard let rule = rules.first(where: { $0.id == id }), approved[id] == true,
+            case .appleScript(let check) = rule.trigger, !asking.contains(check.target)
+        else { return }
+        let target = check.target
+        asking.insert(target)
+        defer { asking.remove(target) }
+        switch await readAutomation(automation, target) {
+        case .notAsked:
+            let answer = await askAutomation(automation, target)
+            note(answer, for: target, checkNow: true)
+            switch answer {
+            case .notRunning: message = .openAppFirst(target)
+            case .notAsked: message = .automationUnavailable(AutomationState.notAskedStatus)
+            case .unknown(let status): message = .automationUnavailable(status)
+            case .granted, .denied: break
+            }
+        case .denied:
+            note(.denied, for: target, checkNow: false)
+            systemSettings.openAutomationPane()
+        case .granted:
+            note(.granted, for: target, checkNow: true)
+        case .notRunning:
+            if automationStates[target] == .denied {
+                systemSettings.openAutomationPane()
+            } else {
+                message = .openAppFirst(target)
+            }
+        case .unknown(let status):
+            message = .automationUnavailable(status)
+        }
+    }
+
+    /// Reads Automation again for the target of every approved enabled AppleScript rule, as when NookBar comes forward
+    /// after System Settings, and checks at once each rule whose target is allowed now and was not (R4, Q8 of
+    /// SPEC-FURL-2026-11-10-006).
+    public func refreshAutomation() async {
+        guard ready, !stopped else { return }
+        let targets = Set(
+            rules.compactMap { rule -> String? in
+                guard rule.isEnabled, approved[rule.id] == true, case .appleScript(let check) = rule.trigger else {
+                    return nil
+                }
+                return check.target
+            })
+        for target in targets.sorted() {
+            let answer = await readAutomation(automation, target)
+            note(answer, for: target, checkNow: automationStates[target] != .granted)
+        }
+    }
+
+    /// Remembers macOS's answer for `target` while NookBar runs; an app that is not running, or another answer, leaves
+    /// the last one (R3 of SPEC-FURL-2026-11-10-006). With `checkNow`, an allowed target's rules check at once.
+    private func note(_ answer: AutomationState, for target: String, checkNow: Bool) {
+        switch answer {
+        case .granted, .denied, .notAsked:
+            automationStates[target] = answer
+        case .notRunning, .unknown:
+            return
+        }
+        guard checkNow, answer == .granted, ready, !stopped else { return }
+        for (id, check) in scriptWatching where check.target == target {
+            scriptChecks[id]?.cancel()
+            scriptChecks[id] = nil
+            scriptWatching[id] = nil
+        }
+        updateScriptChecks()
     }
 
     public func clearMessage() {
@@ -562,6 +667,7 @@ public final class RulesController {
             startSource(source)
         }
         updateShellChecks()
+        updateScriptChecks()
         updateIconChecks()
         if running.contains(.clock) {
             receive(.clock)
@@ -598,7 +704,7 @@ public final class RulesController {
                 self?.armWindowTimer()
                 self?.armLeaseTimer()
             }
-        case .shell, .icon:
+        case .shell, .icon, .appleScript:
             break
         }
     }
@@ -623,6 +729,12 @@ public final class RulesController {
             iconChecks = [:]
             iconWatching = [:]
             iconHashes = [:]
+        case .appleScript:
+            for task in scriptChecks.values {
+                task.cancel()
+            }
+            scriptChecks = [:]
+            scriptWatching = [:]
         }
     }
 
@@ -722,6 +834,62 @@ public final class RulesController {
         }
     }
 
+    /// One check loop per approved enabled AppleScript rule (R2, R3 of SPEC-FURL-2026-11-10-006): at once, then each
+    /// interval after the last ended. Each check first reads Automation for the target without a prompt; only an allowed
+    /// target runs the script, and any other answer counts as false and runs nothing.
+    private func updateScriptChecks() {
+        var wanted: [UUID: AppleScriptCheck] = [:]
+        if running.contains(.appleScript) {
+            for rule in rules where rule.isEnabled && approved[rule.id] == true {
+                if case .appleScript(let check) = rule.trigger {
+                    wanted[rule.id] = check
+                }
+            }
+        }
+        for (id, task) in scriptChecks where wanted[id] == nil || wanted[id] != scriptWatching[id] {
+            task.cancel()
+            scriptChecks[id] = nil
+            scriptWatching[id] = nil
+        }
+        for (id, check) in wanted where scriptChecks[id] == nil {
+            scriptWatching[id] = check
+            scriptChecks[id] = Task { [weak self, runner, automation, clock] in
+                while !Task.isCancelled {
+                    let answer = await readAutomation(automation, check.target)
+                    // Remembered before the script runs, so that NookBar coming forward meanwhile restarts no check and
+                    // the script runs once per interval (review F2).
+                    let current = await MainActor.run { () -> Bool in
+                        guard let self, !Task.isCancelled, self.scriptWatching[id] == check else { return false }
+                        self.note(answer, for: check.target, checkNow: false)
+                        return true
+                    }
+                    guard current else { return }
+                    let outcome: AppleScriptOutcome =
+                        answer == .granted
+                        ? .ran(await runAppleScript(runner, check.script, target: check.target)) : .skipped(answer)
+                    guard !Task.isCancelled else { return }
+                    let next = await MainActor.run { () -> Date? in
+                        // A loop cancelled while its check ran, as when the rule changed, reports nothing.
+                        guard let self, !Task.isCancelled, self.scriptWatching[id] == check else { return nil }
+                        self.onEvent?(.appleScriptChecked(outcome))
+                        if answer == .denied || answer == .notAsked, let rule = self.rules.first(where: { $0.id == id })
+                        {
+                            self.skipOnce(rule, .needsAutomation)
+                        }
+                        self.receive(.appleScriptChecked(rule: id, succeeded: outcome.isTrue))
+                        return self.clock.now().addingTimeInterval(TimeInterval(check.intervalSeconds))
+                    }
+                    guard let next else { return }
+                    do {
+                        try await ruleSleep(clock, until: next)
+                    } catch {
+                        return
+                    }
+                }
+            }
+        }
+    }
+
     /// Logs once per launch what keeps an enabled rule from acting: no approval, or a permission (R4, R8).
     private func logWaiting() {
         for rule in rules where rule.isEnabled {
@@ -730,11 +898,19 @@ public final class RulesController {
                 case .notApproved: .notApproved
                 case .needs(.location): .needsLocation
                 case .needs(.bluetooth): .needsBluetooth
+                case .needsAutomation: .needsAutomation
                 default: nil
                 }
-            guard let skip, loggedOnce.insert("\(rule.id.uuidString) \(skip.rawValue)").inserted else { continue }
-            record(rule, .skipped(skip))
+            if let skip {
+                skipOnce(rule, skip)
+            }
         }
+    }
+
+    /// Logs `skip` for `rule` once per launch (R4, R8 of slice 9; R3 of SPEC-FURL-2026-11-10-006).
+    private func skipOnce(_ rule: Rule, _ skip: RuleSkip) {
+        guard loggedOnce.insert("\(rule.id.uuidString) \(skip.rawValue)").inserted else { return }
+        record(rule, .skipped(skip))
     }
 
     private func reportNeeds() {
@@ -897,13 +1073,39 @@ nonisolated func runCommand(_ runner: any ShellCommandRunning, _ command: String
     await runner.run(command)
 }
 
+/// Runs an AppleScript rule's check away from the main actor.
+@concurrent
+nonisolated func runAppleScript(_ runner: any ShellCommandRunning, _ script: String, target: String) async
+    -> ShellOutcome
+{
+    await runner.runAppleScript(script, target: target)
+}
+
+/// Reads Automation for `target` away from the main actor, without a prompt.
+@concurrent
+nonisolated func readAutomation(_ automation: any AutomationPermitting, _ target: String) async -> AutomationState {
+    automation.automation(of: target)
+}
+
+/// Asks macOS for Automation of `target` on a Dispatch thread: the request blocks until the user answers macOS's prompt,
+/// which may take minutes, so it holds no thread of the concurrency pool meanwhile.
+nonisolated func askAutomation(_ automation: any AutomationPermitting, _ target: String) async -> AutomationState {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+            continuation.resume(returning: automation.requestAutomation(of: target))
+        }
+    }
+}
+
 /// Asks the keychain away from the main actor, which it may block while macOS asks the user.
 @concurrent
-nonisolated func approveCommand(_ approvals: any CommandApproving, _ command: String) async throws -> Data {
-    try await approvals.approve(command)
+nonisolated func approveCommand(_ approvals: any CommandApproving, _ text: ApprovedText) async throws -> Data {
+    try await approvals.approve(text)
 }
 
 @concurrent
-nonisolated func verifyApproval(_ approvals: any CommandApproving, _ command: String, _ approval: Data?) async -> Bool {
-    await approvals.verify(command, approval: approval)
+nonisolated func verifyApproval(_ approvals: any CommandApproving, _ text: ApprovedText, _ approval: Data?) async
+    -> Bool
+{
+    await approvals.verify(text, approval: approval)
 }

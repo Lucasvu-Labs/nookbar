@@ -8,7 +8,7 @@ import Observation
 @Observable
 public final class RuleEditor {
     public enum TriggerKind: String, CaseIterable, Sendable {
-        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell, icon
+        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell, icon, appleScript
     }
 
     public enum ActionKind: String, CaseIterable, Sendable {
@@ -31,6 +31,9 @@ public final class RuleEditor {
     /// Calendar weekdays, 1 (Sunday) to 7; empty is every day.
     public var weekdays: Set<Int>
     public var command: String
+    /// An AppleScript rule's one line, and the bundle identifier of the app it talks to (RULE-14).
+    public var script = ""
+    public var scriptTarget = ""
     public var intervalMinutes: Int
     public var actionKind: ActionKind
     public var seconds: Int
@@ -41,14 +44,20 @@ public final class RuleEditor {
     /// The item an icon-changed rule watches, and how often it is checked (RULE-08, R2 of slice 14).
     public var iconItem: ItemKey?
     public var iconIntervalSeconds: Int = 60
-    /// Whether the command differs from the one the rule had, so the user typed it: Save approves only such a command.
-    /// A command changed and changed back is the rule's again, which only Approve… approves (review F2).
+    /// Whether the command, or an AppleScript rule's script, differs from the one the rule had, so the user typed it:
+    /// Save approves only such text. Text changed and changed back is the rule's again, which only Approve… approves
+    /// (review F2), and a new target alone types nothing (R1.e of SPEC-FURL-2026-11-10-006).
     public var commandTyped: Bool {
-        command != originalCommand
+        switch triggerKind {
+        case .appleScript: script != originalScript
+        default: command != originalCommand
+        }
     }
 
     @ObservationIgnored private let originalCommand: String
     @ObservationIgnored private let originalApproval: Data?
+    @ObservationIgnored private let originalScript: String
+    @ObservationIgnored private let originalTarget: String
 
     /// The editor for `rule`, or for a new rule.
     public init(rule: Rule? = nil, newID: UUID = UUID()) {
@@ -72,6 +81,8 @@ public final class RuleEditor {
         untilWindowEnds = false
         var command = ""
         var approval: Data?
+        var script = ""
+        var target = ""
         switch rule?.trigger {
         case .appLaunched(let bundle):
             triggerKind = .appLaunched
@@ -109,12 +120,22 @@ public final class RuleEditor {
             triggerKind = .icon
             iconItem = watched
             iconIntervalSeconds = interval
+        case .appleScript(let check):
+            triggerKind = .appleScript
+            script = check.script
+            target = check.target
+            approval = check.approval
+            intervalMinutes = max(1, check.intervalSeconds / 60)
         case nil:
             break
         }
         self.command = command
         originalCommand = command
         originalApproval = approval
+        self.script = script
+        scriptTarget = target
+        originalScript = script
+        originalTarget = target
         switch rule?.action {
         case .showZone(let zone, let seconds):
             actionKind = zone == .alwaysHidden ? .showAlwaysHidden : .showHidden
@@ -147,6 +168,12 @@ public final class RuleEditor {
         case .icon:
             // A rule without its item yet is still an icon rule while it is edited; `build()` refuses it.
             .iconChanged(item: iconItem ?? Self.noItem, intervalSeconds: iconIntervalSeconds)
+        case .appleScript:
+            // The approval covers the script with its target: a change of either drops it (R1.e).
+            .appleScript(
+                AppleScriptCheck(
+                    target: scriptTarget, script: script, intervalSeconds: intervalMinutes * 60,
+                    approval: script == originalScript && scriptTarget == originalTarget ? originalApproval : nil))
         case .shell:
             // The approval is the controller's to keep or make; a command left as it was keeps the one it had.
             .shellCommand(

@@ -188,6 +188,30 @@ struct RuleEngineTests {
         }
     }
 
+    @Test(
+        "an AppleScript check fires once when it turns true, the first one too, and again after a false one (R2.a, R2.b, R3.c of SPEC-FURL-2026-11-10-006)"
+    )
+    func appleScript() {
+        let scriptRule = rule(
+            .appleScript(AppleScriptCheck(target: "com.apple.Music", script: "true", intervalSeconds: 60)))
+        let shellRule = rule(.shellCommand(ShellCheck(command: "true", intervalSeconds: 60)), id: 2)
+        var engine = RuleEngine(rules: [scriptRule, shellRule])
+        func check(_ ok: Bool) -> [String] {
+            names(engine.receive(.appleScriptChecked(rule: scriptRule.id, succeeded: ok), at: now, calendar: calendar))
+        }
+        #expect(check(true) == ["Rule 1"])
+        #expect(check(true) == [])
+        #expect(check(false) == [])
+        #expect(check(true) == ["Rule 1"])
+        // A shell rule's ID gets nothing from an AppleScript check, nor a disabled AppleScript rule.
+        #expect(
+            engine.receive(.appleScriptChecked(rule: shellRule.id, succeeded: true), at: now, calendar: calendar)
+                .isEmpty)
+        var off = RuleEngine(rules: [rule(scriptRule.trigger, enabled: false)])
+        #expect(
+            off.receive(.appleScriptChecked(rule: scriptRule.id, succeeded: true), at: now, calendar: calendar).isEmpty)
+    }
+
     @Test("a window fires once when it starts, and once only per occurrence (R9.a, R9.c)")
     func timeWindow() {
         let window = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60, weekdays: [2, 3, 4, 5, 6])

@@ -267,6 +267,16 @@
         }
       }
     },
+    "A script has at most 2,000 characters." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script dài tối đa 2.000 ký tự."
+          }
+        }
+      }
+    },
     "A shell command succeeds" : {
       "localizations" : {
         "vi" : {
@@ -497,6 +507,16 @@
         }
       }
     },
+    "An AppleScript returns true" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một AppleScript trả về đúng"
+          }
+        }
+      }
+    },
     "An app comes to the front" : {
       "localizations" : {
         "vi" : {
@@ -557,6 +577,16 @@
         }
       }
     },
+    "Another program wrote or changed this rule's script, or its app changed. Approve it only if you wrote it or trust it: it runs as you, with NookBar's permissions." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một chương trình khác đã ghi hoặc sửa script của quy tắc này, hoặc ứng dụng của nó đã đổi. Chỉ duyệt khi chính bạn viết nó hoặc bạn tin nó: script chạy dưới tài khoản của bạn, với các quyền của NookBar."
+          }
+        }
+      }
+    },
     "Any device" : {
       "localizations" : {
         "vi" : {
@@ -573,6 +603,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bundle identifier của ứng dụng"
+          }
+        }
+      }
+    },
+    "App: %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng: %@"
           }
         }
       }
@@ -623,6 +663,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Duyệt lệnh này?"
+          }
+        }
+      }
+    },
+    "Approve this script?" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duyệt script này?"
           }
         }
       }
@@ -1481,6 +1531,16 @@
         }
       }
     },
+    "Give the script to check." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy nhập script cần kiểm."
+          }
+        }
+      }
+    },
     "Glass" : {
       "localizations" : {
         "vi" : {
@@ -1993,6 +2053,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Điều hướng thanh menu"
+          }
+        }
+      }
+    },
+    "Needs Automation access" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần quyền Tự động hóa"
           }
         }
       }
@@ -2947,6 +3017,16 @@
         }
       }
     },
+    "Open %@ first, then press Allow… again: macOS answers only for an app that is running." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy mở %@ trước, rồi bấm Cho phép… lần nữa: macOS chỉ trả lời cho ứng dụng đang chạy."
+          }
+        }
+      }
+    },
     "Open Data Folder" : {
       "localizations" : {
         "vi" : {
@@ -3547,6 +3627,16 @@
         }
       }
     },
+    "Runs one line with osascript while the app is open and lets NookBar control it; press Allow… on the rule to let it. A script that talks to another app can make macOS ask about that app at any time. Saving approves the script you typed." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy một dòng bằng osascript khi ứng dụng đang mở và cho NookBar điều khiển nó; bấm Cho phép… trên quy tắc để cho phép. Script nói với ứng dụng khác có thể làm macOS hỏi về ứng dụng đó bất cứ lúc nào. Lưu sẽ duyệt script bạn đã gõ."
+          }
+        }
+      }
+    },
     "Same as all displays" : {
       "localizations" : {
         "vi" : {
@@ -3613,6 +3703,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ghi màn hình không còn được cho phép với bản NookBar này. NookBar không hiện được hình các mục trên thanh menu cho tới khi được cho phép lại; nếu Cài đặt hệ thống vẫn hiện NookBar đang bật, hãy tắt rồi bật lại."
+          }
+        }
+      }
+    },
+    "Script" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
           }
         }
       }
@@ -4001,6 +4101,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bỏ qua: cần Trợ năng"
+          }
+        }
+      }
+    },
+    "Skipped: needs Automation access" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bỏ qua: cần quyền Tự động hóa"
           }
         }
       }
@@ -4603,6 +4713,16 @@
         }
       }
     },
+    "The script holds a hidden character, such as a line break or a direction mark, so it can't be approved. Write it on one line." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script có ký tự ẩn, như xuống dòng hay dấu đổi chiều chữ, nên không duyệt được. Hãy viết nó trên một dòng."
+          }
+        }
+      }
+    },
     "The style changes no setting of macOS. Use the macOS Look shows the menu bar as Apple draws it." : {
       "localizations" : {
         "vi" : {
@@ -5033,6 +5153,22 @@
         }
       }
     },
+    "When “%@” returns true in %@, checked every %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "When “%1$@” returns true in %2$@, checked every %3$lld min"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi “%1$@” trả về đúng trong %2$@, kiểm mỗi %3$lld phút"
+          }
+        }
+      }
+    },
     "When “%@” succeeds, checked every %lld min" : {
       "localizations" : {
         "en" : {
@@ -5135,6 +5271,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS không cho NookBar gửi các sự kiện để chuyển mục, dù Trợ năng đã được cho phép. Hãy tắt rồi bật lại NookBar trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng."
+          }
+        }
+      }
+    },
+    "macOS gave no answer about Automation: status %lld." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS không trả lời về quyền Tự động hóa: mã %lld."
           }
         }
       }

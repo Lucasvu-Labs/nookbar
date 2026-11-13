@@ -55,9 +55,9 @@ public struct KeychainApprovalKey: ApprovalKeyStoring {
     }
 }
 
-/// Approves commands and checks approvals (RULE-11, R4 of slice 9, ADR-FURL-2026-10-22-005): an approval is
-/// HMAC-SHA256 of `CommandText.signedMessage` under NookBar's key, which it makes only when the user approves a command,
-/// never while it checks one, and keeps in memory once read. A check compares in constant time. The keychain may block
+/// Approves commands and AppleScript rules' scripts, and checks approvals (RULE-11, RULE-14, R4 of slice 9,
+/// ADR-FURL-2026-10-22-005, ADR-FURL-2026-11-10-004): an approval is HMAC-SHA256 of `ApprovedText.signedMessage` under
+/// NookBar's key, which it makes only when the user approves, never while it checks, and keeps in memory once read. A check compares in constant time. The keychain may block
 /// while macOS asks the user, so callers on the main actor go through a `@concurrent` function.
 public final class CommandApprovals: CommandApproving {
     private let keys: any ApprovalKeyStoring
@@ -78,7 +78,7 @@ public final class CommandApprovals: CommandApproving {
         return Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
     }
 
-    public func approve(_ command: String) async throws -> Data {
+    public func approve(_ text: ApprovedText) async throws -> Data {
         let signing = try key.withLock { cached throws(ApprovalError) -> Data in
             if let cached {
                 return cached
@@ -87,10 +87,10 @@ public final class CommandApprovals: CommandApproving {
             cached = made
             return made
         }
-        return Self.code(for: command, key: signing)
+        return Self.code(for: text, key: signing)
     }
 
-    public func verify(_ command: String, approval: Data?) async -> Bool {
+    public func verify(_ text: ApprovedText, approval: Data?) async -> Bool {
         // A rule without an approval reads no key (R4.d).
         guard let approval else { return false }
         let found = key.withLock { cached -> Data? in
@@ -104,7 +104,7 @@ public final class CommandApprovals: CommandApproving {
         }
         guard let found else { return false }
         return HMAC<SHA256>.isValidAuthenticationCode(
-            approval, authenticating: CommandText.signedMessage(command), using: SymmetricKey(data: found))
+            approval, authenticating: text.signedMessage, using: SymmetricKey(data: found))
     }
 
     private static func findOrMake(keys: any ApprovalKeyStoring, newKey: () -> Data) throws(ApprovalError) -> Data {
@@ -128,7 +128,7 @@ public final class CommandApprovals: CommandApproving {
         }
     }
 
-    private static func code(for command: String, key: Data) -> Data {
-        Data(HMAC<SHA256>.authenticationCode(for: CommandText.signedMessage(command), using: SymmetricKey(data: key)))
+    private static func code(for text: ApprovedText, key: Data) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: text.signedMessage, using: SymmetricKey(data: key)))
     }
 }

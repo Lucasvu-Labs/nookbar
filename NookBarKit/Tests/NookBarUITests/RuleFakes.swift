@@ -189,9 +189,28 @@ final class ManualClock: RuleClock {
     }
 }
 
-/// A runner that starts nothing: each check returns the next scripted outcome (Q14 of slice 9).
+/// A runner that starts nothing: each check returns the next scripted outcome (Q14 of slice 9); an AppleScript rule's
+/// check is recorded as its target and script, and takes the same outcomes.
 final class FakeShellRunner: ShellCommandRunning {
-    private let state = Mutex<(outcomes: [ShellOutcome], commands: [String], stops: Int)>(([], [], 0))
+    private let state = Mutex<(outcomes: [ShellOutcome], commands: [String], stops: Int, scripts: [String])>(
+        ([], [], 0, []))
+    /// While held, each AppleScript run waits after it is recorded until `releaseScripts()`.
+    private let hold = Mutex<(held: Bool, parked: [CheckedContinuation<Void, Never>])>((false, []))
+
+    func holdScripts() {
+        hold.withLock { $0.held = true }
+    }
+
+    func releaseScripts() {
+        let parked = hold.withLock { hold in
+            hold.held = false
+            defer { hold.parked = [] }
+            return hold.parked
+        }
+        for run in parked {
+            run.resume()
+        }
+    }
 
     func script(_ outcomes: ShellOutcome...) {
         state.withLock { $0.outcomes += outcomes }
@@ -204,27 +223,49 @@ final class FakeShellRunner: ShellCommandRunning {
         }
     }
 
+    func runAppleScript(_ script: String, target: String) async -> ShellOutcome {
+        state.withLock { $0.scripts.append("\(target) \(script)") }
+        await withCheckedContinuation { (run: CheckedContinuation<Void, Never>) in
+            let park = hold.withLock { hold -> Bool in
+                if hold.held {
+                    hold.parked.append(run)
+                }
+                return hold.held
+            }
+            if !park {
+                run.resume()
+            }
+        }
+        return state.withLock { state in state.outcomes.isEmpty ? .failed(1) : state.outcomes.removeFirst() }
+    }
+
     func stopAll() {
         state.withLock { $0.stops += 1 }
     }
 
     var commands: [String] { state.withLock(\.commands) }
+    /// Each AppleScript check run, as its target, a space and its script.
+    var scripts: [String] { state.withLock(\.scripts) }
     var stops: Int { state.withLock(\.stops) }
 }
 
-/// Approvals without a keychain: an approval is the command's bytes reversed, and the test counts the calls.
+/// Approvals without a keychain: an approval is the signed message's bytes reversed, and the test counts the calls.
 final class FakeApprovals: CommandApproving {
     private let state = Mutex<(approves: Int, verifies: Int, failure: Int32?)>((0, 0, nil))
 
     static func approval(of command: String) -> Data {
-        Data(command.utf8.reversed())
+        approval(of: .shell(command))
+    }
+
+    static func approval(of text: ApprovedText) -> Data {
+        Data(text.signedMessage.reversed())
     }
 
     func fail(with status: Int32?) {
         state.withLock { $0.failure = status }
     }
 
-    func approve(_ command: String) async throws -> Data {
+    func approve(_ text: ApprovedText) async throws -> Data {
         let failure = state.withLock { state -> Int32? in
             state.approves += 1
             return state.failure
@@ -232,15 +273,74 @@ final class FakeApprovals: CommandApproving {
         if let failure {
             throw ApprovalError.keychain(failure)
         }
-        return Self.approval(of: command)
+        return Self.approval(of: text)
     }
 
-    func verify(_ command: String, approval: Data?) async -> Bool {
+    func verify(_ text: ApprovedText, approval: Data?) async -> Bool {
         state.withLock { $0.verifies += 1 }
-        return approval == Self.approval(of: command)
+        return approval == Self.approval(of: text)
     }
 
     var approves: Int { state.withLock(\.approves) }
+}
+
+/// Automation in memory (INV4 of SPEC-FURL-2026-11-10-006): each app's answer to a read, and what a request makes it;
+/// the test counts reads and requests, and may hold a request until it lets it answer. Nothing asks macOS.
+final class FakeAutomation: AutomationPermitting {
+    struct State {
+        /// The answer a read gives for each app; an app not listed is not running.
+        var answers: [String: AutomationState] = [:]
+        /// What a request for each app answers, and leaves as the app's answer.
+        var afterRequest: [String: AutomationState] = [:]
+        var reads: [String] = []
+        var requests: [String] = []
+        var holdRequests = false
+    }
+
+    private let state = Mutex(State())
+    private let gate = DispatchSemaphore(value: 0)
+
+    func answer(_ answer: AutomationState, for app: String) {
+        state.withLock { $0.answers[app] = answer }
+    }
+
+    func answerRequests(with answer: AutomationState, for app: String) {
+        state.withLock { $0.afterRequest[app] = answer }
+    }
+
+    /// Requests wait until `releaseRequest()`, at most 5 s.
+    func holdRequests() {
+        state.withLock { $0.holdRequests = true }
+    }
+
+    func releaseRequest() {
+        gate.signal()
+    }
+
+    func automation(of bundleIdentifier: String) -> AutomationState {
+        state.withLock { state in
+            state.reads.append(bundleIdentifier)
+            return state.answers[bundleIdentifier] ?? .notRunning
+        }
+    }
+
+    func requestAutomation(of bundleIdentifier: String) -> AutomationState {
+        let hold = state.withLock { state -> Bool in
+            state.requests.append(bundleIdentifier)
+            return state.holdRequests
+        }
+        if hold {
+            _ = gate.wait(timeout: .now() + 5)
+        }
+        return state.withLock { state in
+            let answer = state.afterRequest[bundleIdentifier] ?? state.answers[bundleIdentifier] ?? .notRunning
+            state.answers[bundleIdentifier] = answer
+            return answer
+        }
+    }
+
+    var reads: [String] { state.withLock(\.reads) }
+    var requests: [String] { state.withLock(\.requests) }
 }
 
 /// Holds as `ZonesController` keeps them; `collapseByUser` ends them all, as the user's collapse does.
@@ -313,6 +413,7 @@ struct RulesRig {
     let clockChanges = FakeClockChanges()
     let runner = FakeShellRunner()
     let approvals = FakeApprovals()
+    let automation = FakeAutomation()
     let holder = FakeRuleHolder()
     let profiles = FakeRuleProfiles()
     let clock: ManualClock
@@ -326,7 +427,8 @@ struct RulesRig {
         controller = RulesController(
             store: store, logStore: logStore,
             sources: RuleSourceSet(apps: apps, power: power, wifi: wifi, bluetooth: bluetooth, clock: clockChanges),
-            runner: runner, approvals: approvals, holder: holder, profiles: profiles, clock: clock,
+            runner: runner, approvals: approvals, automation: automation, holder: holder, profiles: profiles,
+            clock: clock,
             calendar: { RulesRig.calendar }, copier: copier, systemSettings: systemSettings)
     }
 

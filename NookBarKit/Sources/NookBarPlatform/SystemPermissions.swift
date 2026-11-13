@@ -2,11 +2,14 @@ import ApplicationServices
 import CoreBluetooth
 import CoreGraphics
 import CoreLocation
+import CoreServices
+import Foundation
 import NookBarCore
 import os
 
 /// Accessibility, Screen Recording, Location and Bluetooth as macOS reports them (PERM-01, PERM-02,
-/// ADR-FURL-2026-11-07-001, R7 of slice 9). Every read uses a check that never shows a prompt. `request` holds the only
+/// ADR-FURL-2026-11-07-001, R7 of slice 9), and Automation of an AppleScript rule's app through `Automation` below
+/// (PERM-07, ADR-FURL-2026-11-10-004). Every read uses a check that never shows a prompt. `request` holds the only
 /// calls in NookBar's shipped code that ask macOS for a permission, and NookBar calls it only when the user presses
 /// Allow… or Grant…; `PermissionBoundaryTests` keeps it so.
 @MainActor
@@ -103,6 +106,40 @@ public final class SystemPermissions: PermissionChecking, PermissionRequesting {
         case .bluetooth:
             calls.askForBluetooth()
             return isGranted(.bluetooth)
+        }
+    }
+}
+
+extension SystemPermissions {
+    /// Automation of one app (PERM-07, RULE-14, ADR-FURL-2026-11-10-004): macOS's answer for sending Apple events to it,
+    /// read without a prompt, and the request, which shows macOS's prompt and which NookBar makes only when the user
+    /// presses Allow… on an AppleScript rule. This file holds the only `AEDeterminePermissionToAutomateTarget` of the
+    /// shipped code; `PermissionBoundaryTests` keeps it so.
+    public struct Automation: AutomationPermitting {
+        /// macOS's call for the app with a bundle identifier, asking the user when the flag is true; tests replace it to
+        /// count the calls and their flags.
+        public typealias Determine = @Sendable (_ bundleIdentifier: String, _ askUser: Bool) -> Int32
+
+        private let determine: Determine
+
+        public init(determine: @escaping Determine = Automation.macOS) {
+            self.determine = determine
+        }
+
+        /// macOS itself, for any event the app may be sent: it answers only for a running app, and with the flag set it
+        /// shows its prompt when it has not asked yet and blocks until the user answers.
+        public static let macOS: Determine = { bundleIdentifier, askUser in
+            let target = NSAppleEventDescriptor(bundleIdentifier: bundleIdentifier)
+            return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, askUser)
+        }
+
+        public func automation(of bundleIdentifier: String) -> AutomationState {
+            AutomationState.of(status: determine(bundleIdentifier, false))
+        }
+
+        public func requestAutomation(of bundleIdentifier: String) -> AutomationState {
+            NookBarLog.app.notice("Asked macOS for automation")
+            return AutomationState.of(status: determine(bundleIdentifier, true))
         }
     }
 }

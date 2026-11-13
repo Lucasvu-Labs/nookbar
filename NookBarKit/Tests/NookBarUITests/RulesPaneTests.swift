@@ -32,6 +32,33 @@ struct RulesPaneTests {
         }
     }
 
+    @Test(
+        "the editor opens an AppleScript rule's fields and builds it back; only a changed script is typed (R1 of SPEC-FURL-2026-11-10-006)"
+    )
+    func appleScriptEditor() throws {
+        let rule = RulesRig.rule(
+            1,
+            .appleScript(
+                AppleScriptCheck(
+                    target: "com.apple.Music", script: "return true", intervalSeconds: 600, approval: Data([7]))))
+        let editor = RuleEditor(rule: rule)
+        #expect(editor.triggerKind == .appleScript)
+        #expect(editor.scriptTarget == "com.apple.Music" && editor.script == "return true")
+        #expect(editor.intervalMinutes == 10)
+        #expect(!editor.commandTyped)
+        #expect(try editor.build().get() == rule)
+        // The approval covers the script with its app: another app drops it, and is not a typed script (R1.e).
+        editor.scriptTarget = "com.apple.TV"
+        #expect(!editor.commandTyped)
+        #expect(
+            editor.trigger
+                == .appleScript(AppleScriptCheck(target: "com.apple.TV", script: "return true", intervalSeconds: 600)))
+        editor.script = "return false"
+        #expect(editor.commandTyped)
+        editor.script = "return true"
+        #expect(!editor.commandTyped)
+    }
+
     @Test("a command typed in the editor is marked typed and loses the approval it had (R4, ADR-FURL-2026-10-22-006)")
     func typedCommand() throws {
         let rule = RulesRig.rule(
@@ -75,7 +102,7 @@ struct RulesPaneTests {
     func words() {
         let states: [RuleStatus] = [
             .active, .off, .notApproved, .needs(.location), .needs(.bluetooth), .noBattery, .waitingForStableName,
-            .profileNotFound, .unsupported,
+            .profileNotFound, .unsupported, .needsAutomation,
         ]
         #expect(Set(states.map(\.text)).count == states.count)
         let outcomes: [RuleOutcome] =
@@ -89,7 +116,7 @@ struct RulesPaneTests {
         let errors: [RuleEditError] = [
             .name(.empty), .name(.tooLong), .name(.invalidCharacters), .missingApp, .invalidNetwork, .missingDevice,
             .sameStartAndEnd, .command(.empty), .command(.tooLong), .command(.hiddenCharacters), .missingProfile,
-            .missingItem, .limitReached,
+            .missingItem, .limitReached, .script(.empty), .script(.tooLong), .script(.hiddenCharacters),
         ]
         #expect(Set(errors.map(\.text)).count == errors.count)
         let work = UUID()

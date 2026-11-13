@@ -29,7 +29,25 @@ public struct ShellCheck: Equatable, Sendable {
     }
 }
 
-/// What makes a rule fire (RULE-02 to RULE-08).
+/// One line of AppleScript for one app (RULE-14, ADR-FURL-2026-11-10-004): it counts as true when it returns a value
+/// other than false or a non-zero integer, checked every `intervalSeconds` while its rule is on and `target` allows
+/// Automation. It runs only with an `approval` of this exact script for this target (RULE-11).
+public struct AppleScriptCheck: Equatable, Sendable {
+    /// The bundle identifier of the one app the script talks to.
+    public var target: String
+    public var script: String
+    public var intervalSeconds: Int
+    public var approval: Data?
+
+    public init(target: String, script: String, intervalSeconds: Int, approval: Data? = nil) {
+        self.target = target
+        self.script = script
+        self.intervalSeconds = intervalSeconds
+        self.approval = approval
+    }
+}
+
+/// What makes a rule fire (RULE-02 to RULE-08, RULE-14).
 public enum RuleTrigger: Equatable, Sendable {
     case appLaunched(bundleIdentifier: String)
     case appQuit(bundleIdentifier: String)
@@ -42,6 +60,7 @@ public enum RuleTrigger: Equatable, Sendable {
     case timeWindow(TimeWindow)
     case shellCommand(ShellCheck)
     case iconChanged(item: ItemKey, intervalSeconds: Int)
+    case appleScript(AppleScriptCheck)
 }
 
 /// What a rule does when it fires.
@@ -103,6 +122,9 @@ extension Rule {
             rule.trigger = .shellCommand(check)
         case .iconChanged(let item, let interval):
             rule.trigger = .iconChanged(item: item, intervalSeconds: clamp(interval, RuleLimits.iconIntervalSeconds))
+        case .appleScript(var check):
+            check.intervalSeconds = clamp(check.intervalSeconds, RuleLimits.shellIntervalSeconds)
+            rule.trigger = .appleScript(check)
         case .appLaunched, .appQuit, .appActivated, .powerAdapter, .wifiJoined, .bluetoothConnected:
             break
         }
@@ -130,7 +152,7 @@ extension Rule: Codable {}
 extension RuleTrigger: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, bundleIdentifier, percent, connected, networkName, nameContains, startMinute, endMinute, weekdays
-        case command, intervalSeconds, approval, item
+        case command, intervalSeconds, approval, item, target, script
     }
 
     public init(from decoder: any Decoder) throws {
@@ -159,6 +181,12 @@ extension RuleTrigger: Codable {
         case "iconChanged":
             self = .iconChanged(
                 item: try container.decode(ItemKey.self, forKey: .item), intervalSeconds: try int(.intervalSeconds))
+        case "appleScript":
+            self = .appleScript(
+                AppleScriptCheck(
+                    target: try string(.target), script: try string(.script),
+                    intervalSeconds: try int(.intervalSeconds),
+                    approval: try container.decodeIfPresent(Data.self, forKey: .approval)))
         case let kind:
             throw DecodingError.dataCorruptedError(
                 forKey: .kind, in: container, debugDescription: "unknown trigger \(kind)")
@@ -211,6 +239,16 @@ extension RuleTrigger: Codable {
             try container.encode("iconChanged", forKey: .kind)
             try container.encode(item, forKey: .item)
             try container.encode(interval, forKey: .intervalSeconds)
+        case .appleScript(let check):
+            try container.encode("appleScript", forKey: .kind)
+            try container.encode(check.target, forKey: .target)
+            try container.encode(check.script, forKey: .script)
+            try container.encode(check.intervalSeconds, forKey: .intervalSeconds)
+            if let approval = check.approval {
+                try container.encode(approval, forKey: .approval)
+            } else {
+                try container.encodeNil(forKey: .approval)
+            }
         }
     }
 }
