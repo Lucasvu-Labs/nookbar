@@ -1,5 +1,5 @@
 # Terminal and CI shortcuts around xcodebuild. NookBar.xcodeproj is the source of truth: open it in Xcode for day-to-day
-# work, and change targets, capabilities and signing there (ADR-FURL-2026-11-03-003).
+# work, and change targets, capabilities and signing there (ADR-FURL-2026-11-13-002).
 # macOS ships GNU Make 3.81, which has no .SHELLFLAGS: every recipe checks its own errors with && and exit.
 SHELL := /bin/bash
 
@@ -41,7 +41,7 @@ AGK ?= $(HOME)/.agent-kit/bin/agk
 help:
 	@echo "Build and check"
 	@echo "  make build              Debug build of NookBar.app with NookBarScanner (Config/Signing.xcconfig signs it)"
-	@echo "  make release            Release build: universal, Hardened Runtime, ad hoc until a Developer ID team exists"
+	@echo "  make release            Release build: universal, Hardened Runtime, signed as Debug is (Config/Signing.xcconfig)"
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
 	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
@@ -66,7 +66,7 @@ help:
 	@echo "  make lock-check         The run lock that lets one of smoke, snapshots, measure and probes run at a time,"
 	@echo "                          checked with stand-ins on copies of the scripts (nothing opens)"
 	@echo "  make logs | logs-recent Stream NookBar's logs, or show the last 30 minutes (LAST=2h for more)"
-	@echo "  make sign-check         Who signed the app and NookBarScanner, and how (CONFIG=Release checks a release)"
+	@echo "  make sign-check         What kind of identity signed the app and NookBarScanner, and how (CONFIG=Release)"
 	@echo "  make bundle-tree        What the app bundle contains (CONFIG=Release)"
 	@echo "Reset (the owner runs these)"
 	@echo "  make reset-permissions  Forget NookBar's privacy permissions"
@@ -76,8 +76,13 @@ help:
 build:
 	$(XCODEBUILD) -destination '$(DESTINATION)' -configuration Debug build $(BUILD_FLAGS)
 
-# Universal (arm64 and x86_64), Hardened Runtime on, ad hoc until a Developer ID team exists.
+# Universal (arm64 and x86_64), Hardened Runtime on, signed through Config/Signing.xcconfig as Debug is: with the
+# Apple Development identity Config/Local.xcconfig names, or ad hoc without one. Xcode decides whether to copy
+# NookBarScanner into the app from its state when the build starts, so after the identity changes the first Release
+# build would seal the copy signed the old way (Debug copies it in every build). Removing the copy makes every Release
+# build copy it, then sign the app again (ADR-FURL-2026-11-13-002).
 release:
+	rm -rf "$(DERIVED_DATA)/Build/Products/Release/NookBar.app/Contents/XPCServices"
 	$(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build
 
 test:
@@ -205,20 +210,32 @@ logs:
 logs-recent:
 	log show --last $(LAST) --info --debug --style compact --predicate '$(LOG_PREDICATE)'
 
-# One line per value for the app and NookBarScanner: who signed it (Authority=<identity> or Signature=adhoc), its
-# signature flags and LSMinimumSystemVersion. CONFIG=Release also requires the Hardened Runtime and both architectures,
-# and runs scripts/check-release-bundle.sh: no Mach-O file holds a Debug-only argument, and only NookBarScanner reads
-# other apps through Accessibility.
+# One line per value for the app and NookBarScanner: the kind of identity that signed it, never its name or team ID
+# (Authority= the name up to its first colon for an identity with a team, such as Apple Development; Authority=other for
+# any other identity; Signature=adhoc), whether a team is set, its signature flags and LSMinimumSystemVersion.
+# NookBarScanner must be signed as the app is, which the loop checks before codesign --verify, since a changed nested
+# signature fails that too. CONFIG=Release also requires the Hardened Runtime and both architectures, runs
+# scripts/check-release-bundle.sh (no Mach-O file holds a Debug-only argument, and only NookBarScanner reads other apps
+# through Accessibility), and last requires a team, which the Apple Development identity that Config/Local.xcconfig
+# names gives it (ADR-FURL-2026-11-13-002).
 sign-check:
-	@for part in "app=$(APP)" "service=$(SERVICE)"; do \
+	@signer=""; for part in "app=$(APP)" "service=$(SERVICE)"; do \
 		label="$${part%%=*}"; path="$${part#*=}"; \
 		info="$$(codesign --display --verbose=2 "$$path" 2>&1)"; \
 		authority="$$(sed -n 's/^Authority=//p' <<<"$$info" | head -n 1)"; \
-		if [ -n "$$authority" ]; then echo "$$label: Authority=$$authority"; \
+		team="$$(sed -n 's/^TeamIdentifier=//p' <<<"$$info" | head -n 1)"; \
+		[ "$$team" != "not set" ] || team=""; \
+		if [ -n "$$authority" ] && [ -n "$$team" ] && [ "$${authority#*:}" != "$$authority" ]; then \
+			echo "$$label: Authority=$${authority%%:*}"; \
+		elif [ -n "$$authority" ]; then echo "$$label: Authority=other"; \
 		elif grep -q '^Signature=adhoc' <<<"$$info"; then echo "$$label: Signature=adhoc"; \
 		else echo "$$label: not signed: $$path" >&2; exit 1; fi; \
+		if [ -n "$$team" ]; then echo "$$label: TeamIdentifier set"; else echo "$$label: TeamIdentifier not set"; fi; \
 		echo "$$label: $$(grep -o 'flags=0x[0-9a-f]*([^)]*)' <<<"$$info" | head -n 1)"; \
 		echo "$$label: LSMinimumSystemVersion=$$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$$path/Contents/Info.plist")"; \
+		if [ "$$label" = app ]; then signer="$$authority|$$team"; \
+		elif [ "$$authority|$$team" = "$$signer" ]; then echo "service: signed as the app is"; \
+		else echo "NookBarScanner is not signed as the app is: both targets take Config/Signing.xcconfig" >&2; exit 1; fi; \
 	done
 	@codesign --verify --deep --strict "$(APP)"
 	@if [ "$(CONFIG)" = Release ]; then \
@@ -230,6 +247,12 @@ sign-check:
 		done; \
 		echo "release: Hardened Runtime, $$archs"; \
 		scripts/check-release-bundle.sh "$(APP)" || exit 1; \
+		team="$$(codesign --display --verbose=2 "$(APP)" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -n 1)"; \
+		if [ -z "$$team" ] || [ "$$team" = "not set" ]; then \
+			echo "The Release app has no team: Config/Local.xcconfig names no Apple Development identity and team" \
+				"(in a worktree, copy it from the main checkout)" >&2; exit 1; \
+		fi; \
+		echo "release: signed with a team"; \
 	fi
 
 bundle-tree:

@@ -28,20 +28,23 @@ When you add or change interface text, run `make strings` to add the new strings
 
 ### Signing local builds
 
-`Config/Signing.xcconfig` signs the Debug builds (`make build`, `make run`, `make watch`, `make test` and ⌘R) ad hoc unless `Config/Local.xcconfig` names a code-signing identity of this Mac. That file is not committed, and holds one line:
+`Config/Signing.xcconfig` signs the app and NookBarScanner alike, in Debug (`make build`, `make run`, `make watch`, `make test` and ⌘R) and in Release (`make release`): ad hoc, unless `Config/Local.xcconfig` names a code-signing identity of this Mac. That file is not committed. On the owner's Mac it names the Apple Development identity of the owner's personal team:
 
 ```
-CODE_SIGN_IDENTITY = <the identity's name>
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = <your team ID>
 ```
 
-`security find-identity -v -p codesigning` lists the identities; a self-signed certificate made in Keychain Access works, such as the one clarify and switchboard use. macOS ties the Accessibility and Screen Recording permissions to the app's signature, so a build signed this way keeps them, while an ad hoc build loses them at every rebuild. If you granted them to an ad hoc build before, macOS keeps that build's code hash and turning NookBar on in System Settings does nothing (tccd logs "Failed to match existing code requirement"): run `make reset-permissions` once, then grant them again. Debug builds turn the Hardened Runtime off, because with it on macOS refuses the Debug build's own `NookBar.debug.dylib` when a self-signed identity, which has no Team ID, signs it. Release builds keep the Hardened Runtime and stay ad hoc until a Developer ID team exists ([ADR-FURL-2026-11-03-003](decisions/ADR-FURL-2026-11-03-003-project-layout-signing-and-tooling.md)).
+The team ID is the Organizational Unit of the Apple Development certificate in Keychain Access; keep it out of commits, logs and chats. Xcode signs manually, with no provisioning profile, since NookBar's entitlements need none. The first build with a new key may ask whether codesign may use it: choose Always Allow. A worktree has no copy of the file until you copy it from the main checkout, and builds ad hoc until then. CI and a Mac without the certificate build ad hoc too. A self-signed identity still signs a build, but it has no team, which `make sign-check CONFIG=Release` requires.
+
+macOS ties the Accessibility, Screen Recording and Automation permissions to the app's signature, so a build signed this way keeps them across rebuilds, and the Debug and Release builds, signed alike, share them; an ad hoc build loses them at every rebuild. After you change the identity, or if you granted them to an ad hoc build before, macOS keeps the old signature's requirement and turning NookBar on in System Settings does nothing (tccd logs "Failed to match existing code requirement"): run `make reset-permissions` once, then grant them again. Debug builds turn the Hardened Runtime off, because with it on macOS refuses the Debug build's own `NookBar.debug.dylib` when a self-signed identity, which has no Team ID, signs it. Release builds keep the Hardened Runtime. `make measure` builds its Release ad hoc whatever `Config/Local.xcconfig` names, so that the build it measures has no Accessibility grant. A Release signed with Apple Development runs on this Mac only: notarizing NookBar needs a Developer ID ([ADR-FURL-2026-11-13-002](decisions/ADR-FURL-2026-11-13-002-project-layout-apple-development-signing-and-tooling.md)).
 
 ### Commands
 
 | Command | What it does |
 | :--- | :--- |
 | `make build` | Builds the Debug app with NookBarScanner |
-| `make release` | Builds the universal Release app, with the Hardened Runtime |
+| `make release` | Builds the universal Release app, with the Hardened Runtime, signed as the Debug build is |
 | `make run` | Builds the app and opens it; the Debug build records its drags and moves no item unless you add `DRAGS=post` |
 | `make run-fresh` | Quits the Debug build and opens it again; `LANG=vi` or `LANG=en` picks the language for that start, `SECOND=1` starts it next to another copy, `DRAGS=post` lets it move items |
 | `make kill` | Quits the Debug build, never another copy of NookBar |
@@ -60,7 +63,7 @@ CODE_SIGN_IDENTITY = <the identity's name>
 | `make ai-config-check` | Checks the agent configuration (`.claude/`, `.agents/`, `.agent-kit/`, `.mcp.json`) |
 | `make check` | Runs `lint`, `test`, `strings-check` and `ai-config-check` |
 | `make logs`, `make logs-recent` | Streams NookBar's logs, or shows the last 30 minutes (`LAST=2h` for more) |
-| `make sign-check` | Shows who signed the app and NookBarScanner, and how; `CONFIG=Release` also checks that the release has the Hardened Runtime, both architectures, no Debug-only argument and no Accessibility call outside NookBarScanner |
+| `make sign-check` | Shows what kind of identity signed the app and NookBarScanner and whether a team is set, never the identity's name or team ID, and fails when NookBarScanner is not signed as the app is; `CONFIG=Release` also checks that the release has the Hardened Runtime, both architectures, no Debug-only argument and no Accessibility call outside NookBarScanner, and last that it has a team |
 | `make bundle-tree` | Lists what the app bundle contains |
 | `make probes` | Measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac into `build/probes/` (`PROBE=G1,G2` picks gates); it drags and clicks NookBar's own items and presses keys that reach the frontmost app, so keep the mouse and keyboard free while it runs. `PROBE=G10` runs only when named: it measures how macOS lays out collapsed zones while you bring other apps to the front when it asks |
 | `make probe-grants` | Asks macOS once for Accessibility and Screen Recording for the Debug build, which `make probes` needs |

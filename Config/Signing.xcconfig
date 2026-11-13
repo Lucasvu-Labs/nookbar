@@ -1,10 +1,16 @@
-// How Xcode signs NookBar's Debug builds (make build, make run, make test and ⌘R), for the app and NookBarScanner:
-// ad hoc, unless Config/Local.xcconfig (not committed) names a code-signing identity of this Mac. macOS keys the
-// Accessibility and Screen Recording permissions to the code signature's designated requirement, so a stable identity
-// keeps them across builds, while an ad hoc signature changes with every build and loses them (TN3127). Release builds
-// set their signing in the targets and stay ad hoc until a Developer ID team exists (ADR-FURL-2026-11-03-003).
+// How Xcode signs the app and NookBarScanner, in Debug (make build, make run, make test and ⌘R) and in Release (make
+// release): both targets take this file in both configurations, so NookBarScanner always carries the app's signature.
+// Ad hoc, unless Config/Local.xcconfig (not committed) names a code-signing identity of this Mac; on the owner's Mac it
+// names the Apple Development identity of the owner's personal team, whose team ID stays out of git, logs and chat:
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = <the team ID>
+// macOS keys the Accessibility, Screen Recording and Automation permissions to the code signature's designated
+// requirement, so a stable identity keeps them across builds, and Debug and Release, signed alike, share them, while an
+// ad hoc signature changes with every build and loses them (TN3127). CI and a Mac without the certificate sign ad hoc;
+// make measure keeps its build ad hoc (ADR-FURL-2026-11-13-002).
 CODE_SIGN_IDENTITY = -
 // Debug builds turn the Hardened Runtime off, as clarify and switchboard do: with it on, macOS refuses the Debug
-// build's own NookBar.debug.dylib when a self-signed identity, which has no Team ID, signs it. Release builds keep it.
+// build's own NookBar.debug.dylib when a self-signed identity, which has no Team ID, signs it. Release builds keep it:
+// their configurations set it on in the project, which takes precedence over this file.
 ENABLE_HARDENED_RUNTIME = NO
 #include? "Local.xcconfig"

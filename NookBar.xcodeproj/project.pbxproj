@@ -472,11 +472,11 @@
 		};
 		4E4B00000000000000000095 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4E4B00000000000000000023 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = NookBar/NookBar.entitlements;
-				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -518,8 +518,8 @@
 		};
 		4E4B00000000000000000098 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4E4B00000000000000000023 /* Signing.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
