@@ -11,7 +11,7 @@ NookBar's identity on top of the owner's agent kit (shared policy, skills, roles
 
 ## Workspace rules NookBar follows
 These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004):
-- Layout (ADR-WS-2026-10-22-001, restated by ADR-FURL-2026-11-03-003): a committed Xcode project with synchronized folders and a shared scheme, a thin app target, a local package with one module per layer. NookBar differs in three points: macOS 26.0 instead of 14.0, the Hardened Runtime in Release only, and the PNG app icon until an Icon Composer icon exists.
+- Layout (ADR-WS-2026-10-22-001, restated by ADR-FURL-2026-11-13-002): a committed Xcode project with synchronized folders and a shared scheme, a thin app target, a local package with one module per layer. NookBar differs in three points: macOS 26.0 instead of 14.0, the Hardened Runtime in Release only, and the PNG app icon until an Icon Composer icon exists.
 - Bundle IDs (ADR-WS-2026-10-22-002): `com.lucasvu-labs.<app>`, extended by its services; never changed once a build has shipped.
 - Languages (ADR-WS-2026-10-22-004): English in the code with its reviewed Vietnamese translation in the same change. Settings › General › Language offers Same as macOS, English and Tiếng Việt, writes `AppleLanguages` to NookBar's own defaults and applies it on restart.
 - One copy (ADR-WS-2026-10-23-001): `AppDelegate.main()` calls `NookBarRuntime.handOverIfAnotherCopyRuns()` before anything else. A later copy brings the earlier one forward, posts the distributed notification `com.lucasvu-labs.nookbar.reopen` and exits with status 0; the earlier copy opens Settings. `CopyElection` in NookBarCore decides. Only Debug builds skip the check: with `-NookBarSecondCopy YES` (`make run-fresh SECOND=1`), or in snapshot or probe mode.
@@ -38,7 +38,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 ## Toolchain
 - Xcode 27.1 at `/Applications/Xcode.app`; the Makefile sets `DEVELOPER_DIR` because `xcode-select` may point at the Command Line Tools. Swift 6 language mode with `swift-tools-version: 6.2`, so that CI's Xcode 26 reads the package; deployment target macOS 26.0.
 - Upcoming features `NonisolatedNonsendingByDefault`, `InferIsolatedConformances` and `MemberImportVisibility` everywhere; NookBarUI and the app target default to the main actor. Warnings are errors.
-- Signing (ADR-FURL-2026-11-03-003): `Config/Signing.xcconfig` is the Debug base configuration of both targets (ad hoc, Hardened Runtime off, `#include? "Local.xcconfig"`); Release is ad hoc, universal, with the Hardened Runtime, until a Developer ID team exists. Never commit `Config/Local.xcconfig`.
+- Signing (ADR-FURL-2026-11-13-002): `Config/Signing.xcconfig` signs both targets, Debug and Release, ad hoc unless the uncommitted `Config/Local.xcconfig` names the owner's Apple Development identity and team; Release is universal, Hardened Runtime on. Copy it into worktrees; never commit or print it.
 - `xcrun swift-format` with `.swift-format` (`make lint` strict, `make format`). No new dependency, package, framework or tool without the owner's word.
 
 ## Coding rules

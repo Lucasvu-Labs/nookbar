@@ -95,6 +95,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
+- Debug and Release builds of the app and NookBarScanner sign with the identity `Config/Local.xcconfig` names, on the owner's Mac the Apple Development identity of the owner's personal team with its team ID, instead of a self-signed identity for Debug and ad hoc for Release: macOS keeps NookBar's permissions across rebuilds, and Debug and Release share them. Grant them once more after the switch, starting with `make reset-permissions`. Release keeps the Hardened Runtime, `make measure` stays ad hoc, and CI and a Mac without the certificate still build ad hoc. `make sign-check` shows the kind of identity and whether a team is set, never its name or the team ID, fails when NookBarScanner is not signed as the app is, and with `CONFIG=Release` wants a team after the bundle checks. (ADR-FURL-2026-11-13-002)
 - A left click NookBar makes for you on an item that the menu bar has no room to show, off the bar, under the front app's menus or under the notch, now presses the item once through NookBarScanner instead of only saying there is no room; NookBarScanner presses nothing else. (ADR-FURL-2026-11-10-003; SPEC-FURL-2026-11-10-005)
 - Settings › Rules' Run runs a link through the same command router as AppleScript, Shortcuts and links, and the log says so. (SPEC-FURL-2026-11-10-003)
 - Settings › Menu Bar arranges no item, and groups do not change, while the profile in use is locked or Focus Mode or Clean Setup is on; the notice says why. (SPEC-FURL-2026-11-09-010)

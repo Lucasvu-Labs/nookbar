@@ -33,7 +33,7 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Project, entitlements and signing
 - App Sandbox stays off; any new entitlement, Info.plist usage description or Hardened Runtime exception needs the owner's word and a record. The app carries the Location and Apple Events entitlements and four usage descriptions (ADR-FURL-2026-11-09-002, ADR-FURL-2026-11-10-004); NookBarScanner carries none (`PermissionBoundaryTests`, `make sign-check CONFIG=Release`).
-- `Config/Local.xcconfig` is never committed; Release keeps the Hardened Runtime.
+- `Config/Local.xcconfig` is never committed, and neither the team ID nor the identity name reaches a commit, a log, or the output of `make sign-check` or `make measure`; Release keeps the Hardened Runtime (ADR-FURL-2026-11-13-002).
 
 ## Agent config
 - `.claude/settings.json` keeps attribution off and denies `tccutil`, `killall`, `pkill`, `make reset-permissions` and `make reset-data`; every MCP server has a rule. `make ai-config-check` enforces both.
