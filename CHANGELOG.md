@@ -122,6 +122,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- Settings › Menu Bar no longer shows a notice twice, or leaves one out, when the zones and the arrangement both have something to say, such as no room for NookBar's icon above the click hint and a run the mouse stopped below it. (SPEC-FURL-2026-11-13-002)
 - An Option-click on NookBar's icon shows or hides Always hidden again on macOS 27.2, where it acted as a plain click: NookBar now also reads the keys held as it handles the click. (SPEC-FURL-2026-11-13-001)
 - Quick clicks on NookBar's icon, or another menu bar item changing width, no longer make NookBar say its items are out of order and show every zone: it judges its items only once macOS has stopped moving them, and looks again before it stops hiding. A click that hides a zone while the zones still move takes effect once they have settled. (SPEC-FURL-2026-11-09-011)
 - A zone's divider line appears once the divider is in its place, instead of being drawn while macOS still slides it across the menu bar. (SPEC-FURL-2026-11-09-011)

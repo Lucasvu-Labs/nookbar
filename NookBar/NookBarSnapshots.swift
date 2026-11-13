@@ -118,9 +118,8 @@
             write(
                 await Snapshots.settingsWindow(model: items, section: .menuBar, appearance: .aqua, height: 1240),
                 as: "settings-menu-bar-items")
-            for (name, scenario) in [
-                ("unclean", ZoneScenario.unclean), ("out-of-order", .outOfOrder), ("notices", .notices),
-            ] {
+            // The zones' other notices come with the arrangement's, in ArrangementScenario.notices.
+            for (name, scenario) in [("unclean", ZoneScenario.unclean), ("out-of-order", .outOfOrder)] {
                 let zoned = await menuBarSettings(language: language, replies: [MenuBarSample.scan], zones: scenario)
                 write(
                     await Snapshots.settingsWindow(model: zoned, section: .menuBar, appearance: .aqua),
@@ -396,6 +395,10 @@
         case arrangeRecorded = "arrange-recorded"
         /// The profile in use is locked: the zones take no item (R5 of slice 8).
         case locked
+        /// The zones' notices (Hidden collapsed with its pair still drawn, the icon without room and a narrower second
+        /// display) above the click hint and, below it, a run refused since NookBar's icon is not drawn: both lists in
+        /// one section, as the owner saw them on 2026-11-09 (SPEC-FURL-2026-11-13-002 R1).
+        case notices
     }
 
     /// Settings › Menu Bar over the arrangeable sample bar, with a layout controller whose drags happen in memory, in
@@ -405,7 +408,7 @@
         var settings = NookBarSettings.defaults
         settings.layoutUnsettled = scenario == .unsettled
         let store = MemorySettingsStore(settings)
-        let zones = await zones(store: store, scenario: .plain)
+        let zones = await zones(store: store, scenario: scenario == .notices ? .notices : .plain)
         let access = permissions(store: store, granted: [.accessibility])
         access.refresh()
         let menuBar = menuBar(permissions: access, replies: [MenuBarSample.arrangeable])
@@ -447,11 +450,11 @@
         switch scenario {
         case .arrangement, .unsettled, .arrangeNoAccess, .arrangeRecorded, .locked:
             break
-        case .arranging, .arrangeFailed:
+        case .arranging, .arrangeFailed, .notices:
             layout.move(MenuBarSample.key("com.example.notes"), to: .hidden)
             for _ in 0..<300 {
                 if scenario == .arranging, case .running(_, _, let total) = layout.activity, total > 0 { break }
-                if scenario == .arrangeFailed, layout.lastArrangement != nil, layout.activity == .idle { break }
+                if scenario != .arranging, layout.lastArrangement != nil, layout.activity == .idle { break }
                 try? await Task.sleep(for: .milliseconds(10))
             }
         }
