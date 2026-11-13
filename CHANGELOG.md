@@ -6,6 +6,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- A widget can open Quick Search: Settings › Widgets offers it beside the other actions, its click opens or closes the panel as the shortcut does, and a widget an earlier build saved with it now opens Quick Search instead of Settings. (SPEC-FURL-2026-11-13-004)
 - AppleScript rules: a rule can wait for one line of AppleScript to return true for the one app it names, checked every 1 to 1,440 minutes while that app runs. Saving approves a script you typed, and Approve… one that another program wrote or whose app changed; the rule log and the log never name the script or the app. (ADR-FURL-2026-11-10-004; SPEC-FURL-2026-11-10-006)
 - Automation for an AppleScript rule's app: the rule says Needs Automation access, NookBar asks macOS to let it control that app only when you press Allow… on the rule, and opens System Settings at Automation once you said no; a script that talks to another app can still make macOS ask about that app. NookBar is now signed to send Apple events and tells macOS's prompt why, in English and Vietnamese. (ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-10-004; SPEC-FURL-2026-11-10-006)
 

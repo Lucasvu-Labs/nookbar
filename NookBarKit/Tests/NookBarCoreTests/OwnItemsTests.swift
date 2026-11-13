@@ -56,16 +56,29 @@ struct OwnItemsTests {
     }
 
     @Test(
-        "a widget's symbol outside the list draws as star; Focus Mode runs (R11 of slice 8); Quick Search and unknown actions open Settings"
+        "a widget's symbol outside the list draws as star; Focus Mode and Quick Search run (R11 of slice 8, R2.b and R2.c of SPEC-FURL-2026-11-13-004); unknown actions open Settings"
     )
     func widgetFallbacks() {
         #expect(Widget(symbol: "bolt").drawnSymbol == "bolt")
         #expect(Widget(symbol: "rocket").drawnSymbol == "star")
         #expect(WidgetAction.secondaryBar.effective == .secondaryBar)
-        #expect(WidgetAction.quickSearch.effective == .settings)
+        #expect(WidgetAction.quickSearch.effective == .quickSearch)
         #expect(WidgetAction.focusMode.effective == .focusMode)
         #expect(WidgetAction(rawValue: "launch-rocket").effective == .settings)
-        #expect(WidgetAction.offered == [.toggleHidden, .secondaryBar, .focusMode, .settings])
+        #expect(WidgetAction(rawValue: "launch-rocket").rawValue == "launch-rocket")
+        #expect(WidgetAction.offered == [.toggleHidden, .secondaryBar, .quickSearch, .focusMode, .settings])
+    }
+
+    @Test("a widget an earlier build saved with Quick Search reads as Quick Search and is written back the same (R2.d)")
+    func quickSearchFromAnEarlierFile() throws {
+        let json = Data(
+            #"{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172", "symbol": "star", "badge": "", "action": "quick-search"}"#
+                .utf8)
+        let widget = try JSONDecoder().decode(Widget.self, from: json)
+        #expect(widget.action == .quickSearch)
+        #expect(widget.action.effective == .quickSearch)
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(widget)) as? [String: Any]
+        #expect(written?["action"] as? String == "quick-search")
     }
 
     @Test("an item is in one group at most, and the groups count their members together")

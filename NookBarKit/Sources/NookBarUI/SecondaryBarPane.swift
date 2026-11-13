@@ -171,7 +171,7 @@ struct WidgetsPane: View {
         Form {
             Section(String(localized: "Widgets", bundle: .module)) {
                 Text(
-                    "A widget is a menu bar item of your own that shows or hides the hidden items, opens the secondary bar or opens Settings.",
+                    "A widget is a menu bar item of your own that shows or hides the hidden items, opens the secondary bar or Quick Search, turns Focus Mode on or off, or opens Settings.",
                     bundle: .module
                 )
                 .fixedSize(horizontal: false, vertical: true)

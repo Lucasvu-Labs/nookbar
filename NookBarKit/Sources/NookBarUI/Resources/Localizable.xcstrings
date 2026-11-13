@@ -307,12 +307,12 @@
         }
       }
     },
-    "A widget is a menu bar item of your own that shows or hides the hidden items, opens the secondary bar or opens Settings." : {
+    "A widget is a menu bar item of your own that shows or hides the hidden items, opens the secondary bar or Quick Search, turns Focus Mode on or off, or opens Settings." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Widget là một mục riêng trên thanh menu để hiện hay ẩn các mục bị ẩn, mở thanh phụ hoặc mở Cài đặt."
+            "value" : "Widget là một mục riêng trên thanh menu để hiện hay ẩn các mục bị ẩn, mở thanh phụ hay Tìm nhanh, bật tắt Chế độ tập trung, hoặc mở Cài đặt."
           }
         }
       }

@@ -441,6 +441,8 @@ public final class SecondaryBarController {
 
     /// A Focus Mode widget's click (R11 of slice 8): the composition root turns Focus Mode on or off.
     @ObservationIgnored public var onFocusMode: (() -> Void)?
+    /// A Quick Search widget's click (R2 of SPEC-FURL-2026-11-13-004): the composition root opens or closes Quick Search.
+    @ObservationIgnored public var onQuickSearch: (() -> Void)?
 
     /// A widget's click (R10): its action as this build runs it.
     public func perform(_ action: WidgetAction, anchor: BarAnchor?) async {
@@ -457,6 +459,8 @@ public final class SecondaryBarController {
             }
         case .focusMode:
             onFocusMode?()
+        case .quickSearch:
+            onQuickSearch?()
         default:
             onOpenSettings?(nil)
         }

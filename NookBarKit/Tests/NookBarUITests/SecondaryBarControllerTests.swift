@@ -407,14 +407,21 @@ struct SecondaryBarControllerTests {
         rig.controller.close(.outsideClick)
         await rig.controller.perform(.toggleHidden, anchor: BarFixture.anchor)
         #expect(rig.zones.clicks == [.toggleHidden])
-        // Focus Mode came with slice 8 (R11.a); Quick Search's action is still to come and opens Settings.
+        // Focus Mode came with slice 8 (R11.a), Quick Search with R2.a of SPEC-FURL-2026-11-13-004; an action this
+        // build does not know opens Settings (R2.c).
         var focus = 0
+        var quickSearch = 0
         rig.controller.onFocusMode = { focus += 1 }
+        rig.controller.onQuickSearch = { quickSearch += 1 }
         await rig.controller.perform(.focusMode, anchor: BarFixture.anchor)
         #expect(focus == 1)
         await rig.controller.perform(.quickSearch, anchor: BarFixture.anchor)
+        await rig.controller.perform(.quickSearch, anchor: BarFixture.anchor)
+        #expect(quickSearch == 2)
         await rig.controller.perform(.settings, anchor: BarFixture.anchor)
+        await rig.controller.perform(WidgetAction(rawValue: "launch-rocket"), anchor: BarFixture.anchor)
         #expect(opened == [nil, nil])
+        #expect(focus == 1)
     }
 
     @Test("Copy Diagnostics counts the bar's items and the last click (R7.c)")

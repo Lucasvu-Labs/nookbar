@@ -20,13 +20,15 @@ struct SecondaryBarPaneTests {
         #expect(!OwnItemsController.Refusal.inAnotherGroup.offersSettings)
     }
 
-    @Test("Spacers offer 8, 16, 24 and 32 pt, and Widgets the four actions this build runs (R5, R10; R11 of slice 8)")
+    @Test(
+        "Spacers offer 8, 16, 24 and 32 pt, and Widgets the five actions this build runs (R5, R10; R11 of slice 8; R2.b of SPEC-FURL-2026-11-13-004)"
+    )
     func choices() {
         #expect(SecondaryBarPane.spacerWidths == [8, 16, 24, 32])
-        #expect(WidgetsPane.actions == [.toggleHidden, .secondaryBar, .focusMode, .settings])
+        #expect(WidgetsPane.actions == [.toggleHidden, .secondaryBar, .quickSearch, .focusMode, .settings])
         #expect(
             WidgetsPane.actions.map(\.title) == [
-                "Show or Hide Hidden Items", "Secondary Bar", "Focus Mode", "Settings",
+                "Show or Hide Hidden Items", "Secondary Bar", "Quick Search", "Focus Mode", "Settings",
             ])
         #expect(WidgetsPane.symbols == Widget.symbols)
     }

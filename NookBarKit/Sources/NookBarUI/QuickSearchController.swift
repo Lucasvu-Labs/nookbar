@@ -92,6 +92,8 @@ public final class QuickSearchController {
         case spaceChanged = "space-change"
         case displaysChanged = "display-change"
         case quit
+        /// A widget whose action is Quick Search was clicked again (R2 of SPEC-FURL-2026-11-13-004).
+        case widget
     }
 
     public private(set) var isOpen = false
@@ -137,10 +139,11 @@ public final class QuickSearchController {
         makePresenter = presenter
     }
 
-    /// The shortcut's press: opens the panel, or closes it while open (R1).
-    public func toggle() {
+    /// The shortcut's press, or a Quick Search widget's click with `widget`: opens the panel, or closes it while open
+    /// with `reason` (R1; R2 of SPEC-FURL-2026-11-13-004).
+    public func toggle(_ reason: CloseReason = .shortcut) {
         if isOpen {
-            close(.shortcut)
+            close(reason)
         } else {
             open()
         }

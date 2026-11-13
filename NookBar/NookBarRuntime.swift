@@ -470,6 +470,8 @@ final class NookBarRuntime {
         // R7.b: macOS's answer to a Location or Bluetooth prompt reaches the rules without a relaunch.
         permissionsAccess.onAuthorizationChange = { permissions.refresh() }
         secondaryBar.onFocusMode = { profiles.toggleFocusMode(from: .menu) }
+        // A Quick Search widget opens or closes Quick Search as its shortcut does (R2 of SPEC-FURL-2026-11-13-004).
+        secondaryBar.onQuickSearch = { quickSearch.toggle(.widget) }
         FocusFilterBridge.listProfiles {
             profiles.profiles.map { ProfileEntity(id: $0.id, name: $0.name, symbol: $0.symbol) }
         }
