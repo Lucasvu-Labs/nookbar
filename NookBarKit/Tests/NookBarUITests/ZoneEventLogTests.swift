@@ -66,8 +66,25 @@ struct ZoneEventLogTests {
         #expect(ZoneEvent.iconWithoutRoom(true).logLine == "The menu bar has no room for NookBar's icon")
         #expect(ZoneEvent.iconWithoutRoom(false).logLine == "NookBar's icon has room again")
         #expect(
+            ZoneEvent.iconWithoutRoom(false, x: 1810, displayWidth: 1512).logLine == "NookBar's icon has room again")
+        #expect(
             ZoneEvent.placingTimedOut(.hiddenDivider).logLine
                 == "AppKit had not placed NookBar's hidden-divider 1 s after it was made")
+    }
+
+    /// The no-room line says where the icon's window is, so that an owner check with two displays can tell whether the
+    /// window went to a display whose menu bar has no room (SPEC-FURL-2026-11-13-004 R4).
+    @Test("no room names the icon window's x and the width of its display, in numbers only (R4.a, R4.b)")
+    func noRoomNamesTheDisplay() {
+        #expect(
+            ZoneEvent.iconWithoutRoom(true, x: 1810, displayWidth: 1512).logLine
+                == "The menu bar has no room for NookBar's icon: its window is at x 1810 on a 1512 pt display")
+        #expect(
+            ZoneEvent.iconWithoutRoom(true, x: -712.5, displayWidth: 1512).logLine
+                == "The menu bar has no room for NookBar's icon: its window is at x -712 on a 1512 pt display")
+        #expect(
+            ZoneEvent.iconWithoutRoom(true, x: 1810).logLine
+                == "The menu bar has no room for NookBar's icon: its window is at x 1810 on no display")
     }
 
     @Test("items found out of order are written with each one's x, width and whether it is drawn, turned off or made")

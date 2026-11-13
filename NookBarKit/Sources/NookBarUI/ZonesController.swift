@@ -19,7 +19,9 @@ public enum ZoneEvent: Equatable, Sendable {
     case problem(ZonesController.Problem)
     /// NookBar's items as AppKit showed them when NookBar found them out of order.
     case seen([ControlItem: ControlFrame])
-    case iconWithoutRoom(Bool)
+    /// The icon has no room (true), with its window's x and the width of the display that window is on, so that a check
+    /// can tell which display's menu bar lacks the room (R4 of SPEC-FURL-2026-11-13-004); or it has room again (false).
+    case iconWithoutRoom(Bool, x: Double? = nil, displayWidth: Double? = nil)
     case keptShownAfterUncleanSession
     case restored(ZoneVisibility)
 
@@ -61,9 +63,12 @@ public enum ZoneEvent: Equatable, Sendable {
                     + (seen.drawn ? "drawn" : "not drawn")
             }
             return "AppKit shows NookBar's items: " + items.joined(separator: "; ")
-        case .iconWithoutRoom(true):
-            return "The menu bar has no room for NookBar's icon"
-        case .iconWithoutRoom(false):
+        case .iconWithoutRoom(true, let x, let displayWidth):
+            let line = "The menu bar has no room for NookBar's icon"
+            guard let x else { return line }
+            return line + ": its window is at x \(Int(x)) on "
+                + (displayWidth.map { "a \(Int($0)) pt display" } ?? "no display")
+        case .iconWithoutRoom(false, _, _):
             return "NookBar's icon has room again"
         case .keptShownAfterUncleanSession:
             return "Kept every zone shown: the previous session ended abnormally; the layout is marked unsettled"
@@ -1207,7 +1212,12 @@ public final class ZonesController {
     private func setIconWithoutRoom(_ withoutRoom: Bool) {
         guard withoutRoom != iconWithoutRoom else { return }
         iconWithoutRoom = withoutRoom
-        onEvent?(.iconWithoutRoom(withoutRoom))
+        // Where the icon's window is, so that an owner check with two displays can tell which display's menu bar
+        // lacks the room (R4 of SPEC-FURL-2026-11-13-004).
+        let place = withoutRoom ? items[.icon] : nil
+        onEvent?(
+            .iconWithoutRoom(
+                withoutRoom, x: place?.controlFrame.frame.minX, displayWidth: place?.screenWidth))
     }
 
     private func updateNarrowerDisplay() {
