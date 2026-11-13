@@ -11,17 +11,19 @@ enum SourceScan {
     /// The folders whose code ships in NookBar or its service, Debug-only code included.
     static let folders = ["NookBarKit/Sources", "NookBar", "NookBarScanner"]
 
-    /// Every Swift file in `folders`, as (path from the repository, text).
-    static func files() throws -> [(path: String, text: String)] {
+    /// Every Swift file in `folders` of `repository`, as (path from the repository, text). The enumerator by path gives
+    /// each file's path from its folder as written; the one by URL answers with symbolic links resolved, so that a
+    /// checkout under `/tmp` cut its paths at the wrong place (SPEC-FURL-2026-11-13-004 R3).
+    static func files(in repository: URL = repository, folders: [String] = folders) throws -> [(
+        path: String, text: String
+    )] {
         var found: [(path: String, text: String)] = []
         for folder in folders {
             let root = repository.appending(path: folder)
-            guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
-                continue
-            }
-            for case let url as URL in enumerator where url.pathExtension == "swift" {
-                let path = String(url.path.dropFirst(repository.path.count + 1))
-                found.append((path, try String(contentsOf: url, encoding: .utf8)))
+            guard let enumerator = FileManager.default.enumerator(atPath: root.path) else { continue }
+            for case let relative as String in enumerator where relative.hasSuffix(".swift") {
+                let url = root.appending(path: relative)
+                found.append((folder + "/" + relative, try String(contentsOf: url, encoding: .utf8)))
             }
         }
         return found
