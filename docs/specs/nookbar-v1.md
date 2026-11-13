@@ -1109,7 +1109,7 @@ These are checked against the macOS 27 SDK and this Mac on 2026-11-03; S0 revise
 - **The length follows the main display**, the one AppKit puts NookBar's items on; a narrower display that may drop the pair is named in Settings.
 - **The icon.** NookBar's logo stays the default style, with five symbol styles beside it (HIDE-26).
 - **Collapsing at launch.** NookBar collapses back as the user left the zones once AppKit shows its items placed and in order and the launch scan has ended, with or without Accessibility (HIDE-17).
-- **An icon without room.** When macOS hides the icon for lack of room, the zones keep their state and Settings › Menu Bar says so, with Show Hidden Items and Hide Items (HIDE-23).
+- **An icon without room.** When macOS hides the icon for lack of room, the zones keep their state and Settings › Menu Bar says so, with Show Hidden Items and Hide Items (HIDE-23). The log line gives the icon window's x and the width of its display (SPEC-FURL-2026-11-13-004): on 2026-11-09, with two displays, NookBar said so about 20 times on a bar with room, mostly as its Settings came forward, which an owner check on both displays is to explain (SPEC-FURL-2026-11-13-002).
 
 ### Owner, 2026-11-08 (slice 5)
 

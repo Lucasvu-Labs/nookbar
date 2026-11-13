@@ -454,13 +454,16 @@ struct ZonesControllerTests {
     }
 
     @Test("the icon macOS has no room for keeps the zones as they are and says so", .tags(.negative))
-    func iconWithoutRoom() async {
-        let (controller, bar, _) = await ready()
+    func iconWithoutRoom() async throws {
+        let (controller, bar, events) = await ready()
         bar.boundary = 2010
         bar.layout()
         #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
         #expect(controller.visibility == .collapsed)
         #expect(controller.problem == nil)
+        // R4 of SPEC-FURL-2026-11-13-004: the line names where the icon's window is and its display's width.
+        let x = try #require(bar.item(.icon)).controlFrame.frame.minX
+        #expect(events.all.contains(.iconWithoutRoom(true, x: x, displayWidth: 2560)))
     }
 
     @Test("quitting keeps the zones the user chose, not the ones NookBar forced shown")
