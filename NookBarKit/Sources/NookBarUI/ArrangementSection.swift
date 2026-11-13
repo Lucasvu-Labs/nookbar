@@ -127,6 +127,23 @@ extension LayoutController.Notice {
         case .switching: "arrow.left.arrow.right"
         }
     }
+
+    /// The notice's row in Settings: one per kind of notice, never a zone notice's (SPEC-FURL-2026-11-13-002 R1), and the
+    /// same while its count, name or result changes, so that a run's row and its Stop button stay as it moves items.
+    var rowID: String {
+        switch self {
+        case .needsAccessibility: "arrangement.needs-accessibility"
+        case .cannotPost: "arrangement.cannot-post"
+        case .recordsDrags: "arrangement.records-drags"
+        case .running: "arrangement.running"
+        case .unsettled: "arrangement.unsettled"
+        case .result: "arrangement.result"
+        case .mode(let mode): "arrangement.mode." + mode.rawValue
+        case .locked: "arrangement.locked"
+        case .movedBack: "arrangement.moved-back"
+        case .switching: "arrangement.switching"
+        }
+    }
 }
 
 extension ArrangeResult {

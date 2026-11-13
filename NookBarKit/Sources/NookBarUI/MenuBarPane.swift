@@ -86,11 +86,12 @@ struct MenuBarPane: View {
 }
 
 /// The zones' notices, and Show Hidden Items or Hide Items, which reach the zones while macOS hides the icon (HIDE-02).
+/// Each row is keyed by its notice's kind: the arrangement's notices share the section (SPEC-FURL-2026-11-13-002 R1).
 struct ZoneNotices: View {
     @Bindable var zones: ZonesController
 
     var body: some View {
-        ForEach(Array(zones.notices.enumerated()), id: \.offset) { _, notice in
+        ForEach(zones.notices, id: \.rowID) { notice in
             Label(notice.text, systemImage: notice.symbol)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -112,7 +113,8 @@ struct ZoneNotices: View {
     }
 }
 
-/// The arrangement's notices, with Restore and Keep This Layout while the layout is unsettled (HIDE-22).
+/// The arrangement's notices, with Restore and Keep This Layout while the layout is unsettled (HIDE-22). Each row is keyed
+/// by its notice's kind: the zones' notices share the section (SPEC-FURL-2026-11-13-002 R1).
 struct ArrangementNotices: View {
     @Bindable var layout: LayoutController
     @Bindable var permissions: PermissionsModel
@@ -130,7 +132,7 @@ struct ArrangementNotices: View {
     }
 
     var body: some View {
-        ForEach(Array(shown.enumerated()), id: \.offset) { _, notice in
+        ForEach(shown, id: \.rowID) { notice in
             VStack(alignment: .leading, spacing: 8) {
                 Label(notice.text, systemImage: notice.symbol)
                     .fixedSize(horizontal: false, vertical: true)
@@ -439,6 +441,19 @@ extension ZonesController.Notice {
         switch self {
         case .uncleanStart, .problem: "exclamationmark.triangle"
         case .iconWithoutRoom, .hiddenMayShow, .narrowerDisplay: "info.circle"
+        }
+    }
+
+    /// The notice's row in Settings › Menu Bar: one per kind of notice, and never an arrangement notice's, since a
+    /// grouped Form draws one row per identity across a whole section, where the arrangement's notices are listed too
+    /// (SPEC-FURL-2026-11-13-002 R1). At most one problem shows at a time, so the problems share a row.
+    var rowID: String {
+        switch self {
+        case .uncleanStart: "zones.unclean-start"
+        case .problem: "zones.problem"
+        case .iconWithoutRoom: "zones.icon-without-room"
+        case .hiddenMayShow: "zones.hidden-may-show"
+        case .narrowerDisplay: "zones.narrower-display"
         }
     }
 }
