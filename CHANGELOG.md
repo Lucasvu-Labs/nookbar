@@ -6,6 +6,9 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- AppleScript rules: a rule can wait for one line of AppleScript to return true for the one app it names, checked every 1 to 1,440 minutes while that app runs. Saving approves a script you typed, and Approve… one that another program wrote or whose app changed; the rule log and the log never name the script or the app. (ADR-FURL-2026-11-10-004; SPEC-FURL-2026-11-10-006)
+- Automation for an AppleScript rule's app: the rule says Needs Automation access, NookBar asks macOS to let it control that app only when you press Allow… on the rule, and opens System Settings at Automation once you said no; a script that talks to another app can still make macOS ask about that app. NookBar is now signed to send Apple events and tells macOS's prompt why, in English and Vietnamese. (ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-10-004; SPEC-FURL-2026-11-10-006)
+
 - Settings › Appearance › Pills Behind Items paints a rounded pill behind each menu bar item instead of one bar, with the style's fill, radius, border and shadow; it needs Accessibility to know where the items are, says so when it is missing, and draws the pills again a moment after the zones show or hide. (SPEC-FURL-2026-11-10-005)
 - Settings › Appearance › Measure the Menu Bar checks the contrast against a picture of the menu bar itself, without NookBar's own paint, once you have allowed Screen Recording; until then it says so and the desktop picture is used. (SPEC-FURL-2026-11-10-005)
 - A rule can watch an item's icon: with Check Icon Changes on and Screen Recording allowed, NookBar looks at the item every 10 to 600 seconds while it is on the bar and runs the rule when its picture changes, not when the menu bar only turns light or dark. (SPEC-FURL-2026-11-10-005)
