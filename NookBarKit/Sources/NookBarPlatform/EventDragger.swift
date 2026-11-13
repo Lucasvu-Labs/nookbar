@@ -99,6 +99,15 @@ public final class EventDragger: ItemDragging, ItemClicking {
         return event
     }
 
+    /// The log line of the check before the press when it refuses a drag (R3 of SPEC-FURL-2026-11-13-003): how far the
+    /// pointer was from the start, the larger axis rounded up to whole points, and whether the left button was down,
+    /// so that an owner check can tell a hand on the mouse from a move that missed the start. Numbers and yes or no only.
+    public static func checkLine(pointer: ScreenPoint, start: ScreenPoint, buttonDown: Bool) -> String {
+        let distance = Int(max(abs(pointer.x - start.x), abs(pointer.y - start.y)).rounded(.up))
+        return "The check before the press refused the drag: the pointer was \(distance) pt from the start, "
+            + "button down: \(buttonDown ? "yes" : "no")"
+    }
+
     public func drag(from start: ScreenPoint, to end: ScreenPoint, pace: DragPace) async throws {
         guard canPost else { throw DragError.unavailable }
         // A cancelled task, as when NookBar quits, posts nothing at all.
@@ -117,7 +126,10 @@ public final class EventDragger: ItemDragging, ItemClicking {
         // Right before the button goes down: the pointer is still where NookBar put it and no button is down, or
         // someone is using the mouse (S0's probes did the same).
         let now = system.pointer()
-        guard abs(now.x - start.x) <= 1, abs(now.y - start.y) <= 1, !system.buttonDown() else {
+        let buttonDown = system.buttonDown()
+        guard abs(now.x - start.x) <= 1, abs(now.y - start.y) <= 1, !buttonDown else {
+            let checkLine = Self.checkLine(pointer: now, start: start, buttonDown: buttonDown)
+            NookBarLog.layout.notice("\(checkLine, privacy: .public)")
             try? post(.moved, at: origin, command: false)
             throw DragError.mouseInUse
         }

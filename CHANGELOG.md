@@ -122,6 +122,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- NookBar sees Mission Control on macOS 27.2, which WindowManager now draws instead of the Dock, and refuses to move items or click for you while it is open. (SPEC-FURL-2026-11-13-003, ADR-FURL-2026-11-13-001)
+- When your hand moves the pointer or presses just as NookBar is about to press for a drag, NookBar waits until the mouse is still and tries again, up to 2 seconds in all for that drag, instead of giving up at once; the log says how far the pointer was and whether a button was down. (SPEC-FURL-2026-11-13-003)
 - Settings › Menu Bar no longer shows a notice twice, or leaves one out, when the zones and the arrangement both have something to say, such as no room for NookBar's icon above the click hint and a run the mouse stopped below it. (SPEC-FURL-2026-11-13-002)
 - An Option-click on NookBar's icon shows or hides Always hidden again on macOS 27.2, where it acted as a plain click: NookBar now also reads the keys held as it handles the click. (SPEC-FURL-2026-11-13-001)
 - Quick clicks on NookBar's icon, or another menu bar item changing width, no longer make NookBar say its items are out of order and show every zone: it judges its items only once macOS has stopped moving them, and looks again before it stops hiding. A click that hides a zone while the zones still move takes effect once they have settled. (SPEC-FURL-2026-11-09-011)

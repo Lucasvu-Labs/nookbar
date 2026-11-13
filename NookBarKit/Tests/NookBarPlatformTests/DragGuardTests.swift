@@ -114,4 +114,33 @@ struct DragGuardTests {
             ])
         #expect(lookups == [703])
     }
+
+    @Test(
+        "the window list macOS 27.2 gave with Mission Control open blocks a drag as Mission Control (R2.a of SPEC-FURL-2026-11-13-003)"
+    )
+    func missionControlFromTheWindowList() {
+        func window(_ pid: Int32, layer: Int, width: Double, height: Double) -> [String: Any] {
+            [
+                kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer,
+                kCGWindowBounds as String: ["X": 0.0, "Y": 0.0, "Width": width, "Height": height],
+            ]
+        }
+        // As the probe of 2026-11-13 read it on the built-in display: the Window Server's menu bar, the Dock's idle
+        // window, then WindowManager's window over the display and its strip on top.
+        let list = [
+            window(415, layer: 24, width: 1512, height: 33), window(699, layer: 20, width: 1512, height: 982),
+            window(688, layer: 19, width: 1512, height: 982), window(688, layer: 14, width: 1512, height: 128),
+        ]
+        let bundles: [Int32: String] = [699: "com.apple.dock", 688: "com.apple.WindowManager"]
+        let windows = DragGuard.ownedWindows(from: list) { bundles[$0] }
+        let clock = Clock()
+        let guardian = DragGuard(
+            menuBar: Windows(),
+            system: DragGuard.System(
+                zoomOn: { false }, windows: { windows },
+                displays: { [ScreenRect(x: 0, y: 0, width: 1512, height: 982)] }, buttonDown: { false },
+                sinceMouseMoved: { .seconds(60) }, now: { clock.instant }),
+            center: NotificationCenter())
+        #expect(DragSafety.block(guardian.conditions()) == .missionControl)
+    }
 }

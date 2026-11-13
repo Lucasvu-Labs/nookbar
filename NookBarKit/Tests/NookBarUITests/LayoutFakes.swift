@@ -182,6 +182,11 @@ nonisolated final class FakeDragger: ItemDragging, @unchecked Sendable {
     var canPost = true
     /// Thrown by the next drag, as a Space change, an error or the mouse would stop it.
     var nextError: DragError?
+    /// Thrown one per drag, first to last, before `nextError`: the dragger's own check before the press finding the
+    /// mouse in use at those tries (R1 of SPEC-FURL-2026-11-13-003).
+    var errors: [DragError] = []
+    /// Thrown by every drag once `errors` and `nextError` are spent, as a hand that never leaves the mouse.
+    var everyError: DragError?
     /// While on, a drag waits until `resume()`.
     var holds = false
     /// The drag with this number (1 for the first) waits until `resume()`, as every drag does while `holds` is on.
@@ -204,8 +209,14 @@ nonisolated final class FakeDragger: ItemDragging, @unchecked Sendable {
             }
             waiting = false
         }
+        if !errors.isEmpty {
+            throw errors.removeFirst()
+        }
         if let error = nextError {
             nextError = nil
+            throw error
+        }
+        if let error = everyError {
             throw error
         }
         bar.drop(from: start, to: end)

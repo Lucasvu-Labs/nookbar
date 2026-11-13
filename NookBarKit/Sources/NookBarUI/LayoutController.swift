@@ -1109,37 +1109,48 @@ public final class LayoutController {
             }
             onEvent?(.planned(job.kind, moves: plan.count, pass: pass))
             guard !plan.isEmpty else { return (reached(reading), reading) }
-            for (index, move) in plan.enumerated() {
-                // `stop()` cancelled the run, as when NookBar quits: no further drag (HIDE-34).
-                guard !Task.isCancelled else { return (outcome(.interrupted, drags), reading) }
-                // Stop (PROF-07): no further drag.
-                if cancelRequested {
-                    return (outcome(.cancelled, drags), reading)
-                }
-                activity = .running(job.kind, moved: index, of: plan.count)
-                guard zones.canArrange else { return (outcome(.zonesProblem, drags), reading) }
-                if ItemDrag.landed(move, in: reading) {
-                    continue
-                }
-                if let block = await safety() {
-                    return (outcome(.blocked(block), drags), reading)
-                }
-                guard let points = ItemDrag.points(for: move, in: reading, ownSpans: zones.ownSpans),
-                    MenuBarGeometry.menuBarContains(quartz: points.start, displays: displays()),
-                    MenuBarGeometry.menuBarContains(quartz: points.end, displays: displays())
-                else { return (outcome(.notFound, drags), reading) }
-                // Focus Mode and Clean Setup pause saving before their first drag, so that a crash keeps it (R10).
-                if let mode = mode(of: job) {
-                    enterMode(mode)
-                }
-                do {
-                    try await performDrag(dragger, points, pace: pass == 1 ? .quick : .held)
-                } catch DragError.mouseInUse {
-                    return (outcome(.blocked(.mouseInUse), drags), reading)
-                } catch {
-                    drags += 1
-                    dragsThisSession += 1
-                    return (.failed(.interrupted, drags: drags), await read() ?? reading)
+            moves: for (index, move) in plan.enumerated() {
+                // R5: every wait for a menu or the mouse before this drag, and after the dragger's own check, comes out
+                // of one `DragSafety.waitLimit` (R1 of SPEC-FURL-2026-11-13-003).
+                var waited = Duration.zero
+                tries: while true {
+                    // `stop()` cancelled the run, as when NookBar quits: no further drag (HIDE-34).
+                    guard !Task.isCancelled else { return (outcome(.interrupted, drags), reading) }
+                    // Stop (PROF-07): no further drag.
+                    if cancelRequested {
+                        return (outcome(.cancelled, drags), reading)
+                    }
+                    activity = .running(job.kind, moved: index, of: plan.count)
+                    guard zones.canArrange else { return (outcome(.zonesProblem, drags), reading) }
+                    if ItemDrag.landed(move, in: reading) {
+                        continue moves
+                    }
+                    if let block = await safety(waited: &waited) {
+                        return (outcome(.blocked(block), drags), reading)
+                    }
+                    guard let points = ItemDrag.points(for: move, in: reading, ownSpans: zones.ownSpans),
+                        MenuBarGeometry.menuBarContains(quartz: points.start, displays: displays()),
+                        MenuBarGeometry.menuBarContains(quartz: points.end, displays: displays())
+                    else { return (outcome(.notFound, drags), reading) }
+                    // Focus Mode and Clean Setup pause saving before their first drag, so that a crash keeps it (R10).
+                    if let mode = mode(of: job) {
+                        enterMode(mode)
+                    }
+                    do {
+                        try await performDrag(dragger, points, pace: pass == 1 ? .quick : .held)
+                        break tries
+                    } catch DragError.mouseInUse {
+                        // The dragger's own check before the press found the pointer moved or a button down, and
+                        // pressed nothing: the mouse counts as in use for `DragSafety.mouseStill`, then the drag is
+                        // tried again from the top, unless that wait would run past the drag's budget.
+                        guard await waitAfterMouseInUse(waited: &waited) else {
+                            return (outcome(.blocked(.mouseInUse), drags), reading)
+                        }
+                    } catch {
+                        drags += 1
+                        dragsThisSession += 1
+                        return (.failed(.interrupted, drags: drags), await read() ?? reading)
+                    }
                 }
                 drags += 1
                 dragsThisSession += 1
@@ -1256,15 +1267,28 @@ public final class LayoutController {
         return (last, false)
     }
 
-    /// The drag check (R5): nil to go on, or the block that stays; a menu or a mouse in use is waited for.
-    private func safety() async -> DragBlock? {
-        var waited = Duration.zero
+    /// The drag check (R5): nil to go on, or the block that stays; a menu or a mouse in use is waited for while the
+    /// drag's budget, `waited` so far, is under `DragSafety.waitLimit`.
+    private func safety(waited: inout Duration) async -> DragBlock? {
         while let block = DragSafety.block(conditions.conditions()) {
             guard block.passes, waited < DragSafety.waitLimit else { return block }
             try? await pause(sleep, for: Self.safetyGap)
             waited += Self.safetyGap
         }
         return nil
+    }
+
+    /// After the dragger's own check found the mouse in use (R1 of SPEC-FURL-2026-11-13-003): `DragSafety.mouseStill`
+    /// in `safetyGap` steps out of the drag's budget; false, with no further try, once a step would start at the limit.
+    private func waitAfterMouseInUse(waited: inout Duration) async -> Bool {
+        var still = Duration.zero
+        while still < DragSafety.mouseStill {
+            guard waited < DragSafety.waitLimit else { return false }
+            try? await pause(sleep, for: Self.safetyGap)
+            waited += Self.safetyGap
+            still += Self.safetyGap
+        }
+        return true
     }
 }
 

@@ -93,6 +93,21 @@ struct ClickDelegatorTests {
     }
 
     @Test(
+        "with Mission Control open, as WindowManager draws it on macOS 27.2, a click is refused with nothing leased or clicked (R2.e of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func missionControlRefusesAClick() async {
+        let rig = Rig()
+        let display = ScreenRect(x: 0, y: 0, width: 2560, height: 1440)
+        rig.conditions.current = DragConditions(
+            windows: [OwnedWindow(bundleIdentifier: "com.apple.WindowManager", layer: 19, bounds: display)],
+            displays: [display])
+        #expect(
+            await rig.delegator.click(BarFixture.member("h1"), button: .left) == .refused(.blocked(.missionControl)))
+        #expect(rig.leases.begun.isEmpty)
+        #expect(rig.clicker.clicks.isEmpty)
+    }
+
+    @Test(
         "while NookBar arranges items a click is refused, and one that meets a run before posting fails (review F3)",
         .tags(.negative))
     func arranging() async {

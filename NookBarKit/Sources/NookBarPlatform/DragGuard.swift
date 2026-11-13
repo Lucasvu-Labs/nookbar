@@ -3,10 +3,11 @@ import ApplicationServices
 import CoreGraphics
 import NookBarCore
 
-/// What may keep NookBar from dragging now (HIDE-24, R5): Zoom, the main display's menu bar off screen, a Dock window
-/// above its own level over a display (Mission Control), a Spotlight window, a Space change under 1 s ago, an open menu
-/// and a mouse in use. It reads the window list's owners, levels and bounds, which macOS gives without Screen
-/// Recording, and never a window's name; `DragSafety` in NookBarCore decides.
+/// What may keep NookBar from dragging now (HIDE-24, R5): Zoom, the main display's menu bar off screen, Mission Control
+/// (a WindowManager window at its level, or a Dock window above its own, over a display: ADR-FURL-2026-11-13-001), a
+/// Spotlight window, a Space change under 1 s ago, an open menu and a mouse in use. It reads the window list's owners,
+/// levels and bounds, which macOS gives without Screen Recording, and never a window's name; `DragSafety` in
+/// NookBarCore decides.
 @MainActor
 public final class DragGuard: DragConditionsReading {
     /// What the guard reads of macOS; tests replace each call.
@@ -106,7 +107,7 @@ public final class DragGuard: DragConditionsReading {
     }
 
     /// The window list as owners' bundles, levels and bounds: `bundleOf` maps an owner's process ID to its bundle, which
-    /// only identifies the Dock and Spotlight here, never an item.
+    /// only identifies the Dock, WindowManager and Spotlight here, never an item.
     nonisolated public static func ownedWindows(from list: [[String: Any]], bundleOf: (Int32) -> String?)
         -> [OwnedWindow]
     {
