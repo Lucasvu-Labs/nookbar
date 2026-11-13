@@ -533,7 +533,9 @@ struct ProfileModeTests {
         }
     }
 
-    @Test("a second press before Focus Mode's first drag turns it off instead of starting it again (R6.e)")
+    @Test(
+        "a second press before Focus Mode's run begins turns it off: its start is dropped, with no drag and no Restore (R6.e; R1.e of SPEC-FURL-2026-11-13-004)"
+    )
     func secondPressWhileStarting() async {
         let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, focusAllowlist: [key("a")]))
         rig.note(.record)
@@ -542,11 +544,113 @@ struct ProfileModeTests {
         #expect(rig.controller.comingMode == .focusMode)
         #expect(rig.controller.setFocusMode(false) == nil)
         #expect(rig.controller.comingMode == nil)
-        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .restore })
-        guard case .done = rig.controller.lastArrangement?.result else {
-            Issue.record("expected the restore to finish, got \(String(describing: rig.controller.lastArrangement))")
-            return
+        // The runner starts on the next turn of the main actor: give it the time to run whatever it still holds.
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await rig.settle())
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(rig.controller.lastArrangement == nil)
+        #expect(rig.events.contains(.droppedStart(.focusMode)))
+        #expect(!rig.events.contains { Self.ran($0, .focusMode) || Self.ran($0, .restore) })
+        #expect(rig.controller.mode == nil)
+        #expect(!rig.settings.settings.layoutUnsettled)
+        #expect(rig.store.profiles?.active?.arrangement == LayoutRig.standardLayout)
+    }
+
+    /// Whether `event` shows a run of `kind` planned or finished.
+    private static func ran(_ event: LayoutEvent, _ kind: ArrangeJob.Kind) -> Bool {
+        switch event {
+        case .planned(let planned, _, _): planned == kind
+        case .finished(let finished, _): finished == kind
+        default: false
         }
+    }
+
+    /// Waits until the held drag of the run under way waits in the fake dragger.
+    private func heldDrag(_ rig: LayoutRig) async {
+        var waited = 0
+        while !rig.dragger.waiting, waited < 2000 {
+            try? await Task.sleep(for: .milliseconds(1))
+            waited += 1
+        }
+    }
+
+    @Test(
+        "Turn Off while Focus Mode waits behind a switch drops its start: neither it nor a Restore runs (R1.a of SPEC-FURL-2026-11-13-004)"
+    )
+    func turnOffDropsAWaitingFocusMode() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, focusAllowlist: [key("a")]))
+        rig.note(.record)
+        rig.dragger.holdsDrag = 1
+        rig.controller.requestProfile(ProfileSample.workID, source: .settings)
+        await heldDrag(rig)
+        #expect(rig.dragger.waiting)
+        #expect(rig.controller.setFocusMode(true) == nil)
+        #expect(rig.controller.comingMode == .focusMode)
+        #expect(rig.controller.setFocusMode(false) == nil)
+        #expect(rig.controller.comingMode == nil)
+        rig.dragger.resume()
+        #expect(await rig.settle(seconds: 5) { rig.store.profiles?.activeProfile == ProfileSample.workID })
+        #expect(rig.events.contains(.droppedStart(.focusMode)))
+        #expect(!rig.events.contains { Self.ran($0, .focusMode) || Self.ran($0, .restore) })
+        #expect(rig.controller.mode == nil)
+        #expect(rig.controller.lastArrangement?.kind == .profile)
+    }
+
+    @Test("Done while Clean Setup waits behind a switch drops its start (R1.b of SPEC-FURL-2026-11-13-004)")
+    func doneDropsAWaitingCleanSetup() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout))
+        rig.note(.record)
+        rig.dragger.holdsDrag = 1
+        rig.controller.requestProfile(ProfileSample.workID, source: .settings)
+        await heldDrag(rig)
+        #expect(rig.controller.startCleanSetup() == nil)
+        #expect(rig.controller.comingMode == .cleanSetup)
+        #expect(rig.controller.endCleanSetup() == nil)
+        #expect(rig.controller.comingMode == nil)
+        rig.dragger.resume()
+        #expect(await rig.settle(seconds: 5) { rig.store.profiles?.activeProfile == ProfileSample.workID })
+        #expect(rig.events.contains(.droppedStart(.cleanSetup)))
+        #expect(!rig.events.contains { Self.ran($0, .cleanSetup) || Self.ran($0, .restore) })
+        #expect(rig.controller.mode == nil)
+    }
+
+    @Test(
+        "with Clean Setup's run under way, Turn Off of a Focus Mode queued behind it leaves Clean Setup on (R1.c of SPEC-FURL-2026-11-13-004)"
+    )
+    func turnOffKeepsTheOtherMode() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, focusAllowlist: [key("a")]))
+        rig.note(.record)
+        rig.dragger.holdsDrag = 1
+        #expect(rig.controller.startCleanSetup() == nil)
+        await heldDrag(rig)
+        #expect(rig.controller.mode == .cleanSetup)
+        #expect(rig.controller.setFocusMode(true) == nil)
+        #expect(rig.controller.setFocusMode(false) == nil)
+        #expect(rig.controller.comingMode == .cleanSetup)
+        rig.dragger.resume()
+        #expect(await rig.settle(seconds: 5) { rig.controller.lastArrangement?.kind == .cleanSetup })
+        #expect(rig.events.contains(.droppedStart(.focusMode)))
+        #expect(!rig.events.contains { Self.ran($0, .focusMode) || Self.ran($0, .restore) })
+        #expect(rig.controller.mode == .cleanSetup)
+        #expect(rig.settings.settings.layoutUnsettled)
+    }
+
+    @Test(
+        "Turn Off while Focus Mode's run is under way still restores the profile after it (R1.d of SPEC-FURL-2026-11-13-004, U1)",
+        .tags(.negative))
+    func turnOffDuringTheRunRestores() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, focusAllowlist: [key("a")]))
+        rig.note(.record)
+        rig.dragger.holdsDrag = 1
+        #expect(rig.controller.setFocusMode(true) == nil)
+        await heldDrag(rig)
+        #expect(rig.controller.mode == .focusMode)
+        #expect(rig.controller.setFocusMode(false) == nil)
+        rig.dragger.resume()
+        #expect(await rig.settle(seconds: 5) { rig.controller.lastArrangement?.kind == .restore })
+        #expect(rig.events.contains { Self.ran($0, .focusMode) })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(!rig.events.contains(.droppedStart(.focusMode)))
         #expect(rig.controller.mode == nil)
         #expect(!rig.settings.settings.layoutUnsettled)
         #expect(rig.store.profiles?.active?.arrangement == LayoutRig.standardLayout)

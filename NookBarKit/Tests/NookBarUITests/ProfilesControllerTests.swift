@@ -372,7 +372,13 @@ struct ProfilesControllerTests {
         #expect(rig.controller.menu?.mode == .focusMode)
         rig.controller.toggleFocusMode(from: .shortcut)
         #expect(rig.controller.menu?.mode == nil)
-        #expect(await rig.layout.settle { rig.layout.controller.lastArrangement?.kind == .restore })
+        // The second press came before Focus Mode's run began, so its start is dropped and nothing runs
+        // (R1.e of SPEC-FURL-2026-11-13-004).
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await rig.layout.settle())
+        #expect(rig.layout.events.contains(.droppedStart(.focusMode)))
+        #expect(rig.layout.controller.lastArrangement == nil)
+        #expect(rig.layout.dragger.drags.isEmpty)
         #expect(rig.layout.controller.mode == nil)
         #expect(rig.attention == 0)
     }

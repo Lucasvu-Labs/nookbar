@@ -122,6 +122,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- Turning Focus Mode off, or pressing Done for Clean Setup, while its start still waits behind another run, such as a profile switch, now drops that start: NookBar no longer runs the mode and then a Restore, moving items twice for nothing. (SPEC-FURL-2026-11-13-004)
 - NookBar sees Mission Control on macOS 27.2, which WindowManager now draws instead of the Dock, and refuses to move items or click for you while it is open. (SPEC-FURL-2026-11-13-003, ADR-FURL-2026-11-13-001)
 - When your hand moves the pointer or presses just as NookBar is about to press for a drag, NookBar waits until the mouse is still and tries again, up to 2 seconds in all for that drag, instead of giving up at once; the log says how far the pointer was and whether a button was down. (SPEC-FURL-2026-11-13-003)
 - Settings › Menu Bar no longer shows a notice twice, or leaves one out, when the zones and the arrangement both have something to say, such as no room for NookBar's icon above the click hint and a run the mouse stopped below it. (SPEC-FURL-2026-11-13-002)
