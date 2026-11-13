@@ -367,6 +367,7 @@ extension WidgetAction {
         switch self.effective {
         case .toggleHidden: String(localized: "Show or Hide Hidden Items", bundle: .module)
         case .secondaryBar: String(localized: "Secondary Bar", bundle: .module)
+        case .quickSearch: String(localized: "Quick Search", bundle: .module)
         case .focusMode: String(localized: "Focus Mode", bundle: .module)
         default: String(localized: "Settings", bundle: .module)
         }

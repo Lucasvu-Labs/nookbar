@@ -108,6 +108,19 @@ struct QuickSearchControllerTests {
         #expect(rig.presenter.last?.query == "")
     }
 
+    @Test("a Quick Search widget opens the panel and closes it again, and the log says the widget closed it (R2.a)")
+    func widgetToggles() {
+        let rig = Rig()
+        var events: [QuickSearchEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.controller.toggle(.widget)
+        #expect(rig.controller.isOpen)
+        rig.controller.toggle(.widget)
+        #expect(!rig.controller.isOpen)
+        #expect(events.last == .closed(.widget))
+        #expect(events.last?.logLine == "Closed Quick Search (widget)")
+    }
+
     @Test("a change of display closes the panel (R1.e)", .tags(.negative))
     func displayChange() {
         let rig = Rig()

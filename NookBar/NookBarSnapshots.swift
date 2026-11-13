@@ -1053,7 +1053,7 @@
 
     /// What Settings › Secondary Bar shows in a picture.
     private enum SecondaryBarScenario {
-        /// Pictures on with Screen Recording, a group with a member, two spacers and two widgets.
+        /// Pictures on with Screen Recording, a group with a member, two spacers and three widgets, one for Quick Search.
         case plain
         /// Pictures on without Screen Recording, and a member refused for want of Accessibility.
         case noAccess
@@ -1222,6 +1222,8 @@
             widgets: [
                 Widget(symbol: "bolt", badge: "Hide", action: .toggleHidden),
                 Widget(symbol: "star", badge: "", action: .secondaryBar),
+                // R2 of SPEC-FURL-2026-11-13-004: the widget's text is the action's when it has none.
+                Widget(symbol: "tag", badge: "", action: .quickSearch),
             ])
 
         static func cell(_ bundle: String, _ name: String, width: Double = 24, picture: ItemPicture? = nil)
