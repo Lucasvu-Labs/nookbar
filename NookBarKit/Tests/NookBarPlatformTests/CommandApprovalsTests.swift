@@ -75,6 +75,31 @@ struct CommandApprovalsTests {
         #expect(store.creates == 1)
     }
 
+    @Test(
+        "an AppleScript approval verifies for its script and target only, never as a shell command (R1.d of SPEC-FURL-2026-11-10-006)",
+        .tags(.negative))
+    func appleScriptApprovals() async throws {
+        let approvals = CommandApprovals(keys: FakeKeyStore(key: Self.keyA))
+        let approval = try await approvals.approve(.appleScript("return true", target: "com.apple.Music"))
+        #expect(await approvals.verify(.appleScript("return true", target: "com.apple.Music"), approval: approval))
+        #expect(await !approvals.verify(.appleScript("return true", target: "com.apple.TV"), approval: approval))
+        #expect(await !approvals.verify(.appleScript("return false", target: "com.apple.Music"), approval: approval))
+        #expect(await !approvals.verify(.shell("return true"), approval: approval))
+        let shell = try await approvals.approve("return true")
+        #expect(await !approvals.verify(.appleScript("return true", target: "com.apple.Music"), approval: shell))
+    }
+
+    @Test("a shell approval made before AppleScript rules still verifies: the signed bytes did not change (R1.d)")
+    func oldShellApprovals() async {
+        let old = Data(
+            HMAC<SHA256>.authenticationCode(
+                for: Data("com.lucasvu-labs.nookbar.script-rule.v1\npgrep -x Slack".utf8),
+                using: SymmetricKey(data: Self.keyA)))
+        let approvals = CommandApprovals(keys: FakeKeyStore(key: Self.keyA))
+        #expect(await approvals.verify("pgrep -x Slack", approval: old))
+        #expect(await approvals.verify(.shell("pgrep -x Slack"), approval: old))
+    }
+
     @Test("an approval made under another key does not verify", .tags(.negative))
     func otherKey() async throws {
         let approval = try await CommandApprovals(keys: FakeKeyStore(key: Self.keyB), newKey: { Self.keyB })

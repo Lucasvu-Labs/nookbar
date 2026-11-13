@@ -2,6 +2,7 @@ import Foundation
 import NookBarCore
 import NookBarPlatform
 import ServiceManagement
+import Synchronization
 import Testing
 
 /// The four macOS calls, counted; nothing here reaches macOS.
@@ -127,6 +128,61 @@ struct SystemPermissionsTests {
     }
 }
 
+/// The Automation adapter of `SystemPermissions.swift` over a counted call that reaches nothing (R4 of
+/// SPEC-FURL-2026-11-10-006).
+@Suite("Automation permission")
+struct AutomationPermissionTests {
+    final class Counted: Sendable {
+        let calls = Mutex<[(String, Bool)]>([])
+        let status: Int32
+
+        init(status: Int32) {
+            self.status = status
+        }
+
+        var determine: SystemPermissions.Automation.Determine {
+            { [self] bundle, ask in
+                calls.withLock { $0.append((bundle, ask)) }
+                return status
+            }
+        }
+
+        var asks: [Bool] { calls.withLock { $0.map(\.1) } }
+        var bundles: [String] { calls.withLock { $0.map(\.0) } }
+    }
+
+    @Test("reading Automation 100 times never asks the user (R4.c)", .tags(.negative))
+    func readsNeverAsk() {
+        let counted = Counted(status: -1744)
+        let automation = SystemPermissions.Automation(determine: counted.determine)
+        for _ in 0..<100 {
+            #expect(automation.automation(of: "com.apple.Music") == .notAsked)
+        }
+        #expect(counted.asks == Array(repeating: false, count: 100))
+        #expect(Set(counted.bundles) == ["com.apple.Music"])
+    }
+
+    @Test("only a request asks the user, for that app only (R4.a, R4.c)")
+    func requestAsks() {
+        let counted = Counted(status: 0)
+        let automation = SystemPermissions.Automation(determine: counted.determine)
+        #expect(automation.requestAutomation(of: "com.apple.Music") == .granted)
+        #expect(counted.asks == [true])
+        #expect(counted.bundles == ["com.apple.Music"])
+    }
+
+    @Test("each status reads as its state")
+    func statuses() {
+        for (status, state) in [
+            (Int32(0), AutomationState.granted), (-1743, .denied), (-1744, .notAsked), (-600, .notRunning),
+            (-1712, .unknown(-1712)),
+        ] {
+            let automation = SystemPermissions.Automation(determine: Counted(status: status).determine)
+            #expect(automation.automation(of: "com.apple.Music") == state)
+        }
+    }
+}
+
 @Suite("System Settings panes")
 @MainActor
 struct SystemSettingsPanesTests {
@@ -159,6 +215,20 @@ struct SystemSettingsPanesTests {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices",
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth",
                 "x-apple.systempreferences:com.apple.Focus-Settings.extension",
+            ])
+    }
+
+    @Test("Automation opens at its own anchor, or at Privacy & Security (R4.b of SPEC-FURL-2026-11-10-006)")
+    func automationAnchor() {
+        var opened: [String] = []
+        let panes = SystemSettingsPanes {
+            opened.append($0.absoluteString); return opened.count > 1
+        }
+        panes.openAutomationPane()
+        #expect(
+            opened == [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+                "x-apple.systempreferences:com.apple.preference.security",
             ])
     }
 

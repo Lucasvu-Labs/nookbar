@@ -55,11 +55,13 @@
 #      copy records its drags so both are refused (PROF-09), the log says so in case names, no log line holds the
 #      profile's name, profiles.json is byte for byte as it was, and settings.json holds no mode and no profile to
 #      return to (slice 8, R2, R6, R8, R9);
-#  18. a copy in a data folder of its own whose rules.json holds three rules named with a canary: a time window that
-#      holds now and shows Hidden until it ends, a shell rule with no approval whose command would make a file, and a
-#      Wi-Fi rule for a canary network: the window fires and holds Hidden, the shell rule is skipped as not approved and
-#      no process runs it, the Wi-Fi rule waits for Location with no prompt, rule-log.json is 0600 with schemaVersion 1,
-#      no canary or command reaches the log or rule-log.json, and SIGTERM ends the hold (slice 9, R4, R6, R7, R8);
+#  18. a copy in a data folder of its own whose rules.json holds four rules named with a canary: a time window that
+#      holds now and shows Hidden until it ends, a shell rule with no approval whose command would make a file, a
+#      Wi-Fi rule for a canary network, and an AppleScript rule with no approval for a canary app and script: the window
+#      fires and holds Hidden, the shell and AppleScript rules are skipped as not approved, so no process runs and
+#      Automation is never read or asked, the Wi-Fi rule waits for Location with no prompt, rule-log.json is 0600 with
+#      schemaVersion 1, no canary, command or script reaches the log or rule-log.json, and SIGTERM ends the hold
+#      (slice 9, R4, R6, R7, R8; R1.c, R6 of SPEC-FURL-2026-11-10-006);
 #  19. with "Move items out from under the notch" on, a copy whose Mac has a display with a notch checks its launch
 #      reading for Visible items under the notch and, as it records its drags, moves none and says why; with no notch
 #      it checks nothing; and no copy's log holds the UUID of the display that shows the icon (slice 10, R2, R7);
@@ -660,11 +662,15 @@ ok "process $profiled registered a profile's shortcut and Focus Mode's from sett
 
 # Slice 9 (R4, R6, R7, R8, INV1, INV4): rules from rules.json. The shell rule has no approval, so NookBar reads no
 # keychain item for it and runs nothing (Q14 of SPEC-FURL-2026-11-09-013); no test or script runs a rule's command.
+# RULE-14 (R1.c, R6, INV4 of SPEC-FURL-2026-11-10-006): the AppleScript rule has no approval either, so no osascript
+# runs and Automation is neither read nor asked; no script runs real AppleScript.
 RULES_DATA="$DATA_ROOT/rules"
 mkdir -m 700 "$RULES_DATA"
 RULE_NAME="rule$RANDOM$RANDOM"
 NETWORK="net$RANDOM$RANDOM"
 TOUCHED="$DATA_ROOT/shell-rule-ran"
+SCRIPT_APP="com.example.app$RANDOM$RANDOM"
+SCRIPT_TEXT="script$RANDOM$RANDOM"
 now_minute=$((10#$(date +%H) * 60 + 10#$(date +%M)))
 cat >"$RULES_DATA/rules.json" <<JSON
 {"schemaVersion": 1, "rules": [
@@ -677,15 +683,22 @@ cat >"$RULES_DATA/rules.json" <<JSON
   "action": {"kind": "showZone", "zone": "always-hidden", "seconds": 5}},
  {"id": "00000000-0000-4000-8000-000000000013", "name": "$RULE_NAME wifi", "isEnabled": true,
   "trigger": {"kind": "wifiJoined", "networkName": "$NETWORK"},
-  "action": {"kind": "showZone", "zone": "hidden", "seconds": 10}}]}
+  "action": {"kind": "showZone", "zone": "hidden", "seconds": 10}},
+ {"id": "00000000-0000-4000-8000-000000000014", "name": "$RULE_NAME applescript", "isEnabled": true,
+  "trigger": {"kind": "appleScript", "target": "$SCRIPT_APP", "script": "return \"$SCRIPT_TEXT\"", "intervalSeconds": 60,
+              "approval": null},
+  "action": {"kind": "showZone", "zone": "hidden", "seconds": 5}}]}
 JSON
 chmod 600 "$RULES_DATA/rules.json"
 ruled="$(DATA="$RULES_DATA" start_copy)"
-for line in "Rule sources: clock, shell" "Rule fired (time-window): showed hidden until its window ends" \
-  "Rule skipped (shell): not-approved" "Rule skipped (wifi): needs-location" "Permission location is "; do
+for line in "Rule sources: applescript, clock, shell" "Rule fired (time-window): showed hidden until its window ends" \
+  "Rule skipped (shell): not-approved" "Rule skipped (wifi): needs-location" "Permission location is " \
+  "Rule skipped (applescript): not-approved"; do
   logged "$ruled" "$line" || fail "process $ruled did not log \"$line\": $(log_text "$ruled" "Rule ")"
 done
 [[ "$(pid_log_count "$ruled" "Rule check:")" == 0 ]] || fail "process $ruled checked a shell rule that is not approved"
+[[ "$(pid_log_count "$ruled" "AppleScript check:")" == 0 ]] ||
+  fail "process $ruled checked an AppleScript rule that is not approved"
 for ((i = 0; i < 20; i++)); do
   [[ -f "$RULES_DATA/rule-log.json" ]] && break
   sleep 0.5
@@ -693,20 +706,21 @@ done
 [[ -f "$RULES_DATA/rule-log.json" ]] || fail "process $ruled wrote no rule-log.json within 10 s of its first outcome"
 [[ "$(stat -f %Lp "$RULES_DATA/rule-log.json")" == 600 ]] || fail "rule-log.json is not 0600"
 [[ "$(json_value "$RULES_DATA/rule-log.json" schemaVersion)" == 1 ]] || fail "rule-log.json has no schemaVersion 1"
-[[ "$(json_value "$RULES_DATA/rule-log.json" entries)" == 3 ]] ||
-  fail "rule-log.json holds $(json_value "$RULES_DATA/rule-log.json" entries) entries, not the three outcomes"
-! grep -qF -e "$RULE_NAME" -e "$NETWORK" -e "touch" "$RULES_DATA/rule-log.json" ||
-  fail "rule-log.json holds a rule's name, a network or a command"
+[[ "$(json_value "$RULES_DATA/rule-log.json" entries)" == 4 ]] ||
+  fail "rule-log.json holds $(json_value "$RULES_DATA/rule-log.json" entries) entries, not the four outcomes"
+! grep -qF -e "$RULE_NAME" -e "$NETWORK" -e "touch" -e "$SCRIPT_APP" -e "$SCRIPT_TEXT" "$RULES_DATA/rule-log.json" ||
+  fail "rule-log.json holds a rule's name, a network, a command, an app or a script"
 [[ ! -e "$TOUCHED" ]] || fail "process $ruled ran the command of a shell rule that is not approved"
 kill -TERM "$ruled"
 wait_for_count 0 20 || fail "process $ruled did not quit within 2 s of SIGTERM"
 logged "$ruled" "Rule lease ended (hidden): quit" || fail "process $ruled did not end its rule's hold as it quit"
-[[ "$(log_count "$RULE_NAME")" == 0 && "$(log_count "$NETWORK")" == 0 && "$(log_count "$TOUCHED")" == 0 ]] ||
-  fail "a rule's name, network or command reached the log"
+[[ "$(log_count "$RULE_NAME")" == 0 && "$(log_count "$NETWORK")" == 0 && "$(log_count "$TOUCHED")" == 0 &&
+  "$(log_count "$SCRIPT_APP")" == 0 && "$(log_count "$SCRIPT_TEXT")" == 0 ]] ||
+  fail "a rule's name, network, command, app or script reached the log"
 [[ ! -e "$TOUCHED" ]] || fail "process $ruled ran the command of a shell rule that is not approved"
-ok "process $ruled fired a time window that holds now and held Hidden until it quit, ran no command it has no" \
-  "approval for, waited for Location without asking, and kept names, networks and commands out of the log and" \
-  "rule-log.json (0600)"
+ok "process $ruled fired a time window that holds now and held Hidden until it quit, ran no command or AppleScript" \
+  "it has no approval for, waited for Location without asking, and kept names, networks, commands, apps and scripts" \
+  "out of the log and rule-log.json (0600)"
 
 # Slice 11 (R1, R2, R7, R9, INV1): the style's overlays, in a data folder of their own. A display whose menu bar is not
 # on screen, as under a full-screen app, gets its overlay hidden, so the counts compare overlays with displays shown.

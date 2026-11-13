@@ -384,8 +384,11 @@ final class NookBarRuntime {
             sources: RuleSourceSet(
                 apps: runningApps, power: PowerSources(), wifi: WiFiNetwork(), bluetooth: BluetoothDevices(),
                 clock: ClockChanges()),
-            runner: ShellCommandRunner(), approvals: CommandApprovals(), holder: zones, profiles: profiles,
-            copier: Pasteboard(), systemSettings: SystemSettingsPanes())
+            runner: ShellCommandRunner(), approvals: CommandApprovals(),
+            // RULE-14: Automation of an AppleScript rule's app, read without a prompt and asked only on Allow…
+            // (ADR-FURL-2026-11-10-004).
+            automation: SystemPermissions.Automation(),
+            holder: zones, profiles: profiles, copier: Pasteboard(), systemSettings: SystemSettingsPanes())
         // RULE-08 (slice 14): icon checks read the bar through NookBarScanner, then picture the item without NookBar's
         // windows, only while Check Icon Changes is on and Screen Recording is granted.
         let capture = MenuBarCapture()
@@ -696,10 +699,12 @@ final class NookBarRuntime {
             }
         }
         // PERM-03, PERM-08, LOGIN-01: read again when the user comes back to NookBar, as from System Settings, and ask
-        // NookBarScanner again while it said it is not trusted and NookBar's own check says granted (R9).
+        // NookBarScanner again while it said it is not trusted and NookBar's own check says granted (R9). RULE-14: an
+        // AppleScript rule whose app was allowed meanwhile checks at once (Q8 of SPEC-FURL-2026-11-10-006).
         activation = AppActivation {
             permissions.refreshAfterActivation()
             loginItem.refresh()
+            Task { await rules.refreshAutomation() }
         }
         // HIDE-16: SIGTERM (`make kill`), SIGHUP and SIGINT quit the normal way, which removes NookBar's items.
         termination = TerminationSignal { signal in

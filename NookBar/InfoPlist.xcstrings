@@ -37,6 +37,24 @@
         }
       }
     },
+    "NSAppleEventsUsageDescription" : {
+      "comment" : "Privacy - AppleEvents Sending Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NookBar's AppleScript rules ask the app each rule names whether to show menu bar items. NookBar sends it only the script you approved."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các luật AppleScript của NookBar hỏi ứng dụng mà mỗi luật nêu tên để biết khi nào hiện các mục trên thanh menu. NookBar chỉ gửi cho nó đoạn script bạn đã duyệt."
+          }
+        }
+      }
+    },
     "NSBluetoothAlwaysUsageDescription" : {
       "comment" : "Privacy - Bluetooth Always Usage Description",
       "extractionState" : "extracted_with_value",

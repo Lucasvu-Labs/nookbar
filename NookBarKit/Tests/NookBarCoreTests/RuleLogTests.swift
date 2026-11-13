@@ -122,6 +122,27 @@ struct RuleStatusTests {
         #expect(status(icon, granted: [.screenRecording]) == .active)
     }
 
+    @Test(
+        "an AppleScript rule reads Not approved, then follows Automation's last answer; no answer yet is Active (R3, R3.d of SPEC-FURL-2026-11-10-006)"
+    )
+    func appleScriptStates() {
+        let script = rule(
+            .appleScript(AppleScriptCheck(target: "com.apple.Music", script: "true", intervalSeconds: 60)))
+        func status(_ approved: Bool, _ answer: AutomationState?) -> RuleStatus {
+            RuleStatus.of(
+                script, approved: approved, granted: [], hasBattery: true,
+                placement: { ItemPlacement.of($0, in: SecondaryBarFixture.reading()) }, profiles: [],
+                automation: { $0 == "com.apple.Music" ? answer : nil })
+        }
+        #expect(status(false, .denied) == .notApproved)
+        #expect(status(true, nil) == .active)
+        #expect(status(true, .granted) == .active)
+        #expect(status(true, .denied) == .needsAutomation)
+        #expect(status(true, .notAsked) == .needsAutomation)
+        #expect(RuleStatus.needsAutomation.isWaiting)
+        #expect(!RuleStatus.active.isWaiting)
+    }
+
     func status(_ rule: Rule, enabled: Bool) -> RuleStatus {
         var rule = rule
         rule.isEnabled = enabled

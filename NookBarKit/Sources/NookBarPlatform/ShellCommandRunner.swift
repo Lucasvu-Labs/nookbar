@@ -24,7 +24,8 @@ extension UserAccount {
     }
 }
 
-/// Runs approved commands (RULE-12, R5 of slice 9): `ShellLaunch.plan` through the spawner, true only for exit 0. A
+/// Runs approved commands and AppleScript rules' checks (RULE-12, RULE-14, R5 of slice 9, ADR-FURL-2026-11-10-004):
+/// `ShellLaunch.plan` through the spawner, true only for exit 0. A
 /// command still running after 10 s gets SIGTERM for its whole group, and SIGKILL 1 s later; once its leader ends, what
 /// is left of the group gets SIGKILL, so that no child outlives the check. `stopAll` kills every group still running
 /// and starts no more, as NookBar quits.
@@ -47,7 +48,15 @@ public final class ShellCommandRunner: ShellCommandRunning {
     }
 
     public func run(_ command: String) async -> ShellOutcome {
-        let launch = ShellLaunch.plan(command: command, account: account())
+        await run(launch: ShellLaunch.plan(command: command, account: account()))
+    }
+
+    public func runAppleScript(_ script: String, target: String) async -> ShellOutcome {
+        await run(launch: ShellLaunch.plan(appleScript: script, target: target, account: account()))
+    }
+
+    /// Starts `launch`, waits up to 10 s, then ends its group: the one path every rule's process takes.
+    private func run(launch: ShellLaunch) async -> ShellOutcome {
         let started: Result<Int32, POSIXError> = state.withLock { state in
             guard !state.stopped else { return .failure(POSIXError(.ECANCELED)) }
             do {

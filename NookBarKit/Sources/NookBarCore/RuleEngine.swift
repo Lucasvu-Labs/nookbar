@@ -111,6 +111,8 @@ public enum RuleSource: String, CaseIterable, Sendable {
     case shell
     /// The icon checks of RULE-08 (slice 14): one loop per enabled rule, while Check Icon Changes is on.
     case icon
+    /// The AppleScript checks of RULE-14: one loop per approved enabled rule.
+    case appleScript = "applescript"
 }
 
 /// What the rule engine takes in (RULE-02 to RULE-07).
@@ -128,6 +130,8 @@ public enum RuleEvent: Equatable, Sendable {
     case clock
     /// A rule's approved command was checked: true when it exited with 0 (RULE-07).
     case shellChecked(rule: UUID, succeeded: Bool)
+    /// An AppleScript rule's check ended (RULE-14): true only when the script ran and its wrapper exited with 0.
+    case appleScriptChecked(rule: UUID, succeeded: Bool)
     /// A rule's item showed another picture than the one before (RULE-08, R2 of slice 14).
     case iconChanged(rule: UUID)
     /// A source stopped: its next reading is a baseline again.
@@ -208,6 +212,14 @@ public struct RuleEngine: Sendable {
             succeeded[id] = ok
             guard ok, before != true else { return [] }
             return rules.filter { $0.id == id && $0.isEnabled && Self.isShell($0.trigger) }
+        case .appleScriptChecked(let id, let ok):
+            let before = succeeded[id]
+            succeeded[id] = ok
+            guard ok, before != true else { return [] }
+            return rules.filter { rule in
+                guard rule.id == id, rule.isEnabled, case .appleScript = rule.trigger else { return false }
+                return true
+            }
         case .iconChanged(let id):
             return rules.filter { rule in
                 guard rule.id == id, rule.isEnabled, case .iconChanged = rule.trigger else { return false }
@@ -221,7 +233,7 @@ public struct RuleEngine: Sendable {
                 network = nil
                 lostNetwork = nil
             case .bluetooth: devices = nil
-            case .clock, .shell, .icon: break
+            case .clock, .shell, .icon, .appleScript: break
             }
             return []
         }
@@ -321,6 +333,7 @@ extension RuleTrigger {
         case .timeWindow: .clock
         case .shellCommand: .shell
         case .iconChanged: .icon
+        case .appleScript: .appleScript
         }
     }
 
@@ -332,6 +345,11 @@ extension RuleTrigger {
         case .iconChanged: .screenRecording
         default: nil
         }
+    }
+
+    /// Whether the trigger runs text the user approves: a shell command or an AppleScript (RULE-11, RULE-14).
+    public var needsApproval: Bool {
+        approvedText != nil
     }
 
     /// The trigger's kind as the log names it: never its bundle, network, device or command.
@@ -347,6 +365,7 @@ extension RuleTrigger {
         case .timeWindow: "time-window"
         case .shellCommand: "shell"
         case .iconChanged: "icon"
+        case .appleScript: "applescript"
         }
     }
 }

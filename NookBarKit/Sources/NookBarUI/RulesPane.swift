@@ -148,8 +148,13 @@ private struct RuleRow: View {
 
     @ViewBuilder
     private func buttons(_ status: RuleStatus) -> some View {
-        if case .shellCommand = rule.trigger, rules.approved[rule.id] != true {
+        if rule.trigger.needsApproval, rules.approved[rule.id] != true {
             Button(String(localized: "Approve…", bundle: .module), action: approve)
+        }
+        if status == .needsAutomation {
+            Button(String(localized: "Allow…", bundle: .module)) {
+                Task { await rules.allowAutomation(rule.id) }
+            }
         }
         if case .needs(let permission) = status {
             if permissions.offersAllow(permission) {
@@ -347,6 +352,31 @@ private struct TriggerFields: View {
             )
             .font(.callout)
             .foregroundStyle(.secondary)
+        case .appleScript:
+            HStack {
+                TextField(String(localized: "App's bundle identifier", bundle: .module), text: $editor.scriptTarget)
+                Menu(String(localized: "Running Apps", bundle: .module)) {
+                    ForEach(rules.appChoices(), id: \.bundle) { app in
+                        Button(app.name) { editor.scriptTarget = app.bundle }
+                    }
+                }
+                .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                TextField(String(localized: "Script", bundle: .module), text: $editor.script, axis: .vertical)
+                    .lineLimit(1...6)
+                    .font(.body.monospaced())
+                Text(
+                    "Runs one line with osascript while the app is open and lets NookBar control it; press Allow… on the rule to let it. A script that talks to another app can make macOS ask about that app at any time. Saving approves the script you typed.",
+                    bundle: .module
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Stepper(
+                String(localized: "Check every \(editor.intervalMinutes) min", bundle: .module),
+                value: $editor.intervalMinutes, in: 1...1440)
         case .shell:
             VStack(alignment: .leading, spacing: 4) {
                 TextField(
@@ -480,8 +510,8 @@ private struct WeekdayToggles: View {
     }
 }
 
-/// Approve…: the whole command, monospaced, wrapped and scrollable, and an Approve button with no Return shortcut
-/// (ADR-FURL-2026-10-22-006).
+/// Approve…: the whole command, or an AppleScript rule's whole script with its app, monospaced, wrapped and scrollable,
+/// and an Approve button with no Return shortcut (ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-10-004).
 private struct ApproveSheet: View {
     let rule: Rule
     @Bindable var rules: RulesController
@@ -490,15 +520,31 @@ private struct ApproveSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Approve this command?", bundle: .module)
-                .font(.title3.bold())
             Text(
-                "Another program wrote or changed this rule's command. Approve it only if you wrote it or trust it: it runs as you, with NookBar's permissions.",
-                bundle: .module
+                isScript
+                    ? String(localized: "Approve this script?", bundle: .module)
+                    : String(localized: "Approve this command?", bundle: .module)
+            )
+            .font(.title3.bold())
+            Text(
+                isScript
+                    ? String(
+                        localized:
+                            "Another program wrote or changed this rule's script, or its app changed. Approve it only if you wrote it or trust it: it runs as you, with NookBar's permissions.",
+                        bundle: .module)
+                    : String(
+                        localized:
+                            "Another program wrote or changed this rule's command. Approve it only if you wrote it or trust it: it runs as you, with NookBar's permissions.",
+                        bundle: .module)
             )
             .fixedSize(horizontal: false, vertical: true)
+            if case .appleScript(_, let target) = shown {
+                Text(String(localized: "App: \(target)", bundle: .module))
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+            }
             ScrollView {
-                Text(command)
+                Text(text)
                     .font(.body.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -506,33 +552,53 @@ private struct ApproveSheet: View {
             }
             .frame(minHeight: 80, maxHeight: 200)
             .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-            if let problem = CommandText.problem(in: command) {
-                Label(RuleEditError.command(problem).text, systemImage: "exclamationmark.circle")
+            if let problem = CommandText.problem(in: text) {
+                Label(
+                    isScript ? RuleEditError.script(problem).text : RuleEditError.command(problem).text,
+                    systemImage: "exclamationmark.circle")
             }
             HStack {
                 Spacer()
                 Button(String(localized: "Cancel", bundle: .module), role: .cancel, action: close)
                     .keyboardShortcut(.cancelAction)
                 Button(String(localized: "Approve", bundle: .module)) {
+                    guard let shown else { return }
                     approving = true
                     Task {
-                        _ = await rules.approve(rule.id, command: command)
+                        _ = await rules.approve(rule.id, shown: shown)
                         approving = false
                         close()
                     }
                 }
-                .disabled(approving || CommandText.problem(in: command) != nil)
+                .disabled(approving || shown == nil || CommandText.problem(in: text) != nil)
             }
         }
         .padding(20)
         .frame(width: 520)
     }
 
-    private var command: String {
-        if case .shellCommand(let check) = rule.trigger {
-            return check.command
+    /// What the sheet shows, and Approve approves only if the rule still holds it.
+    private var shown: ApprovedText? {
+        switch rule.trigger {
+        case .shellCommand(let check): .shell(check.command)
+        case .appleScript(let check): .appleScript(check.script, target: check.target)
+        default: nil
         }
-        return ""
+    }
+
+    private var isScript: Bool {
+        if case .appleScript = shown {
+            return true
+        }
+        return false
+    }
+
+    private var text: String {
+        switch shown {
+        case .shell(let command): command
+        case .appleScript(let script, _): script
+        case nil: ""
+        }
     }
 }
 
@@ -551,6 +617,7 @@ extension RuleEditor.TriggerKind {
         case .timeWindow: String(localized: "A time window starts", bundle: .module)
         case .shell: String(localized: "A shell command succeeds", bundle: .module)
         case .icon: String(localized: "An item's icon changes", bundle: .module)
+        case .appleScript: String(localized: "An AppleScript returns true", bundle: .module)
         }
     }
 }
@@ -592,6 +659,11 @@ extension RuleTrigger {
                 bundle: .module)
         case .iconChanged(_, let interval):
             String(localized: "When an item's icon changes, checked every \(interval) s", bundle: .module)
+        case .appleScript(let check):
+            String(
+                localized:
+                    "When “\(check.script)” returns true in \(check.target), checked every \(check.intervalSeconds / 60) min",
+                bundle: .module)
         }
     }
 
@@ -642,6 +714,7 @@ extension RuleStatus {
         case .waitingForStableName: String(localized: "Waiting for a stable item name", bundle: .module)
         case .profileNotFound: String(localized: "Profile not found", bundle: .module)
         case .unsupported: String(localized: "Not supported yet", bundle: .module)
+        case .needsAutomation: String(localized: "Needs Automation access", bundle: .module)
         }
     }
 }
@@ -665,6 +738,7 @@ extension RuleOutcome {
         case .skipped(.needsBluetooth): return String(localized: "Skipped: needs Bluetooth access", bundle: .module)
         case .skipped(.needsAccessibility): return String(localized: "Skipped: needs Accessibility", bundle: .module)
         case .skipped(.identityUnstable): return String(localized: "Skipped: item identity not stable", bundle: .module)
+        case .skipped(.needsAutomation): return String(localized: "Skipped: needs Automation access", bundle: .module)
         case .failed(.itemNotFound):
             return String(localized: "Failed: the item is not in the menu bar", bundle: .module)
         case .failed(.profileNotFound):
@@ -694,6 +768,13 @@ extension RuleEditError {
                 localized:
                     "The command holds a hidden character, such as a line break or a direction mark, so it can't be approved.",
                 bundle: .module)
+        case .script(.empty): String(localized: "Give the script to check.", bundle: .module)
+        case .script(.tooLong): String(localized: "A script has at most 2,000 characters.", bundle: .module)
+        case .script(.hiddenCharacters):
+            String(
+                localized:
+                    "The script holds a hidden character, such as a line break or a direction mark, so it can't be approved. Write it on one line.",
+                bundle: .module)
         case .missingProfile: String(localized: "Choose a profile.", bundle: .module)
         case .missingItem: String(localized: "Choose an item.", bundle: .module)
         case .limitReached: String(localized: "NookBar keeps at most 200 rules.", bundle: .module)
@@ -718,6 +799,12 @@ extension RulesMessage {
             String(
                 localized: "System Settings did not open at Focus. Open it at System Settings › Focus.", bundle: .module
             )
+        case .openAppFirst(let app):
+            String(
+                localized: "Open \(app) first, then press Allow… again: macOS answers only for an app that is running.",
+                bundle: .module)
+        case .automationUnavailable(let code):
+            String(localized: "macOS gave no answer about Automation: status \(Int(code)).", bundle: .module)
         }
     }
 }

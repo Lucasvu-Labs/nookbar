@@ -126,6 +126,37 @@ struct ShellCommandRunnerTests {
         #expect(spawner.waits == [.seconds(10)])
     }
 
+    @Test(
+        "an AppleScript check runs its own launch on the same path: exit 0 is true and the group is killed after it (R2.a of SPEC-FURL-2026-11-10-006)"
+    )
+    func appleScript() async {
+        let script = #"tell application "Music" to player state is playing"#
+        let spawner = FakeSpawner([.exits(0), .exits(1 << 8)])
+        let runner = runner(spawner)
+        #expect(await runner.runAppleScript(script, target: "com.apple.Music") == .succeeded)
+        #expect(await runner.runAppleScript(script, target: "com.apple.Music") == .failed(1))
+        let launch = ShellLaunch.plan(appleScript: script, target: "com.apple.Music", account: account)
+        #expect(spawner.launches == [launch, launch])
+        #expect(spawner.launches.first?.arguments.last == script)
+        #expect(spawner.signals == [SIGKILL, SIGKILL])
+        #expect(spawner.waits == [.seconds(10), .seconds(10)])
+    }
+
+    @Test(
+        "an AppleScript check that hangs gets SIGTERM after 10 s, and quitting kills it (R2 of SPEC-FURL-2026-11-10-006)",
+        .tags(.negative))
+    func appleScriptHangs() async throws {
+        let spawner = FakeSpawner([.hangs, .blocks])
+        let runner = runner(spawner)
+        #expect(await runner.runAppleScript("delay 600", target: "com.apple.Music") == .timedOut)
+        #expect(spawner.signals.first == SIGTERM)
+        let running = Task { await runner.runAppleScript("delay 600", target: "com.apple.Music") }
+        try await waitUntil { spawner.launches.count == 2 && spawner.waits.count >= 3 }
+        runner.stopAll()
+        #expect(await running.value == .signalled(SIGKILL))
+        #expect(await runner.runAppleScript("true", target: "com.apple.Music") == .notStarted(ECANCELED))
+    }
+
     @Test("the leader is reaped only after its group was killed, so the group's ID cannot be reused (review F7)")
     func reapAfterKill() async {
         let ended = FakeSpawner([.exits(0)])

@@ -154,12 +154,27 @@ public protocol SystemSettingsOpening {
     func openPane(for permission: Permission)
     /// Opens System Settings at Focus (RULE-13); false when nothing opened it.
     func openFocus() -> Bool
+    /// Opens Privacy & Security at Automation, where the user allows NookBar to control an app (RULE-14).
+    func openAutomationPane()
 }
 
 extension SystemSettingsOpening {
     public func openFocus() -> Bool {
         false
     }
+
+    public func openAutomationPane() {}
+}
+
+/// macOS's answer for sending Apple events to one app (PERM-07, RULE-14, ADR-FURL-2026-11-10-004), which only
+/// `SystemPermissions.swift` reads and asks. Both calls block: callers on the main actor read through a `@concurrent`
+/// function, and wait for the request, which lasts until the user answers macOS's prompt, on a Dispatch thread.
+public protocol AutomationPermitting: Sendable {
+    /// macOS's answer for the app with `bundleIdentifier`, read without a prompt.
+    func automation(of bundleIdentifier: String) -> AutomationState
+    /// Asks macOS, which shows its prompt when it has not asked yet and answers once the user has: NookBar calls it only
+    /// when the user presses Allow… on a rule (ADR-FURL-2026-11-07-001).
+    func requestAutomation(of bundleIdentifier: String) -> AutomationState
 }
 
 /// NookBar as a login item, which opens it when the user logs in (LOGIN-01, LOGIN-02).
@@ -344,6 +359,9 @@ public protocol ClockChangeWatching: AnyObject {
 /// its own, ended after 10 s.
 public protocol ShellCommandRunning: Sendable {
     func run(_ command: String) async -> ShellOutcome
+    /// Runs one AppleScript rule's check of `script` for the app `target` (RULE-14, ADR-FURL-2026-11-10-004):
+    /// `ShellLaunch.plan(appleScript:target:account:)`, started, watched and ended as `run` does a command.
+    func runAppleScript(_ script: String, target: String) async -> ShellOutcome
     /// Kills every check still running, as NookBar quits.
     func stopAll()
 }
@@ -354,14 +372,25 @@ public enum ApprovalError: Error, Equatable, Sendable {
     case keychain(Int32)
 }
 
-/// Approves commands and checks approvals (RULE-11, ADR-FURL-2026-10-22-005): HMAC-SHA256 of
-/// `CommandText.signedMessage` under the key in NookBar's login-keychain item.
+/// Approves a rule's text and checks approvals (RULE-11, RULE-14, ADR-FURL-2026-10-22-005, ADR-FURL-2026-11-10-004):
+/// HMAC-SHA256 of `ApprovedText.signedMessage` under the key in NookBar's login-keychain item.
 public protocol CommandApproving: Sendable {
-    /// NookBar's approval of exactly `command`; makes NookBar's key the first time. Throws `ApprovalError`.
-    func approve(_ command: String) async throws -> Data
-    /// Whether `approval` is NookBar's approval of exactly `command`; reads no key for a nil approval and never makes
-    /// one.
-    func verify(_ command: String, approval: Data?) async -> Bool
+    /// NookBar's approval of exactly `text`; makes NookBar's key the first time. Throws `ApprovalError`.
+    func approve(_ text: ApprovedText) async throws -> Data
+    /// Whether `approval` is NookBar's approval of exactly `text`; reads no key for a nil approval and never makes one.
+    func verify(_ text: ApprovedText, approval: Data?) async -> Bool
+}
+
+extension CommandApproving {
+    /// NookBar's approval of exactly the shell command `command`.
+    public func approve(_ command: String) async throws -> Data {
+        try await approve(.shell(command))
+    }
+
+    /// Whether `approval` is NookBar's approval of exactly the shell command `command`.
+    public func verify(_ command: String, approval: Data?) async -> Bool {
+        await verify(.shell(command), approval: approval)
+    }
 }
 
 /// `rules.json` (RULE-18).

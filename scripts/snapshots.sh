@@ -48,7 +48,8 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-permissions-rules settings-menu-bar-displays settings-appearance settings-appearance-dark \
   settings-appearance-gradient settings-appearance-warning settings-appearance-opaque settings-appearance-per-display \
   settings-appearance-covered settings-advanced settings-advanced-applied style-overlays style-overlays-dark \
-  settings-appearance-pills style-overlays-pills quick-search-navigation settings-rules-editor-icon; do
+  settings-appearance-pills style-overlays-pills quick-search-navigation settings-rules-editor-icon \
+  settings-rules-applescript settings-rules-editor-applescript settings-rules-approve-script; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 
@@ -83,13 +84,14 @@ for lang in en vi; do
   rm -f "$out"/*.png "$out"/*.txt
   "$EXECUTABLE" -NookBarSnapshots "$PWD/$out" -AppleLanguages "($lang)" &
   pid=$!
-  for ((i = 0; i < 900; i++)); do
+  # About one picture a second: 88 pictures took some 93 s per language on 2026-11-13, so the limit leaves room.
+  for ((i = 0; i < 1500; i++)); do
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.1
   done
   if kill -0 "$pid" 2>/dev/null; then
     kill -TERM "$pid"
-    echo "snapshots: the $lang run did not finish within 90 s" >&2
+    echo "snapshots: the $lang run did not finish within 150 s" >&2
     exit 1
   fi
   wait "$pid" || {

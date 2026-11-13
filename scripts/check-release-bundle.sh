@@ -15,7 +15,10 @@
 #   - the app's signature carries the Location entitlement, which a Release build with the Hardened Runtime needs for
 #     its Wi-Fi rules (finding 7), and its Info.plist the three usage descriptions macOS shows when NookBar asks for
 #     Location or Bluetooth, in English and, in vi.lproj/InfoPlist.strings, in Vietnamese (D9 of
-#     SPEC-FURL-2026-11-09-013).
+#     SPEC-FURL-2026-11-09-013);
+#   - the app's signature carries the Apple Events entitlement its AppleScript rules need under the Hardened Runtime,
+#     and its Info.plist NSAppleEventsUsageDescription in both languages, which macOS shows when it asks for Automation
+#     (PERM-07, R5 of SPEC-FURL-2026-11-10-006, ADR-FURL-2026-11-10-004).
 # It names each file with what it found and exits 1; it exits 2 when the bundle is missing or holds no Mach-O file, or
 # when `strings`, `nm` or `grep` fails on one of them, and 0 otherwise. Run on the Debug bundle, which has those
 # arguments, it fails.
@@ -117,7 +120,12 @@ if ! grep -q 'com.apple.security.personal-information.location' <<<"$entitlement
   echo "check-release-bundle: $app is not signed with the Location entitlement its Wi-Fi rules need" >&2
   failed=1
 fi
-for key in NSLocationUsageDescription NSLocationWhenInUseUsageDescription NSBluetoothAlwaysUsageDescription; do
+if ! grep -q 'com.apple.security.automation.apple-events' <<<"$entitlements"; then
+  echo "check-release-bundle: $app is not signed with the Apple Events entitlement its AppleScript rules need" >&2
+  failed=1
+fi
+for key in NSLocationUsageDescription NSLocationWhenInUseUsageDescription NSBluetoothAlwaysUsageDescription \
+  NSAppleEventsUsageDescription; do
   if ! /usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist" >/dev/null 2>&1; then
     echo "check-release-bundle: the Info.plist of $app has no $key" >&2
     failed=1
@@ -180,5 +188,6 @@ if [[ -f "$metadata" ]]; then
 fi
 ((failed == 0)) || exit 1
 echo "check-release-bundle: $files Mach-O files hold no Debug-only argument, only NookBarScanner calls AXUIElement," \
-  "the App Intents metadata names the Focus filter, the automation intents and two App Shortcuts, the Location" \
-  "entitlement and usage descriptions are there, the URL scheme is nookbar, and AppleScript has a valid NookBar.sdef"
+  "the App Intents metadata names the Focus filter, the automation intents and two App Shortcuts, the Location and" \
+  "Apple Events entitlements and the usage descriptions are there, the URL scheme is nookbar, and AppleScript has a" \
+  "valid NookBar.sdef"

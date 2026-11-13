@@ -126,6 +126,7 @@ final class FakeSystemSettings: SystemSettingsOpening {
     var opened: [Permission] = []
     var focusOpened = 0
     var focusOpens = true
+    var automationOpened = 0
 
     func openPane(for permission: Permission) {
         opened.append(permission)
@@ -134,6 +135,10 @@ final class FakeSystemSettings: SystemSettingsOpening {
     func openFocus() -> Bool {
         focusOpened += 1
         return focusOpens
+    }
+
+    func openAutomationPane() {
+        automationOpened += 1
     }
 }
 

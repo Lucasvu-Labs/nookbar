@@ -26,6 +26,48 @@ public enum PermissionAuthorization: Equatable, Sendable {
     case restricted
 }
 
+/// macOS's answer for sending Apple events to one app (PERM-07, RULE-14, ADR-FURL-2026-11-10-004), from the Apple Event
+/// Manager's permission check in `SystemPermissions.swift`. macOS answers only for an app that is running, and tells not
+/// asked from denied without a prompt, so NookBar keeps no record of it in `settings.json`.
+public enum AutomationState: Equatable, Sendable {
+    case granted
+    /// The user refused macOS's prompt, or turned it off in System Settings.
+    case denied
+    /// macOS has not asked the user yet: Allow… asks.
+    case notAsked
+    /// The app is not running, and macOS answers only for a running app.
+    case notRunning
+    /// Any other answer, with macOS's status code.
+    case unknown(Int32)
+
+    /// The Apple Event Manager's errAEEventNotPermitted, errAEEventWouldRequireUserConsent and procNotFound.
+    public static let deniedStatus: Int32 = -1743
+    public static let notAskedStatus: Int32 = -1744
+    public static let notRunningStatus: Int32 = -600
+
+    /// The state for the status code macOS's Automation check returned.
+    public static func of(status: Int32) -> AutomationState {
+        switch status {
+        case 0: .granted
+        case deniedStatus: .denied
+        case notAskedStatus: .notAsked
+        case notRunningStatus: .notRunning
+        default: .unknown(status)
+        }
+    }
+
+    /// The state as the log names it.
+    public var logName: String {
+        switch self {
+        case .granted: "allowed"
+        case .denied: "denied"
+        case .notAsked: "not asked"
+        case .notRunning: "not running"
+        case .unknown(let status): "status \(status)"
+        }
+    }
+}
+
 /// What NookBar remembers of a permission in `settings.json`: whether it asked macOS for it, and whether a check ever
 /// saw it granted.
 public struct PermissionRecord: Equatable, Sendable {
