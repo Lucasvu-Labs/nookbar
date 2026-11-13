@@ -37,6 +37,8 @@ struct LogPrivacyTests {
         "command.kind.rawValue": "a Command.Kind case's name, such as toggle: never a link's profile or item name",
         "pressLine":
             "PressOutcome.logLine: the press's outcome in case names and an AXError number, never an item (ClickDelegatorTests)",
+        "checkLine":
+            "EventDragger.checkLine: a distance in whole points and yes or no, never a point or an item (EventDraggerTests)",
         "spacingLine":
             "SpacingEvent.logLine: the two numbers or an error's domain and code, nothing else (SystemSpacingTests)",
         "commandLine":

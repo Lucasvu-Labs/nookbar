@@ -151,6 +151,21 @@ struct EventDraggerTests {
         #expect(!pressed.events.contains { $0.type == .leftMouseDown })
     }
 
+    @Test(
+        "the check before the press says how far the pointer was, rounded up to whole points, and whether the button was down (R3.a, R3.b of SPEC-FURL-2026-11-13-003)"
+    )
+    func checkLine() {
+        #expect(
+            EventDragger.checkLine(pointer: ScreenPoint(x: 1814.4, y: 15), start: start, buttonDown: false)
+                == "The check before the press refused the drag: the pointer was 3 pt from the start, button down: no")
+        #expect(
+            EventDragger.checkLine(pointer: start, start: start, buttonDown: true)
+                == "The check before the press refused the drag: the pointer was 0 pt from the start, button down: yes")
+        #expect(
+            EventDragger.checkLine(pointer: ScreenPoint(x: 1811, y: 9), start: start, buttonDown: false)
+                == "The check before the press refused the drag: the pointer was 6 pt from the start, button down: no")
+    }
+
     @Test("a drag cancelled before the button goes down presses nothing and puts the pointer back", .tags(.negative))
     func cancelledBeforeDown() async {
         let fake = Fake()

@@ -2,9 +2,11 @@
 public enum DragBlock: String, CaseIterable, Sendable {
     /// macOS's Zoom is on, so the screen may not show where the pointer goes.
     case zoom
-    /// The main display's menu bar window is off screen, as under a full-screen video or in Mission Control.
+    /// The main display's menu bar window is off screen, as under a full-screen video; on macOS 27.2 Mission Control
+    /// leaves it on screen (finding 24).
     case menuBarHidden = "menu-bar-hidden"
-    /// A window of the Dock above its own level covers a display, as Mission Control does.
+    /// Mission Control covers a display: a window of WindowManager at its level, or of the Dock above its own, over it
+    /// (ADR-FURL-2026-11-13-001).
     case missionControl = "mission-control"
     /// Spotlight shows a window.
     case spotlight
@@ -70,13 +72,17 @@ public enum DragSafety {
     /// The Dock's own level (`kCGDockWindowLevel`): on macOS 27.2 at idle the Dock keeps a window there that spans the
     /// whole display (finding 24), so only a Dock window above it counts.
     public static let dockLevel = 20
-    /// The share of a display a Dock window above its level must cover to count as Mission Control.
+    /// The level of the window WindowManager draws Mission Control in over a display on macOS 27.2
+    /// (`kCGUtilityWindowLevel`, finding 24): a WindowManager window at it or above counts.
+    public static let missionControlLevel = 19
+    /// The share of a display such a window must cover to count as Mission Control.
     public static let missionControlCover = 0.9
     public static let spaceSettle: Duration = .seconds(1)
     public static let mouseStill: Duration = .milliseconds(300)
     /// How long NookBar waits for a block that passes, a menu or the mouse, before it refuses.
     public static let waitLimit: Duration = .seconds(2)
     public static let dockBundle = "com.apple.dock"
+    public static let windowManagerBundle = "com.apple.WindowManager"
     public static let spotlightBundle = "com.apple.Spotlight"
 
     public static func block(_ conditions: DragConditions) -> DragBlock? {
@@ -104,10 +110,14 @@ public enum DragSafety {
         return nil
     }
 
-    /// Whether a window of the Dock above `dockLevel` covers at least `missionControlCover` of a display.
+    /// Whether a window of WindowManager at `missionControlLevel` or above, as Mission Control on macOS 27.2, or of the
+    /// Dock above `dockLevel`, covers at least `missionControlCover` of a display (ADR-FURL-2026-11-13-001).
     public static func missionControlOpen(windows: [OwnedWindow], displays: [ScreenRect]) -> Bool {
         windows.contains { window in
-            window.bundleIdentifier == dockBundle && window.layer > dockLevel
+            let drawsMissionControl =
+                (window.bundleIdentifier == windowManagerBundle && window.layer >= missionControlLevel)
+                || (window.bundleIdentifier == dockBundle && window.layer > dockLevel)
+            return drawsMissionControl
                 && displays.contains { display in
                     let area = display.width * display.height
                     return area > 0 && overlap(window.bounds, display) >= missionControlCover * area

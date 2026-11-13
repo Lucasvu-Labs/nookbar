@@ -17,11 +17,18 @@ struct DragSafetyTests {
         return conditions
     }
 
+    /// A window of WindowManager, which draws Mission Control on macOS 27.2 (probe, 2026-11-13).
+    private func windowManager(layer: Int, _ bounds: ScreenRect) -> OwnedWindow {
+        OwnedWindow(bundleIdentifier: "com.apple.WindowManager", layer: layer, bounds: bounds)
+    }
+
     @Test(
-        "the numbers: Dock level 20, 90 % of a display, 1 s after a Space change, 0.3 s of a still mouse, 2 s of waiting"
+        "the numbers: Dock level 20, WindowManager level 19, 90 % of a display, 1 s after a Space change, 0.3 s of a still mouse, 2 s of waiting"
     )
     func constants() {
         #expect(DragSafety.dockLevel == 20)
+        #expect(DragSafety.missionControlLevel == 19)
+        #expect(DragSafety.windowManagerBundle == "com.apple.WindowManager")
         #expect(DragSafety.missionControlCover == 0.9)
         #expect(DragSafety.spaceSettle == .seconds(1))
         #expect(DragSafety.mouseStill == .milliseconds(300))
@@ -89,5 +96,45 @@ struct DragSafetyTests {
         let builtIn = ScreenRect(x: 2560, y: 363, width: 1512, height: 982)
         let window = OwnedWindow(bundleIdentifier: "com.apple.dock", layer: 21, bounds: builtIn)
         #expect(DragSafety.missionControlOpen(windows: [window], displays: [display, builtIn]))
+    }
+
+    @Test(
+        "Mission Control as macOS 27.2 drew it, WindowManager's level-19 window over the whole display, refuses (R2.a of SPEC-FURL-2026-11-13-003)"
+    )
+    func windowManagerMissionControl() {
+        // The on-screen windows of the probe's system owners with Mission Control open on the built-in display.
+        let builtIn = ScreenRect(x: 0, y: 0, width: 1512, height: 982)
+        let menuBar = OwnedWindow(
+            bundleIdentifier: nil, layer: 24, bounds: ScreenRect(x: 0, y: 0, width: 1512, height: 33))
+        let dock = OwnedWindow(bundleIdentifier: "com.apple.dock", layer: 20, bounds: builtIn)
+        let backdrop = windowManager(layer: 19, builtIn)
+        let strip = windowManager(layer: 14, ScreenRect(x: 0, y: 0, width: 1512, height: 128))
+        let open = DragConditions(windows: [menuBar, dock, backdrop, strip], displays: [builtIn])
+        #expect(DragSafety.block(open) == .missionControl)
+        #expect(DragSafety.missionControlOpen(windows: open.windows, displays: [builtIn]))
+    }
+
+    @Test(
+        "WindowManager's level-19 window over the 2560 × 1440 display, or over a second display only, refuses (R2.b of SPEC-FURL-2026-11-13-003)"
+    )
+    func windowManagerOnEveryDisplay() {
+        #expect(
+            DragSafety.block(conditions { $0.windows.append(windowManager(layer: 19, display)) }) == .missionControl)
+        let second = ScreenRect(x: 2560, y: 363, width: 1512, height: 982)
+        #expect(
+            DragSafety.missionControlOpen(
+                windows: [idleDock, windowManager(layer: 19, second)], displays: [display, second]))
+    }
+
+    @Test(
+        "WindowManager's desktop-level window, its strip alone and a level-19 window over 80 % of a display refuse nothing (R2.c of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func windowManagerAtIdle() {
+        let desktop = windowManager(layer: -2_147_483_624, display)
+        let strip = windowManager(layer: 14, ScreenRect(x: 0, y: 0, width: 2560, height: 128))
+        let partial = windowManager(layer: 19, ScreenRect(x: 0, y: 0, width: 2560, height: 1152))
+        for window in [desktop, strip, partial] {
+            #expect(DragSafety.block(conditions { $0.windows.append(window) }) == nil)
+        }
     }
 }

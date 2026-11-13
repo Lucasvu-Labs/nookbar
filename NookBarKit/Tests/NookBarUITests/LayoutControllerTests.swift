@@ -450,6 +450,118 @@ struct LayoutControllerTests {
         #expect(rig.conditions.reads >= 4)
     }
 
+    /// The 100 ms steps a run waited for a menu or the mouse, read from the fake clock.
+    private func safetyWaits(_ rig: LayoutRig) -> Int {
+        rig.time.sleeps.filter { $0 == LayoutController.safetyGap }.count
+    }
+
+    @Test(
+        "a mouse in use at the dragger's own check before the press is waited for 0.3 s, and the drag is tried again (R1.a of SPEC-FURL-2026-11-13-003)"
+    )
+    func waitsForTheMouseAtThePress() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        rig.dragger.errors = [.mouseInUse]
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(rig.dragger.drags.count == 2)
+        #expect(rig.bar.slots[3] == .item("a"))
+        #expect(safetyWaits(rig) >= 3)
+    }
+
+    @Test(
+        "a mouse in use at every one of the dragger's checks refuses the drag after 2 s of waiting in all, the bar and the layout unchanged (R1.b of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func refusesWhileTheMouseStaysInUse() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let before = rig.bar.slots
+        rig.dragger.everyError = .mouseInUse
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.mouseInUse)))
+        #expect(rig.dragger.drags.count > 1)
+        #expect(safetyWaits(rig) == 20)
+        #expect(rig.bar.slots == before)
+        #expect(rig.saved == LayoutRig.standardLayout)
+    }
+
+    @Test(
+        "the waits before a drag and after the dragger's check share one 2 s, not 2 s each (R1.c of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func oneWaitPerDrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        // The checks before the queued run and before it shows the zones, then 1.5 s of a mouse that keeps moving.
+        rig.conditions.queue =
+            [DragConditions(), DragConditions()]
+            + Array(repeating: DragConditions(sinceMouseMoved: .milliseconds(100)), count: 15)
+        rig.dragger.everyError = .mouseInUse
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.mouseInUse)))
+        #expect(rig.dragger.drags.count == 2)
+        #expect(safetyWaits(rig) == 20)
+    }
+
+    @Test(
+        "Stop while a run waits after the dragger's check ends it cancelled, with no further try (R1.d of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func stopWhileWaitingForTheMouse() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        rig.dragger.everyError = .mouseInUse
+        rig.dragger.holdsDrag = 1
+        rig.controller.move(key("a"), to: .hidden)
+        let end = Date().addingTimeInterval(3)
+        while !rig.dragger.waiting, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(rig.dragger.drags.count == 1)
+        rig.controller.cancel()
+        rig.dragger.resume()
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.cancelled))
+        #expect(rig.dragger.drags.count == 1)
+    }
+
+    @Test(
+        "a block that comes while a run waits after the dragger's check is read before the next try, which never comes (R1 and INV1 of SPEC-FURL-2026-11-13-003, review F2)",
+        .tags(.negative))
+    func blockDuringTheWaitAfterTheCheck() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let before = rig.bar.slots
+        // The checks before the queued run and before it shows the zones, the one before the first try, then Zoom on
+        // by the time the 0.3 s after that try's refusal are over.
+        rig.conditions.queue = [DragConditions(), DragConditions(), DragConditions(), DragConditions(zoomOn: true)]
+        rig.dragger.errors = [.mouseInUse]
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.zoom)))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.bar.slots == before)
+        #expect(rig.saved == LayoutRig.standardLayout)
+    }
+
+    @Test(
+        "with Mission Control open, as WindowManager draws it on macOS 27.2, the run is refused before every zone shows (R2.d of SPEC-FURL-2026-11-13-003)",
+        .tags(.negative))
+    func missionControlRefuses() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let display = ScreenRect(x: 0, y: 0, width: 2560, height: 1440)
+        rig.conditions.current = DragConditions(
+            windows: [OwnedWindow(bundleIdentifier: "com.apple.WindowManager", layer: 19, bounds: display)],
+            displays: [display])
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.missionControl)))
+        #expect(rig.zones.begins == 0)
+        #expect(rig.dragger.drags.isEmpty)
+    }
+
     @Test(
         "a drag a Space change interrupts ends the run as interrupted; a Space change and quitting release the drag (R6)"
     )
