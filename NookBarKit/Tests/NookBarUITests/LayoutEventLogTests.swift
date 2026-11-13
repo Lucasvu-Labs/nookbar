@@ -26,6 +26,12 @@ struct LayoutEventLogTests {
         #expect(LayoutEvent.notchNotMoving(3, .unsettled).logLine == "Notch check: not moving 3 items: unsettled")
         #expect(LayoutEvent.notchNoIcon.logLine == "Notch check: no icon in the reading")
         #expect(
+            LayoutEvent.droppedStart(.focusMode).logLine
+                == "Dropped focus-mode before it started: it was turned off while it waited")
+        #expect(
+            LayoutEvent.droppedStart(.cleanSetup).logLine
+                == "Dropped clean-setup before it started: it was turned off while it waited")
+        #expect(
             LayoutEvent.finished(.notch, .done(drags: 1)).logLine == "Arranged (notch): done after 1 drag")
         #expect(LayoutEvent.unplaced(2).logLine == "New items recorded as unplaced: 2")
         #expect(

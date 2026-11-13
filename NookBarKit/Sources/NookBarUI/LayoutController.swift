@@ -72,6 +72,9 @@ public enum LayoutEvent: Equatable, Sendable {
     case notchNotMoving(Int, NotchHold)
     /// A reading without NookBar's icon, so no Visible item can be told (Q13 of slice 10).
     case notchNoIcon
+    /// Turn Off or Done came while this mode's start still waited, so the start was dropped and nothing ran for either
+    /// (R1 of SPEC-FURL-2026-11-13-004).
+    case droppedStart(ProfileMode)
 
     public var logLine: String {
         switch self {
@@ -125,6 +128,8 @@ public enum LayoutEvent: Equatable, Sendable {
             return "Notch check: not moving \(count) items: \(hold.rawValue)"
         case .notchNoIcon:
             return "Notch check: no icon in the reading"
+        case .droppedStart(let mode):
+            return "Dropped \(mode.rawValue) before it started: it was turned off while it waited"
         }
     }
 }
@@ -389,7 +394,7 @@ public final class LayoutController {
         if on {
             return comingMode == .focusMode ? nil : startMode(.focusMode)
         }
-        return comingMode == .focusMode ? endMode() : nil
+        return comingMode == .focusMode ? endMode(.focusMode) : nil
     }
 
     /// Clean Setup (HIDE-15): every movable item into Always Hidden until Done.
@@ -401,7 +406,7 @@ public final class LayoutController {
     /// Done (HIDE-15): the profile in use again.
     @discardableResult
     public func endCleanSetup() -> ArrangeReason? {
-        comingMode == .cleanSetup ? endMode() : nil
+        comingMode == .cleanSetup ? endMode(.cleanSetup) : nil
     }
 
     private func startMode(_ mode: ProfileMode) -> ArrangeReason? {
@@ -415,7 +420,15 @@ public final class LayoutController {
         return nil
     }
 
-    private func endMode() -> ArrangeReason? {
+    /// Turn Off or Done for `mode`, which `comingMode` shows as on or coming.
+    private func endMode(_ mode: ProfileMode) -> ArrangeReason? {
+        // Its start still waits behind another run, so nothing of it ran: dropping it leaves the bar, the mode and the
+        // unsettled flag as they were, with no Restore after it (R1 of SPEC-FURL-2026-11-13-004, F8 of slice 8).
+        if let start = queue.lastIndex(where: { self.mode(of: $0) == mode }) {
+            queue.remove(at: start)
+            onEvent?(.droppedStart(mode))
+            return nil
+        }
         // With no profile in use, as after a crash in a mode and a profiles.json set aside, there is nothing to apply
         // again: the mode just ends (R10 of slice 8).
         if profiles?.active == nil {
