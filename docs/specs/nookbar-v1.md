@@ -148,10 +148,13 @@ What every feature stands on. NookBarScanner reads other apps' items in its own 
   - Given the code, When the boundary test scans it, Then CGEventTapCreate and IOHIDManager appear nowhere in the shipped code; S0's Debug-only probes, which measured G8 and G9 with an event tap, stay apart.
   - (neg) Given a build that adds a key-event global monitor, When the test runs, Then it fails (NSEvent.h:545 says key events are monitored only when trusted for Accessibility).
   - Draft: implemented in practice (draft spec named GlobalEventTapMonitor; the code uses NSEvent monitors).
-- **PERM-07** [MUST] NookBar needs the Automation permission only if the AppleScript rule trigger is built and a script sends events to another app, and a build that adds it also adds NSAppleEventsUsageDescription and the Apple Events entitlement. Slice 2 checks that the entitlements and Info.plist hold no Apple Events key; the AppleScript part waits for the owner's decision on RULE-14 (Q1 of SPEC-FURL-2026-11-10-005).
-  - Given no AppleScript rule, When the app runs, Then no Automation prompt appears and the entitlements file has no Apple Events key.
-  - (neg) Given an AppleScript rule without the entitlement in a Hardened Runtime build, When it targets another app, Then it fails closed with a visible rule-log entry.
+- **PERM-07** [MUST] NookBar needs Automation only for the app an AppleScript rule names (RULE-14). It reads macOS's answer for that app only with a call that never prompts, asks through `SystemPermissions` only when the user presses Allow… on the rule, opens System Settings at Automation once macOS answered denied, and keeps no record of it in `settings.json`, since macOS tells not asked from denied. The app is signed with the Apple Events entitlement and its Info.plist holds NSAppleEventsUsageDescription; NookBarScanner holds neither.
+  - Given no AppleScript rule, When the app runs, Then no Automation call is made and no prompt appears.
+  - Given an AppleScript rule whose app was not asked yet, When the user presses Allow… while that app runs, Then macOS asks once, for that app.
+  - (neg) Given Automation is read 100 times, When the calls are counted, Then none asks the user.
+  - (neg) Given NookBarScanner's Info.plist and build settings, When checked, Then neither holds an Apple Events key.
   - Draft: missing (draft spec section 3 claimed the entitlement; the entitlements file holds only sandbox off and location: contradiction D9).
+  - Slice 2 checked that no Apple Events key existed; SPEC-FURL-2026-11-10-006 adds both with RULE-14 (ADR-FURL-2026-11-10-004), and `make sign-check CONFIG=Release` checks them.
 - **PERM-08** [MUST] The Permissions pane lists Accessibility, Screen Recording, Location and Bluetooth, each with state, purpose, Allow… and Open System Settings, refreshes when NookBar becomes active, and also shows when a permission was granted but is now turned off. Accessibility and Screen Recording arrive with slice 2, Location and Bluetooth with slice 9, which orders their states Allowed, Restricted, Not needed, Turned off, Not allowed; the welcome window keeps the first two.
   - Given Screen Recording was granted earlier and is now off, When Settings opens, Then a note says it is no longer allowed for this copy of NookBar, what NookBar cannot do without it, and to turn it off and on again when System Settings still shows it on, as after NookBar was signed again; Allow… is offered.
   - (neg) Given a granted permission, When the pane is drawn, Then no Allow… button shows.
@@ -739,20 +742,22 @@ A pure rule engine in NookBarCore reveals or hides items on app, power, Wi-Fi, B
   - (neg) Given the interface is Vietnamese, When the pane shows, Then every title and caption is a reviewed Vietnamese string (the draft used verbatim English).
   - Draft: implemented (AutomationURLsSection), strings hard-coded in English. Check: snapshot.
   - Slice 9 (Q8): the links are toggle, toggle Always hidden, show Hidden for 10 s, hide, bar, search, Settings › Rules, Focus Mode and one per profile by ID; Run runs the command through the paths the icon, the shortcuts and the profiles take, until slice 12 registers the URL scheme.
-- **RULE-14** [SHOULD] WHEN a rule's approved AppleScript completes without error and its result is not false or a non-zero integer, NookBar fires the rule once; the script runs as a child of /usr/bin/osascript under the same approval, environment, interval and 10 s limit as shell commands.
-  - Given the approved script 'return 0', When checked, Then it counts as true.
-  - Given an approved script asking Music whether it is playing and Automation for Music granted, When Music plays, Then the rule fires once.
-  - (neg) Given Automation is denied for the target app, When the script runs, Then error -1743 counts as false, the log says 'Needs Automation access' and the rule does not fire.
-  - (neg) Given an approval signed for a shell command with identical text, When checked as AppleScript, Then it does not verify (the signed message includes the language).
+- **RULE-14** [SHOULD] WHEN a rule's approved one-line AppleScript, for the one app the rule names, returns a value other than false or a non-zero integer after a check that did not, NookBar fires the rule once. A check runs only while that app is running and allows Automation (PERM-07), as `/bin/zsh -f -c` that execs `/usr/bin/osascript` with NookBar's fixed wrapper and the app and the script as its arguments, under the shell commands' environment, interval and 10 s limit; a script that returns no value counts as false.
+  - Given an approved script asking Music whether it is playing, Music running and Automation for Music allowed, When Music plays, Then the rule fires once.
+  - Given the approved script 'return 0', When checked, Then it counts as true; 'return false' and 'return 1' count as false.
+  - (neg) Given Automation for the app is not asked yet or denied, When the check comes, Then nothing runs, the rule reads 'Needs Automation access' with Allow…, and the log says 'skipped: needs-automation' once a launch.
+  - (neg) Given the app is not running, When the check comes, Then nothing runs and nothing is asked.
+  - (neg) Given an approval signed for a shell command with identical text, or for the same script with another app, When checked for this rule, Then it does not verify (the signed message holds the language and the app).
   - Draft: missing (matrix line only; the draft has no AppleScript condition). Check: owner, snapshot, unit.
-  - Not built in slice 14: an `osascript` child as written here breaks ADR-FURL-2026-10-22-006 (only a one-line command without control characters is approved, and it runs as `zsh -f`) and ADR-FURL-2026-11-07-001 (macOS asks for a permission only when the user presses Allow…, while a script in the background can make it ask for Automation at any time). The owner decides (Q1 and T11 of SPEC-FURL-2026-11-10-005); the proposal: a one-line script, one target app named in the rule, Automation asked through `SystemPermissions` with `AEDeterminePermissionToAutomateTarget` on Allow…, and the check runs only once the target allows it.
+  - Built after slice 14 (SPEC-FURL-2026-11-10-006, ADR-FURL-2026-11-10-004), as the owner chose on 2026-11-10: the script is approved as a command is (ADR-FURL-2026-10-22-006), so a change of the app alone waits for Approve…; the result is read from the wrapper's exit status only. A script that sends events to another app can still make macOS ask for that app during a check, and scripting additions the user installed load into `osascript`: the two risks the owner accepted. The real prompt and a real rule are the owner's check.
 - **RULE-15** [MUST] WHILE an item's identity is known only by position, NookBar leaves rules that name that item (reveal item, icon changed) pending, shows 'Waiting for a stable item name', and performs no move or capture for them.
   - Given macOS 26 without Accessibility so Control Center items have only positions, When a reveal-item rule's condition is met, Then nothing moves and the log says 'Skipped: item identity not stable'.
   - Given Accessibility is granted and the item gets a stable name, When the condition is met again, Then the rule fires.
   - (neg) Given a rule that opens a zone, When identity is unstable, Then it still fires (zones do not depend on item identity).
   - Draft: missing (rules never checked identitiesAreStable). Check: snapshot, unit.
   - Slice 9: an item waits for a stable name when NookBar has no full reading, or the last one lacks its key but has an item known only by its position with the key's bundle or none; otherwise a missing item fails as not found.
-- **RULE-16** [MUST] NookBar never asks for a permission by itself for a rule; each rule source with a missing permission (Location, Bluetooth, Screen Recording, Automation, Keychain) shows its state and a button that asks, and works as soon as the state turns granted.
+- **RULE-16** [MUST] NookBar never asks for a permission by itself for a rule; each rule source with a missing permission (Location, Bluetooth, Screen Recording, Automation, Keychain) shows its state and a button that asks, and works as soon as the state turns granted. An AppleScript rule's script can still make macOS ask for an app other than the one the rule names: the risk the owner accepted for RULE-14 (ADR-FURL-2026-11-10-004).
+  - Given an AppleScript rule whose app denied Automation, When the user allows it in System Settings and comes back to NookBar, Then the rule checks at once.
   - Given a Wi-Fi rule is saved without Location, When the pane shows, Then it reads 'Needs Location access' with a Grant button and no system prompt appeared.
   - Given the user grants Location, When the authorization change arrives, Then the source restarts and the rule is active without a relaunch.
   - (neg) Given Screen Recording is off, When an icon rule is saved, Then no capture starts and no prompt appears.
@@ -1194,11 +1199,20 @@ The same standing word applies, so slice 14 took the recommended defaults and li
 
 The owner answered slice 14's open points and the three proposed records with option cards:
 - **Three records accepted** ("Chấp nhận cả ba"): ADR-FURL-2026-11-09-002 (rule sources, holds, Location and Bluetooth), ADR-FURL-2026-11-10-001 (the style painted behind the Window Server's menu bar) and ADR-FURL-2026-11-10-002 (one router for outside commands).
-- **RULE-14 as proposed** ("Làm theo đề xuất", Q1 of SPEC-FURL-2026-11-10-005): a one-line script, so ADR-FURL-2026-10-22-006 holds; one target app named in the rule; Automation becomes a permission of `SystemPermissions`, asked with `AEDeterminePermissionToAutomateTarget` only when the user presses Allow…, so ADR-FURL-2026-11-07-001 holds; the check runs in the background only once the target app allows it. A new decision record holds the choice. Two risks stay: a script can still send events to another app than the one it names, and scripting additions the user installed load into it.
+- **RULE-14 as proposed** ("Làm theo đề xuất", Q1 of SPEC-FURL-2026-11-10-005): a one-line script, so ADR-FURL-2026-10-22-006 holds; one target app named in the rule; Automation becomes a permission of `SystemPermissions`, asked with `AEDeterminePermissionToAutomateTarget` only when the user presses Allow…, so ADR-FURL-2026-11-07-001 holds; the check runs in the background only once the target app allows it. A new decision record holds the choice (ADR-FURL-2026-11-10-004). Two risks stay: a script can still send events to another app than the one it names, and scripting additions the user installed load into it.
 - **The concealer waits for G6** ("Đo G6 trong lượt kiểm tay", Q2): `make probes PROBE=G6-activate` runs in the owner's check of slices 4 to 14, and the concealer (HIDE-20, HIDE-21, PROF-10) follows only if G6 passes there.
 - **No Compatibility mode and no event tap** ("Giữ không làm", Q3, Q4): HIDE-13 and the locked profile's event tap stay out.
 - **Pills as they are** ("Giữ như hiện tại"): a pill behind every visible item with a stable name, Apple's items and NookBar's own included.
 - **Every other default of slices 9 to 14 stays** ("Giữ hết").
+
+### Owner, 2026-11-10 (RULE-14)
+
+The owner's standing word of 2026-11-08 applies, so SPEC-FURL-2026-11-10-006 took the recommended defaults and lists each as an `[assumed]` question:
+- **The entitlement and the usage description** come with the owner's choice, as PERM-07 says, recorded in ADR-FURL-2026-11-10-004 (Q1).
+- **Automation shows on the rule's row** with Allow…, not as a row of Settings › Permissions, since macOS answers for each app (Q2); it keeps no record in `settings.json` (Q9).
+- **A script that returns no value** counts as false, and the result is read only from the wrapper's exit status, so the log does not tell false from a script's error (Q3, Q4).
+- **A change of the app alone** waits for Approve… (Q6); Allow… while the app is not running says to open it first (Q7); coming back to NookBar checks at once a rule whose app was allowed meanwhile (Q8).
+- **The wrapper and the real prompt** first run in the owner's check (Q5).
 
 ### From the research
 
@@ -1236,7 +1250,7 @@ The owner may change any of these. Each slice spec restates the ones it relies o
 
 **Rules**
 - **Idle cost (RULE-01).** A measured threshold.
-- **AppleScript trigger (RULE-14).** It needs its own decision record (an `osascript` child process) and comes last.
+- **AppleScript trigger (RULE-14).** It needs its own decision record (an `osascript` child process) and comes last: ADR-FURL-2026-11-10-004.
 - **Icon changes (RULE-08).** Opt-in screenshot checks come first.
 - **Rule log.** It keeps structured entries without titles.
 - **Keychain.** Agents never run the real Keychain adapter.
@@ -1286,6 +1300,7 @@ The adversarial check left these to the slice that builds each requirement:
 - **Done in slice 11 (2026-11-10).** Fixed: STYLE-02's materials, STYLE-04's shadow (4 pt), STYLE-11's height rule, STYLE-15's limits (256 px thumbnails, 64 MB, 100 megapixels, 2 s). Replaced: STYLE-06's first example and STYLE-10's negative one. Sharpened: STYLE-07 (`make measure`), STYLE-12 (a bar that hides itself). Written first: the overlays (`StyleControllerTests`, `StyleOverlayTests`, `StyleTransitionTests`), their order and presence (`MenuBarPresenceTests`), the contrast and the wallpaper (`StyleContrastTests`, `WallpaperFitTests`, `WallpaperSamplerTests`) and smoke step 20.
 - **Done in slice 12 (2026-11-10).** Built: AUTO-01 to AUTO-07 through one router in NookBarUI, which holds commands that come before the launch's scan ends. Sharpened: AUTO-06 (16 held commands, a new profile request source that opens no window), AUTO-07 (the item entity's ID is the item's key, and no item is offered while one is known only by its place). Moved: AUTO's smoke checks to the owner, since no command runs real AppleScript, Shortcuts or links; `make sign-check CONFIG=Release` checks the URL scheme, AppleScript's keys, the sdef against its DTD and the App Intents metadata.
 - **Done in slice 14 (2026-11-10).** Built: BAR-15 through ADR-FURL-2026-11-10-003, RULE-08, STYLE-09, STYLE-16 and SEARCH-07, rewritten for Quick Search's panel. Decided, not built: RULE-14 and PERM-07's AppleScript part (the owner's, Q1), the concealer with HIDE-20, HIDE-21's private calls and PROF-10 (G6 partly, Q2), HIDE-13 (Q3) and PROF-06's event tap (Q4). Written first: the press (`ItemPressTests`, `ClickDelegatorTests`, `ScannerClientTests`), the icon checks (`IconHashTests`, `IconCheckTests`, `MenuBarCaptureTests`), navigation (`NavigationModeTests`) and the pills (`StyleGeometryTests`, `StyleControllerTests`, `StyleOverlayTests`).
+- **Done for RULE-14 (2026-11-11).** Built: RULE-14 and PERM-07's AppleScript part (SPEC-FURL-2026-11-10-006, ADR-FURL-2026-11-10-004). Sharpened: RULE-14 (one line, one app, the wrapper's exit status, no value is false), PERM-07 (Automation for each app, asked on Allow…, no record in `settings.json`), RULE-16 (the accepted risk). Written first: the trigger and the launch (`AppleScriptRuleTests`), the checks and Allow… (`AppleScriptRulesControllerTests`), Automation's adapter (`AutomationPermissionTests`), the boundaries (`PermissionBoundaryTests`, `RuleBoundaryTests`) and smoke step 18.
 - **Done in slice 13 (2026-11-10).** Built: BAR-08 and BAR-09 in Settings › Advanced through one adapter, `SystemSpacingDefaults`. Sharpened: BAR-08 (the current host only, read back, the old values put back on a failure, `NookBar.SystemSpacing` codes 1 and 2), BAR-09 (both host layers, nothing written when nothing is set). Moved: BAR-08's measure check to the owner, since no command writes the real global domain; smoke hashes both keys at both layers before and after its run.
 - **Finding the icon's display.** HIDE-05, HIDE-06 and HIDE-09 use "the display that shows NookBar's icon". The window of the icon's button reports its frame and screen once AppKit has placed it (finding 18); slice 4 takes the icon's screen as the main display. Slice 10 keys it by UUID and looks again 1 s after a display change; a click counts for the display whose menu bar the pointer is on, since whether the icon's window moves to the display clicked is not measured (Q7 of SPEC-FURL-2026-11-10-001).
 
@@ -1317,7 +1332,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 13. **System-wide spacing** (SPEC-FURL-2026-11-10-004): BAR-08, BAR-09 in Settings › Advanced, per ADR-FURL-2026-11-03-005; the real global domain is written only in the owner's check.
 14. **Last** (SPEC-FURL-2026-11-10-005):
     - built: AXPress on an item that has no room (BAR-15), with ADR-FURL-2026-11-10-003, which supersedes the read-only scanner record so that NookBarScanner may press (owner, 2026-11-09); icon-change rules and exact capture (RULE-08, STYLE-16); item pills (STYLE-09); keyboard navigation (SEARCH-07);
-    - the AppleScript trigger (RULE-14, PERM-07's AppleScript part), as the owner chose on 2026-11-10: a one-line script, one target app named in the rule, Automation asked through `SystemPermissions` on Allow…, and the check only once the target allows it, with a new decision record;
+    - the AppleScript trigger (RULE-14, PERM-07's AppleScript part), as the owner chose on 2026-11-10: a one-line script, one target app named in the rule, Automation asked through `SystemPermissions` on Allow…, and the check only once the target allows it, built in SPEC-FURL-2026-11-10-006 with ADR-FURL-2026-11-10-004;
     - waiting for G6 in the owner's check of slices 4 to 14: the concealer, if G6 passes for the build that ships and the system items can be allowed (HIDE-20, HIDE-21, PROF-10), and with it G10's open measure of a MenuBarAgent item left of NookBar's divider pairs;
     - not built, as the owner said on 2026-11-10: Compatibility mode, since G10 found the dividers sound (HIDE-13); the profile lock's event tap.
 
@@ -1336,7 +1351,7 @@ Each slice is one spec in the plans folder, with tests written first, `make chec
 | SEARCH-08 | SEARCH-08 | finished: measured in smoke |
 | RULE-01 | RULE-01 | finished: restated with a measured threshold |
 | RULE-02 to RULE-06, RULE-08 to RULE-10 | same IDs | carried |
-| RULE-07 | RULE-07, RULE-14 | the shell trigger is carried; the AppleScript trigger comes last |
+| RULE-07 | RULE-07, RULE-14 | the shell trigger is carried; the AppleScript trigger is built (SPEC-FURL-2026-11-10-006) |
 | PROF-01, PROF-03 to PROF-05 | same IDs | carried |
 | PROF-02 | PROF-02, PROF-07 | finished: split into a logical and a physical switch |
 | PROF-06 | PROF-06 | finished: drags are moved back |
