@@ -108,7 +108,7 @@ public final class QuickSearchController {
     @ObservationIgnored public var onOpen: (() -> Void)?
     /// Opened with this many rows, or closed for a reason: for the log, never the query or a name.
     @ObservationIgnored public var onEvent: ((QuickSearchEvent) -> Void)?
-    /// Allow… for Accessibility, through `PermissionsModel` (ADR-FURL-2026-11-07-001).
+    /// Allow… for Accessibility, through `PermissionsModel` (ADR-FURL-2026-11-16-001).
     @ObservationIgnored public var onAllowAccessibility: (() -> Void)?
 
     @ObservationIgnored private let rows: () -> [SearchRow]

@@ -101,7 +101,7 @@ public final class StyleController {
     @ObservationIgnored public var readBar: (() async -> MenuBarReading?)?
     /// The bar's strip as Screen Recording sees it without NookBar's windows (R5): its mean luminance, or nil.
     @ObservationIgnored public var measureBar: ((ScreenRect) async -> Double?)?
-    /// Screen Recording, read without a prompt (ADR-FURL-2026-11-07-001).
+    /// Screen Recording, read without a prompt (ADR-FURL-2026-11-16-001).
     @ObservationIgnored public var screenRecordingGranted: () -> Bool = { false }
     /// Screen Recording as last read: at launch, when the pane shows and when the permission changes (R5.b).
     public private(set) var screenRecording = false
