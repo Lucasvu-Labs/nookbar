@@ -25,7 +25,8 @@ struct PermissionsPane: View {
 }
 
 /// A permission's row, in Settings and in the welcome window: its state, what it is for, Allow… while it is not
-/// granted, Open System Settings with the pane's path, and a note once it was turned off (PERM-08, PERM-09).
+/// granted, Open System Settings with the pane's path, Restart NookBar for Screen Recording once its pane was opened,
+/// and a note once it was turned off (PERM-08, PERM-09, PERM-12).
 struct PermissionRow: View {
     @Bindable var model: PermissionsModel
     let permission: Permission
@@ -55,6 +56,10 @@ struct PermissionRow: View {
                 }
                 Button(String(localized: "Open System Settings", bundle: .module)) {
                     model.openSystemSettings(permission)
+                }
+                if model.offersRestart(permission) {
+                    // macOS applies Screen Recording only to a NookBar that starts after the grant (PERM-12).
+                    Button(String(localized: "Restart NookBar", bundle: .module)) { model.restart() }
                 }
             }
             if model.pathsShown.contains(permission) {

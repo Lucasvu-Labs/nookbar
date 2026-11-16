@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// What the code that ships may not do with permissions (PERM-01, PERM-06, PERM-07, ADR-FURL-2026-11-07-001). S0's
+/// What the code that ships may not do with permissions (PERM-01, PERM-06, PERM-07, ADR-FURL-2026-11-16-001). S0's
 /// probes in `NookBar/Probes/` are Debug only and stay apart: they ask for both permissions only through the owner's
 /// `make probe-grants`, and G8 and G9 measured with an event tap.
 @Suite("Permission boundaries")

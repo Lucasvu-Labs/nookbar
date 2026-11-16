@@ -504,7 +504,7 @@ public final class RulesController {
     }
 
     /// Allow… on an approved AppleScript rule that needs Automation (R4 of SPEC-FURL-2026-11-10-006,
-    /// ADR-FURL-2026-11-07-001): it reads macOS's answer without a prompt, then asks macOS once when it has not asked
+    /// ADR-FURL-2026-11-16-001): it reads macOS's answer without a prompt, then asks macOS once when it has not asked
     /// yet, opens System Settings at Automation when it answered denied, or says to open the app first when it is not
     /// running. While one request for that app waits, another press does nothing; a request that macOS answers with
     /// neither allowed nor denied says so (review F1).

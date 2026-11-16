@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// Pictures of items cut from one capture of the menu bar (BAR-02, R2): `SCScreenshotManager.captureImage(in:)`, which
 /// S0's G7 saw capture each menu bar at the display's pixel scale. It captures nothing while Screen Recording is not
-/// granted, read with the check that never prompts, so it never makes macOS ask (ADR-FURL-2026-11-07-001). Pictures
+/// granted, read with the check that never prompts, so it never makes macOS ask (ADR-FURL-2026-11-16-001). Pictures
 /// stay in memory as PNG data (INV3).
 public struct MenuBarPictures: ItemPictureCapturing {
     /// What the adapter needs of macOS; tests replace each call, so that no test captures the screen.

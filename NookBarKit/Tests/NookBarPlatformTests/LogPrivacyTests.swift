@@ -13,6 +13,8 @@ struct LogPrivacyTests {
         "canary": "Debug only: logged in public only with -NookBarLogCanaryPublic YES, to see smoke fail (DIAG-04)",
         "permission.rawValue": "a Permission case's name, such as screen-recording",
         "state.rawValue": "a PermissionState case's name, such as revoked",
+        "helperEnd.rawValue": "a PermissionsModel.HelperEnd case's name, such as no-system-settings",
+        "reason.rawValue": "an AppRestarter.Reason case's text: for a new interface language or for screen-recording",
         "status.rawValue": "a LoginItemStatus case's name, such as requires-approval",
         "trigger.rawValue": "a ScanTrigger case's name, such as apps-launched",
         "button.rawValue": "a ClickButton case's name: left or right",
