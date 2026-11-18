@@ -164,12 +164,45 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
     }
 }
 
+/// Mission Control as a test opens it: open while the fake clock is before `until` (ADR-FURL-2026-11-13-001). The
+/// scanner reads no item meanwhile, as macOS 27.2's readings under it held none of NookBar's (SPEC-FURL-2026-11-18-006).
+/// It lives on the main actor with the fake clock; the scanner and the dragger reach it with `await`.
+final class FakeMissionControl {
+    let time: FakeTime
+    var until: ContinuousClock.Instant?
+    /// Called with each answer the readings' check gets, so that a test can press Stop while a run waits.
+    var onLook: ((Bool) -> Void)?
+    private(set) var looks = 0
+
+    init(time: FakeTime) {
+        self.time = time
+    }
+
+    var isOpen: Bool {
+        until.map { time.now() < $0 } ?? false
+    }
+
+    func open(for duration: Duration) {
+        until = time.now().advanced(by: duration)
+    }
+
+    /// The readings' check: counts the look and tells `onLook`.
+    func look() -> Bool {
+        let open = isOpen
+        looks += 1
+        onLook?(open)
+        return open
+    }
+}
+
 /// NookBarScanner reading the fake bar; a scan fails while `fails` is on.
 nonisolated final class FakeBarScanner: ScannerConnecting, @unchecked Sendable {
     let bar: FakeArrangeBar
     var fails = false
     /// After this many scans, the app of this item stops answering in time: its items leave the reading.
     var slowApp: (item: String, afterScans: Int)?
+    /// While it is open, every app answers with no item.
+    var missionControl: FakeMissionControl?
     private(set) var scans = 0
 
     init(_ bar: FakeArrangeBar) {
@@ -184,6 +217,10 @@ nonisolated final class FakeBarScanner: ScannerConnecting, @unchecked Sendable {
             throw FakeScanner.Failure()
         }
         var scan = bar.scan
+        if let missionControl, await missionControl.isOpen {
+            scan.items = []
+            return scan
+        }
         if let slowApp, scans > slowApp.afterScans {
             let bundle = "com.example." + slowApp.item
             scan.items.removeAll { $0.reading.bundleIdentifier == bundle }
@@ -226,6 +263,8 @@ nonisolated final class FakeDragger: ItemDragging, @unchecked Sendable {
     var holds = false
     /// The drag with this number (1 for the first) waits until `resume()`, as every drag does while `holds` is on.
     var holdsDrag: Int?
+    /// Called once a drag has dropped on the fake bar, as when the user swipes into Mission Control right after it.
+    var afterDrop: (@Sendable () async -> Void)?
     private(set) var drags: [Drag] = []
     private(set) var releases = 0
     private(set) var waiting = false
@@ -255,6 +294,7 @@ nonisolated final class FakeDragger: ItemDragging, @unchecked Sendable {
             throw error
         }
         bar.drop(from: start, to: end)
+        await afterDrop?()
     }
 
     func resume() {
@@ -303,9 +343,13 @@ final class FakeZoneHolding: ZoneHolding {
 
     var ownSpans: [ControlItem: ClosedRange<Double>] { bar.ownSpans }
 
+    /// Called as a run holds every zone shown, past its refusals before showing.
+    var onBeginArranging: (() -> Void)?
+
     func beginArranging() {
         begins += 1
         everyZoneShown = true
+        onBeginArranging?()
     }
 
     func endArranging() {
@@ -313,12 +357,18 @@ final class FakeZoneHolding: ZoneHolding {
     }
 }
 
-/// What the drag check reads: `current`, or each of `queue` in turn first.
+/// What the drag check reads: `current`, or each of `queue` in turn first. The readings' Mission Control check reads
+/// `missionControl` apart, so that it takes nothing from the queue the drag checks use.
 final class FakeDragConditions: DragConditionsReading {
     var onSpaceChange: (() -> Void)?
     var current = DragConditions()
     var queue: [DragConditions] = []
+    var missionControl: FakeMissionControl?
     private(set) var reads = 0
+
+    var missionControlOpen: Bool {
+        missionControl?.look() ?? false
+    }
 
     func conditions() -> DragConditions {
         reads += 1
@@ -350,6 +400,8 @@ struct LayoutRig {
     let store: FakeLayoutStore
     let settings: FakeSettingsStore
     let time: FakeTime
+    /// Closed until a test opens it; the conditions and the scanner read it.
+    let missionControl: FakeMissionControl
     let controller: LayoutController
     var events: [LayoutEvent] { recorder.events }
     let recorder: EventRecorder
@@ -390,6 +442,9 @@ struct LayoutRig {
         self.settings = FakeSettingsStore(settings)
         let time = FakeTime()
         self.time = time
+        missionControl = FakeMissionControl(time: time)
+        conditions.missionControl = missionControl
+        scanner.missionControl = missionControl
         let shown = displays ?? [Self.display]
         let realSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         let fakeSleep: @Sendable (Duration) async throws -> Void = { try await time.sleep($0) }

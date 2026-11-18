@@ -221,6 +221,46 @@ struct ZonesControllerTests {
         #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
     }
 
+    @Test(
+        "an icon not drawn while Mission Control is open, which leaves the menu bar on screen, is not taken for no room however long it stays open (T4 of SPEC-FURL-2026-11-13-002, R2.b)",
+        .tags(.negative))
+    func iconCoveredByMissionControl() async {
+        let windows = FakeMenuBarWindows()
+        let time = FakeTime()
+        let (controller, bar, events) = await ready(windows: windows, time: time)
+        let looksBefore = time.sleeps.count { $0 == ZonesController.iconRoomDelay }
+        // Mission Control opens: the icon's window stops being drawn while the main menu bar stays on screen, as the
+        // owner's swipe did on 2026-11-16, and stays so over six looks a second apart.
+        windows.missionControlOpen = true
+        bar.boundary = 2010
+        bar.layout()
+        #expect(
+            await wait(seconds: 3) { time.sleeps.count { $0 == ZonesController.iconRoomDelay } >= looksBefore + 6 })
+        #expect(!controller.iconWithoutRoom)
+        #expect(!events.contains { if case .iconWithoutRoom(true, _, _) = $0 { true } else { false } })
+        // Mission Control closes with the icon still not drawn: a later look finds no room after all (U1).
+        windows.missionControlOpen = false
+        #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
+    }
+
+    @Test(
+        "once Mission Control has closed, the icon's room is decided only at the look after the first that finds it closed (T4 of SPEC-FURL-2026-11-13-002, review F2)",
+        .tags(.negative))
+    func iconRoomTakesOneMoreLookAfterMissionControl() async {
+        let windows = FakeMenuBarWindows()
+        let time = FakeTime()
+        let (controller, bar, _) = await ready(windows: windows, time: time)
+        let looksBefore = time.sleeps.count { $0 == ZonesController.iconRoomDelay }
+        // Three looks under Mission Control, then closed for good, the icon not drawn throughout: WindowManager's
+        // windows go up to 0.5 s after Mission Control, and the icon may be drawn again only then (finding 34).
+        windows.missionControlAnswers = [true, true, true]
+        bar.boundary = 2010
+        bar.layout()
+        #expect(await wait(seconds: 3) { controller.iconWithoutRoom })
+        // Looks 1 to 3 saw Mission Control, look 4 was the first to find it closed, look 5 decided.
+        #expect(time.sleeps.count { $0 == ZonesController.iconRoomDelay } == looksBefore + 5)
+    }
+
     @Test("a plain click shows Hidden and leaves Always hidden collapsed, with no permission needed")
     func clickShowsHidden() async {
         let (controller, bar, _) = await ready()
