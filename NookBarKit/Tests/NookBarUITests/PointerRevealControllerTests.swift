@@ -144,6 +144,60 @@ struct PointerRevealControllerTests {
         #expect(rig.shows == 2)
     }
 
+    @Test(
+        "a ⌘-press in Hidden's stretch, which starts moving an item, does not show it (R4.a of 11-19-001)",
+        .tags(.negative))
+    func commandPressDoesNotReveal() async {
+        let rig = Rig {
+            $0.revealOnClick = true
+            $0.revealOnHover = true
+        }
+        rig.monitor.send(.leftDown(x: 1500, y: 1425, command: true))
+        rig.monitor.send(.leftDragged(x: 1530, y: 1425, command: true))
+        rig.monitor.send(.leftUp(x: 1530, y: 1425))
+        rig.monitor.send(.moved(x: 1532, y: 1425))
+        await rig.settle()
+        #expect(rig.shows == 0)
+        rig.monitor.send(.moved(x: 600, y: 1425))
+        rig.monitor.send(.leftDown(x: 1500, y: 1425))
+        #expect(rig.shows == 1)
+    }
+
+    @Test("a hover already waiting when ⌘ is pressed in Hidden's stretch never opens it (R4.c)", .tags(.negative))
+    func commandPressCancelsAWaitingHover() async {
+        let rig = Rig {
+            $0.revealOnHover = true
+            $0.revealOnClick = true
+        }
+        rig.monitor.send(.moved(x: 1500, y: 1425))
+        rig.monitor.send(.leftDown(x: 1500, y: 1425, command: true))
+        rig.monitor.send(.leftDragged(x: 1530, y: 1425, command: true))
+        await rig.settle()
+        #expect(rig.shows == 0)
+    }
+
+    @Test("a ⌘-press in the stretch a click hides Hidden from leaves it shown (R4.b)", .tags(.negative))
+    func commandPressDoesNotHide() {
+        let monitor = FakePointerMonitor()
+        let time = FakeTime()
+        var visibility = ZoneVisibility.collapsed
+        visibility.show(.hidden)
+        var hides = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(.defaults), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { visibility }, displays: { [PointerRevealTestsFrames.display] },
+            menusEnd: { 500 }, alwaysHiddenEmpty: { true },
+            monitor: monitor, now: { time.now() }, sleep: { try await time.sleep($0) })
+        controller.onHide = { hides += 1 }
+        controller.start()
+        monitor.send(.leftDown(x: 600, y: 1425, command: true))
+        monitor.send(.leftUp(x: 600, y: 1425))
+        #expect(hides == 0)
+        monitor.send(.moved(x: 2400, y: 1425))
+        monitor.send(.leftDown(x: 600, y: 1425))
+        #expect(hides == 1)
+    }
+
     @Test("a scroll down in a collapsed pair's stretch while Hidden shows hides it")
     func scrollDown() {
         let rig = Rig { $0.revealOnScroll = true }

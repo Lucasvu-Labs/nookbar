@@ -128,6 +128,7 @@ final class NookBarRuntime {
     private let quickSearch: QuickSearchController
     private let pointerReveal: PointerRevealController
     private let userDragSync: UserDragSync
+    private let fullReading: FullReadingRequest
     private let profiles: ProfilesController
     private let rules: RulesController
     private let style: StyleController
@@ -258,7 +259,8 @@ final class NookBarRuntime {
             collapseAfterLaunch: Self.collapseAfterLaunch,
             displays: { Self.displayMetrics() },
             iconDisplay: { Self.key(of: statusItem.host.anchor) },
-            missionControlOpen: { dragGuard.missionControlOpen })
+            missionControlOpen: { dragGuard.missionControlOpen },
+            mouseButtonDown: { dragGuard.mouseButtonDown })
         self.zones = zones
         zonesForReadings = zones
         zones.onIconStyleChange = { style in statusItem.setStyle(style) }
@@ -812,6 +814,17 @@ final class NookBarRuntime {
             files: ProfileFileAccess(), settingsStore: settingsFile, ownItems: ownItems, layout: layout, rules: rules,
             reloadSettings: { [weak settingsModel] in settingsModel?.reloadAllSettings() },
             onPruneShortcuts: { kept in shortcuts.pruneProfiles(keeping: kept, profilesWereRead: true) })
+        // R2 of SPEC-FURL-2026-11-19-001: Menu Bar shown with no full reading reads the bar with every zone shown, under a
+        // lease that ends once the reading is in, so that its zones show as wells without Read Again.
+        let fullReading = FullReadingRequest(
+            hasFullReading: { layout.lastFullReading != nil },
+            canRead: { permissions.state(of: .accessibility) == .granted && menuBar.scannerState != .notAnswering },
+            everyZoneShown: { zones.everyZoneShown },
+            beginLease: { zones.beginLease(.alwaysHidden) },
+            endLease: { zones.endLease($0) },
+            readAndWait: { await menuBar.noteAndWait(.zonesShown) })
+        self.fullReading = fullReading
+        settingsModel.onMenuBarShown = { [weak fullReading] in fullReading?.request() }
         let settings = SettingsWindowController(model: settingsModel)
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
@@ -999,6 +1012,7 @@ final class NookBarRuntime {
         quickSearch.close(.quit)
         pointerReveal.stop()
         userDragSync.stop()
+        fullReading.stop()
         menuBar.stop()
         zones.saveState()
         settingsFile.flush()

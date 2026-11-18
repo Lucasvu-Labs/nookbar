@@ -12,7 +12,9 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
     case settle
     /// The one retry of a scan that got no reply, or a reply cut short by the deadline.
     case retry
-    /// Every zone finished showing at the user's request, so that the reading holds every item (R10).
+    /// Every zone finished showing at the user's request (R10), NookBar's items were found out of order with every
+    /// zone shown, or Settings › Menu Bar came to show without a full reading (SPEC-FURL-2026-11-19-001), so that
+    /// the reading holds every item.
     case zonesShown = "zones-shown"
     /// The last reading of a run of NookBar's arranging, which NookBar took itself (R1).
     case arranged
@@ -50,7 +52,8 @@ public struct ScanSchedule: Sendable {
         case displaysChanged
         case readAgain
         case accessibilityGranted
-        /// Every zone finished showing at the user's request (R10).
+        /// Every zone shows for a reading that holds every item: at the user's request (R10), NookBar's items out of
+        /// order, or Settings › Menu Bar without a full reading (SPEC-FURL-2026-11-19-001).
         case zonesShown
         /// User finished dragging an item in the menu bar: immediate read plus one settled follow-up.
         case userDrag

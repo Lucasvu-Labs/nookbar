@@ -6,13 +6,14 @@ import Testing
 struct AppRestarterTests {
     @Test("a shell waits for this process for about 30 seconds at most, then opens a new copy of the bundle")
     func command() throws {
+        // A bundle's URL is a directory's, as `Bundle.main.bundleURL` is, whether or not NookBar is installed there.
         let command = AppRestarter.command(
             waitingFor: 4321,
-            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app")
+            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app", isDirectory: true)
         )
         #expect(command.executable.path == "/bin/sh")
         #expect(command.arguments.first == "-c")
-        #expect(Array(command.arguments.suffix(2)) == ["4321", "/Applications/NookBar.app"])
+        #expect(Array(command.arguments.suffix(2)) == ["4321", "/Applications/NookBar.app/"])
         let script = try #require(command.arguments.dropFirst().first)
         #expect(script.contains("kill -0"))
         #expect(script.contains("150"))
@@ -48,12 +49,12 @@ struct AppRestarterTests {
     func passesArguments() throws {
         let command = AppRestarter.command(
             waitingFor: 4321,
-            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app"),
+            thenOpen: URL(fileURLWithPath: "/Applications/NookBar.app", isDirectory: true),
             passing: ["-NookBarDataFolder", "/tmp/a folder"]
         )
         #expect(
             Array(command.arguments.suffix(4)) == [
-                "4321", "/Applications/NookBar.app", "-NookBarDataFolder", "/tmp/a folder",
+                "4321", "/Applications/NookBar.app/", "-NookBarDataFolder", "/tmp/a folder",
             ])
         let script = try #require(command.arguments.dropFirst().first)
         #expect(script.contains("--args"))

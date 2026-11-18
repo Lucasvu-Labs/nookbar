@@ -209,6 +209,11 @@ public final class LayoutController {
     /// How long one run waits in all for Mission Control to close before it stops without a reading it trusts: the
     /// owner's swipes kept it open 1 to 3 s on 2026-11-16 (R1 of SPEC-FURL-2026-11-18-006).
     public static let missionControlWait: Duration = .seconds(10)
+    /// NookBar repairs its items' order on its own at most `autoRepairLimit` times in `autoRepairWindow`; after that,
+    /// Settings' notice and Fix Order are the user's, so that it never fights another app that moves its items (R5 of
+    /// SPEC-FURL-2026-11-19-001, review F22).
+    public static let autoRepairLimit = 3
+    public static let autoRepairWindow: Duration = .seconds(600)
 
     public private(set) var profiles: ProfileSet?
     /// The last full reading, which the arrangement in Settings shows.
@@ -280,6 +285,8 @@ public final class LayoutController {
     @ObservationIgnored private var stopped = false
     /// Avoids retrying automatic control-order repair repeatedly while macOS keeps controls out of order.
     @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
+    /// When NookBar last repaired its items' order on its own, within `autoRepairWindow` (R5 of SPEC-FURL-2026-11-19-001).
+    @ObservationIgnored private var autoRepairTimes: [ContinuousClock.Instant] = []
     /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10).
     @ObservationIgnored private var notchAttempted: Set<ItemKey> = []
     /// What the last notch check logged, so that it logs again only when the counts change (R7 of slice 10).
@@ -750,6 +757,14 @@ public final class LayoutController {
 
     // MARK: - Readings
 
+    /// Whether NookBar repaired its items' order on its own fewer than `autoRepairLimit` times in the last
+    /// `autoRepairWindow` (R5 of SPEC-FURL-2026-11-19-001).
+    private func mayRepairOnItsOwn() -> Bool {
+        let now = now()
+        autoRepairTimes.removeAll { $0.duration(to: now) >= Self.autoRepairWindow }
+        return autoRepairTimes.count < Self.autoRepairLimit
+    }
+
     /// Takes a reading of the menu bar with HIDE-19's decision on it (D3): clears the unsettled flag when a full reading
     /// matches the saved layout (R4), places new items (R2) and records the reading when the gate allows it (R3).
     public func noteReading(
@@ -765,9 +780,10 @@ public final class LayoutController {
             autoRepairAttemptedForOutOfOrder = false
         } else if reading.zonesShown, reading.isComplete, reading.ownItemsFound, mainMenuBarOnScreen,
             zones.isOutOfOrder, activity == .idle, runner == nil, canDrag, !recordsDrags,
-            !autoRepairAttemptedForOutOfOrder
+            !autoRepairAttemptedForOutOfOrder, mayRepairOnItsOwn()
         {
             autoRepairAttemptedForOutOfOrder = true
+            autoRepairTimes.append(now())
             enqueue(.repairControls)
         }
         guard reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }

@@ -927,6 +927,36 @@ struct LayoutControllerTests {
         #expect(rig.controller.lastFullReading != nil)
     }
 
+    @Test("automatic repairs stop after 3 in 10 minutes, and come back once 10 minutes have passed (R5.a of 11-19-001)")
+    func autoRepairsCapped() async throws {
+        let swapped: [FakeArrangeBar.Slot] = [
+            .item("x"), .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension),
+            .item("pen"), .own(.icon), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("a"),
+        ]
+        let bar = FakeArrangeBar(swapped)
+        bar.allowsControlDrags = true
+        let rig = LayoutRig(bar: bar)
+        rig.zones.reflectsBarOrder = true
+        func repairs() -> Int {
+            rig.events.filter { if case .finished(.repair, .done) = $0 { true } else { false } }.count
+        }
+        for round in 1...3 {
+            rig.bar.slots = swapped
+            rig.note()
+            #expect(await rig.settle { repairs() == round })
+        }
+        rig.bar.slots = swapped
+        rig.note()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await rig.settle())
+        #expect(repairs() == 3)
+        #expect(rig.zones.isOutOfOrder)
+        try await rig.time.sleep(.seconds(600))
+        rig.note()
+        #expect(await rig.settle { repairs() == 4 })
+        #expect(!rig.zones.isOutOfOrder)
+    }
+
     @Test("R4.a: Settings drag and profile switch repair out-of-order dividers before arranging instead of refusing")
     func moveAndProfileSwitchRepairOutOfOrderFirst() async {
         let broken = FakeArrangeBar([

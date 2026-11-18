@@ -153,8 +153,14 @@ public final class MenuBarModel {
 
     /// Triggers a single settled user-drag scan and waits until no scan remains in flight.
     public func scanUserDragAndWait() async {
+        await noteAndWait(.userDragSettled)
+    }
+
+    /// Takes an event as `note(_:)` does, then waits until no scan remains in flight: the one the event started, and
+    /// the one it waits behind.
+    public func noteAndWait(_ event: ScanSchedule.Event) async {
         guard !stopped else { return }
-        if let trigger = schedule.note(.userDragSettled, at: now()) {
+        if let trigger = schedule.note(event, at: now()) {
             start(trigger)
         }
         scheduleWake()
