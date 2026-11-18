@@ -70,4 +70,24 @@ struct NoticeIdentityTests {
             omitting: ArrangementNotices.inlineDuplicates)
         #expect(filtered == [LayoutController.Notice.unsettled])
     }
+
+    @Test(
+        "Settings › Menu Bar leaves out only the notices the wells show, so a locked profile stays named while the wells show another notice (SPEC-FURL-2026-11-18-008 R4)",
+        .tags(.negative))
+    func omitsOnlyWhatTheWellsShow() {
+        let whileRecording = ArrangementNotices.omitted(fullReading: true, wellNotices: [.recordsDrags, nil])
+        #expect(whileRecording == [LayoutController.Notice.recordsDrags.rowID])
+        #expect(!whileRecording.contains(LayoutController.Notice.locked("Work").rowID))
+        // A permission notice the wells show stays up top beside its Allow… row: it is no inline duplicate.
+        #expect(ArrangementNotices.omitted(fullReading: true, wellNotices: [.cannotPost, nil]).isEmpty)
+        #expect(
+            ArrangementNotices.omitted(
+                fullReading: true, wellNotices: [.locked("Work"), .running(.settings, moved: 1, of: 3)])
+                == [
+                    LayoutController.Notice.locked("").rowID,
+                    LayoutController.Notice.running(.settings, moved: 0, of: 0).rowID,
+                ])
+        #expect(ArrangementNotices.omitted(fullReading: false, wellNotices: [.recordsDrags, nil]).isEmpty)
+        #expect(ArrangementNotices.omitted(fullReading: true, wellNotices: nil).isEmpty)
+    }
 }

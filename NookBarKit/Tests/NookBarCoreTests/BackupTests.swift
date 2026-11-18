@@ -99,6 +99,13 @@ struct BackupTests {
         #expect(
             NookBarBackup.read(Data(#"{"format":"nookbar-backup","version":9}"#.utf8))
                 == .failure(.unsupportedVersion(9)))
+        // Version 1 is the first format: a smaller one is not a newer NookBar's, so it reads as unreadable
+        // (SPEC-FURL-2026-11-18-008 R3).
+        for older in [0, -1] {
+            #expect(
+                NookBarBackup.read(Data(#"{"format":"nookbar-backup","version":\#(older)}"#.utf8))
+                    == .failure(.unreadable))
+        }
 
         let fiftyOne = (0..<51).map {
             #"{"id":"\#(UUID().uuidString)","name":"P\#($0)","arrangement":{"visible":[]}}"#

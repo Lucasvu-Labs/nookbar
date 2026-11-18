@@ -149,6 +149,26 @@ struct ControlRepairTests {
         #expect(arr.hidden == [key("stray")])
     }
 
+    @Test(
+        "R3.a: an item inside the always-hidden pair is fixed by dropping the extension at the divider's far share (SPEC-FURL-2026-11-18-008 R5)"
+    )
+    func alwaysHiddenPairDropsAtFarShare() throws {
+        var spans: [ControlItem: ClosedRange<Double>] = [:]
+        let split = reading(
+            order: [
+                .own(.alwaysHiddenDivider), .item("stray"), .own(.alwaysHiddenExtension),
+                .own(.hiddenDivider), .own(.hiddenExtension), .own(.icon),
+            ],
+            ownSpans: &spans)
+        let move = try #require(ControlRepair.nextMove(in: split, ownSpans: spans))
+        #expect(move.control == .alwaysHiddenExtension)
+        #expect(move.anchor == .alwaysHiddenDivider)
+        #expect(!move.beforeAnchor)
+        let divider = try #require(spans[.alwaysHiddenDivider])
+        #expect(
+            move.points.end.x == divider.lowerBound + ItemDrag.farShare * (divider.upperBound - divider.lowerBound))
+    }
+
     @Test("R3.b: missing control or already-canonical order returns nil", .tags(.negative))
     func returnsNilWhenMissingOrAlreadyOrdered() {
         var partialSpans: [ControlItem: ClosedRange<Double>] = [:]
