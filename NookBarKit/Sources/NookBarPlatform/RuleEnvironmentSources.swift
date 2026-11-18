@@ -51,11 +51,13 @@ public final class SystemAppearanceObserver: AppearanceWatching {
         stop()
         let initial = Self.isDark(NSApplication.shared.effectiveAppearance)
         lastDark = initial
-        observation = NSApplication.shared.observe(\.effectiveAppearance, options: [.new]) { [weak self] app, _ in
-            let dark = Self.isDark(app.effectiveAppearance)
+        observation = NSApplication.shared.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            // KVO may call on any thread; read the appearance on the main actor, which owns it.
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.lastDark != dark else { return }
+                    guard let self else { return }
+                    let dark = Self.isDark(NSApplication.shared.effectiveAppearance)
+                    guard self.lastDark != dark else { return }
                     self.lastDark = dark
                     handler(dark)
                 }
