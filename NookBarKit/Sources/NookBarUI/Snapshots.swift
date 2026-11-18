@@ -185,6 +185,18 @@
             }
         }
 
+        /// The permission helper with `content` (R3, R6 of SPEC-FURL-2026-11-16-001), drawn near the bottom-left corner of
+        /// the screen rather than beside System Settings: its text names the permission, what to do and its buttons.
+        public static func permissionHelper(
+            _ content: PermissionHelperContent, icon: NSImage?, appearance: NSAppearance.Name
+        ) async -> Picture {
+            let panel = PermissionHelperPanel(bundleURL: URL(fileURLWithPath: "/Applications/NookBar.app"), icon: icon)
+            panel.setContent(content)
+            return await showing(panel, appearance: appearance) { window in
+                await picture(of: window, text: describe(window), capture: capture)
+            }
+        }
+
         /// The "restart now?" question that choosing `choice` in Settings asks; the PNG is the question's sheet.
         public static func restartQuestion(model: SettingsModel, choosing choice: InterfaceLanguage) async -> Picture {
             model.open(at: .general)

@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-07-001
-status: accepted
+status: superseded
 date: 2026-11-07
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarPlatform/SystemPermissions.swift", "NookBarKit/Sources/NookBarCore/Permissions.swift", "NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarUI/PermissionsModel.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-16-001
 refs: ["owner option card 2026-11-07: 'Duyệt, bắt đầu' (SPEC-FURL-2026-11-07-001)", "owner option card 2026-11-07: Location and Bluetooth 'Để slice 9'", SPEC-FURL-2026-11-07-001, PERM-01, PERM-02, PERM-08]
 ---
 

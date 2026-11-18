@@ -7,8 +7,9 @@
 #   - footprint after 60 s at idle with no window open, counted from 10 s after the status item appears (PERF-01);
 #   - average CPU and idle wakeups per second over those 60 s (PERF-02);
 #   - network sockets (DIAG-05) and data files written (DATA-02) during those 60 s, both 0;
-#   - menu bar scans during those 60 s, 0 (SCAN-08): the measure build has no Accessibility grant, so its launch scan
-#     says NookBarScanner is not trusted and no settle scan follows; it stops with exit 2 when the launch scan says
+#   - menu bar scans during those 60 s, 0 (SCAN-08): the measure build is ad hoc whatever identity
+#     Config/Local.xcconfig names, so it has no Accessibility grant, its launch scan says NookBarScanner is not trusted
+#     and no settle scan follows; it stops with exit 2 when the build is not ad hoc, when the launch scan says
 #     trusted, or when another app opened or quit during the idle run, and the launch scan must find the main
 #     display's menu bar on screen without Screen Recording (HIDE-19);
 #   - the median of 10 warm launches, from process start to the status item, after one launch that is not counted
@@ -105,10 +106,17 @@ JSON
 chmod 600 "$DATA/rules.json"
 echo "measure: building the measure build for $ARCH"
 # 9>&-: the build does not inherit the run lock, so that a daemon of Xcode's that outlives it does not keep it.
+# CODE_SIGN_IDENTITY=- and DEVELOPMENT_TEAM= keep the measure build ad hoc whatever Config/Local.xcconfig names.
 xcodebuild -project NookBar.xcodeproj -scheme NookBar -derivedDataPath "$DERIVED" -configuration Release \
-  -destination "platform=macOS,arch=$ARCH" ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES \
+  -destination "platform=macOS,arch=$ARCH" ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
   SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NOOKBAR_MEASURE' build >"$OUT/build.log" 2>&1 9>&- \
   || stop "the measure build failed; see $OUT/build.log"
+# An ad hoc signature changes with every build, so macOS gives the measure build no Accessibility grant. Signed with
+# the identity Config/Local.xcconfig names, as other Release builds are, it would share the Debug build's grant, and
+# its scans would fall into the idle run (ADR-FURL-2026-11-13-002).
+signature="$(codesign --display --verbose=2 "$APP" 2>&1)" || stop "codesign cannot read the measure build"
+grep -q '^Signature=adhoc' <<<"$signature" ||
+  stop "the measure build is not ad hoc, so it could share the Debug build's Accessibility grant"
 # Without the hook the build would use the real data folder: stop before it runs.
 grep -qa NookBarDataFolder "$EXECUTABLE" || stop "the measure build does not take -NookBarDataFolder; NOOKBAR_MEASURE did not reach it"
 # Without it the welcome window would open in every launch of the empty data folder.

@@ -77,3 +77,13 @@ struct AppRestarterTests {
         #expect(!FileManager.default.fileExists(atPath: canary.path))
     }
 }
+
+extension AppRestarterTests {
+    @Test("a restart for Screen Recording says so after Restarting; one for a language keeps its line (R6.c, U4)")
+    @MainActor
+    func reasons() {
+        #expect(AppRestarter().reason == .language)
+        #expect(AppRestarter.Reason.language.rawValue == "for a new interface language")
+        #expect(AppRestarter(reason: .screenRecording).reason.rawValue == "for screen-recording")
+    }
+}

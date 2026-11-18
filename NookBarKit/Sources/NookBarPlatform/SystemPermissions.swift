@@ -8,7 +8,7 @@ import NookBarCore
 import os
 
 /// Accessibility, Screen Recording, Location and Bluetooth as macOS reports them (PERM-01, PERM-02,
-/// ADR-FURL-2026-11-07-001, R7 of slice 9), and Automation of an AppleScript rule's app through `Automation` below
+/// ADR-FURL-2026-11-16-001, R7 of slice 9), and Automation of an AppleScript rule's app through `Automation` below
 /// (PERM-07, ADR-FURL-2026-11-10-004). Every read uses a check that never shows a prompt. `request` holds the only
 /// calls in NookBar's shipped code that ask macOS for a permission, and NookBar calls it only when the user presses
 /// Allow… or Grant…; `PermissionBoundaryTests` keeps it so.

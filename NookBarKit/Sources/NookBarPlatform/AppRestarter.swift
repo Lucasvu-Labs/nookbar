@@ -2,18 +2,30 @@ import AppKit
 import NookBarCore
 import os
 
-/// Restarts NookBar for a new interface language (ADR-WS-2026-10-22-004): a small shell waits for this process to end,
-/// for about 30 seconds at most, then opens the bundle again; NookBar then quits the normal way.
+/// Restarts NookBar for a new interface language (ADR-WS-2026-10-22-004), or so that macOS applies Screen Recording
+/// (PERM-12): a small shell waits for this process to end, for about 30 seconds at most, then opens the bundle again;
+/// NookBar then quits the normal way.
 public struct AppRestarter: AppRestarting {
+    /// Why NookBar restarts, as the log says it after "Restarting " (R6.c, U4 of SPEC-FURL-2026-11-16-001).
+    public enum Reason: String, Sendable {
+        case language = "for a new interface language"
+        case screenRecording = "for screen-recording"
+    }
+
     public let bundleURL: URL
     public let processIdentifier: Int32
     /// Launch arguments the new copy gets, such as the data folder a Debug build was given.
     public let arguments: [String]
+    public let reason: Reason
 
-    public init(bundleURL: URL = Bundle.main.bundleURL, processIdentifier: Int32 = getpid(), arguments: [String] = []) {
+    public init(
+        bundleURL: URL = Bundle.main.bundleURL, processIdentifier: Int32 = getpid(), arguments: [String] = [],
+        reason: Reason = .language
+    ) {
         self.bundleURL = bundleURL
         self.processIdentifier = processIdentifier
         self.arguments = arguments
+        self.reason = reason
     }
 
     /// The shell and its arguments. `open -n` starts a new copy even while Launch Services still lists the old one.
@@ -51,7 +63,7 @@ public struct AppRestarter: AppRestarting {
             NookBarLog.app.error("Could not start the restart helper: \(NookBarLog.describe(error), privacy: .public)")
             return
         }
-        NookBarLog.app.notice("Restarting for a new interface language")
+        NookBarLog.app.notice("Restarting \(reason.rawValue, privacy: .public)")
         NSApplication.shared.terminate(nil)
     }
 }

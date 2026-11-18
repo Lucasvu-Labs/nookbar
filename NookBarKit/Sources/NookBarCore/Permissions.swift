@@ -1,5 +1,5 @@
 /// A permission NookBar may ask macOS for (PERM-01, PERM-02). Each joins with the first feature that needs it
-/// (ADR-FURL-2026-11-07-001): Location and Bluetooth with the Wi-Fi and Bluetooth rules (slice 9).
+/// (ADR-FURL-2026-11-16-001): Location and Bluetooth with the Wi-Fi and Bluetooth rules (slice 9).
 public enum Permission: String, CaseIterable, Sendable {
     case accessibility
     case screenRecording = "screen-recording"

@@ -69,3 +69,73 @@ public struct SystemSettingsPanes: SystemSettingsOpening {
         return open(url)
     }
 }
+
+/// System Settings for NookBar's permission helper (PERM-11, D4 of SPEC-FURL-2026-11-16-001): whether it runs, whether
+/// it is the frontmost app, and its largest window at the normal level, which leaves out the smaller authentication
+/// sheet. It reads the running apps and the window list's owners, levels and bounds, which macOS gives without Screen
+/// Recording, never a window's name or picture (INV3).
+extension SystemSettingsPanes: SystemSettingsLocating {
+    /// System Settings' bundle identifier.
+    public static let bundleIdentifier = "com.apple.systempreferences"
+
+    /// One window of the on-screen list: its owner's process, its level, and its bounds in Quartz's coordinates (from
+    /// the main display's top left corner, y growing downwards).
+    public struct OwnedWindow: Sendable {
+        public var processIdentifier: Int32
+        public var layer: Int
+        public var bounds: ScreenRect
+
+        public init(processIdentifier: Int32, layer: Int, bounds: ScreenRect) {
+            self.processIdentifier = processIdentifier
+            self.layer = layer
+            self.bounds = bounds
+        }
+    }
+
+    public func systemSettingsPresence() -> SystemSettingsPresence {
+        guard
+            let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleIdentifier)
+                .first(where: { !$0.isTerminated })
+        else { return .notRunning }
+        let processIdentifier = app.processIdentifier
+        let list =
+            (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]]) ?? []
+        let windows = list.compactMap { window -> OwnedWindow? in
+            guard let owner = window[kCGWindowOwnerPID as String] as? Int32,
+                let layer = window[kCGWindowLayer as String] as? Int,
+                let bounds = window[kCGWindowBounds as String] as? [String: Double]
+            else { return nil }
+            return OwnedWindow(
+                processIdentifier: owner, layer: layer,
+                bounds: ScreenRect(
+                    x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0
+                ))
+        }
+        return SystemSettingsPresence(
+            isRunning: true,
+            isFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == processIdentifier,
+            window: Self.mainWindow(
+                of: processIdentifier, in: windows, mainDisplayHeight: Double(CGDisplayBounds(CGMainDisplayID()).height)
+            ))
+    }
+
+    /// The largest window of `processIdentifier` at the normal level, in AppKit's coordinates (y growing upwards from
+    /// the main display's bottom edge, which is `mainDisplayHeight` below its top); nil when it has none on screen.
+    nonisolated public static func mainWindow(
+        of processIdentifier: Int32, in windows: [OwnedWindow], mainDisplayHeight: Double
+    ) -> ScreenRect? {
+        let candidates = windows.filter { window in
+            window.processIdentifier == processIdentifier && window.layer == 0 && window.bounds.width > 0
+                && window.bounds.height > 0
+        }
+        guard
+            let largest = candidates.max(by: {
+                $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height
+            })
+        else { return nil }
+        let bounds = largest.bounds
+        return ScreenRect(
+            x: bounds.x, y: mainDisplayHeight - bounds.y - bounds.height, width: bounds.width, height: bounds.height)
+    }
+}

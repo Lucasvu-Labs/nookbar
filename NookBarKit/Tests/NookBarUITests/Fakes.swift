@@ -188,9 +188,11 @@ extension PermissionsModel {
         store: any SettingsStoring = FakeSettingsStore(),
         checker: FakePermissionChecker = FakePermissionChecker(),
         requester: FakePermissionRequester = FakePermissionRequester(),
-        systemSettings: FakeSystemSettings = FakeSystemSettings()
+        systemSettings: FakeSystemSettings = FakeSystemSettings(),
+        restarter: FakeRestarter? = nil
     ) -> PermissionsModel {
-        PermissionsModel(checker: checker, requester: requester, systemSettings: systemSettings, store: store)
+        PermissionsModel(
+            checker: checker, requester: requester, systemSettings: systemSettings, store: store, restarter: restarter)
     }
 }
 

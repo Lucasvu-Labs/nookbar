@@ -2,7 +2,7 @@
 import PackageDescription
 
 // Same concurrency defaults as the app target (Xcode's "Approachable Concurrency"), and warnings fail the build as
-// they do in the app target (ADR-FURL-2026-11-03-003).
+// they do in the app target (ADR-FURL-2026-11-13-002).
 let common: [SwiftSetting] = [
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),

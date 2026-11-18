@@ -5,7 +5,7 @@ import ScreenCaptureKit
 
 /// Pictures of parts of the menu bar without NookBar's own windows (RULE-08, STYLE-16; D2, D5 of slice 14): an item's
 /// frame as 8 × 8 grey levels for the icon-changed rule, and a bar strip's mean luminance for the contrast check. It
-/// captures only while Screen Recording is granted, read with the check that never prompts (ADR-FURL-2026-11-07-001),
+/// captures only while Screen Recording is granted, read with the check that never prompts (ADR-FURL-2026-11-16-001),
 /// and only through ScreenCaptureKit.
 public struct MenuBarCapture: MenuBarCapturing {
     /// Screen Recording, read without a prompt.

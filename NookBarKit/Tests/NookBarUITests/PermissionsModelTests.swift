@@ -34,7 +34,7 @@ struct PermissionsModelTests {
         #expect(model.state(of: .accessibility) == .notDetermined)
     }
 
-    @Test("the first Allow… asks macOS for that permission once and remembers the ask")
+    @Test("the first Allow… asks macOS once, remembers the ask, opens System Settings and asks for the helper (R1.a)")
     func firstAllowAsks() {
         let store = FakeSettingsStore()
         let requester = FakePermissionRequester()
@@ -43,14 +43,15 @@ struct PermissionsModelTests {
         model.refresh()
         model.allow(.accessibility)
         #expect(requester.requests == [.accessibility])
-        #expect(systemSettings.opened.isEmpty)
+        #expect(systemSettings.opened == [.accessibility])
         #expect(store.settings.permissions[.accessibility].asked)
         #expect(!store.settings.permissions[.screenRecording].asked)
         #expect(model.state(of: .accessibility) == .denied)
+        #expect(model.helper == .accessibility)
     }
 
-    @Test("Allow… after an ask, or for a revoked permission, opens System Settings and asks nothing", .tags(.negative))
-    func laterAllowOpensSystemSettings() {
+    @Test("every Allow… asks macOS again and opens System Settings, after an ask and once revoked (R1.b)")
+    func everyAllowAsksAgain() {
         var settings = NookBarSettings.defaults
         settings.permissions[.accessibility].asked = true
         settings.permissions[.screenRecording].seenGranted = true
@@ -61,8 +62,10 @@ struct PermissionsModelTests {
         model.refresh()
         model.allow(.accessibility)
         model.allow(.screenRecording)
-        #expect(requester.requests.isEmpty)
-        #expect(systemSettings.opened == [.accessibility, .screenRecording])
+        model.allow(.accessibility)
+        model.allow(.screenRecording)
+        #expect(requester.requests == [.accessibility, .screenRecording, .accessibility, .screenRecording])
+        #expect(systemSettings.opened == [.accessibility, .screenRecording, .accessibility, .screenRecording])
         #expect(model.pathsShown == [.accessibility, .screenRecording])
     }
 
@@ -176,7 +179,7 @@ struct ScannerAccessibilityTests {
     }
 
     @Test(
-        "the app's check granted but NookBarScanner not trusted: not allowed, naming NookBarScanner, Allow… opens System Settings"
+        "the app's check granted but NookBarScanner not trusted: not allowed, naming NookBarScanner; Allow… asks and opens System Settings, with no helper (R3.d)"
     )
     func scannerNotTrusted() {
         let checker = FakePermissionChecker(granted: [.accessibility])
@@ -191,8 +194,12 @@ struct ScannerAccessibilityTests {
         #expect(model.scannerTrust == .notTrusted)
         #expect(model.offersAllow(.accessibility))
         model.allow(.accessibility)
-        #expect(requester.requests.isEmpty)
+        #expect(requester.requests == [.accessibility])
         #expect(systemSettings.opened == [.accessibility])
+        #expect(model.helper == nil)
+        model.openSystemSettings(.accessibility)
+        #expect(model.helper == nil)
+        #expect(model.scannerLacksAccessibility)
         model.noteScanner(trusted: true)
         #expect(model.state(of: .accessibility) == .granted)
         #expect(!model.scannerLacksAccessibility)
@@ -379,6 +386,7 @@ extension PermissionsModelTests {
         model.allow(.location)
         #expect(requester.requests == [.location])
         #expect(systemSettings.opened == [.location])
+        #expect(model.helper == nil)
     }
 
     @Test("a restricted Location is Restricted, with no Allow…, needed or not (R7.d)", .tags(.negative))
@@ -423,5 +431,188 @@ extension PermissionsModelTests {
         #expect(model.welcomePermissions == [.accessibility, .screenRecording])
         #expect(model.state(of: .location) == .granted)
         #expect(!model.anyGranted)
+    }
+}
+
+/// When `PermissionsModel` asks for the permission helper beside System Settings, when it closes it, and when the rows
+/// offer Restart NookBar (R2 to R4, R6 of SPEC-FURL-2026-11-16-001).
+@Suite("Permission helper requests")
+struct PermissionHelperRequestTests {
+    /// Waits up to `seconds` for `condition`, checking every 10 ms.
+    private func wait(seconds: Double, until condition: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now.advanced(by: .milliseconds(Int(seconds * 1000)))
+        while ContinuousClock.now < end {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    /// The helper's requests and ends as a model reports them.
+    private final class Events {
+        var requests: [Permission?] = []
+        var ends: [String] = []
+
+        init(_ model: PermissionsModel) {
+            model.onHelper = { [unowned self] permission in self.requests.append(permission) }
+            model.onHelperEnd = { [unowned self] permission, end in
+                self.ends.append("\(permission.rawValue) \(end.rawValue)")
+            }
+        }
+    }
+
+    @Test("Open System Settings asks for the helper of a permission NookBar's check does not grant (R3.a)")
+    func helperOnOpen() {
+        let model = PermissionsModel.fake()
+        let events = Events(model)
+        model.refresh()
+        model.openSystemSettings(.accessibility)
+        #expect(model.helper == .accessibility)
+        #expect(events.requests == [.accessibility])
+        #expect(events.ends.isEmpty)
+    }
+
+    @Test("a granted permission opens System Settings with no helper (R3.c)", .tags(.negative))
+    func noHelperWhenAllowed() {
+        let systemSettings = FakeSystemSettings()
+        let model = PermissionsModel.fake(
+            checker: FakePermissionChecker(granted: [.accessibility]), systemSettings: systemSettings)
+        let events = Events(model)
+        model.refresh()
+        model.openSystemSettings(.accessibility)
+        #expect(systemSettings.opened == [.accessibility])
+        #expect(model.helper == nil)
+        #expect(events.requests.isEmpty)
+    }
+
+    @Test("reads and Open System Settings never ask macOS, while the helper is asked for (R2.a)", .tags(.negative))
+    func noRequestsWithoutAllow() {
+        let requester = FakePermissionRequester()
+        let model = PermissionsModel.fake(requester: requester)
+        for _ in 0..<100 {
+            model.refresh()
+        }
+        model.openSystemSettings(.accessibility)
+        model.openSystemSettings(.screenRecording)
+        model.refreshAfterActivation()
+        #expect(requester.requests.isEmpty)
+        #expect(model.helper == .screenRecording)
+    }
+
+    @Test("Location and Bluetooth never get the helper (U2)", .tags(.negative))
+    func noHelperForRules() {
+        let model = PermissionsModel.fake()
+        let events = Events(model)
+        model.setNeeded([.location, .bluetooth])
+        model.openSystemSettings(.location)
+        model.openSystemSettings(.bluetooth)
+        #expect(model.helper == nil)
+        #expect(events.requests.isEmpty)
+    }
+
+    @Test("the helper closes once NookBar's own check grants its permission, before NookBarScanner answers (R4.a)")
+    func closesOnGrant() {
+        let checker = FakePermissionChecker()
+        let model = PermissionsModel.fake(checker: checker)
+        let events = Events(model)
+        model.refresh()
+        model.noteScanner(trusted: false)
+        model.allow(.accessibility)
+        #expect(model.helper == .accessibility)
+        checker.granted = [.accessibility]
+        model.refresh()
+        #expect(model.helper == nil)
+        #expect(events.requests == [.accessibility, nil])
+        #expect(events.ends == ["accessibility allowed"])
+        #expect(model.scannerLacksAccessibility)
+    }
+
+    @Test("while the helper is asked for, NookBar reads every interval and sees the grant (R4.a)")
+    func watchesWhileAskedFor() async {
+        let checker = FakePermissionChecker(granted: [.accessibility])
+        let model = PermissionsModel(
+            checker: checker, requester: FakePermissionRequester(), systemSettings: FakeSystemSettings(),
+            store: FakeSettingsStore(), watchInterval: .milliseconds(20))
+        model.refresh()
+        #expect(!model.isWatching)
+        model.openSystemSettings(.screenRecording)
+        #expect(model.isWatching)
+        checker.granted = [.accessibility, .screenRecording]
+        #expect(await wait(seconds: 1.5) { model.helper == nil })
+        #expect(!model.isWatching)
+    }
+
+    @Test("one helper at a time: asking for another permission's replaces it (R4.b)")
+    func oneHelper() {
+        let model = PermissionsModel.fake()
+        let events = Events(model)
+        model.refresh()
+        model.openSystemSettings(.accessibility)
+        model.allow(.screenRecording)
+        #expect(model.helper == .screenRecording)
+        #expect(events.requests == [.accessibility, .screenRecording])
+        #expect(events.ends == ["accessibility replaced"])
+    }
+
+    @Test("pressing Allow… again asks for the same helper again, with no end in between")
+    func sameHelperAgain() {
+        let model = PermissionsModel.fake()
+        let events = Events(model)
+        model.refresh()
+        model.allow(.accessibility)
+        model.allow(.accessibility)
+        #expect(model.helper == .accessibility)
+        #expect(events.requests == [.accessibility, .accessibility])
+        #expect(events.ends.isEmpty)
+    }
+
+    @Test("a closed helper stays closed through reads and activations (R4.d)", .tags(.negative))
+    func staysClosed() {
+        let model = PermissionsModel.fake()
+        let events = Events(model)
+        model.refresh()
+        model.openSystemSettings(.accessibility)
+        model.closeHelper()
+        #expect(model.helper == nil)
+        model.refresh()
+        model.refreshAfterActivation()
+        model.closeHelper(.timedOut)
+        #expect(model.helper == nil)
+        #expect(events.requests == [.accessibility, nil])
+        #expect(events.ends == ["accessibility closed"])
+    }
+
+    @Test("Restart NookBar shows for Screen Recording once its pane was opened, until it is allowed (R6.a, R6.b)")
+    func restartOffer() {
+        let checker = FakePermissionChecker()
+        let model = PermissionsModel.fake(checker: checker, restarter: FakeRestarter())
+        model.refresh()
+        #expect(!model.offersRestart(.screenRecording))
+        model.allow(.accessibility)
+        #expect(!model.offersRestart(.accessibility))
+        model.allow(.screenRecording)
+        #expect(model.offersRestart(.screenRecording))
+        #expect(!model.offersRestart(.accessibility))
+        checker.granted = [.screenRecording]
+        model.refresh()
+        #expect(!model.offersRestart(.screenRecording))
+    }
+
+    @Test("without a restarter, no row offers Restart NookBar", .tags(.negative))
+    func noRestarter() {
+        let model = PermissionsModel.fake()
+        model.refresh()
+        model.openSystemSettings(.screenRecording)
+        #expect(!model.offersRestart(.screenRecording))
+    }
+
+    @Test("Restart NookBar restarts through the restarter (R6.c)")
+    func restarts() {
+        let restarter = FakeRestarter()
+        let model = PermissionsModel.fake(restarter: restarter)
+        model.refresh()
+        model.allow(.screenRecording)
+        model.restart()
+        #expect(restarter.restarts == 1)
     }
 }
