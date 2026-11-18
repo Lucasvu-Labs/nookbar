@@ -562,6 +562,169 @@ struct LayoutControllerTests {
         #expect(rig.dragger.drags.isEmpty)
     }
 
+    // MARK: SPEC-FURL-2026-11-18-006: readings under Mission Control, and Spotlight as Siri AI draws it
+
+    @Test(
+        "a reading taken while Mission Control is open is not used: the run waits for it to close, reads again and ends done (R1.a of SPEC-FURL-2026-11-18-006)"
+    )
+    func waitsForMissionControlAfterTheDrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        rig.dragger.afterDrop = { await missionControl.open(for: .seconds(3)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.saved?.hidden == [key("a"), key("h")])
+        #expect(!rig.controller.isUnsettled)
+        #expect(rig.events.contains { if case .waitedForMissionControl = $0 { true } else { false } })
+    }
+
+    @Test(
+        "a run whose first reading would fall under Mission Control plans from one taken after it closed, not refused controls-missing (R1.b of SPEC-FURL-2026-11-18-006)"
+    )
+    func waitsForMissionControlBeforeTheFirstReading() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        rig.zones.onBeginArranging = { missionControl.open(for: .seconds(2)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(rig.saved?.hidden == [key("a"), key("h")])
+    }
+
+    @Test(
+        "a repair of NookBar's controls whose readings would fall under Mission Control waits and repairs, not refused controls-missing (R1.c of SPEC-FURL-2026-11-18-006)"
+    )
+    func repairWaitsForMissionControl() async {
+        let broken = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        broken.allowsControlDrags = true
+        let rig = LayoutRig(bar: broken)
+        rig.zones.reflectsBarOrder = true
+        let missionControl = rig.missionControl
+        rig.zones.onBeginArranging = { missionControl.open(for: .seconds(2)) }
+        #expect(await rig.controller.repairControlsAndWait())
+        #expect(rig.controller.lastArrangement?.kind == .repair)
+        #expect(rig.zones.canArrange)
+    }
+
+    @Test(
+        "Mission Control left open after a drag ends the run blocked after 10 s of waiting, with no further drag, nothing saved and the layout unsettled (R1.d of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func missionControlOutlastsTheWaitAfterADrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let saves = rig.store.saves
+        let missionControl = rig.missionControl
+        rig.dragger.afterDrop = { await missionControl.open(for: .seconds(60)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.missionControl), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.store.saves == saves)
+        #expect(rig.saved == LayoutRig.standardLayout)
+        #expect(rig.controller.isUnsettled)
+        #expect(safetyWaits(rig) == 100)
+    }
+
+    @Test(
+        "Mission Control left open from the moment every zone shows refuses the run after 10 s of waiting, with no drag and the layout settled (R1.e of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func missionControlOutlastsTheWaitBeforeAnyDrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        rig.zones.onBeginArranging = { missionControl.open(for: .seconds(60)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.missionControl)))
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(!rig.controller.isUnsettled)
+        #expect(safetyWaits(rig) == 100)
+    }
+
+    @Test(
+        "Stop while a run waits for Mission Control after its drag ends it cancelled, with no further drag and the layout unsettled (R1.f of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func stopWhileWaitingForMissionControl() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        rig.dragger.afterDrop = { await missionControl.open(for: .seconds(60)) }
+        let controller = rig.controller
+        // Stop at the first look that finds Mission Control open, which is while the run waits after its drag.
+        missionControl.onLook = { open in
+            if open {
+                controller.cancel()
+            }
+        }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.cancelled, drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.saved == LayoutRig.standardLayout)
+        #expect(rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "Clean Setup that Mission Control stops after its first drag ends with no mode on and the layout unsettled (R1.g of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func cleanSetupLeftHalfwayByMissionControl() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        rig.dragger.afterDrop = { await missionControl.open(for: .seconds(60)) }
+        #expect(rig.controller.startCleanSetup() == nil)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.missionControl), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.controller.mode == nil)
+        #expect(rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "Mission Control left open after a drag that only repaired NookBar's controls ends the run blocked with the layout settled (R1.h of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func repairDragsAloneLeaveTheLayoutSettled() async {
+        let broken = FakeArrangeBar([
+            .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .item("pen"),
+            .own(.icon), .item("a"),
+        ])
+        broken.allowsControlDrags = true
+        let rig = LayoutRig(bar: broken)
+        rig.zones.reflectsBarOrder = true
+        let missionControl = rig.missionControl
+        rig.dragger.afterDrop = { await missionControl.open(for: .seconds(60)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .settings })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.missionControl), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(!rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "with Spotlight open, as Siri AI draws it on macOS 27.2, a profile switch is refused before every zone shows (R2.d of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func siriSpotlightRefusesASwitch() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout))
+        rig.note(.record)
+        let field = OwnedWindow(
+            bundleIdentifier: "com.apple.campo", layer: 23, bounds: ScreenRect(x: 960, y: 432, width: 640, height: 57))
+        rig.conditions.current = DragConditions(
+            windows: [field], displays: [ScreenRect(x: 0, y: 0, width: 2560, height: 1440)])
+        #expect(rig.controller.requestProfile(ProfileSample.workID, source: .automation) == .accepted)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .refused(.blocked(.spotlight)))
+        #expect(rig.zones.begins == 0)
+        #expect(rig.dragger.drags.isEmpty)
+    }
+
     @Test(
         "a drag a Space change interrupts ends the run as interrupted; a Space change and quitting release the drag (R6)"
     )

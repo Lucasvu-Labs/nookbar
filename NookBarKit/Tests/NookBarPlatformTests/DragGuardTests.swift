@@ -143,4 +143,39 @@ struct DragGuardTests {
             center: NotificationCenter())
         #expect(DragSafety.block(guardian.conditions()) == .missionControl)
     }
+
+    @Test(
+        "the window list macOS 27.2 gave with ⌘-Space pressed blocks a drag as Spotlight (R2.a of SPEC-FURL-2026-11-18-006)"
+    )
+    func spotlightFromTheWindowList() {
+        // As the window logger read it on the LG display: the Window Server's menu bar, then Siri AI's field at layer 23.
+        let list: [[String: Any]] = [
+            [
+                kCGWindowOwnerPID as String: Int32(415), kCGWindowLayer as String: 24,
+                kCGWindowBounds as String: ["X": 0.0, "Y": 0.0, "Width": 2560.0, "Height": 30.0],
+            ],
+            [
+                kCGWindowOwnerPID as String: Int32(742), kCGWindowLayer as String: 23,
+                kCGWindowBounds as String: ["X": 960.0, "Y": 432.0, "Width": 640.0, "Height": 57.0],
+            ],
+        ]
+        let windows = DragGuard.ownedWindows(from: list) { $0 == 742 ? "com.apple.campo" : nil }
+        let guardian = DragGuard(
+            menuBar: Windows(), system: system(clock: Clock(), windows: windows), center: NotificationCenter())
+        #expect(DragSafety.block(guardian.conditions()) == .spotlight)
+    }
+
+    @Test("Mission Control is read from the guard's window list and displays alone (R1 of SPEC-FURL-2026-11-18-006)")
+    func missionControlOpen() {
+        let display = ScreenRect(x: 0, y: 0, width: 2560, height: 1440)
+        let idleDock = OwnedWindow(bundleIdentifier: "com.apple.dock", layer: 20, bounds: display)
+        let backdrop = OwnedWindow(bundleIdentifier: "com.apple.WindowManager", layer: 19, bounds: display)
+        let open = DragGuard(
+            menuBar: Windows(), system: system(clock: Clock(), windows: [idleDock, backdrop]),
+            center: NotificationCenter())
+        #expect(open.missionControlOpen)
+        let idle = DragGuard(
+            menuBar: Windows(), system: system(clock: Clock(), windows: [idleDock]), center: NotificationCenter())
+        #expect(!idle.missionControlOpen)
+    }
 }

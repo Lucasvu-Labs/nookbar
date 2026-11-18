@@ -137,4 +137,46 @@ struct DragSafetyTests {
             #expect(DragSafety.block(conditions { $0.windows.append(window) }) == nil)
         }
     }
+
+    /// A window of Siri AI, which draws the ⌘-Space field on macOS 27.2 (owner check, 2026-11-16).
+    private func siri(layer: Int, _ bounds: ScreenRect) -> OwnedWindow {
+        OwnedWindow(bundleIdentifier: "com.apple.campo", layer: layer, bounds: bounds)
+    }
+
+    @Test(
+        "Spotlight as macOS 27.2 draws it, Siri AI's layer-23 window, refuses from its first frame to the field (R2.a of SPEC-FURL-2026-11-18-006)"
+    )
+    func siriSpotlight() {
+        #expect(DragSafety.siriBundle == "com.apple.campo")
+        #expect(DragSafety.spotlightLevel == 23)
+        // As the window logger read it after ⌘-Space on the LG display: 2500 × 1410 first, then the 640 × 57 field.
+        let opening = siri(layer: 23, ScreenRect(x: 60, y: 30, width: 2500, height: 1410))
+        let field = siri(layer: 23, ScreenRect(x: 960, y: 432, width: 640, height: 57))
+        #expect(DragSafety.block(conditions { $0.windows.append(opening) }) == .spotlight)
+        #expect(DragSafety.block(conditions { $0.windows.append(field) }) == .spotlight)
+        #expect(DragSafety.spotlightOpen(windows: [field]))
+    }
+
+    @Test(
+        "Siri AI's other window, at layer 0, and its field with no area refuse nothing (R2.b of SPEC-FURL-2026-11-18-006)",
+        .tags(.negative))
+    func siriAtIdle() {
+        let other = siri(layer: 0, ScreenRect(x: 0, y: 940, width: 500, height: 500))
+        let empty = siri(layer: 23, .zero)
+        for window in [other, empty] {
+            #expect(DragSafety.block(conditions { $0.windows.append(window) }) == nil)
+            #expect(!DragSafety.spotlightOpen(windows: [window]))
+        }
+    }
+
+    @Test(
+        "a Spotlight window of com.apple.Spotlight, as macOS 26 draws it, still refuses (R2.c of SPEC-FURL-2026-11-18-006)"
+    )
+    func spotlightOfMacOS26() {
+        let spotlight = OwnedWindow(
+            bundleIdentifier: "com.apple.Spotlight", layer: 25,
+            bounds: ScreenRect(x: 940, y: 300, width: 680, height: 60))
+        #expect(DragSafety.spotlightOpen(windows: [spotlight]))
+        #expect(DragSafety.block(conditions { $0.windows.append(spotlight) }) == .spotlight)
+    }
 }
