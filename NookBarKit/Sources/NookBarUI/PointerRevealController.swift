@@ -5,8 +5,9 @@ import Observation
 /// A mouse event on the menu bar, in AppKit's screen coordinates (R10).
 public enum PointerEvent: Equatable, Sendable {
     case moved(x: Double, y: Double)
-    case leftDown(x: Double, y: Double)
-    case leftDragged(x: Double, y: Double)
+    /// `command`: ⌘ was held, as macOS needs to move a menu bar item.
+    case leftDown(x: Double, y: Double, command: Bool = false)
+    case leftDragged(x: Double, y: Double, command: Bool = false)
     case leftUp(x: Double, y: Double)
     case scrolled(x: Double, y: Double, deltaX: Double = 0, deltaY: Double)
 }
@@ -122,9 +123,9 @@ public final class MenuBarPointerMonitor: PointerMonitoring {
         case .mouseMoved:
             handler(.moved(x: point.x, y: point.y))
         case .leftMouseDown:
-            handler(.leftDown(x: point.x, y: point.y))
+            handler(.leftDown(x: point.x, y: point.y, command: event.modifierFlags.contains(.command)))
         case .leftMouseDragged:
-            handler(.leftDragged(x: point.x, y: point.y))
+            handler(.leftDragged(x: point.x, y: point.y, command: event.modifierFlags.contains(.command)))
         case .leftMouseUp:
             handler(.leftUp(x: point.x, y: point.y))
         case .scrollWheel:
@@ -176,6 +177,8 @@ public final class PointerRevealController {
     @ObservationIgnored private var insideMenuBar = false
     @ObservationIgnored private var dragStart: ScreenPoint?
     @ObservationIgnored private var sawDragInBar = false
+    /// ⌘ was held on the press or the drag: only such a drag moves a menu bar item (review F3).
+    @ObservationIgnored private var commandDrag = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var watchingDrags = false
     @ObservationIgnored private var spent = false
@@ -291,6 +294,7 @@ public final class PointerRevealController {
         }
         dragStart = nil
         sawDragInBar = false
+        commandDrag = false
         watchingDrags = false
         spent = false
         monitor.stop()
@@ -326,14 +330,16 @@ public final class PointerRevealController {
             }
             lastPoint = ScreenPoint(x: x, y: y)
             enter(target(atX: x, y: y), on: hitDisplay)
-        case .leftDown(let x, let y):
+        case .leftDown(let x, let y, let command):
             let hitDisplay = displayContaining(x: x, y: y)
             if wantsDrags, hitDisplay != nil {
                 dragStart = ScreenPoint(x: x, y: y)
                 sawDragInBar = false
+                commandDrag = command
             } else {
                 dragStart = nil
                 sawDragInBar = false
+                commandDrag = false
             }
             lastPoint = ScreenPoint(x: x, y: y)
             if let hit = target(atX: x, y: y) {
@@ -341,8 +347,11 @@ public final class PointerRevealController {
                 currentTarget = hit
                 act(.click, hitting: hit)
             }
-        case .leftDragged(let x, let y):
+        case .leftDragged(let x, let y, let command):
             guard wantsDrags, displayContaining(x: x, y: y) != nil else { break }
+            if command {
+                commandDrag = true
+            }
             if let start = dragStart {
                 if hypot(x - start.x, y - start.y) >= 4 {
                     sawDragInBar = true
@@ -351,9 +360,11 @@ public final class PointerRevealController {
                 dragStart = ScreenPoint(x: x, y: y)
             }
         case .leftUp:
-            let dragged = sawDragInBar
+            // A plain drag is a click or a slide into a menu, which moves no item (review F3).
+            let dragged = sawDragInBar && commandDrag
             dragStart = nil
             sawDragInBar = false
+            commandDrag = false
             if wantsDrags, dragged {
                 onUserDragInMenuBar?()
             }

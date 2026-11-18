@@ -457,18 +457,21 @@ public final class SecondaryBarController {
     }
 
     /// Waits briefly for an in-flight capture started from a full reading so launch collapse does not discard its
-    /// pictures prematurely (SPEC-005 R6).
+    /// pictures prematurely (SPEC-005 R6). It comes back at `timeout` even while the capture stalls: the capture and
+    /// a timer race, and the first to end resumes the caller, where a task group would wait for both (review F2).
     public func finishPendingCapture(timeout: Duration = .milliseconds(500)) async {
         guard let task = capture else { return }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                _ = await task.value
-            }
-            group.addTask {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let gate = ResumeOnce(continuation)
+            let timer = Task { @MainActor in
                 try? await Task.sleep(for: timeout)
+                gate.resume()
             }
-            _ = await group.next()
-            group.cancelAll()
+            Task { @MainActor in
+                _ = await task.value
+                timer.cancel()
+                gate.resume()
+            }
         }
     }
 
@@ -1136,4 +1139,18 @@ nonisolated func performCapture(_ capturer: any ItemPictureCapturing, _ request:
     -> PictureCaptureResult
 {
     await capturer.capture(request)
+}
+
+/// Resumes a continuation once, for whichever of two tasks ends first (`finishPendingCapture`).
+private final class ResumeOnce {
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
+    }
 }

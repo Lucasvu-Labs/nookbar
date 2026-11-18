@@ -287,9 +287,15 @@ struct PointerRevealControllerTests {
         monitor.send(.leftUp(x: 850, y: 500))
         #expect(drags == 0)
 
-        // Real drag inside the menu bar triggers one userDrag callback.
+        // A plain drag inside the menu bar, as when sliding into a menu, moves no item and does not fire (review F3).
         monitor.send(.leftDown(x: 2200, y: 1425))
         monitor.send(.leftDragged(x: 2240, y: 1425))
+        monitor.send(.leftUp(x: 2240, y: 1425))
+        #expect(drags == 0)
+
+        // A ⌘-drag inside the menu bar, the only drag that moves an item, triggers one userDrag callback.
+        monitor.send(.leftDown(x: 2200, y: 1425, command: true))
+        monitor.send(.leftDragged(x: 2240, y: 1425, command: true))
         monitor.send(.leftUp(x: 2240, y: 1425))
         #expect(drags == 1)
 
@@ -323,17 +329,47 @@ struct PointerRevealControllerTests {
         #expect(monitor.isRunning)
         #expect(monitor.watchDrags)
 
-        // Dragging >= 4 pt in the menu bar syncs even when unlocked and when release dips slightly below the bar.
+        // A ⌘-drag of >= 4 pt in the menu bar syncs even when unlocked and when release dips slightly below the bar.
+        monitor.send(.leftDown(x: 2200, y: 1425, command: true))
+        monitor.send(.leftDragged(x: 2240, y: 1425, command: true))
+        monitor.send(.leftUp(x: 2240, y: 1405))
+        #expect(drags == 1)
+
+        // The same drag without ⌘ moves no item and does not trigger (review F3).
         monitor.send(.leftDown(x: 2200, y: 1425))
         monitor.send(.leftDragged(x: 2240, y: 1425))
         monitor.send(.leftUp(x: 2240, y: 1405))
         #expect(drags == 1)
 
         // Starting in the bar then dragging vertically into a menu below (< 4 pt inside bar) does not trigger.
-        monitor.send(.leftDown(x: 2200, y: 1425))
-        monitor.send(.leftDragged(x: 2200, y: 1380))
+        monitor.send(.leftDown(x: 2200, y: 1425, command: true))
+        monitor.send(.leftDragged(x: 2200, y: 1380, command: true))
         monitor.send(.leftUp(x: 2200, y: 1380))
         #expect(drags == 1)
+    }
+
+    @Test("MenuBarPointerMonitor says whether ⌘ was held on a press and on a drag (review F3)")
+    func monitorReadsCommand() throws {
+        var received: [PointerEvent] = []
+        let monitor = MenuBarPointerMonitor(
+            isTagged: { _ in false }, pointer: { NSPoint(x: 1500, y: 1425) },
+            displays: { [PointerRevealTestsFrames.display] })
+        monitor.listen { received.append($0) }
+        let presses: [(NSEvent.EventType, NSEvent.ModifierFlags)] = [
+            (.leftMouseDown, .command), (.leftMouseDragged, .command), (.leftMouseDragged, []),
+        ]
+        for (type, flags) in presses {
+            monitor.take(
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 0)))
+        }
+        #expect(
+            received == [
+                .leftDown(x: 1500, y: 1425, command: true), .leftDragged(x: 1500, y: 1425, command: true),
+                .leftDragged(x: 1500, y: 1425),
+            ])
     }
 
     @Test("MenuBarPointerMonitor still delivers leftUp when a bar drag drifts below the bar before release")

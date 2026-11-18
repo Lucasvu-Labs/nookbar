@@ -134,7 +134,8 @@ public enum ArrangementPlanner {
 
     /// The moves that turn `current` into `target`. Items on a longest common subsequence stay; every other item is
     /// dropped right of its new left neighbour, in target order across Visible, Hidden, and Always hidden. NookBar's
-    /// own items and system items never move.
+    /// controls and system items never move here; its spacers, groups and widgets move like other items
+    /// (ADR-FURL-2026-11-18-001).
     public static func moves(
         from current: [ItemIdentity], to target: Arrangement, zonesShown: Bool
     ) -> Result<[ItemMove], PlanRefusal> {
