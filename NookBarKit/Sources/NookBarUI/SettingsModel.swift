@@ -48,6 +48,12 @@ public final class SettingsModel {
     @ObservationIgnored public let menuBarIcon: NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
+    /// Called once in each opening of the Settings window, when Menu Bar first shows in it, so that NookBar can read the
+    /// bar for its wells (R2 of SPEC-FURL-2026-11-19-001). Covering and uncovering the window is the same opening, and
+    /// only closing it ends one, so that a bar NookBar cannot read in full never shows its zones each time the window
+    /// comes back to view (review F20).
+    @ObservationIgnored public var onMenuBarShown: (() -> Void)?
+    @ObservationIgnored private var menuBarToldThisOpening = false
 
     @ObservationIgnored private let store: any SettingsStoring
 
@@ -128,6 +134,7 @@ public final class SettingsModel {
         selection = sections.contains(section) ? section : .general
         update { $0.settingsWindow.section = selection }
         updateWatch()
+        noteMenuBarShown()
     }
 
     /// Whether the Settings window is on screen: shown, not minimized, not covered. While it shows Menu Bar or
@@ -137,6 +144,7 @@ public final class SettingsModel {
         // While Settings shows, Location and Bluetooth are read too, so Permissions shows their state (R7 of slice 9).
         permissions.setSettingsOpen(visible)
         updateWatch()
+        noteMenuBarShown()
         // A recording keeps every global shortcut unregistered: it ends with the window (R5 of slice 7).
         if !visible {
             shortcuts?.cancelRecording()
@@ -146,6 +154,19 @@ public final class SettingsModel {
     private func updateWatch() {
         permissions.setWatching(
             windowVisible && [.menuBar, .profiles, .permissions].contains(selection), for: .settings)
+    }
+
+    /// The window closed, which ends its opening (R2 of SPEC-FURL-2026-11-19-001).
+    public func windowClosed() {
+        windowVisibilityChanged(false)
+        menuBarToldThisOpening = false
+    }
+
+    /// Tells `onMenuBarShown` when Menu Bar first shows in this opening of the window (R2 of SPEC-FURL-2026-11-19-001).
+    private func noteMenuBarShown() {
+        guard windowVisible, selection == .menuBar, !menuBarToldThisOpening else { return }
+        menuBarToldThisOpening = true
+        onMenuBarShown?()
     }
 
     /// Remembers where the window is, as the user moves or resizes it.
@@ -177,6 +198,7 @@ public final class SettingsModel {
         reloadAllSettings()
         selection = .general
         updateWatch()
+        noteMenuBarShown()
         onReset?()
     }
 

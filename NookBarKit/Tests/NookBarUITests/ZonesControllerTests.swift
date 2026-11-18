@@ -701,6 +701,206 @@ struct ZonesControllerTests {
         #expect(told == 0)
         controller.endArranging()
     }
+
+    @Test("items out of order at the launch's restore keep every zone shown and are told once (R1.a of 11-19-001)")
+    func outOfOrderAtRestoreTold() async throws {
+        let bar = FakeMenuBar()
+        let (controller, _) = ZonesController.fake(bar: bar, store: FakeSettingsStore(.zones()))
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        await controller.start()
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 3)
+        controller.noteLaunchScanEnded()
+        #expect(await wait { told == 1 })
+        #expect(controller.problem == .outOfOrder)
+        #expect(controller.visibility == .allShown)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 1)
+    }
+
+    @Test("an item out of order while the zones are collapsed is told once the safety show has settled (R1.b)")
+    func outOfOrderWhileCollapsedTold() async throws {
+        let (controller, bar, _) = await ready()
+        var told = 0
+        var shownWhenTold: [Bool] = []
+        controller.onEveryZoneShown = {
+            told += 1
+            shownWhenTold.append(controller.everyZoneShown)
+        }
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        #expect(await wait { told == 1 })
+        #expect(shownWhenTold == [true])
+        #expect(controller.problem == .outOfOrder)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 1)
+    }
+
+    @Test("collapses refused while the items stay out of order are not told again (R1.c)", .tags(.negative))
+    func outOfOrderToldOncePerEpisode() async throws {
+        let (controller, bar, _) = await ready()
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        #expect(await wait { told == 1 })
+        controller.click(.toggleHidden)
+        controller.click(.toggleHidden)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 1)
+        #expect(controller.visibility == .allShown)
+    }
+
+    @Test("NookBar's items out of order while a mouse button is held are judged once it is released (R3.a)")
+    func outOfOrderWaitsForTheButton() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, _) = await ready(pointer: pointer)
+        var readsWhenFlagged: [Int] = []
+        let log = controller.onEvent
+        controller.onEvent = { event in
+            log?(event)
+            if event == .problem(.outOfOrder) {
+                readsWhenFlagged.append(pointer.buttonReads)
+            }
+        }
+        pointer.heldFor = 5
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        #expect(controller.problem == nil)
+        #expect(controller.visibility == .collapsed)
+        #expect(await wait { controller.problem == .outOfOrder })
+        #expect(await wait { controller.everyZoneShown })
+        #expect(pointer.heldFor == 0)
+        #expect(readsWhenFlagged.count == 1)
+        #expect(readsWhenFlagged.allSatisfy { $0 > 5 })
+    }
+
+    @Test("an order broken and put right while a mouse button is held flags nothing (R3.b)", .tags(.negative))
+    func outOfOrderPutRightWhileHeld() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, events) = await ready(pointer: pointer)
+        pointer.heldFor = 3
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 4)
+        #expect(await wait { pointer.buttonReads >= 2 })
+        bar.move(alwaysHidden, to: 0)
+        #expect(await wait { pointer.heldFor == 0 && pointer.buttonReads >= 5 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.problem == nil)
+        #expect(!events.contains(.problem(.outOfOrder)))
+        #expect(controller.visibility == .collapsed)
+    }
+
+    @Test("a button held for ever lets NookBar judge after 100 looks from the first, however its windows move (R3.c)")
+    func outOfOrderWithAStuckButton() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, _) = await ready(pointer: pointer)
+        let iconX = try #require(bar.item(.icon)).frame.x
+        var readsWhenFlagged: [Int] = []
+        let log = controller.onEvent
+        controller.onEvent = { event in
+            log?(event)
+            if event == .problem(.outOfOrder) {
+                readsWhenFlagged.append(pointer.buttonReads)
+            }
+        }
+        // One of NookBar's windows moves every 30 looks, as a meter's changing width moves them; each move started the
+        // 100 looks again before (review W1).
+        pointer.onRead = { reads in
+            guard reads % 30 == 0, reads <= 240 else { return }
+            Task { @MainActor in bar.slide(.icon, toX: iconX) }
+        }
+        pointer.buttonDown = true
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        #expect(await wait { controller.problem == .outOfOrder })
+        #expect(await wait { controller.everyZoneShown })
+        #expect(readsWhenFlagged.count == 1)
+        #expect(readsWhenFlagged.allSatisfy { $0 > ZonesController.buttonWaitLooks })
+        #expect(readsWhenFlagged.allSatisfy { $0 <= ZonesController.buttonWaitLooks + 15 })
+    }
+
+    @Test(
+        "a lease that ends while the button is held over items out of order waits for the release (R3.d)",
+        .tags(.negative))
+    func leaseEndWaitsForTheButton() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, events) = await ready(pointer: pointer)
+        let lease = controller.beginLease(.alwaysHidden)
+        #expect(await wait { controller.everyZoneShown })
+        pointer.heldFor = 50
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 4)
+        controller.endLease(lease)
+        #expect(!events.contains(.problem(.outOfOrder)))
+        #expect(controller.visibility == .allShown)
+        bar.move(alwaysHidden, to: 0)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(!events.contains(.problem(.outOfOrder)))
+        #expect(pointer.heldFor == 0)
+    }
+
+    @Test("a change that settles while the button is held over items out of order is judged after the release (R3.d)")
+    func settledChangeWaitsForTheButton() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, _) = await ready(pointer: pointer)
+        var readsWhenFlagged: [Int] = []
+        let log = controller.onEvent
+        controller.onEvent = { event in
+            log?(event)
+            if event == .problem(.outOfOrder) {
+                readsWhenFlagged.append(pointer.buttonReads)
+            }
+        }
+        pointer.heldFor = 20
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.problem == .outOfOrder })
+        #expect(readsWhenFlagged.count == 1)
+        #expect(readsWhenFlagged.allSatisfy { $0 > 20 })
+    }
+
+    @Test("a settled check put off by a held button draws the divider lines once it flags after the release (F23)")
+    func deferredCheckDrawsLines() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, _) = await ready(pointer: pointer)
+        let hiddenDivider = try #require(bar.item(.hiddenDivider))
+        #expect(hiddenDivider.line == nil)
+        pointer.heldFor = 20
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { controller.problem == .outOfOrder && controller.everyZoneShown })
+        #expect(await wait { hiddenDivider.line == .solid })
+    }
+
+    @Test("an episode that starts while a run holds every zone asks for its reading once the run ends (R1.e)")
+    func outOfOrderDuringARunToldAfter() async throws {
+        let (controller, bar, _) = await ready()
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        controller.beginArranging()
+        #expect(await wait { controller.everyZoneShown })
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        #expect(await wait { controller.problem == .outOfOrder })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 0)
+        controller.endArranging()
+        #expect(await wait { told == 1 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 1)
+    }
+
+    @Test("an order put right and broken again is a new episode, told once more (R1.d)")
+    func outOfOrderNewEpisodeTold() async throws {
+        let (controller, bar, _) = await ready()
+        var told = 0
+        controller.onEveryZoneShown = { told += 1 }
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 4)
+        #expect(await wait { told == 1 })
+        bar.move(alwaysHidden, to: 0)
+        #expect(await wait { controller.problem == nil })
+        bar.move(alwaysHidden, to: 4)
+        #expect(await wait { told == 2 })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(told == 2)
+    }
 }
 
 /// Whether the code runs on the main thread, which an async context may not ask `Thread` directly.

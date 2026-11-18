@@ -46,6 +46,20 @@ struct SettingsWindowTests {
         #expect(window.contentMinSize.width >= 600)
     }
 
+    @Test("closing the window ends its opening, so Menu Bar asks for a reading again next time (R2.b of 11-19-001)")
+    func closingEndsTheOpening() {
+        let (controller, model) = controller()
+        var told = 0
+        model.onMenuBarShown = { told += 1 }
+        model.select(.menuBar)
+        model.windowVisibilityChanged(true)
+        #expect(told == 1)
+        let window = controller.makeWindow()
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
+        model.windowVisibilityChanged(true)
+        #expect(told == 2)
+    }
+
     @Test("the window opens at the remembered frame")
     func remembersItsFrame() throws {
         let screen = try #require(NSScreen.main?.visibleFrame)

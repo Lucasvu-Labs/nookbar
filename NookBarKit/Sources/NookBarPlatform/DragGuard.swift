@@ -112,6 +112,12 @@ public final class DragGuard: DragConditionsReading {
         DragSafety.missionControlOpen(windows: system.windows(), displays: system.displays())
     }
 
+    /// Whether the left mouse button is held now, as during the user's ⌘-drag in the menu bar: the zones judge NookBar's
+    /// items once it is released (R3 of SPEC-FURL-2026-11-19-001).
+    public var mouseButtonDown: Bool {
+        system.buttonDown()
+    }
+
     /// The window list as owners' bundles, levels and bounds: `bundleOf` maps an owner's process ID to its bundle, which
     /// only identifies the Dock, WindowManager, Spotlight and Siri AI here, never an item.
     nonisolated public static func ownedWindows(from list: [[String: Any]], bundleOf: (Int32) -> String?)

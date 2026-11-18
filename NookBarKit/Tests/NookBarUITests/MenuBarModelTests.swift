@@ -583,6 +583,120 @@ struct MenuBarModelTests {
 
 }
 
+/// The reading Settings › Menu Bar asks for when it has no full reading (R2 of SPEC-FURL-2026-11-19-001): the lease and
+/// the scans, in the order they come, on a menu bar model with a fake scanner.
+@Suite("Full reading for Settings › Menu Bar")
+struct FullReadingRequestTests {
+    private func wait(seconds: Double = 2, until condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    /// A request on a menu bar model whose zones show only while the rig's lease is held, two looks after it began
+    /// unless every zone shows already; `log` keeps the leases and the scans other than settle scans.
+    final class Rig {
+        let time = FakeTime()
+        var full = false
+        var canRead = true
+        var alwaysShown = false
+        var lease: UUID?
+        var looksUnderLease = 0
+        var log: [String] = []
+        var model: MenuBarModel!
+        var request: FullReadingRequest!
+
+        init() {
+            model = MenuBarModel.fake(time: time, zonesShown: { [unowned self] in self.shown })
+            model.onScan = { [unowned self] trigger, reading, _, _ in
+                guard trigger != .settle else { return }
+                self.log.append("scan \(trigger.rawValue) shown \(reading.zonesShown)")
+            }
+            request = FullReadingRequest(
+                hasFullReading: { [unowned self] in self.full },
+                canRead: { [unowned self] in self.canRead },
+                everyZoneShown: { [unowned self] in
+                    if self.lease != nil {
+                        self.looksUnderLease += 1
+                    }
+                    return self.shown
+                },
+                beginLease: { [unowned self] in
+                    let id = UUID()
+                    self.lease = id
+                    self.log.append("lease")
+                    return id
+                },
+                endLease: { [unowned self] id in
+                    self.log.append("end")
+                    if self.lease == id {
+                        self.lease = nil
+                    }
+                },
+                readAndWait: { [unowned self] in await self.model.noteAndWait(.zonesShown) },
+                sleep: { [time] in try await time.sleep($0) })
+        }
+
+        var shown: Bool {
+            alwaysShown || (lease != nil && looksUnderLease > 2)
+        }
+    }
+
+    @Test("with no full reading and the zones collapsed, a lease shows them for one zones-shown scan, then ends (R2.d)")
+    func readsUnderALease() async {
+        let rig = Rig()
+        rig.request.request()
+        #expect(await wait { rig.log.count == 3 })
+        #expect(rig.log == ["lease", "scan zones-shown shown true", "end"])
+        #expect(rig.lease == nil)
+        rig.model.stop()
+    }
+
+    @Test("with every zone shown already, the request scans at once and takes no lease (R2.e)")
+    func readsWithoutALease() async {
+        let rig = Rig()
+        rig.alwaysShown = true
+        rig.request.request()
+        #expect(await wait { !rig.log.isEmpty })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.log == ["scan zones-shown shown true"])
+        rig.model.stop()
+    }
+
+    @Test("a full reading, or no way to read the bar, asks for nothing (R2.f)", .tags(.negative))
+    func asksForNothing() async {
+        let full = Rig()
+        full.full = true
+        full.request.request()
+        let unreadable = Rig()
+        unreadable.canRead = false
+        unreadable.request.request()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(full.log.isEmpty)
+        #expect(unreadable.log.isEmpty)
+        full.model.stop()
+        unreadable.model.stop()
+    }
+
+    @Test("stop ends the lease at once, and a request while one runs takes no second lease (R2.g)", .tags(.negative))
+    func stopsAndTakesOneLease() async {
+        let rig = Rig()
+        rig.request.request()
+        rig.request.request()
+        #expect(rig.log == ["lease"])
+        rig.request.stop()
+        #expect(rig.log == ["lease", "end"])
+        #expect(rig.lease == nil)
+        rig.request.request()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.log == ["lease", "end"])
+        rig.model.stop()
+    }
+}
+
 /// Which windows on screen read Accessibility every second (R9).
 @Suite("Accessibility watch of the windows")
 struct WindowWatchTests {

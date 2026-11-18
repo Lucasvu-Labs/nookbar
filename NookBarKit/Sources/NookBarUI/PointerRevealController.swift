@@ -342,10 +342,22 @@ public final class PointerRevealController {
                 commandDrag = false
             }
             lastPoint = ScreenPoint(x: x, y: y)
+            if command {
+                // A ⌘-press starts a ⌘-drag that moves an item: a hover already waiting never opens Hidden under it
+                // (R4.c of SPEC-FURL-2026-11-19-001, review W3).
+                hover?.cancel()
+                hover = nil
+            }
             if let hit = target(atX: x, y: y) {
                 currentDisplay = hitDisplay
                 currentTarget = hit
-                act(.click, hitting: hit)
+                // Nor is the press a click that shows or hides a zone (R4); the stretch's gesture is spent until the
+                // pointer leaves it.
+                if command {
+                    spent = true
+                } else {
+                    act(.click, hitting: hit)
+                }
             }
         case .leftDragged(let x, let y, let command):
             guard wantsDrags, displayContaining(x: x, y: y) != nil else { break }

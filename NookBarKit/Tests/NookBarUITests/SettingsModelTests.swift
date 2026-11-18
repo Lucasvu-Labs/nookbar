@@ -63,6 +63,41 @@ struct SettingsModelTests {
         #expect(model.selection == .profiles)
     }
 
+    @Test("Settings tells once per opening of its window that Menu Bar shows (R2.a, R2.b of SPEC-FURL-2026-11-19-001)")
+    func menuBarShownTold() {
+        let model = model(FakeSettingsStore())
+        var told = 0
+        model.onMenuBarShown = { told += 1 }
+        model.windowVisibilityChanged(true)
+        model.select(.menuBar)
+        #expect(told == 1)
+        model.select(.menuBar)
+        model.select(.general)
+        model.open(at: .menuBar)
+        #expect(told == 1)
+        // Covered, as by another app's window, then uncovered: the same opening.
+        model.windowVisibilityChanged(false)
+        model.windowVisibilityChanged(true)
+        #expect(told == 1)
+        model.windowClosed()
+        model.windowVisibilityChanged(true)
+        #expect(told == 2)
+    }
+
+    @Test("Settings never tells for another section, or while its window is hidden (R2.c)", .tags(.negative))
+    func menuBarShownNotTold() {
+        let model = model(FakeSettingsStore())
+        var told = 0
+        model.onMenuBarShown = { told += 1 }
+        model.select(.menuBar)
+        model.select(.permissions)
+        model.windowVisibilityChanged(true)
+        model.select(.about)
+        model.windowVisibilityChanged(false)
+        model.select(.menuBar)
+        #expect(told == 0)
+    }
+
     @Test("with rules the sidebar adds Rules after Secondary Bar, before Profiles, in SETT-01's order (R1 of slice 9)")
     func rulesSection() {
         let store = FakeSettingsStore()

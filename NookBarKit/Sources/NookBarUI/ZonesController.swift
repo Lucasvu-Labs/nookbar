@@ -302,7 +302,9 @@ public final class ZonesController {
     /// Called when a user-triggered collapse clears active rule leases (`F2`/`A2`).
     @ObservationIgnored public var onRuleLeasesCleared: (() -> Void)?
     /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
-    /// every item in it (R10); never for a show NookBar makes itself.
+    /// every item in it (R10), and once in each episode of NookBar's items out of order, once every zone shows, so that
+    /// `LayoutController` can put them back in order (R1 of SPEC-FURL-2026-11-19-001); never for another show NookBar
+    /// makes itself.
     @ObservationIgnored public var onEveryZoneShown: (() -> Void)?
     /// Asked when auto-collapse is due (HIDE-05, R9 of slice 6): true keeps Hidden shown and collapses Always hidden
     /// only. Nil collapses every zone, as before.
@@ -373,6 +375,14 @@ public final class ZonesController {
     @ObservationIgnored private var heldChange: (target: ZoneVisibility, cause: Cause, display: DisplayKey?)?
     /// The display whose change of the zones came last, whose auto-collapse choice applies (HIDE-09, R4 of slice 10).
     @ObservationIgnored private var triggerDisplay: DisplayKey?
+    /// The most looks, a settle time apart, that NookBar waits for a held mouse button before it judges its items anyway:
+    /// a button that reads held this long may be a mouse-down whose mouse-up never came (R3.c of SPEC-FURL-2026-11-19-001).
+    static let buttonWaitLooks = 100
+    /// Whether a mouse button is held now (R3 of SPEC-FURL-2026-11-19-001).
+    @ObservationIgnored private let mouseButtonDown: () -> Bool
+    /// The looks waited for the held button so far: they count from the first look that found it held, across every
+    /// move of NookBar's windows meanwhile, and start again only once it reads released (R3.c, review W1).
+    @ObservationIgnored private var buttonWaitLooksUsed = 0
     /// The display that showed NookBar's icon at the restore or the last display change it applied (R4).
     @ObservationIgnored private var lastIconDisplay: DisplayKey?
     /// The look at the icon's display a display change starts (R4).
@@ -381,6 +391,8 @@ public final class ZonesController {
     static let displayCheckDelay = Duration.seconds(1)
     /// A change to every zone shown at the user's request that the next settled check announces (R10).
     @ObservationIgnored private var announceShown = false
+    /// Whether this episode of NookBar's items out of order has asked for a reading (R1 of SPEC-FURL-2026-11-19-001).
+    @ObservationIgnored private var askedReadingForOrder = false
     /// The zones delegated clicks hold shown, by lease (slice 6, D7).
     @ObservationIgnored private var leases: [UUID: Zone] = [:]
     /// The zones rules hold shown (slice 9, D3): like a lease, but kept apart, since `isLeased` times an item's shortcut
@@ -407,8 +419,10 @@ public final class ZonesController {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         displays: @escaping () -> [DisplayMetrics] = { [] },
         iconDisplay: @escaping () -> DisplayKey? = { nil },
-        missionControlOpen: @escaping () -> Bool = { false }
+        missionControlOpen: @escaping () -> Bool = { false },
+        mouseButtonDown: @escaping () -> Bool = { false }
     ) {
+        self.mouseButtonDown = mouseButtonDown
         self.icon = icon
         self.makeItem = makeItem
         self.store = store
@@ -818,6 +832,8 @@ public final class ZonesController {
         if held == nil, userOpened, autoCollapses(for: triggerDisplay), visibility != .collapsed {
             collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
         }
+        // An episode of NookBar's items out of order that began during the run asks for its reading now (R1.e).
+        askReadingForOrder()
     }
 
     /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
@@ -961,7 +977,14 @@ public final class ZonesController {
     /// change's check, unless a problem already stands (finding 31).
     private func mayCollapse() -> CollapseAnswer {
         guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return .refused }
-        switch check().placement {
+        let placement = check().placement
+        // Items that read wrong under a held button wait for its release, as a move does: the collapse waits with them
+        // (R3.d of SPEC-FURL-2026-11-19-001, review W2).
+        if placement != .inOrder, !isChanging, waitsForButton() {
+            waitForButtonRelease()
+            return problem == nil ? .afterTheChange : .refused
+        }
+        switch placement {
         case .placing:
             if isChanging {
                 return problem == nil ? .afterTheChange : .refused
@@ -1024,6 +1047,7 @@ public final class ZonesController {
         waitingCollapse = nil
         if problem != newProblem {
             problem = newProblem
+            askedReadingForOrder = false
             onEvent?(.problem(newProblem))
             if newProblem == .outOfOrder {
                 onEvent?(.seen(items.mapValues(\.controlFrame)))
@@ -1033,6 +1057,19 @@ public final class ZonesController {
         if visibility != .allShown {
             move(to: .allShown, cause: .safety)
         }
+        askReadingForOrder()
+    }
+
+    /// Asks once in each episode of NookBar's items out of order for a reading with every zone shown, once every zone
+    /// shows, so that `LayoutController` can put the items back in order (R1 of SPEC-FURL-2026-11-19-001). The launch's
+    /// restore, a refused collapse or a second look can find them out of order while every zone already shows, which no
+    /// change of the zones announces; a safety show asks once its check has run.
+    private func askReadingForOrder() {
+        // A run of arranging holds the zones, and LayoutController takes no reading meanwhile: the ask waits for its end
+        // (R1.e, review W4).
+        guard problem == .outOfOrder, everyZoneShown, arrangingHolds == 0, !askedReadingForOrder else { return }
+        askedReadingForOrder = true
+        onEveryZoneShown?()
     }
 
     private func clearOrderProblem() {
@@ -1146,6 +1183,11 @@ public final class ZonesController {
             return
         case .missing(let control):
             isChanging = false
+            // A change that settles under a held button is judged once it is released (R3.d, review W2).
+            if waitsForButton() {
+                waitForButtonRelease()
+                return
+            }
             flag(.missing(control))
             if !isChanging {
                 drawPendingLines()
@@ -1153,6 +1195,10 @@ public final class ZonesController {
             return
         case .outOfOrder:
             isChanging = false
+            if waitsForButton() {
+                waitForButtonRelease()
+                return
+            }
             flag(.outOfOrder)
             if !isChanging {
                 drawPendingLines()
@@ -1219,6 +1265,12 @@ public final class ZonesController {
     /// (finding 31).
     private func itemChanged() {
         guard isPlaced, !isChanging, !animation.isRunning else { return }
+        // A held mouse button may be the user's ⌘-drag in the bar, which moves NookBar's windows as the dragged item
+        // passes them: NookBar judges them once it is released (R3 of SPEC-FURL-2026-11-19-001).
+        if waitsForButton() {
+            waitForButtonRelease()
+            return
+        }
         let report = check()
         switch report.placement {
         case .placing:
@@ -1226,6 +1278,10 @@ public final class ZonesController {
         case .missing(let control):
             dropOrderCheck()
             flag(.missing(control))
+            // A settled check that waited for a held button left its lines to draw (review F23).
+            if !isChanging {
+                drawPendingLines()
+            }
         case .outOfOrder:
             lookAgainAtOrder()
         case .inOrder:
@@ -1253,13 +1309,56 @@ public final class ZonesController {
             guard let self, !Task.isCancelled else { return }
             self.orderCheck = nil
             guard self.isPlaced, !self.isChanging, !self.animation.isRunning else { return }
+            if self.waitsForButton() {
+                self.waitForButtonRelease()
+                return
+            }
             switch self.check().placement {
             case .outOfOrder:
                 self.flag(.outOfOrder)
+                if !self.isChanging {
+                    self.drawPendingLines()
+                }
             case .inOrder:
                 self.clearOrderProblem()
             case .missing, .placing:
                 break
+            }
+        }
+    }
+
+    /// Whether NookBar puts off judging its items for a held mouse button: while one reads held and the looks waited for
+    /// it have not reached `buttonWaitLooks` (R3 of SPEC-FURL-2026-11-19-001).
+    private func waitsForButton() -> Bool {
+        guard mouseButtonDown() else {
+            buttonWaitLooksUsed = 0
+            return false
+        }
+        return buttonWaitLooksUsed < Self.buttonWaitLooks
+    }
+
+    /// Looks at NookBar's items again as a move of their windows does, once no mouse button is held, a settle time at a
+    /// time, and once the looks waited reach `buttonWaitLooks` whatever the button reads (R3 of
+    /// SPEC-FURL-2026-11-19-001). It takes the place of the second look at the order, so a change of the zones drops it
+    /// as it drops that one; a restart keeps the looks already waited (review W1).
+    private func waitForButtonRelease() {
+        orderCheck?.cancel()
+        let sleep = sleep
+        let settleTime = settleTime
+        orderCheck = Task { @MainActor [weak self] in
+            while true {
+                do {
+                    try await pause(sleep, for: settleTime)
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.buttonWaitLooksUsed += 1
+                if !self.waitsForButton() {
+                    self.orderCheck = nil
+                    self.itemChanged()
+                    return
+                }
             }
         }
     }

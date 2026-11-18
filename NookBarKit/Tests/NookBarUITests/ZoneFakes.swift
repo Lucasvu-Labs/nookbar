@@ -186,6 +186,23 @@ final class FakeTicker: FrameTicker {
 /// Whether the pointer is in the menu bar and a menu is open, as a test sets them.
 final class FakePointer {
     var inMenuBar = false
+    /// Whether a mouse button is held, as during a ⌘-drag in the menu bar (R3 of SPEC-FURL-2026-11-19-001).
+    var buttonDown = false
+    /// How many more reads find the button held before `buttonDown` answers again.
+    var heldFor = 0
+    private(set) var buttonReads = 0
+    /// Called with the count after each read, so that a test can move NookBar's windows while it waits.
+    var onRead: ((Int) -> Void)?
+
+    func readButton() -> Bool {
+        buttonReads += 1
+        onRead?(buttonReads)
+        if heldFor > 0 {
+            heldFor -= 1
+            return true
+        }
+        return buttonDown
+    }
 }
 
 extension NookBarSettings {
@@ -222,7 +239,7 @@ extension ZonesController {
                 await bar.placePending()
             },
             displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon },
-            missionControlOpen: { windows.readMissionControl() })
+            missionControlOpen: { windows.readMissionControl() }, mouseButtonDown: { pointer.readButton() })
         return (controller, icon)
     }
 }

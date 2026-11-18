@@ -99,7 +99,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
-        model.windowVisibilityChanged(false)
+        model.windowClosed()
     }
 
     private func reportVisibility() {
