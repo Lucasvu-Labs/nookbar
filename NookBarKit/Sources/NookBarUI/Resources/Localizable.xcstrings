@@ -497,6 +497,16 @@
         }
       }
     },
+    "Allow NookBar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép NookBar"
+          }
+        }
+      }
+    },
     "Allowed" : {
       "localizations" : {
         "vi" : {
@@ -513,6 +523,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cho phép…"
+          }
+        }
+      }
+    },
+    "Already in the list but still not allowed? Turn it off and on again, or remove it with − and drag it in again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã có trong danh sách mà vẫn chưa được cho phép? Tắt rồi bật lại, hoặc gỡ nó bằng − rồi kéo vào lại."
           }
         }
       }
@@ -1493,6 +1513,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chấm tròn"
+          }
+        }
+      }
+    },
+    "Drag NookBar into the list, then turn it on." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo NookBar vào danh sách, rồi bật nó lên."
           }
         }
       }
@@ -3417,6 +3447,16 @@
         }
       }
     },
+    "NookBar's icon: drag it into the list" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu tượng NookBar: kéo nó vào danh sách"
+          }
+        }
+      }
+    },
     "NookBar's item" : {
       "localizations" : {
         "vi" : {
@@ -4183,6 +4223,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đặt lại mọi cài đặt?"
+          }
+        }
+      }
+    },
+    "Restart NookBar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khởi động lại NookBar"
           }
         }
       }
@@ -6351,6 +6401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS đang dùng"
+          }
+        }
+      }
+    },
+    "macOS applies Screen Recording after NookBar restarts." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS chỉ áp dụng Ghi màn hình sau khi NookBar khởi động lại."
           }
         }
       }

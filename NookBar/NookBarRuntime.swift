@@ -135,6 +135,8 @@ final class NookBarRuntime {
     private let settingsFile: SettingsFile
     private let diagnostics: DiagnosticsSource
     private let welcome: WelcomeWindowController
+    /// NookBar's helper beside System Settings while a permission's Allow… or Open System Settings asks for it (PERM-11).
+    private let permissionHelper: PermissionHelperController
     private var reopenRequests: ReopenRequests?
     private var termination: TerminationSignal?
     private var activation: AppActivation?
@@ -159,15 +161,29 @@ final class NookBarRuntime {
             restarter: AppRestarter(arguments: Self.restartArguments),
             shipped: Bundle.main.localizations.filter { $0 != "Base" }
         )
-        // Permissions are read with checks that never prompt, and asked for only on Allow… (ADR-FURL-2026-11-07-001).
+        // Permissions are read with checks that never prompt, and asked for only on Allow…, which also opens System
+        // Settings with the helper beside it; Restart NookBar applies Screen Recording (ADR-FURL-2026-11-16-001).
         let permissionsAccess = SystemPermissions()
         let permissions = PermissionsModel(
             checker: permissionsAccess, requester: permissionsAccess, systemSettings: SystemSettingsPanes(),
-            store: settingsFile)
+            store: settingsFile,
+            restarter: AppRestarter(arguments: Self.restartArguments, reason: .screenRecording))
         permissions.onChange = { permission, state in
             NookBarLog.app.notice(
                 "Permission \(permission.rawValue, privacy: .public) is \(state.rawValue, privacy: .public)")
         }
+        permissions.onHelperEnd = { permission, helperEnd in
+            NookBarLog.app.notice(
+                "Closed the permission helper for \(permission.rawValue, privacy: .public): \(helperEnd.rawValue, privacy: .public)"
+            )
+        }
+        let permissionHelper = PermissionHelperController(
+            model: permissions, locator: SystemSettingsPanes(), displays: { Self.displayMetrics() },
+            presenter: PermissionHelperPanel(bundleURL: Bundle.main.bundleURL, icon: NSApp.applicationIconImage))
+        permissionHelper.onShown = { permission in
+            NookBarLog.app.notice("Showed the permission helper for \(permission.rawValue, privacy: .public)")
+        }
+        self.permissionHelper = permissionHelper
         let loginItem = LoginItemModel(item: MainAppLoginItem())
         loginItem.onRead = { status in
             NookBarLog.app.notice("Open at login status: \(status.rawValue, privacy: .public)")

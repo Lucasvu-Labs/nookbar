@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-03-003
-status: accepted
+status: superseded
 date: 2026-11-03
 decision-makers: [owner]
 scope: ["NookBar.xcodeproj/**", "NookBar/**", "NookBarScanner/**", "NookBarKit/**", "Config/**", "Makefile", "scripts/**", ".github/workflows/**", ".swift-format", ".editorconfig", ".gitignore"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-13-002
 refs: ["owner option card 2026-11-03: 'Em viết theo template Xcode 27'", "owner option card 2026-11-03: 'Tắt ở Debug như clarify'", "owner option card 2026-11-03: 'Giữ bộ PNG, .icon làm sau'", "owner plan approval 2026-11-03", SPEC-FURL-2026-11-03-002, ADR-WS-2026-10-22-001]
 ---
 

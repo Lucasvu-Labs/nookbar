@@ -123,7 +123,7 @@ public protocol LogExporting: Sendable {
     func exportLastHour(to url: URL) throws -> Int
 }
 
-/// Reads whether macOS grants a permission, with checks that never show a prompt (PERM-02, ADR-FURL-2026-11-07-001).
+/// Reads whether macOS grants a permission, with checks that never show a prompt (PERM-02, ADR-FURL-2026-11-16-001).
 @MainActor
 public protocol PermissionChecking {
     func isGranted(_ permission: Permission) -> Bool
@@ -138,7 +138,7 @@ extension PermissionChecking {
     }
 }
 
-/// Asks macOS for a permission (PERM-01, ADR-FURL-2026-11-07-001): the only call that may show macOS's prompt, which
+/// Asks macOS for a permission (PERM-01, ADR-FURL-2026-11-16-001): the only call that may show macOS's prompt, which
 /// NookBar makes only when the user presses Allow….
 @MainActor
 public protocol PermissionRequesting {
@@ -158,6 +158,13 @@ public protocol SystemSettingsOpening {
     func openAutomationPane()
 }
 
+/// System Settings as NookBar's permission helper needs it (PERM-11): read from the running apps and the window list's
+/// owners, levels and bounds, never a window's name or picture (INV3 of SPEC-FURL-2026-11-16-001).
+@MainActor
+public protocol SystemSettingsLocating {
+    func systemSettingsPresence() -> SystemSettingsPresence
+}
+
 extension SystemSettingsOpening {
     public func openFocus() -> Bool {
         false
@@ -173,7 +180,7 @@ public protocol AutomationPermitting: Sendable {
     /// macOS's answer for the app with `bundleIdentifier`, read without a prompt.
     func automation(of bundleIdentifier: String) -> AutomationState
     /// Asks macOS, which shows its prompt when it has not asked yet and answers once the user has: NookBar calls it only
-    /// when the user presses Allow… on a rule (ADR-FURL-2026-11-07-001).
+    /// when the user presses Allow… on a rule (ADR-FURL-2026-11-16-001).
     func requestAutomation(of bundleIdentifier: String) -> AutomationState
 }
 

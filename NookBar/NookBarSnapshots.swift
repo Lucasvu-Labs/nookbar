@@ -5,7 +5,8 @@
 
     /// `make snapshots` (Debug builds only): started with `-NookBarSnapshots <folder>`, NookBar draws its windows there:
     /// Settings' General, Permissions and About in light and dark, the reset and restart questions, the restart note,
-    /// About naming a set-aside data file, Permissions with one permission granted and one turned off, Open at login
+    /// About naming a set-aside data file, Permissions with one permission granted and one turned off, the permission
+    /// helper for each permission, Open at login
     /// on, waiting for approval and failing, the welcome window's four steps, and Menu Bar read, not allowed, stale,
     /// partial, reading and not answering, and Permissions naming NookBarScanner, Menu Bar's Hiding section after an
     /// unclean session, with its items out of order and with its other notices, Settings › Secondary Bar, Widgets and
@@ -75,6 +76,25 @@
             write(
                 await Snapshots.settingsWindow(model: states, section: .permissions, appearance: .aqua),
                 as: "settings-permissions-states")
+            // SPEC-FURL-2026-11-16-001: the helper NookBar shows beside System Settings for each permission (R3, R6).
+            let appIcon = NSApp.applicationIconImage
+            for (content, appearance, name) in [
+                (
+                    PermissionHelperContent(permission: .accessibility, offersRestart: false), NSAppearance.Name.aqua,
+                    "permission-helper-accessibility"
+                ),
+                (
+                    PermissionHelperContent(permission: .screenRecording, offersRestart: true), .aqua,
+                    "permission-helper-screen-recording"
+                ),
+                (
+                    PermissionHelperContent(permission: .screenRecording, offersRestart: true), .darkAqua,
+                    "permission-helper-screen-recording-dark"
+                ),
+            ] {
+                write(
+                    await Snapshots.permissionHelper(content, icon: appIcon, appearance: appearance), as: name)
+            }
             for (name, item) in [
                 ("on", MemoryLoginItem(.enabled)), ("approval", MemoryLoginItem(.requiresApproval)),
                 ("error", MemoryLoginItem(failure: NSError(domain: "SMAppServiceErrorDomain", code: 3))),
@@ -1853,7 +1873,10 @@
     @MainActor
     private func permissions(store: any SettingsStoring, granted: Set<Permission> = []) -> PermissionsModel {
         let access = MemoryPermissions(granted: granted)
-        return PermissionsModel(checker: access, requester: access, systemSettings: NoSystemSettings(), store: store)
+        // A restarter that does nothing, so that a row whose pane was opened shows Restart NookBar (R6.a).
+        return PermissionsModel(
+            checker: access, requester: access, systemSettings: NoSystemSettings(), store: store, restarter: NoRestart()
+        )
     }
 
     private struct MemoryPermissions: PermissionChecking, PermissionRequesting {
