@@ -4,6 +4,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-19
+
+The first release: slices 1 to 14 of the product spec, the owner's recode of 2026-11-16 to 2026-11-18, and the fixes of its review.
+
 ### Added
 
 - Visual icon previews and six new menu bar icon choices in Settings › Menu Bar › Customize (`Bolt`, `Flame`, `Star`, `Moon & Stars`, `Magic Wand`, and `Cat`), plus glyph previews inside the `Icon` picker menu and an interactive 12-icon preview grid.
