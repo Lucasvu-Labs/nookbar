@@ -71,6 +71,8 @@ def main(argv):
     target, status, path = argv[1], int(argv[2]), argv[3]
     test_filter = argv[4] if len(argv) == 5 else None
     with open(path, encoding="utf-8", errors="replace") as log:
+        # /dev/fd/8 shares its read position with every other opener of it, such as the warnings check.
+        log.seek(0)
         lines = [COLOUR.sub("", line.rstrip("\r\n")) for line in log]
     found = problems(lines, target, status, test_filter)
     for problem in found:
