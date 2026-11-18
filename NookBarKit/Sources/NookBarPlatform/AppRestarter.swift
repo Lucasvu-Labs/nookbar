@@ -2,14 +2,18 @@ import AppKit
 import NookBarCore
 import os
 
-/// Restarts NookBar for a new interface language (ADR-WS-2026-10-22-004), or so that macOS applies Screen Recording
-/// (PERM-12): a small shell waits for this process to end, for about 30 seconds at most, then opens the bundle again;
-/// NookBar then quits the normal way.
+/// Restarts NookBar for a new interface language (ADR-WS-2026-10-22-004), so that macOS applies Screen Recording
+/// (PERM-12), or so that NookBar reads a permission whose row was removed while it ran (PERM-11): a small shell waits
+/// for this process to end, for about 30 seconds at most, then opens the bundle again; NookBar then quits the normal
+/// way.
 public struct AppRestarter: AppRestarting {
-    /// Why NookBar restarts, as the log says it after "Restarting " (R6.c, U4 of SPEC-FURL-2026-11-16-001).
+    /// Why NookBar restarts, as the log says it after "Restarting " (R6.c, U4 of SPEC-FURL-2026-11-16-001; R3 of
+    /// SPEC-FURL-2026-11-18-007).
     public enum Reason: String, Sendable {
         case language = "for a new interface language"
         case screenRecording = "for screen-recording"
+        /// Restart NookBar on the helper asked for while Accessibility's row read Allowed.
+        case accessibility = "for accessibility"
     }
 
     public let bundleURL: URL

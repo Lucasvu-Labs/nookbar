@@ -10,7 +10,8 @@
 # none matching and without Accessibility, Settings › Shortcuts plain, recording and with its problems, Settings ›
 # Profiles plain in light and dark, switching, in Focus Mode, in Clean Setup, with its problems and with no profile
 # yet, Settings › Menu Bar while the profile in use is locked, the six icon styles in light and dark, and Permissions
-# naming NookBarScanner, the permission helper for Accessibility and for Screen Recording in light and dark; the
+# naming NookBarScanner, the permission helper for Accessibility and for Screen Recording in light and dark, and read
+# as allowed (SPEC-FURL-2026-11-18-007); the
 # status menu with and without Allow Accessibility…, and with profiles. Read
 # the PNGs to see the interface without clicking
 # through it: the window server draws them through ScreenCaptureKit, which needs no permission for NookBar's own
@@ -51,7 +52,8 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-appearance-covered settings-advanced settings-advanced-applied style-overlays style-overlays-dark \
   settings-appearance-pills style-overlays-pills style-overlays-split quick-search-navigation settings-rules-editor-icon \
   settings-rules-applescript settings-rules-editor-applescript settings-rules-approve-script \
-  permission-helper-accessibility permission-helper-screen-recording permission-helper-screen-recording-dark; do
+  permission-helper-accessibility permission-helper-screen-recording permission-helper-screen-recording-dark \
+  permission-helper-read-as-allowed; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done
 

@@ -50,6 +50,8 @@ struct PermissionHelperPanelTests {
                 "text: Already in the list but still not allowed? Turn it off and on again, or remove it with − and drag it in again."
             ))
         #expect(!text.contains("Restart NookBar"))
+        // R1.c of SPEC-FURL-2026-11-18-007: the usual helper has no note on a removed row.
+        #expect(!text.contains("Removed NookBar"))
     }
 
     @Test("Screen Recording's helper says a restart applies it and offers Restart NookBar, which it reports (R6.a)")
@@ -62,8 +64,33 @@ struct PermissionHelperPanelTests {
         #expect(text.contains("text: Screen Recording"))
         #expect(text.contains("text: macOS applies Screen Recording after NookBar restarts."))
         #expect(text.contains("button: Restart NookBar"))
+        #expect(!text.contains("Removed NookBar"))
         panel.restartButton.performClick(nil)
         #expect(restarts == 1)
+    }
+
+    @Test(
+        "read as allowed, it says macOS does not tell NookBar of a removed row, offers Restart NookBar and hides the other notes (R1 of SPEC-FURL-2026-11-18-007)"
+    )
+    func readAsAllowed() {
+        for permission in [Permission.accessibility, .screenRecording] {
+            let panel = PermissionHelperPanel(bundleURL: Self.bundle, icon: nil)
+            var restarts = 0
+            panel.onRestart = { restarts += 1 }
+            panel.setContent(PermissionHelperContent(permission: permission, offersRestart: true, readsAllowed: true))
+            let text = Snapshots.describe(panel)
+            #expect(text.contains("text: \(permission.title)"))
+            #expect(text.contains("text: Drag NookBar into the list, then turn it on."))
+            #expect(
+                text.contains(
+                    "text: Removed NookBar from this list while it was running? macOS doesn't tell NookBar, so it still shows Allowed. Drag NookBar in again and turn it on, or restart NookBar to read the list again."
+                ), "\(permission)")
+            #expect(!text.contains("Already in the list"), "\(permission)")
+            #expect(!text.contains("macOS applies Screen Recording"), "\(permission)")
+            #expect(text.contains("button: Restart NookBar"), "\(permission)")
+            panel.restartButton.performClick(nil)
+            #expect(restarts == 1)
+        }
     }
 
     @Test("the close button reports the close and leaves the hiding to the controller (R4)")
@@ -83,6 +110,8 @@ struct PermissionHelperPanelTests {
         for content in [
             PermissionHelperContent(permission: .screenRecording, offersRestart: true),
             PermissionHelperContent(permission: .accessibility, offersRestart: false),
+            PermissionHelperContent(permission: .accessibility, offersRestart: true, readsAllowed: true),
+            PermissionHelperContent(permission: .screenRecording, offersRestart: true, readsAllowed: true),
         ] {
             let panel = PermissionHelperPanel(bundleURL: Self.bundle, icon: nil)
             panel.setContent(content)

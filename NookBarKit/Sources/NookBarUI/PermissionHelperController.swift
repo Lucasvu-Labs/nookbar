@@ -1,14 +1,19 @@
 import NookBarCore
 
-/// What the permission helper shows (R3, R6 of SPEC-FURL-2026-11-16-001).
+/// What the permission helper shows (R3, R6 of SPEC-FURL-2026-11-16-001; R1 of SPEC-FURL-2026-11-18-007).
 public struct PermissionHelperContent: Equatable, Sendable {
     public var permission: Permission
-    /// Whether it offers Restart NookBar, as Screen Recording's row does (R6).
+    /// Whether it offers Restart NookBar, as Screen Recording's row does (R6), or as the helper does when it was asked
+    /// for while the permission's row read Allowed.
     public var offersRestart: Bool
+    /// Whether the helper was asked for while the permission's row read Allowed: macOS does not tell a running NookBar
+    /// that its row was removed, so it says how to list NookBar again or to restart it (PERM-11).
+    public var readsAllowed: Bool
 
-    public init(permission: Permission, offersRestart: Bool) {
+    public init(permission: Permission, offersRestart: Bool, readsAllowed: Bool = false) {
         self.permission = permission
         self.offersRestart = offersRestart
+        self.readsAllowed = readsAllowed
     }
 }
 
@@ -77,7 +82,7 @@ public final class PermissionHelperController {
         requestedAt = now()
         lastInFront = requestedAt
         presenter.onClose = { [weak model] in model?.closeHelper(.closed) }
-        presenter.onRestart = { [weak model] in model?.restart() }
+        presenter.onRestart = { [weak model] in model?.restartFromHelper() }
         model.onHelper = { [weak self] permission in self?.follow(permission) }
     }
 
@@ -101,7 +106,8 @@ public final class PermissionHelperController {
         seenRunning = false
         shown = false
         presenter.setContent(
-            PermissionHelperContent(permission: permission, offersRestart: model.offersRestart(permission)))
+            model.helperContent
+                ?? PermissionHelperContent(permission: permission, offersRestart: model.offersRestart(permission)))
         if loop == nil {
             startLooking()
         }
