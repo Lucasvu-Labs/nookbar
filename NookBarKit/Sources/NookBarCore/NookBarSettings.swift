@@ -40,8 +40,8 @@ public struct MenuBarSettings: Equatable, Sendable {
     public var zonesAtQuit: ZoneVisibility
     /// The zone a new item goes to (HIDE-07): first in Hidden by default.
     public var newItemZone: Zone
-    /// Hidden shows when the pointer rests, clicks or scrolls up in the empty stretch of a collapsed pair (HIDE-03, R10
-    /// of slice 7); all off by default.
+    /// Hidden shows when the pointer rests, clicks or scrolls up in the empty menu bar stretch (HIDE-03,
+    /// SPEC-FURL-2026-11-16-005); all on by default.
     public var revealOnHover: Bool
     public var revealOnClick: Bool
     public var revealOnScroll: Bool
@@ -60,8 +60,8 @@ public struct MenuBarSettings: Equatable, Sendable {
     public init(
         iconStyle: IconStyle = .default, dividerLines: Bool = true, autoCollapse: Bool = true,
         autoCollapseDelay: Int = AutoCollapse.defaultDelay, zonesAtQuit: ZoneVisibility = .allShown,
-        newItemZone: Zone = .hidden, revealOnHover: Bool = false, revealOnClick: Bool = false,
-        revealOnScroll: Bool = false, hoverDelay: Int = PointerReveal.defaultDelay, iconHidden: Bool = false,
+        newItemZone: Zone = .hidden, revealOnHover: Bool = true, revealOnClick: Bool = true,
+        revealOnScroll: Bool = true, hoverDelay: Int = PointerReveal.defaultDelay, iconHidden: Bool = false,
         moveFromNotch: Bool = false, displays: DisplayRecords = DisplayRecords(),
         otherFields: [String: JSONValue] = [:]
     ) {
@@ -82,15 +82,27 @@ public struct MenuBarSettings: Equatable, Sendable {
     }
 }
 
-/// The secondary bar's settings (BAR-02, R2): pictures of items stay off until the user turns them on.
+/// The secondary bar's settings (BAR-02, R2, SPEC-FURL-2026-11-17-006): pictures of items stay off until enabled on
+/// Screen Recording grant, and `alwaysShow` lets icon/pointer reveals open Secondary Bar directly instead of expanding
+/// the menu bar.
 public struct SecondaryBarSettings: Equatable, Sendable {
     /// Whether the bar shows pictures of items, which needs Screen Recording.
     public var itemPictures: Bool
+    /// Whether the user explicitly toggled `itemPictures` (`nil` lets NookBar enable pictures when Screen Recording
+    /// is granted; explicit choices are persisted).
+    public var itemPicturesChosen: Bool?
+    /// Whether icon clicks and pointer reveals open Secondary Bar directly instead of expanding the menu bar (R3).
+    public var alwaysShow: Bool
     /// The fields this build does not know, written back as they were.
     public var otherFields: [String: JSONValue]
 
-    public init(itemPictures: Bool = false, otherFields: [String: JSONValue] = [:]) {
+    public init(
+        itemPictures: Bool = false, itemPicturesChosen: Bool? = nil, alwaysShow: Bool = false,
+        otherFields: [String: JSONValue] = [:]
+    ) {
         self.itemPictures = itemPictures
+        self.itemPicturesChosen = itemPicturesChosen
+        self.alwaysShow = alwaysShow
         self.otherFields = otherFields
     }
 }
@@ -205,8 +217,8 @@ extension MenuBarSettings: Codable {
         let delay = try? container.decodeIfPresent(Int.self, forKey: .autoCollapseDelay)
         let zones = try? container.decodeIfPresent(ZoneVisibility.self, forKey: .zonesAtQuit)
         let newItemZone = try? container.decodeIfPresent(Zone.self, forKey: .newItemZone)
-        func flag(_ key: CodingKeys) -> Bool {
-            ((try? container.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? false
+        func flag(_ key: CodingKeys, default fallback: Bool = false) -> Bool {
+            ((try? container.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? fallback
         }
         let hoverDelay = (try? container.decodeIfPresent(Int.self, forKey: .hoverDelay)) ?? nil
         self.init(
@@ -216,9 +228,9 @@ extension MenuBarSettings: Codable {
             autoCollapseDelay: AutoCollapse.clamped(delay ?? AutoCollapse.defaultDelay),
             zonesAtQuit: zones ?? .allShown,
             newItemZone: newItemZone ?? .hidden,
-            revealOnHover: flag(.revealOnHover),
-            revealOnClick: flag(.revealOnClick),
-            revealOnScroll: flag(.revealOnScroll),
+            revealOnHover: flag(.revealOnHover, default: true),
+            revealOnClick: flag(.revealOnClick, default: true),
+            revealOnScroll: flag(.revealOnScroll, default: true),
             hoverDelay: hoverDelay ?? PointerReveal.defaultDelay,
             iconHidden: flag(.iconHidden),
             moveFromNotch: flag(.moveFromNotch),
@@ -255,21 +267,29 @@ extension MenuBarSettings: Codable {
 
 extension SecondaryBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case itemPictures
+        case itemPictures, itemPicturesChosen, alwaysShow
     }
 
-    /// A missing or unreadable value reads as off (R2).
+    /// A missing or unreadable value reads as off (R2), with `itemPicturesChosen` nil and `alwaysShow` false unless
+    /// explicitly saved.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             itemPictures: (try? container.decodeIfPresent(Bool.self, forKey: .itemPictures)) ?? false,
-            otherFields: JSONValue.otherFields(in: decoder, besides: ["itemPictures"]))
+            itemPicturesChosen: (try? container.decodeIfPresent(Bool.self, forKey: .itemPicturesChosen)) ?? nil,
+            alwaysShow: (try? container.decodeIfPresent(Bool.self, forKey: .alwaysShow)) ?? false,
+            otherFields: JSONValue.otherFields(
+                in: decoder, besides: ["itemPictures", "itemPicturesChosen", "alwaysShow"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
         try JSONValue.encode(otherFields, to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(itemPictures, forKey: .itemPictures)
+        try container.encodeIfPresent(itemPicturesChosen, forKey: .itemPicturesChosen)
+        if alwaysShow {
+            try container.encode(true, forKey: .alwaysShow)
+        }
     }
 }
 

@@ -2,13 +2,27 @@ import Foundation
 import NookBarCore
 import Observation
 
-/// The rule editor's fields (R1 of slice 9): one rule's name, its event and its action, as the sheet shows them, built
-/// into a `Rule` on Save. It remembers whether the user typed the command, since only a typed command is approved on
-/// Save (ADR-FURL-2026-10-22-006).
+/// The rule editor's fields (R1 of slice 9, SPEC-FURL-2026-11-18-003 R3): one rule's name, its event, whether it
+/// reverts when its condition ends, and its action, built into a `Rule` on Save.
 @Observable
 public final class RuleEditor {
     public enum TriggerKind: String, CaseIterable, Sendable {
-        case appLaunched, appQuit, appActivated, battery, adapter, wifi, bluetooth, timeWindow, shell, icon, appleScript
+        case appLaunched
+        case appQuit
+        case appActivated
+        case battery
+        case adapter
+        case wifi
+        case wifiDisconnected
+        case wifiNotMatching
+        case bluetooth
+        case bluetoothDisconnected
+        case displayConnected
+        case systemAppearance
+        case timeWindow
+        case shell
+        case icon
+        case appleScript
     }
 
     public enum ActionKind: String, CaseIterable, Sendable {
@@ -19,6 +33,7 @@ public final class RuleEditor {
     public let isNew: Bool
     public let isEnabled: Bool
     public var name: String
+    public var revertsWhenEnded: Bool
     public var triggerKind: TriggerKind
     public var bundleIdentifier: String
     public var batteryPercent: Int
@@ -26,6 +41,9 @@ public final class RuleEditor {
     public var networkName: String
     public var anyDevice: Bool
     public var deviceText: String
+    public var selectedDisplay: DisplayKey?
+    public var selectedDisplayName: String?
+    public var darkAppearance: Bool
     public var startMinute: Int
     public var endMinute: Int
     /// Calendar weekdays, 1 (Sunday) to 7; empty is every day.
@@ -44,9 +62,28 @@ public final class RuleEditor {
     /// The item an icon-changed rule watches, and how often it is checked (RULE-08, R2 of slice 14).
     public var iconItem: ItemKey?
     public var iconIntervalSeconds: Int = 60
+
+    public var supportsRevert: Bool {
+        trigger.supportsRevert
+    }
+
+    /// Sets the target app's bundle identifier and pre-fills empty new-rule names with the app's name (`R3.a`).
+    public func selectApplication(name appName: String, bundle: String, forScript: Bool = false) {
+        let trimmedBundle = bundle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if forScript {
+            scriptTarget = trimmedBundle
+        } else {
+            bundleIdentifier = trimmedBundle
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isNew, trimmedName.isEmpty, !cleanAppName.isEmpty {
+            name = cleanAppName
+        }
+    }
+
     /// Whether the command, or an AppleScript rule's script, differs from the one the rule had, so the user typed it:
-    /// Save approves only such text. Text changed and changed back is the rule's again, which only Approve… approves
-    /// (review F2), and a new target alone types nothing (R1.e of SPEC-FURL-2026-11-10-006).
+    /// Save approves only such text.
     public var commandTyped: Bool {
         switch triggerKind {
         case .appleScript: script != originalScript
@@ -65,6 +102,7 @@ public final class RuleEditor {
         isNew = rule == nil
         isEnabled = rule?.isEnabled ?? true
         name = rule?.name ?? ""
+        revertsWhenEnded = rule?.revertsWhenEnded ?? false
         triggerKind = .appActivated
         bundleIdentifier = ""
         batteryPercent = 20
@@ -72,6 +110,9 @@ public final class RuleEditor {
         networkName = ""
         anyDevice = false
         deviceText = ""
+        selectedDisplay = nil
+        selectedDisplayName = nil
+        darkAppearance = true
         startMinute = 9 * 60
         endMinute = 17 * 60
         weekdays = []
@@ -102,10 +143,26 @@ public final class RuleEditor {
         case .wifiJoined(let network):
             triggerKind = .wifi
             networkName = network
+        case .wifiDisconnected:
+            triggerKind = .wifiDisconnected
+        case .wifiNotMatching(let network):
+            triggerKind = .wifiNotMatching
+            networkName = network
         case .bluetoothConnected(let part):
             triggerKind = .bluetooth
             anyDevice = part == nil
             deviceText = part ?? ""
+        case .bluetoothDisconnected(let part):
+            triggerKind = .bluetoothDisconnected
+            anyDevice = part == nil
+            deviceText = part ?? ""
+        case .displayConnected(let display, let displayName):
+            triggerKind = .displayConnected
+            selectedDisplay = display
+            selectedDisplayName = displayName
+        case .systemAppearance(let dark):
+            triggerKind = .systemAppearance
+            darkAppearance = dark
         case .timeWindow(let window):
             triggerKind = .timeWindow
             startMinute = window.startMinute
@@ -163,19 +220,23 @@ public final class RuleEditor {
         case .battery: .batteryBelow(percent: batteryPercent)
         case .adapter: .powerAdapter(connected: adapterConnected)
         case .wifi: .wifiJoined(networkName: networkName)
+        case .wifiDisconnected: .wifiDisconnected
+        case .wifiNotMatching: .wifiNotMatching(networkName: networkName)
         case .bluetooth: .bluetoothConnected(nameContains: anyDevice ? nil : deviceText)
+        case .bluetoothDisconnected: .bluetoothDisconnected(nameContains: anyDevice ? nil : deviceText)
+        case .displayConnected:
+            .displayConnected(display: selectedDisplay ?? .unset, name: selectedDisplayName)
+        case .systemAppearance:
+            .systemAppearance(dark: darkAppearance)
         case .timeWindow: .timeWindow(TimeWindow(startMinute: startMinute, endMinute: endMinute, weekdays: weekdays))
         case .icon:
-            // A rule without its item yet is still an icon rule while it is edited; `build()` refuses it.
             .iconChanged(item: iconItem ?? Self.noItem, intervalSeconds: iconIntervalSeconds)
         case .appleScript:
-            // The approval covers the script with its target: a change of either drops it (R1.e).
             .appleScript(
                 AppleScriptCheck(
                     target: scriptTarget, script: script, intervalSeconds: intervalMinutes * 60,
                     approval: script == originalScript && scriptTarget == originalTarget ? originalApproval : nil))
         case .shell:
-            // The approval is the controller's to keep or make; a command left as it was keeps the one it had.
             .shellCommand(
                 ShellCheck(
                     command: command, intervalSeconds: intervalMinutes * 60,
@@ -196,6 +257,9 @@ public final class RuleEditor {
         if triggerKind == .icon, iconItem == nil {
             return .failure(.missingItem)
         }
+        if triggerKind == .displayConnected, selectedDisplay == nil || selectedDisplay == .unset {
+            return .failure(.missingDisplay)
+        }
         let length: Int? = triggerKind == .timeWindow && untilWindowEnds ? nil : seconds
         let action: RuleAction
         switch actionKind {
@@ -208,6 +272,10 @@ public final class RuleEditor {
             guard let profile else { return .failure(.missingProfile) }
             action = .switchProfile(profile)
         }
-        return .success(Rule(id: id, name: name, isEnabled: isEnabled, trigger: trigger, action: action))
+        return .success(
+            Rule(
+                id: id, name: name, isEnabled: isEnabled,
+                revertsWhenEnded: supportsRevert && revertsWhenEnded,
+                trigger: trigger, action: action))
     }
 }

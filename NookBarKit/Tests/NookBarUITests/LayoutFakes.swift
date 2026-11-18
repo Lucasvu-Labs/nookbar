@@ -11,11 +11,14 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
     enum Slot: Equatable {
         case item(String)
         case own(ControlItem)
+        case userOwn(OwnItemKind, UUID, width: Double = 24)
     }
 
     var slots: [Slot]
     /// Every drag is ignored, as when macOS takes it for something else.
     var ignoresDrags = false
+    /// When true, tagged drags can move NookBar's own controls too (for control-order repair tests).
+    var allowsControlDrags = false
     /// Drags after this many are ignored.
     var acceptedDrags = Int.max
     private(set) var drops = 0
@@ -44,6 +47,7 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
         case .item: 24
         case .own(.icon): 24
         case .own(let control): control.isExtension ? 16 : 17
+        case .userOwn(_, _, let width): width
         }
     }
 
@@ -62,6 +66,28 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
         for (slot, span) in spans(of: slots) {
             if case .own(let control) = slot {
                 result[control] = span
+            }
+        }
+        return result
+    }
+
+    var userOwnSpans: [ItemKey: ClosedRange<Double>] {
+        var result: [ItemKey: ClosedRange<Double>] = [:]
+        for (slot, span) in spans(of: slots) {
+            if case .userOwn(let kind, let id, _) = slot {
+                result[ItemKey.ownItem(kind, id: id)] = span
+            }
+        }
+        return result
+    }
+
+    var controlFrames: [ControlItem: ControlFrame] {
+        var result: [ControlItem: ControlFrame] = [:]
+        for (slot, span) in spans(of: slots) {
+            if case .own(let control) = slot {
+                result[control] = ControlFrame(
+                    frame: ScreenRect(x: span.lowerBound, y: 0, width: span.upperBound - span.lowerBound, height: 24),
+                    drawn: true, visible: true)
             }
         }
         return result
@@ -95,6 +121,12 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
                         bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: control.identifier,
                         frame: ScreenRect(x: span.lowerBound, y: 3.5, width: width, height: 24)),
                     appName: "NookBar")
+            case .userOwn(let kind, let id, let width):
+                return ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: "com.lucasvu-labs.nookbar", identifier: kind.identifier(id),
+                        frame: ScreenRect(x: span.lowerBound, y: 3.5, width: width, height: 24)),
+                    appName: "NookBar")
             }
         }
         return MenuBarScan(
@@ -111,9 +143,12 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
         drops += 1
         guard !ignoresDrags, drops <= acceptedDrags else { return }
         let laidOut = spans(of: slots)
-        guard let dragged = laidOut.firstIndex(where: { $0.span.contains(start.x) }),
-            case .item = laidOut[dragged].slot
-        else { return }
+        guard let dragged = laidOut.firstIndex(where: { $0.span.contains(start.x) }) else { return }
+        switch laidOut[dragged].slot {
+        case .item, .userOwn: break
+        case .own where allowsControlDrags: break
+        case .own: return
+        }
         let moving = laidOut[dragged].slot
         guard
             let under = laidOut.enumerated().first(where: { index, entry in
@@ -236,12 +271,34 @@ nonisolated final class FakeDragger: ItemDragging, @unchecked Sendable {
 final class FakeZoneHolding: ZoneHolding {
     let bar: FakeArrangeBar
     var everyZoneShown = true
-    var canArrange = true
+    var reflectsBarOrder = false
+    private var _canArrange = true
+    private var _isOutOfOrder = false
     private(set) var begins = 0
     private(set) var ends = 0
 
     init(_ bar: FakeArrangeBar) {
         self.bar = bar
+    }
+
+    var canArrange: Bool {
+        get {
+            if reflectsBarOrder {
+                return ControlCheck.check(bar.controlFrames, visibility: .allShown).placement == .inOrder
+            }
+            return _canArrange
+        }
+        set { _canArrange = newValue }
+    }
+
+    var isOutOfOrder: Bool {
+        get {
+            if reflectsBarOrder {
+                return ControlCheck.check(bar.controlFrames, visibility: .allShown).placement == .outOfOrder
+            }
+            return _isOutOfOrder
+        }
+        set { _isOutOfOrder = newValue }
     }
 
     var ownSpans: [ControlItem: ClosedRange<Double>] { bar.ownSpans }

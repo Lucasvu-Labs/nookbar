@@ -150,7 +150,7 @@ check: lint test strings-check ai-config-check
 # lets the copy run or run-fresh opens move other apps' items. make watch always records.
 DRAG_ARGS = $(if $(filter post,$(DRAGS)),-NookBarDrags post)
 
-run: build
+run: build kill
 	open "$(DEBUG_APP)" $(if $(DRAG_ARGS),--args $(DRAG_ARGS))
 
 # LANG is usually set by the shell (en_US.UTF-8), so only an explicit vi or en changes the language for this start.

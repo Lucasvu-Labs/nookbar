@@ -84,8 +84,10 @@ public final class MenuBarModel {
     /// Whether NookBar is arranging items, so that nothing is recorded from readings taken meanwhile (R4).
     @ObservationIgnored private let isArranging: () -> Bool
     @ObservationIgnored private var schedule = ScanSchedule()
-    /// The wait for the next due scan: the end of an app window, or a settle scan.
+    /// The wait for the next due scan: the end of an app window, a drag settle, or a 25 s settle scan.
     @ObservationIgnored private var wake: Task<Void, Never>?
+    @ObservationIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var stopped = false
 
     public init(
         scanner: any ScannerConnecting,
@@ -139,6 +141,7 @@ public final class MenuBarModel {
 
     /// Takes an event; a scan starts now, after the 500 ms app window, or after the scan in flight.
     public func note(_ event: ScanSchedule.Event) {
+        guard !stopped else { return }
         if event == .launch, launchScan == .notNoted {
             launchScan = .noted
         }
@@ -146,6 +149,35 @@ public final class MenuBarModel {
             start(trigger)
         }
         scheduleWake()
+    }
+
+    /// Triggers a single settled user-drag scan and waits until no scan remains in flight.
+    public func scanUserDragAndWait() async {
+        guard !stopped else { return }
+        if let trigger = schedule.note(.userDragSettled, at: now()) {
+            start(trigger)
+        }
+        scheduleWake()
+        guard schedule.isScanning else { return }
+        await withCheckedContinuation { continuation in
+            idleWaiters.append(continuation)
+        }
+    }
+
+    public func stop() {
+        stopped = true
+        wake?.cancel()
+        wake = nil
+        flushIdleWaiters()
+    }
+
+    private func flushIdleWaiters() {
+        guard !idleWaiters.isEmpty else { return }
+        let waiters = idleWaiters
+        idleWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     /// Asks NookBarScanner to read the apps that run now, without waiting on the main actor, so that NookBar's own
@@ -175,6 +207,10 @@ public final class MenuBarModel {
     }
 
     private func finish(_ trigger: ScanTrigger, _ result: Result<MenuBarScan, any Error>, zonesShownAtStart: Bool) {
+        guard !stopped else {
+            flushIdleWaiters()
+            return
+        }
         let finish: ScanSchedule.Finish
         switch result {
         case .success(let scan):
@@ -216,6 +252,9 @@ public final class MenuBarModel {
             start(next)
         }
         scheduleWake()
+        if !schedule.isScanning {
+            flushIdleWaiters()
+        }
     }
 
     /// Waits for the schedule's next due scan, if any, replacing the wait before it.
@@ -267,5 +306,105 @@ public final class MenuBarModel {
         mainMenuBarOnScreen = onScreen
         scannerState = .answered
         onScan?(.arranged, reading, onScreen, decision)
+    }
+}
+
+/// Coordinates menu-bar scans after a user ⌘-drag in the menu bar without altering the user's chosen visibility:
+/// when every zone is already shown, triggers an immediate scan plus one 350 ms settled follow-up; when a zone is
+/// collapsed or settling, temporarily leases Always Hidden until zones settle and the scan completes.
+@MainActor
+public final class UserDragSync {
+    public static let defaultLeaseSettleWait = ScanSchedule.userDragSettleDelay
+    public static let maxZonesWaitSteps = 40
+
+    private let everyZoneShown: () -> Bool
+    private let accessibilityGranted: () -> Bool
+    private let beginLease: () -> UUID
+    private let endLease: (UUID) -> Void
+    private let scanWithFollowUp: () -> Void
+    private let scanSettledAndWait: () async -> Void
+    private let now: () -> ContinuousClock.Instant
+    private let sleep: @Sendable (Duration) async throws -> Void
+    private let leaseSettleWait: Duration
+    private var activeLease: UUID?
+    private var syncTask: Task<Void, Never>?
+
+    public init(
+        everyZoneShown: @escaping () -> Bool,
+        accessibilityGranted: @escaping () -> Bool,
+        beginLease: @escaping () -> UUID,
+        endLease: @escaping (UUID) -> Void,
+        scanWithFollowUp: @escaping () -> Void,
+        scanSettledAndWait: @escaping () async -> Void,
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        leaseSettleWait: Duration = UserDragSync.defaultLeaseSettleWait
+    ) {
+        self.everyZoneShown = everyZoneShown
+        self.accessibilityGranted = accessibilityGranted
+        self.beginLease = beginLease
+        self.endLease = endLease
+        self.scanWithFollowUp = scanWithFollowUp
+        self.scanSettledAndWait = scanSettledAndWait
+        self.now = now
+        self.sleep = sleep
+        self.leaseSettleWait = leaseSettleWait
+    }
+
+    public func handleDrag() {
+        syncTask?.cancel()
+        syncTask = nil
+
+        if everyZoneShown(), activeLease == nil {
+            scanWithFollowUp()
+            return
+        }
+        guard accessibilityGranted() else {
+            releaseLease()
+            scanWithFollowUp()
+            return
+        }
+
+        if activeLease == nil {
+            activeLease = beginLease()
+        }
+        let readyAt = now().advanced(by: leaseSettleWait)
+        syncTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.releaseLease()
+                }
+            }
+            let remaining = self.now().duration(to: readyAt)
+            if remaining > .zero {
+                do {
+                    try await pause(self.sleep, for: remaining)
+                } catch {
+                    return
+                }
+            }
+            for _ in 0..<Self.maxZonesWaitSteps where !Task.isCancelled && !self.everyZoneShown() {
+                do {
+                    try await pause(self.sleep, for: .milliseconds(50))
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
+            await self.scanSettledAndWait()
+        }
+    }
+
+    public func stop() {
+        syncTask?.cancel()
+        syncTask = nil
+        releaseLease()
+    }
+
+    private func releaseLease() {
+        guard let lease = activeLease else { return }
+        activeLease = nil
+        endLease(lease)
     }
 }

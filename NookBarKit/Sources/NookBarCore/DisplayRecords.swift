@@ -3,7 +3,13 @@ import Foundation
 /// A display as NookBar keys it (HIDE-09, R3): the UUID macOS gives it, in upper case, which comes back when the
 /// display is plugged in again. Never logged or copied (DIAG-03).
 public struct DisplayKey: Hashable, Sendable {
+    public static let unset = DisplayKey(uncheckedUUID: "00000000-0000-0000-0000-000000000000")
+
     public let uuid: String
+
+    private init(uncheckedUUID: String) {
+        self.uuid = uncheckedUUID
+    }
 
     /// Nil when `uuid` is not a UUID.
     public init?(uuid: String) {

@@ -75,7 +75,7 @@ struct LayoutControllerTests {
         #expect(await rig.settle { rig.controller.lastArrangement != nil })
         #expect(rig.controller.lastArrangement == LastArrangement(kind: .settings, result: .done(drags: 1)))
         #expect(rig.dragger.drags.count == 1)
-        #expect(rig.dragger.drags.first?.pace == .quick)
+        #expect(rig.dragger.drags.first?.pace == .snappy)
         #expect(rig.bar.slots[3] == .item("a"))
         #expect(rig.saved?.hidden == [key("a"), key("h")])
         #expect(rig.saved?.visible == [key("b")])
@@ -144,7 +144,7 @@ struct LayoutControllerTests {
     }
 
     @Test(
-        "when macOS ignores every drag, a held second pass follows, then notReached, and nothing is saved (R1.d)",
+        "when macOS ignores a snappy pass 1 drag, a held second pass follows, then notReached, and nothing is saved (R1.d, SPEC-005 R2.a)",
         .tags(.negative))
     func ignoredDrags() async {
         let rig = LayoutRig()
@@ -153,25 +153,25 @@ struct LayoutControllerTests {
         rig.controller.move(key("a"), to: .hidden)
         #expect(await rig.settle { rig.controller.lastArrangement != nil })
         #expect(rig.controller.lastArrangement?.result == .failed(.notReached, drags: 2))
-        #expect(rig.dragger.drags.map(\.pace) == [.quick, .held])
+        #expect(rig.dragger.drags.map(\.pace) == [.snappy, .held])
         #expect(rig.saved == LayoutRig.standardLayout)
         #expect(!rig.settings.settings.layoutUnsettled)
     }
 
-    @Test("two edits 0.2 s apart make one run, 0.5 s after the second (R9.a)")
+    @Test("two edits 0.5 s apart make one run, at least 0.9 s after the second (SPEC-002 R2.a)")
     func editsWaitForQuiet() async throws {
         let rig = LayoutRig(realTime: true)
         rig.note(.record)
         let scansBefore = rig.scanner.scans
         rig.controller.move(key("a"), to: .hidden)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(500))
         #expect(rig.controller.activity == .waiting)
         rig.controller.move(key("b"), to: .alwaysHidden)
         let second = ContinuousClock.now
-        try await Task.sleep(for: .milliseconds(350))
+        try await Task.sleep(for: .milliseconds(700))
         #expect(rig.scanner.scans == scansBefore)
         #expect(await rig.settle(seconds: 10) { rig.controller.lastArrangement != nil })
-        #expect(ContinuousClock.now - second >= .milliseconds(500))
+        #expect(ContinuousClock.now - second >= .milliseconds(900))
         #expect(rig.events.filter { if case .finished = $0 { true } else { false } }.count == 1)
         #expect(rig.saved?.hidden.first == key("a"))
         #expect(rig.saved?.alwaysHidden.first == key("b"))
@@ -688,5 +688,278 @@ struct LayoutControllerTests {
                 == LayoutDiagnostics(
                     saved: LayoutCounts(visible: 1, hidden: 2, alwaysHidden: 1, unplaced: 0),
                     lastArrangement: "settings, done after 1 drag", dragsThisSession: 1))
+    }
+
+    @Test(
+        "a new edit during the 450 ms arrangeCloseDelay keeps zones continuously open without closing (SPEC-002 R3.b)",
+        .tags(.negative))
+    func newEditWithinArrangeCloseDelayReusesHold() async {
+        let rig = LayoutRig(realTime: true)
+        rig.note(.record)
+        rig.controller.move(key("a"), to: .hidden)
+        let waitFinish = Date().addingTimeInterval(5)
+        while rig.controller.lastArrangement == nil, Date() < waitFinish {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(rig.zones.begins == 1)
+        #expect(rig.zones.ends == 0)
+        #expect(rig.controller.activity == .waiting)
+
+        // Second edit arrives well inside the 450 ms close delay.
+        rig.controller.move(key("b"), to: .alwaysHidden)
+        #expect(await rig.settle(seconds: 10) { rig.saved?.alwaysHidden.first == key("b") })
+        #expect(rig.zones.begins == 1)
+        #expect(rig.zones.ends == 1)
+    }
+
+    @Test(
+        "cancel during arrangeCloseDelay ends zones immediately and leaves subsequent edits clean (SPEC-002 R3.c)",
+        .tags(.negative))
+    func cancelDuringArrangeCloseDelayClosesImmediatelyAndAllowsNextRun() async {
+        let rig = LayoutRig(realTime: true)
+        rig.note(.record)
+        rig.controller.move(key("a"), to: .hidden)
+        let waitFinish = Date().addingTimeInterval(5)
+        while rig.controller.lastArrangement == nil, Date() < waitFinish {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(rig.controller.activity == .waiting)
+        #expect(rig.zones.begins == 1)
+        #expect(rig.zones.ends == 0)
+
+        rig.controller.cancel()
+        #expect(rig.zones.ends == 1)
+        #expect(rig.controller.activity == .idle)
+
+        // A follow-up edit runs normally instead of getting stuck on a stale cancelRequested flag.
+        rig.controller.move(key("b"), to: .alwaysHidden)
+        #expect(await rig.settle(seconds: 10) { rig.saved?.alwaysHidden.first == key("b") })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+    }
+
+    @Test(
+        "R4.a: noteReading auto-repairs out-of-order and swapped controls once when canDrag == true even while unsettled"
+    )
+    func autoRepairsOutOfOrderOnReading() async {
+        // Swapped controls (`alwaysHiddenDivider` right of `hiddenDivider`, failing `ArrangementPlanner.read` / `isFull`)
+        // plus unsettled flag still trigger auto-repair once.
+        let swapped = FakeArrangeBar([
+            .item("x"), .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension),
+            .item("pen"), .own(.icon), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("a"),
+        ])
+        swapped.allowsControlDrags = true
+        let rig = LayoutRig(bar: swapped, settings: NookBarSettings(layoutUnsettled: true))
+        rig.zones.reflectsBarOrder = true
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 4))
+        #expect(rig.zones.canArrange)
+        #expect(!rig.zones.isOutOfOrder)
+        #expect(
+            rig.bar.slots.filter { if case .own = $0 { true } else { false } } == [
+                .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .own(.hiddenDivider),
+                .own(.hiddenExtension), .own(.icon),
+            ])
+        #expect(rig.controller.lastFullReading != nil)
+    }
+
+    @Test("R4.a: Settings drag and profile switch repair out-of-order dividers before arranging instead of refusing")
+    func moveAndProfileSwitchRepairOutOfOrderFirst() async {
+        let broken = FakeArrangeBar([
+            .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .item("pen"),
+            .own(.icon), .item("a"),
+        ])
+        broken.allowsControlDrags = true
+        let rig = LayoutRig(bar: broken)
+        rig.zones.reflectsBarOrder = true
+        // Trigger manual Settings drag before any auto-repair reading fires: repairs dividers first, then moves `a`.
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .settings })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .settings, result: .done(drags: 3)))
+        #expect(rig.dragger.drags.map(\.pace) == [.snappy, .snappy, .snappy])
+        #expect(rig.zones.canArrange)
+        #expect(rig.saved?.hidden.contains(key("a")) == true)
+
+        // Break dividers again and trigger profile switch: repairs before switching instead of switchBlock refusing.
+        let secondBroken = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .own(.hiddenDivider),
+            .item("a"), .own(.hiddenExtension), .own(.icon), .item("h"),
+        ])
+        secondBroken.allowsControlDrags = true
+        let switchRig = LayoutRig(
+            bar: secondBroken,
+            profiles: ProfileSample.set(
+                work: Arrangement(visible: [key("a")], hidden: [key("h")]), everydayLocked: false))
+        switchRig.zones.reflectsBarOrder = true
+        #expect(switchRig.controller.requestProfile(ProfileSample.workID, source: .settings) == .accepted)
+        #expect(await switchRig.settle { switchRig.controller.lastArrangement?.kind == .profile })
+        #expect(switchRig.controller.lastArrangement == LastArrangement(kind: .profile, result: .done(drags: 3)))
+        #expect(switchRig.zones.canArrange)
+    }
+
+    @Test(
+        "R4.b: recordsDrags skips auto-repair and failed manual repair neither loops nor marks layout unsettled",
+        .tags(.negative))
+    func recordsDragsSkipsAutoRepairAndFailedRepairDoesNotUnsettle() async {
+        let brokenRec = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        brokenRec.allowsControlDrags = true
+        let recRig = LayoutRig(bar: brokenRec, recordsDrags: true)
+        recRig.dragger.canPost = false
+        recRig.zones.reflectsBarOrder = true
+        recRig.note(.record)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(recRig.dragger.drags.isEmpty)
+        #expect(recRig.controller.lastArrangement == nil)
+
+        // Ignored repair drags fail cleanly with .failed(.controlsOutOfOrder), leave isUnsettled == false, and do not auto-retry endlessly.
+        let ignoredBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        ignoredBar.ignoresDrags = true
+        let failRig = LayoutRig(bar: ignoredBar)
+        failRig.zones.reflectsBarOrder = true
+        failRig.note(.record)
+        #expect(await failRig.settle { failRig.controller.lastArrangement?.kind == .repair })
+        #expect(
+            failRig.controller.lastArrangement
+                == LastArrangement(kind: .repair, result: .failed(.controlsOutOfOrder, drags: 8)))
+        #expect(failRig.dragger.drags.count == 8)
+        #expect(failRig.dragger.drags.first?.pace == .snappy)
+        #expect(failRig.dragger.drags.dropFirst().allSatisfy { $0.pace == .held })
+        #expect(!failRig.controller.isUnsettled)
+        let dragsAfterFirstAttempt = failRig.dragger.drags.count
+        failRig.note(.record)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(failRig.dragger.drags.count == dragsAfterFirstAttempt)
+    }
+
+    @Test("manual repairControls refuses with incompleteReading or controlsMissing instead of zonesProblem")
+    func repairControlsRefusesIncompleteOrMissing() async {
+        let incompleteBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        let incompleteRig = LayoutRig(bar: incompleteBar)
+        incompleteRig.zones.reflectsBarOrder = true
+        incompleteRig.scanner.slowApp = (item: "a", afterScans: 0)
+        incompleteRig.controller.repairControls()
+        #expect(await incompleteRig.settle { incompleteRig.controller.lastArrangement != nil })
+        #expect(
+            incompleteRig.controller.lastArrangement
+                == LastArrangement(kind: .repair, result: .refused(.incompleteReading)))
+
+        let missingBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        let missingRig = LayoutRig(bar: missingBar)
+        missingRig.zones.reflectsBarOrder = false
+        missingRig.zones.isOutOfOrder = true
+        missingRig.controller.repairControls()
+        #expect(await missingRig.settle { missingRig.controller.lastArrangement != nil })
+        #expect(
+            missingRig.controller.lastArrangement
+                == LastArrangement(kind: .repair, result: .refused(.controlsMissing)))
+    }
+
+    @Test("R5: repairControlsAndWait runs serialized repair and returns true on success and false on failure or stop")
+    func repairControlsAndWaitOutcomes() async {
+        let brokenBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        brokenBar.allowsControlDrags = true
+        let rig = LayoutRig(bar: brokenBar)
+        rig.zones.reflectsBarOrder = true
+        rig.zones.isOutOfOrder = true
+        let ok = await rig.controller.repairControlsAndWait()
+        #expect(ok)
+        #expect(rig.zones.canArrange)
+
+        let ignoredBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .item("redcup"), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        ignoredBar.ignoresDrags = true
+        let failRig = LayoutRig(bar: ignoredBar)
+        failRig.zones.reflectsBarOrder = true
+        failRig.zones.isOutOfOrder = true
+        let failed = await failRig.controller.repairControlsAndWait()
+        #expect(!failed)
+    }
+
+    @Test(
+        "pass 1 caps landing wait at 900 ms before escalating to held pass 2, while pass 2 keeps 2500 ms and marks unsettled on failed restore (SPEC-007 R3.a, R3.b)",
+        .tags(.negative))
+    func firstPassLandingWaitBoundedAt900ms() async {
+        // Saved arrangement expects `a` in Hidden, while current bar has `a` in Visible (`!matches(reading, saved)`).
+        let saved = Arrangement(visible: [key("b")], hidden: [key("a"), key("h")], alwaysHidden: [key("x")])
+        let rig = LayoutRig(saved: saved)
+        rig.bar.ignoresDrags = true
+        rig.controller.restore()
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(
+            rig.controller.lastArrangement == LastArrangement(kind: .restore, result: .failed(.notReached, drags: 2)))
+        #expect(rig.dragger.drags.map(\.pace) == [.snappy, .held])
+        #expect(rig.settings.settings.layoutUnsettled)
+        // Pass 1 waits 900 ms (6 × 150 ms) and Pass 2 waits >= 2500 ms (17 × 150 ms) = 23 landing sleeps total.
+        let landingSleeps = rig.time.sleeps.count { $0 == LayoutController.landingGap }
+        #expect(landingSleeps == 23)
+    }
+
+    @Test(
+        "R1.b/R1.c: switching profiles moves own items between zones, Focus Mode preserves own items in Visible, and removeOwnItemKey prunes every profile"
+    )
+    func ownItemProfileSwitchFocusModeAndRemoval() async {
+        let groupID = UUID(uuidString: "00000000-0000-0000-0000-000000000077")!
+        let groupKey = ItemKey.ownItem(.group, id: groupID)
+        let bar = FakeArrangeBar([
+            .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"), .own(.hiddenDivider),
+            .own(.hiddenExtension), .own(.icon), .userOwn(.group, groupID), .item("a"), .item("b"),
+        ])
+        let everyday = Profile(
+            id: LayoutRig.everydayID, name: "Everyday", symbol: "menubar.rectangle",
+            arrangement: Arrangement(
+                visible: [groupKey, key("a"), key("b")], hidden: [key("h")], alwaysHidden: [key("x")]))
+        let workID = UUID(uuidString: "00000000-0000-0000-0000-000000000078")!
+        let work = Profile(
+            id: workID, name: "Work", symbol: "briefcase",
+            arrangement: Arrangement(
+                visible: [key("a")], hidden: [groupKey, key("b"), key("h")], alwaysHidden: [key("x")]))
+        let rig = LayoutRig(
+            bar: bar, saved: nil, profiles: ProfileSet(profiles: [everyday, work], activeProfile: LayoutRig.everydayID))
+        rig.controller.ownItemSpans = { bar.userOwnSpans }
+        rig.note(.record)
+
+        // Switching from Everyday (group in Visible) to Work (group in Hidden) drags groupKey into Hidden.
+        #expect(rig.controller.requestProfile(workID, source: .settings) == .accepted)
+        #expect(await rig.settle { rig.controller.profiles?.activeProfile == workID })
+        #expect(rig.controller.profiles?.active?.arrangement.zone(of: groupKey) == .hidden)
+
+        // Switch back to Everyday (group in Visible), then enable Focus Mode -> groupKey stays in Visible!
+        #expect(rig.controller.requestProfile(LayoutRig.everydayID, source: .settings) == .accepted)
+        #expect(await rig.settle { rig.controller.profiles?.activeProfile == LayoutRig.everydayID })
+        #expect(rig.controller.profiles?.active?.arrangement.zone(of: groupKey) == .visible)
+
+        #expect(rig.controller.setFocusMode(true) == nil)
+        #expect(await rig.settle { rig.controller.mode == ProfileMode.focusMode })
+        let afterFocus = rig.controller.lastFullReading
+        let shownAfterFocus = afterFocus.flatMap {
+            try? ArrangementPlanner.read($0.identities, zonesShown: $0.zonesShown).get()
+        }
+        #expect(shownAfterFocus?.zone(of: groupKey) == .visible)
+
+        #expect(rig.controller.setFocusMode(false) == nil)
+        #expect(await rig.settle { rig.controller.mode == nil })
+
+        // Deleting the group prunes its key from every profile in ProfileSet.
+        rig.controller.removeOwnItemKey(groupKey)
+        #expect(rig.controller.profiles?.profiles.allSatisfy { !$0.arrangement.contains(groupKey) } == true)
     }
 }

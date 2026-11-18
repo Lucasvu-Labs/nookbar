@@ -77,6 +77,37 @@ struct ProfileRulesTests {
                 == Arrangement(alwaysHidden: [key("a"), key("b"), key("h")]))
     }
 
+    @Test(
+        "switching, Focus Mode, and Clean Setup preserve observed zones for own items when unrecorded or in temporary modes (SPEC-001 R1.b)"
+    )
+    func ownItemsInProfileTargets() {
+        let groupKey = ItemKey.ownItem(.group, id: id(1))
+        let widgetKey = ItemKey.ownItem(.widget, id: id(2))
+        let observed = Arrangement(visible: [groupKey, key("a"), key("b")], hidden: [widgetKey, key("h")])
+        let profile = Profile(
+            name: "Everyday", focusAllowlist: [key("a")],
+            arrangement: Arrangement(visible: [key("a"), key("b")], hidden: [key("h")]))
+        let switched = ProfileTargets.switching(
+            to: profile, present: [groupKey, widgetKey, key("a"), key("b"), key("h")], observed: observed,
+            newItemZone: .alwaysHidden)
+        #expect(switched.zone(of: groupKey) == .visible)
+        #expect(switched.zone(of: widgetKey) == .hidden)
+
+        let focus = ProfileTargets.focusMode(
+            profile, present: [groupKey, widgetKey, key("a"), key("b"), key("h")], observed: observed,
+            newItemZone: .hidden)
+        #expect(focus.visible.contains(groupKey))
+        #expect(focus.visible.contains(key("a")))
+        #expect(focus.hidden.contains(key("b")))
+        #expect(focus.hidden.contains(widgetKey))
+
+        let clean = ProfileTargets.cleanSetup(
+            present: [groupKey, widgetKey, key("a"), key("b")], observed: observed)
+        #expect(clean.visible == [groupKey])
+        #expect(clean.hidden == [widgetKey])
+        #expect(clean.alwaysHidden == [key("a"), key("b")])
+    }
+
     @Test("a Focus turning on requests its profile and stores the active one, once (R3.a, R3.b)")
     func focusFilterOn() {
         let profiles = [id(1), id(2), id(3)]
@@ -118,5 +149,15 @@ struct ProfileRulesTests {
         #expect(
             ProfileDiagnostics(count: 0, activeLocked: nil, switching: true, mode: .cleanSetup, focusFilterReturn: true)
                 .line == "Profiles: 0, active none, switching yes, mode clean-setup, Focus filter return set")
+    }
+
+    @Test("SPEC-003 R4: duplicateName trims and truncates the base name to at most 59 characters before appending Copy")
+    func duplicateName() {
+        #expect(ProfileRules.duplicateName(of: "  Work  ") == "Work Copy")
+        let full64 = String(repeating: "a", count: 64)
+        let copy = ProfileRules.duplicateName(of: full64)
+        #expect(copy.count == 64)
+        #expect(copy.hasSuffix(" Copy"))
+        #expect(ProfileRules.name(copy) == .success(copy))
     }
 }

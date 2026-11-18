@@ -113,6 +113,7 @@ public struct ProfileMenu {
 /// What the log says about the profiles (R9 of slice 8): case names and counts, never a name, symbol or key.
 public enum ProfileEvent: Equatable, Sendable {
     case created
+    case duplicated
     case renamed
     case deleted
     case locked(Bool)
@@ -124,6 +125,7 @@ public enum ProfileEvent: Equatable, Sendable {
     public var logLine: String {
         switch self {
         case .created: "Asked to save the menu bar as a new profile"
+        case .duplicated: "Duplicated a profile"
         case .renamed: "Renamed a profile"
         case .deleted: "Deleted a profile"
         case .locked(let locked): locked ? "Locked a profile" : "Unlocked a profile"
@@ -274,6 +276,45 @@ public final class ProfilesController {
         onEvent?(.locked(locked))
     }
 
+    /// Duplicates profile `id` with a fresh UUID, `"<base> Copy"` within 64 characters, `locked = false`, and
+    /// preserved symbol, allowlist, arrangement and appearance (`SPEC-003` R4).
+    @discardableResult
+    public func duplicate(_ id: UUID) -> ProfileMessage? {
+        guard let source = layout.profiles?.profile(id) else { return nil }
+        guard profiles.count < ProfileRules.mostProfiles else { return say(.limitReached) }
+        let copy = Profile(
+            id: newID(),
+            name: ProfileRules.duplicateName(of: source.name),
+            symbol: source.symbol,
+            locked: false,
+            focusAllowlist: source.focusAllowlist,
+            arrangement: source.arrangement,
+            unplaced: [],
+            appearance: source.appearance)
+        message = nil
+        layout.updateProfiles { set in
+            if let index = set.profiles.firstIndex(where: { $0.id == id }) {
+                set.profiles.insert(copy, at: index + 1)
+            } else {
+                set.profiles.append(copy)
+            }
+        }
+        onEvent?(.duplicated)
+        return nil
+    }
+
+    /// Saves `appearance` onto profile `id` (`SPEC-FURL-2026-11-18-002` R4).
+    public func saveAppearance(_ appearance: ProfileAppearance, to id: UUID) {
+        guard layout.profiles?.profile(id)?.appearance != appearance else { return }
+        layout.updateProfiles { $0 = $0.updating(id) { $0.appearance = appearance } }
+    }
+
+    /// Clears any bundled `ProfileAppearance` from profile `id` (`SPEC-FURL-2026-11-18-002` R4).
+    public func clearProfileAppearance(_ id: UUID) {
+        guard layout.profiles?.profile(id)?.appearance != nil else { return }
+        layout.updateProfiles { $0 = $0.updating(id) { $0.appearance = nil } }
+    }
+
     /// Whether Delete… may remove profile `id`: never the one in use, the one asked for, or the one a switch moves to
     /// (Q2; R1, R2).
     public func canDelete(_ id: UUID) -> Bool {
@@ -297,7 +338,7 @@ public final class ProfilesController {
     /// Adds `key` to the Focus Mode list of the profile in use, or takes it off (HIDE-14); it counts from the next time
     /// Focus Mode turns on.
     public func setKept(_ key: ItemKey, _ kept: Bool) {
-        guard let active else { return }
+        guard !key.isOwnItem, let active else { return }
         layout.updateProfiles { set in
             set = set.updating(active.id) { profile in
                 var list = profile.focusAllowlist.filter { $0 != key }
@@ -442,8 +483,8 @@ public final class ProfilesController {
     public var focusRows: [ArrangementRow] {
         guard let active else { return [] }
         let reading = layout.lastFullReading
-        var keys = active.arrangement.visible
-        keys += active.focusAllowlist.filter { !keys.contains($0) }
+        var keys = active.arrangement.visible.filter { !$0.isOwnItem }
+        keys += active.focusAllowlist.filter { !$0.isOwnItem && !keys.contains($0) }
         return keys.map { key in
             let index = reading?.identities.firstIndex(of: .stable(key))
             let appName = index.flatMap { reading?.items[$0].appName } ?? key.bundleIdentifier
@@ -468,6 +509,10 @@ public final class ProfilesController {
 extension ProfilesController: RuleProfileSwitching {
     public var ruleProfiles: [(id: UUID, name: String)] {
         profiles.map { ($0.id, $0.name) }
+    }
+
+    public var activeRuleProfileID: UUID? {
+        layout.requestedProfile ?? active?.id
     }
 
     public func requestForRule(_ id: UUID) -> ProfileRequestResult {

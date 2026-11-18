@@ -115,4 +115,88 @@ struct BarMembersTests {
         let noDividers = Fixture.reading(Fixture.items.filter { $0.reading.identifier == nil })
         #expect(!noDividers.placesEveryZone(mainMenuBarOnScreen: true))
     }
+
+    @Test("multi-item apps preserve their itemName on BarMember (SPEC-006 R1)")
+    func multiItemName() {
+        let items = [
+            Fixture.control(.alwaysHiddenDivider, x: 500),
+            Fixture.control(.alwaysHiddenExtension, x: 510),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.example.stats", identifier: "CPU",
+                    frame: ScreenRect(x: 600, y: 3, width: 90, height: 24)),
+                appName: "Stats"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.example.stats", identifier: "MEM",
+                    frame: ScreenRect(x: 700, y: 3, width: 80, height: 24)),
+                appName: "Stats"),
+            Fixture.control(.hiddenDivider, x: 800),
+            Fixture.control(.hiddenExtension, x: 810),
+            Fixture.control(.icon, x: 830),
+        ]
+        let members = BarMembers.members(
+            in: [.hidden], reading: Fixture.reading(items), running: ["com.example.stats"])
+        #expect(members.map(\.itemName) == ["CPU", "MEM"])
+        #expect(members.map(\.appName) == ["Stats", "Stats"])
+    }
+
+    @Test(
+        "BarMembers excludes spacers and disabled widgets, includes enabled groups and widgets in hidden zones, and honors group member order (SPEC-001 R2.b, R4.a, R4.b)"
+    )
+    func ownItemsAndGroupMemberOrderInBarMembers() {
+        let spacerID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let groupID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let widgetID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let disabledWidgetID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        let ownItems = OwnItems(
+            spacers: [Spacer(id: spacerID, width: 24)],
+            groups: [
+                ItemGroup(
+                    id: groupID, name: "Chat", symbol: "bubble.left.and.bubble.right", showsName: true,
+                    showsBadge: true,
+                    members: [
+                        GroupMember(key: Fixture.key("a"), previousZone: .visible),
+                        GroupMember(key: Fixture.key("h1"), previousZone: .visible),
+                    ])
+            ],
+            widgets: [
+                Widget(id: widgetID, symbol: "magnifyingglass", badge: "Find", action: .quickSearch, isEnabled: true),
+                Widget(id: disabledWidgetID, symbol: "bolt", badge: "Off", action: .focusMode, isEnabled: false),
+            ])
+        let scanItems = [
+            Fixture.control(.alwaysHiddenDivider, x: 500),
+            Fixture.control(.alwaysHiddenExtension, x: 510),
+            Fixture.item(Fixture.own, x: 540, width: 24, identifier: OwnItemKind.spacer.identifier(spacerID)),
+            Fixture.item(Fixture.own, x: 580, width: 42, identifier: OwnItemKind.group.identifier(groupID)),
+            Fixture.item(Fixture.own, x: 630, width: 38, identifier: OwnItemKind.widget.identifier(widgetID)),
+            Fixture.item(Fixture.own, x: 675, width: 30, identifier: OwnItemKind.widget.identifier(disabledWidgetID)),
+            Fixture.item("com.example.h1", x: 710, width: 22, app: "H1"),
+            Fixture.control(.hiddenDivider, x: 760),
+            Fixture.control(.hiddenExtension, x: 770),
+            Fixture.control(.icon, x: 790),
+            Fixture.item("com.example.a", x: 830, width: 24, app: "A"),
+        ]
+        let reading = Fixture.reading(scanItems)
+        let members = BarMembers.members(
+            in: [.hidden], reading: reading, running: Fixture.running, ownItems: ownItems)
+        #expect(
+            members.map(\.key) == [
+                ItemKey.ownItem(.group, id: groupID),
+                ItemKey.ownItem(.widget, id: widgetID),
+                Fixture.key("h1"),
+            ])
+        #expect(members.first?.sfSymbol == "bubble.left.and.bubble.right")
+        #expect(members.first?.badgeText == "Chat 2")
+
+        var reorderedGroup = ownItems.groups[0]
+        reorderedGroup.members = [
+            GroupMember(key: Fixture.key("h1"), previousZone: .visible),
+            GroupMember(key: Fixture.key("a"), previousZone: .visible),
+        ]
+        reorderedGroup.moveMember(from: 1, to: 0)
+        // Group member order follows `reorderedGroup.members` ([a, h1]) once reordered, NOT raw bar scan order ([h1, a]).
+        let groupMembers = BarMembers.members(of: reorderedGroup, reading: reading, running: Fixture.running)
+        #expect(groupMembers.map(\.key) == [Fixture.key("a"), Fixture.key("h1")])
+    }
 }

@@ -21,7 +21,7 @@ public enum IconClick {
     }
 }
 
-/// How NookBar draws its icon (HIDE-26): its own logo, or one of five SF Symbols, of which only the chevron turns.
+/// How NookBar draws its icon (HIDE-26): its own logo, or an SF Symbol, of which only the chevron turns.
 public enum IconStyle: String, CaseIterable, Sendable {
     case nookBar = "nookbar"
     case chevron
@@ -29,6 +29,12 @@ public enum IconStyle: String, CaseIterable, Sendable {
     case lines
     case sparkles
     case circle
+    case bolt
+    case flame
+    case star
+    case moon
+    case wand
+    case cat
 
     public static let `default` = IconStyle.nookBar
 
@@ -41,6 +47,12 @@ public enum IconStyle: String, CaseIterable, Sendable {
         case .lines: "line.3.horizontal"
         case .sparkles: "sparkles"
         case .circle: "circle.grid.2x1.fill"
+        case .bolt: "bolt.fill"
+        case .flame: "flame.fill"
+        case .star: "star.fill"
+        case .moon: "moon.stars.fill"
+        case .wand: "wand.and.sparkles"
+        case .cat: "cat.fill"
         }
     }
 

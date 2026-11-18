@@ -27,7 +27,10 @@ public enum RuleOutcome: Equatable, Sendable {
     /// Seconds nil: until its time window ends.
     case showedZone(Zone, seconds: Int?)
     case showedItem(seconds: Int?)
+    case heldZone(Zone)
+    case heldItem
     case switchedProfile
+    case revertedProfile
     case skipped(RuleSkip)
     case failed(RuleFailure)
 
@@ -36,7 +39,10 @@ public enum RuleOutcome: Equatable, Sendable {
         switch self {
         case .showedZone(let zone, let seconds): "showed \(zone.rawValue) \(Self.length(seconds))"
         case .showedItem(let seconds): "showed an item \(Self.length(seconds))"
+        case .heldZone(let zone): "held \(zone.rawValue) while true"
+        case .heldItem: "held an item while true"
         case .switchedProfile: "switched profile"
+        case .revertedProfile: "reverted profile"
         case .skipped(let skip): "skipped: \(skip.rawValue)"
         case .failed(let failure): "failed: \(failure.rawValue)"
         }
@@ -100,8 +106,14 @@ extension RuleOutcome: Codable {
                 seconds: try container.decodeIfPresent(Int.self, forKey: .seconds))
         case "showed-item":
             self = .showedItem(seconds: try container.decodeIfPresent(Int.self, forKey: .seconds))
+        case "held-zone":
+            self = .heldZone(try container.decode(Zone.self, forKey: .zone))
+        case "held-item":
+            self = .heldItem
         case "switched-profile":
             self = .switchedProfile
+        case "reverted-profile":
+            self = .revertedProfile
         case "skipped":
             guard let skip = RuleSkip(rawValue: try container.decode(String.self, forKey: .reason)) else {
                 throw DecodingError.dataCorruptedError(forKey: .reason, in: container, debugDescription: "unknown")
@@ -130,6 +142,13 @@ extension RuleOutcome: Codable {
             try container.encodeIfPresent(seconds, forKey: .seconds)
         case .switchedProfile:
             try container.encode("switched-profile", forKey: .outcome)
+        case .heldZone(let zone):
+            try container.encode("held-zone", forKey: .outcome)
+            try container.encode(zone, forKey: .zone)
+        case .heldItem:
+            try container.encode("held-item", forKey: .outcome)
+        case .revertedProfile:
+            try container.encode("reverted-profile", forKey: .outcome)
         case .skipped(let skip):
             try container.encode("skipped", forKey: .outcome)
             try container.encode(skip.rawValue, forKey: .reason)

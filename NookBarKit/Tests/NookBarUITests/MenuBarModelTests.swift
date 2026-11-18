@@ -440,6 +440,147 @@ struct MenuBarModelTests {
         #expect(triggers.filter { $0 == .zonesShown }.count == 1)
     }
 
+    @Test("userDrag triggers an immediate scan and one settled follow-up scan without looping")
+    func userDragTriggersFollowUp() async {
+        let time = FakeTime()
+        let model = MenuBarModel.fake(time: time)
+        let scans = record(model)
+        model.note(.userDrag)
+        #expect(await wait { scans.triggers == [.userDrag, .userDrag, .settle] })
+        #expect(time.sleeps.contains(.milliseconds(350)))
+    }
+
+    @Test(
+        "UserDragSync scans directly when zones are already shown and leases Always Hidden temporarily when collapsed")
+    func userDragSyncLeaseAndCoalesce() async {
+        let time = FakeTime()
+        var shown = true
+        var granted = true
+        var activeLease: UUID?
+        var begins = 0
+        var ends = 0
+        let held = HeldScanner(reply: MenuBarFixture.named)
+        let model = MenuBarModel(
+            scanner: held, apps: FakeRunningApps(), windows: FakeMenuBarWindows(), permissions: .fake(),
+            now: { time.now() }, date: { Date(timeIntervalSince1970: 1_800_000_000) },
+            sleep: { try await time.sleep($0) }, zonesShown: { shown })
+        var recorded: [(trigger: ScanTrigger, zonesShown: Bool)] = []
+        model.onScan = { trigger, reading, _, _ in
+            recorded.append((trigger, reading.zonesShown))
+        }
+
+        let sync = UserDragSync(
+            everyZoneShown: { shown },
+            accessibilityGranted: { granted },
+            beginLease: {
+                begins += 1
+                let id = UUID()
+                activeLease = id
+                shown = true
+                return id
+            },
+            endLease: { id in
+                ends += 1
+                if activeLease == id {
+                    activeLease = nil
+                    shown = false
+                }
+            },
+            scanWithFollowUp: { model.note(.userDrag) },
+            scanSettledAndWait: { await model.scanUserDragAndWait() },
+            now: { time.now() },
+            sleep: { try await time.sleep($0) },
+            leaseSettleWait: .milliseconds(350))
+
+        // 1. All zones shown -> scans directly with zero lease.
+        sync.handleDrag()
+        #expect(begins == 0)
+        #expect(ends == 0)
+        #expect(await wait { held.isHolding })
+        held.release()
+        #expect(await wait { !recorded.isEmpty })
+        #expect(recorded.first?.trigger == .userDrag)
+        #expect(recorded.first?.zonesShown == true)
+
+        // 2. Without Accessibility when collapsed -> never flashes Always Hidden via lease.
+        shown = false
+        granted = false
+        sync.handleDrag()
+        #expect(begins == 0)
+        #expect(ends == 0)
+
+        // 3. Collapsed + Accessibility granted, two rapid drags -> holds one lease cleanly until settled scan completes.
+        model.stop()
+        let settledTime = FakeTime()
+        let settledModel = MenuBarModel.fake(
+            scanner: FakeScanner([.success(MenuBarFixture.named)]), time: settledTime, zonesShown: { shown })
+        var settledRecorded: [(trigger: ScanTrigger, zonesShown: Bool)] = []
+        settledModel.onScan = { trigger, reading, _, _ in
+            settledRecorded.append((trigger, reading.zonesShown))
+        }
+        let settledSync = UserDragSync(
+            everyZoneShown: { shown },
+            accessibilityGranted: { true },
+            beginLease: {
+                begins += 1
+                let id = UUID()
+                activeLease = id
+                shown = true
+                return id
+            },
+            endLease: { id in
+                ends += 1
+                if activeLease == id {
+                    activeLease = nil
+                    shown = false
+                }
+            },
+            scanWithFollowUp: { settledModel.note(.userDrag) },
+            scanSettledAndWait: { await settledModel.scanUserDragAndWait() },
+            now: { settledTime.now() },
+            sleep: { try await settledTime.sleep($0) },
+            leaseSettleWait: .milliseconds(350))
+        settledSync.handleDrag()
+        settledSync.handleDrag()
+        #expect(begins == 1)
+        #expect(activeLease != nil)
+        #expect(await wait { !settledRecorded.isEmpty })
+        #expect(await wait { activeLease == nil })
+        settledModel.stop()
+        #expect(begins == 1)
+        #expect(ends == 1)
+        #expect(shown == false)
+        #expect(settledRecorded.first?.trigger == .userDrag)
+        #expect(settledRecorded.first?.zonesShown == true)
+    }
+
+    @Test("UserDragSync.stop cancels pending sync and releases an open lease at once", .tags(.negative))
+    func userDragSyncStopReleasesLease() {
+        let time = FakeTime()
+        var shown = false
+        var ends = 0
+        let sync = UserDragSync(
+            everyZoneShown: { shown },
+            accessibilityGranted: { true },
+            beginLease: {
+                shown = true
+                return UUID()
+            },
+            endLease: { _ in
+                ends += 1
+                shown = false
+            },
+            scanWithFollowUp: {},
+            scanSettledAndWait: {},
+            now: { time.now() },
+            sleep: { try await time.sleep($0) })
+        sync.handleDrag()
+        #expect(shown == true)
+        sync.stop()
+        #expect(ends == 1)
+        #expect(shown == false)
+    }
+
 }
 
 /// Which windows on screen read Accessibility every second (R9).

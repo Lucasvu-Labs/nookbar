@@ -1,3 +1,4 @@
+import AppKit
 import NookBarCore
 import SwiftUI
 
@@ -9,6 +10,7 @@ struct SecondaryBarPane: View {
     @Bindable var bar: SecondaryBarController
     @Bindable var ownItems: OwnItemsController
     @Bindable var permissions: PermissionsModel
+    var appIcon: (String) -> NSImage? = { _ in nil }
 
     var body: some View {
         Form {
@@ -17,6 +19,15 @@ struct SecondaryBarPane: View {
                     "When the hidden items do not fit beside the app's menus, a click on NookBar's icon shows them in a bar below the menu bar. Click an item there to open it.",
                     bundle: .module
                 )
+                .fixedSize(horizontal: false, vertical: true)
+                Toggle(String(localized: "Always open Secondary Bar", bundle: .module), isOn: $bar.alwaysShow)
+                    .toggleStyle(.switch)
+                Text(
+                    "When on, clicking NookBar's icon, Show/Hide widgets, or pointer reveal opens the Secondary Bar directly instead of expanding menu bar items.",
+                    bundle: .module
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 Toggle(String(localized: "Show item pictures", bundle: .module), isOn: $bar.itemPictures)
                     .toggleStyle(.switch)
@@ -37,25 +48,46 @@ struct SecondaryBarPane: View {
                     }
                 }
             }
-            GroupsSection(bar: bar, ownItems: ownItems, permissions: permissions)
+            GroupsSection(bar: bar, ownItems: ownItems, permissions: permissions, appIcon: appIcon)
             Section(String(localized: "Spacers", bundle: .module)) {
                 ForEach(ownItems.items.spacers) { spacer in
-                    HStack {
-                        Picker(
-                            String(localized: "Width", bundle: .module),
-                            selection: Binding(
-                                get: { spacer.width }, set: { ownItems.setWidth($0, ofSpacer: spacer.id) })
-                        ) {
-                            ForEach(Self.spacerWidths, id: \.self) { width in
-                                Text(String(localized: "\(Int(width)) pt", bundle: .module)).tag(width)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Slider(
+                                value: Binding(
+                                    get: { spacer.width },
+                                    set: { ownItems.setWidth($0, ofSpacer: spacer.id) }),
+                                in: SpacerWidth.range,
+                                step: 1
+                            ) {
+                                Text("Width", bundle: .module)
+                            }
+                            Text(String(localized: "\(Int(spacer.width)) pt", bundle: .module))
+                                .monospacedDigit()
+                                .frame(width: 46, alignment: .trailing)
+                            Text("Style", bundle: .module)
+                                .foregroundStyle(.secondary)
+                            Picker(
+                                String(localized: "Style", bundle: .module),
+                                selection: Binding(
+                                    get: { spacer.style },
+                                    set: { ownItems.setStyle($0, ofSpacer: spacer.id) })
+                            ) {
+                                ForEach(SpacerStyle.allCases, id: \.self) { style in
+                                    Text(style.menuTitle).tag(style)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 108)
+                            Button(String(localized: "Delete", bundle: .module)) {
+                                ownItems.removeSpacer(spacer.id)
                             }
                         }
-                        Button(String(localized: "Delete", bundle: .module)) { ownItems.removeSpacer(spacer.id) }
                     }
                 }
                 HStack {
                     Text(
-                        "A new item appears at the left end of the menu bar, so every zone shows: ⌘-drag it where you want it.",
+                        "Drag a spacer in Settings › Menu Bar, or add one here and place it per profile.",
                         bundle: .module
                     )
                     .font(.callout)
@@ -75,6 +107,7 @@ struct GroupsSection: View {
     @Bindable var bar: SecondaryBarController
     @Bindable var ownItems: OwnItemsController
     @Bindable var permissions: PermissionsModel
+    var appIcon: (String) -> NSImage? = { _ in nil }
 
     var body: some View {
         Section(String(localized: "Groups", bundle: .module)) {
@@ -98,7 +131,7 @@ struct GroupsSection: View {
                 }
             }
             ForEach(ownItems.items.groups) { group in
-                GroupRow(group: group, bar: bar, ownItems: ownItems)
+                GroupRow(group: group, bar: bar, ownItems: ownItems, appIcon: appIcon)
             }
             HStack {
                 Spacer()
@@ -112,6 +145,18 @@ struct GroupsSection: View {
 
 /// One group: its name, its members with Remove, Add Item and Delete Group.
 struct GroupRow: View {
+    static func itemImage(for key: ItemKey, picture: ItemPicture?, appIcon: (String) -> NSImage?) -> NSImage {
+        let cell = BarContent.Cell(
+            key: key, appName: key.bundleIdentifier, width: 20, picture: picture, itemName: key.name)
+        if let rendered = SecondaryBarCell.image(for: cell, appIcon: appIcon, fitting: NSSize(width: 20, height: 20)) {
+            return rendered
+        }
+        let fallback = NSImage(systemSymbolName: "menubar.rectangle", accessibilityDescription: nil) ?? NSImage()
+        fallback.isTemplate = true
+        fallback.size = NSSize(width: 20, height: 20)
+        return fallback
+    }
+
     /// A member as the user knows it: its app's name from the last reading and its own name when its app has several,
     /// else the key, for an app that is not running.
     static func name(of key: ItemKey, in reading: MenuBarReading?) -> String {
@@ -125,20 +170,76 @@ struct GroupRow: View {
     let group: ItemGroup
     @Bindable var bar: SecondaryBarController
     @Bindable var ownItems: OwnItemsController
+    var appIcon: (String) -> NSImage? = { _ in nil }
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 8) {
+                Picker(
+                    String(localized: "Icon", bundle: .module),
+                    selection: Binding(get: { group.symbol }, set: { symbol in update { $0.symbol = symbol } })
+                ) {
+                    ForEach(ItemGroup.symbols, id: \.self) { symbol in
+                        Image(systemName: symbol).tag(symbol)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 52)
                 TextField(
                     String(localized: "Name", bundle: .module),
-                    text: Binding(get: { group.name }, set: { ownItems.rename(group: group.id, to: $0) }))
+                    text: Binding(get: { group.name }, set: { ownItems.rename(group: group.id, to: $0) }),
+                    prompt: Text("Name", bundle: .module)
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
                 Button(String(localized: "Delete Group", bundle: .module)) { ownItems.removeGroup(group.id) }
             }
-            ForEach(group.members, id: \.key) { member in
-                HStack {
+            HStack(spacing: 14) {
+                Toggle(
+                    String(localized: "Show name", bundle: .module),
+                    isOn: Binding(get: { group.showsName }, set: { on in update { $0.showsName = on } }))
+                Toggle(
+                    String(localized: "Show count", bundle: .module),
+                    isOn: Binding(get: { group.showsBadge }, set: { on in update { $0.showsBadge = on } }))
+                Toggle(
+                    String(localized: "Open on hover", bundle: .module),
+                    isOn: Binding(get: { group.opensOnHover }, set: { on in update { $0.opensOnHover = on } }))
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            ForEach(Array(group.members.enumerated()), id: \.element.key) { index, member in
+                let picture = bar.pictures[member.key]
+                let backing = SecondaryBarCell.contrastingBackingColor(
+                    for: picture, darkAppearance: colorScheme == .dark)
+                HStack(spacing: 6) {
+                    Image(nsImage: Self.itemImage(for: member.key, picture: picture, appIcon: appIcon))
+                        .frame(width: 20, height: 20)
+                        .background {
+                            if let backing {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Color(nsColor: backing))
+                            }
+                        }
                     Text(Self.name(of: member.key, in: bar.lastFullReading))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    Button {
+                        ownItems.moveMember(inGroup: group.id, from: index, to: index - 1)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index == 0)
+                    .accessibilityLabel(String(localized: "Move Up", bundle: .module))
+                    Button {
+                        ownItems.moveMember(inGroup: group.id, from: index, to: index + 1)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index >= group.members.count - 1)
+                    .accessibilityLabel(String(localized: "Move Down", bundle: .module))
                     Button(String(localized: "Remove", bundle: .module)) { ownItems.removeMember(member.key) }
                 }
             }
@@ -148,14 +249,28 @@ struct GroupRow: View {
                     Text("No item to add", bundle: .module)
                 }
                 ForEach(candidates) { candidate in
-                    Button(candidate.appName + (candidate.key.name.map { " – " + $0 } ?? "")) {
+                    Button {
                         ownItems.addMember(
                             candidate.key, toGroup: group.id, reading: bar.lastFullReading, running: bar.running)
+                    } label: {
+                        Label {
+                            Text(candidate.appName + (candidate.key.name.map { " – " + $0 } ?? ""))
+                        } icon: {
+                            Image(
+                                nsImage: Self.itemImage(
+                                    for: candidate.key, picture: bar.pictures[candidate.key], appIcon: appIcon))
+                        }
                     }
                 }
             }
             .fixedSize()
         }
+    }
+
+    private func update(_ edit: (inout ItemGroup) -> Void) {
+        var next = group
+        edit(&next)
+        ownItems.updateGroup(next)
     }
 }
 
@@ -164,6 +279,7 @@ struct WidgetsPane: View {
     /// The actions this build runs (R10, Q11).
     static let actions = WidgetAction.offered
     static let symbols = NookBarCore.Widget.symbols
+    static let templates = WidgetTemplate.allCases
 
     @Bindable var ownItems: OwnItemsController
 
@@ -179,6 +295,16 @@ struct WidgetsPane: View {
                     WidgetRow(widget: widget, ownItems: ownItems)
                 }
                 HStack {
+                    Menu(String(localized: "Add Preset", bundle: .module)) {
+                        ForEach(Self.templates, id: \.self) { template in
+                            Button {
+                                ownItems.addWidget(from: template)
+                            } label: {
+                                Label(template.menuTitle, systemImage: template.makeWidget().drawnSymbol)
+                            }
+                        }
+                    }
+                    .fixedSize()
                     Spacer()
                     Button(String(localized: "Add Widget", bundle: .module)) {
                         ownItems.addWidget(symbol: Self.symbols[0], badge: "", action: .secondaryBar)
@@ -190,7 +316,7 @@ struct WidgetsPane: View {
     }
 }
 
-/// One widget: its symbol, its text (at most 12 characters) and its action, and Delete.
+/// One widget: its enabled switch, symbol, text (at most 12 characters), action, Run and Delete.
 struct WidgetRow: View {
     let widget: NookBarCore.Widget
     @Bindable var ownItems: OwnItemsController
@@ -198,19 +324,29 @@ struct WidgetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Picker(
-                    String(localized: "Symbol", bundle: .module),
-                    selection: Binding(get: { widget.symbol }, set: { symbol in change { $0.symbol = symbol } })
-                ) {
-                    ForEach(WidgetsPane.symbols, id: \.self) { symbol in
-                        Label(symbol, systemImage: symbol).tag(symbol)
-                    }
+                Toggle(
+                    String(localized: "Enabled", bundle: .module),
+                    isOn: Binding(get: { widget.isEnabled }, set: { on in change { $0.isEnabled = on } })
+                )
+                .toggleStyle(.switch)
+                Spacer()
+                Button(String(localized: "Run", bundle: .module)) {
+                    ownItems.runWidget(widget.id)
                 }
                 Button(String(localized: "Delete", bundle: .module)) { ownItems.removeWidget(widget.id) }
             }
+            Picker(
+                String(localized: "Symbol", bundle: .module),
+                selection: Binding(get: { widget.symbol }, set: { symbol in change { $0.symbol = symbol } })
+            ) {
+                ForEach(WidgetsPane.symbols, id: \.self) { symbol in
+                    Image(systemName: symbol).tag(symbol)
+                }
+            }
             TextField(
                 String(localized: "Text", bundle: .module),
-                text: Binding(get: { widget.badge }, set: { badge in change { $0.badge = badge } }))
+                text: Binding(get: { widget.badge }, set: { badge in change { $0.badge = badge } }),
+                prompt: Text("Optional", bundle: .module))
             Picker(
                 String(localized: "Action", bundle: .module),
                 selection: Binding(get: { widget.action.effective }, set: { action in change { $0.action = action } })
@@ -227,6 +363,12 @@ struct WidgetRow: View {
         var changed = widget
         edit(&changed)
         ownItems.updateWidget(changed)
+    }
+}
+
+extension WidgetTemplate {
+    var menuTitle: String {
+        makeWidget().action.effective.title
     }
 }
 

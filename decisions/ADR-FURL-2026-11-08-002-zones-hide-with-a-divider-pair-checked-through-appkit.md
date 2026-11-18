@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-08-002
-status: accepted
+status: superseded
 date: 2026-11-08
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/Zones.swift", "NookBarKit/Sources/NookBarCore/ZoneLayout.swift", "NookBarKit/Sources/NookBarCore/ControlCheck.swift", "NookBarKit/Sources/NookBarCore/MenuBarGeometry.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/StatusItemHosting.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-16-002
 refs: ["owner option cards 2026-11-08: 'Divider kèm item nối dài', 'Theo màn hình chính', 'AppKit thấy item đã đặt, đúng thứ tự', 'Giữ nguyên vùng, báo trong Settings', 'Sát divider, bên nào cũng được', 'Luôn bật phần nối' (SPEC-FURL-2026-11-08-002)", SPEC-FURL-2026-11-08-002, SPEC-FURL-2026-11-03-003, HIDE-31, HIDE-32, HIDE-17, HIDE-23]
 ---
 

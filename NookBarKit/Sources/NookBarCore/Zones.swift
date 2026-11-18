@@ -9,7 +9,7 @@ public enum Zone: String, Codable, CaseIterable, Sendable {
 /// NookBar's own items in the menu bar, from left to right. The bar reads: always-hidden items, the always-hidden
 /// divider and its extension, hidden items, the hidden divider and its extension, NookBar's icon, visible items. An
 /// extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no longer
-/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-08-002).
+/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-17-007).
 public enum ControlItem: String, CaseIterable, Sendable {
     case alwaysHiddenDivider = "always-hidden-divider"
     case alwaysHiddenExtension = "always-hidden-extension"
@@ -137,3 +137,66 @@ extension ZoneVisibility: Codable {
         try container.encode(alwaysHiddenShown, forKey: .alwaysHidden)
     }
 }
+
+#if DEBUG
+    /// Allowed system-item keys for the Debug-only `G6-activate` concealer probe (`MenuBarClientCore`).
+    /// `MBSystemItemIdentifier` bridges from Objective-C as raw integer enum cases `0...8`.
+    public enum SystemMenuBarItems {
+        public static let menuBarAgentBundle = "com.apple.MenuBarAgent"
+        public static let systemOwners: Set<String> = ["com.apple.controlcenter", "com.apple.systemuiserver"]
+        public static let menuBarAgentItems = [
+            "battery",
+            "bluetooth",
+            "clock",
+            "displays",
+            "keyboard",
+            "volume",
+            "wifi",
+            "screenMirroring",
+            "primaryBentoBox",
+        ]
+
+        /// System-hosted bundles whose status items live under `com.apple.MenuBarAgent` in Accessibility.
+        public static let menuBarAgentHostedBundles = [
+            "com.apple.ClockAngel",
+            "com.apple.InCallService",
+            "com.apple.MediaRemoteUIService",
+            "com.apple.ScreenContinuity",
+            "com.apple.Sharing.AirDropUI",
+            "com.apple.Siri",
+            "com.apple.Spotlight",
+            "com.apple.menuextra.TimeMachine",
+            "com.apple.menuextra.vpn",
+            "com.apple.musicrecognition.mac",
+            "com.apple.printcenter",
+            "com.apple.screencaptureui",
+            "com.apple.weather.menu",
+        ]
+
+        /// Deduplicated, sorted system item names for diagnostics and human-readable probe logs.
+        public static func allowed(from items: [(bundleID: String, identifier: String?)]) -> [String] {
+            var allowed = Set(
+                items
+                    .filter { systemOwners.contains($0.bundleID) }
+                    .compactMap(\.identifier)
+                    .filter { !$0.isEmpty }
+            )
+            if items.contains(where: { $0.bundleID == menuBarAgentBundle }) {
+                allowed.formUnion(menuBarAgentItems)
+            }
+            return allowed.sorted()
+        }
+
+        /// Raw `MBSystemItemIdentifier` enum integers (`0...8`) expected by `MBAssessmentModeConfiguration`.
+        public static func allowedRawValues(from items: [(bundleID: String, identifier: String?)]) -> [Int] {
+            guard items.contains(where: { $0.bundleID == menuBarAgentBundle }) else { return [] }
+            return Array(menuBarAgentItems.indices)
+        }
+
+        /// Extra Apple bundle identifiers hosted under `com.apple.MenuBarAgent` that may not appear in running apps.
+        public static func allowedBundles(from items: [(bundleID: String, identifier: String?)]) -> [String] {
+            guard items.contains(where: { $0.bundleID == menuBarAgentBundle }) else { return [] }
+            return menuBarAgentHostedBundles
+        }
+    }
+#endif

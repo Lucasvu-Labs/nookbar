@@ -23,6 +23,8 @@ public final class StyleController {
         case opaqueMaterials
         /// Pills are on, and NookBar cannot read the items' frames without Accessibility (R4.d of slice 14).
         case pillsNeedAccessibility
+        /// Split Bar is on, and NookBar cannot read menus or item frames without Accessibility (`SPEC-002` R2.c).
+        case splitNeedsAccessibility
         /// Measure the Menu Bar is on, and Screen Recording is not granted (R5.b of slice 14).
         case measureNeedsScreenRecording
         /// Measure the Menu Bar took no picture, as right after Screen Recording was granted (R5.c of slice 14).
@@ -92,6 +94,10 @@ public final class StyleController {
     @ObservationIgnored private var backdropGeneration = 0
     /// The frames the pills go behind, from the last reading, in the coordinates of events (R4 of slice 14).
     @ObservationIgnored private var itemFrames: [ScreenRect] = []
+    /// Set when zones collapsed/expanded while `layoutMode == .fullBar`, so entering `.splitBar` or `.pills` refreshes (`U3`).
+    @ObservationIgnored private var itemFramesStale = false
+    /// Frontmost app menu right edge in event coordinates (`SPEC-FURL-2026-11-18-002` R2).
+    @ObservationIgnored private var currentMenusEnd: Double?
     /// Whether NookBarScanner could read the items in the last reading, nil before the first: without it pills draw
     /// nothing and Settings says why (R4.d).
     public private(set) var itemsTrusted: Bool?
@@ -144,7 +150,7 @@ public final class StyleController {
         let leftOver = MenuBarPresence.nookBarWindows(in: windows.menuLevelWindows())
         rebuild(.launch)
         started = true
-        onEvent?(.started(on: settings.isOn, overlays: overlays.count, nookBarWindows: leftOver))
+        onEvent?(.started(on: settings.isOn(displays: displays()), overlays: overlays.count, nookBarWindows: leftOver))
     }
 
     /// Brings the overlays in line with the displays, the style and the window list (R1, R2, R9): an overlay is made,
@@ -156,32 +162,49 @@ public final class StyleController {
         }
         // With Apple's look and no overlay up, there is nothing to make, check or close: the window list is not read,
         // so that an app coming forward costs nothing with the style off.
-        guard settings.isOn || !overlays.isEmpty else { return }
+        guard settings.mayPaint || !overlays.isEmpty else { return }
         let screens = displays()
+        guard settings.isOn(displays: screens) || !overlays.isEmpty else { return }
         let list = windows.menuLevelWindows()
         let presence = MenuBarPresence.read(list, displays: screens)
         let dark = darkBar()
         var wanted: [(id: String, index: Int, display: DisplayMetrics, frame: ScreenRect, look: OverlayLook)] = []
         for (index, display) in screens.enumerated() {
             let style = settings.style(for: display.key)
-            guard style.isActive, StyleGeometry.paints(on: display) else { continue }
+            let hasNotch = MenuBarGeometry.notchSpan(of: display) != nil
+            guard style.paints(hasNotch: hasNotch), StyleGeometry.paints(on: display) else { continue }
             let id = Self.id(of: display)
             if case .shown(let bounds) = presence[index] {
                 barWindows[id] = bounds
             }
             let frame = StyleGeometry.overlayFrame(on: display, menuBarWindow: barWindows[id], shadow: style.shadow)
             let barHeight = frame.height - (style.shadow ? StyleShadow.extent : 0)
-            // STYLE-09: pills from the last reading's frames, none without Accessibility (R4).
-            let pills: [ScreenRect]? =
-                settings.pills
-                ? (itemsTrusted == true
-                    ? StyleGeometry.pills(frames: itemFrames, overlay: frame, barHeight: barHeight, main: screens[0])
-                    : [])
-                : nil
+            let capsules: [ScreenRect]? =
+                switch settings.layoutMode {
+                case .pills:
+                    itemsTrusted == true
+                        ? StyleGeometry.pills(
+                            frames: itemFrames, overlay: frame, barHeight: barHeight, main: screens[0],
+                            display: display, displays: screens)
+                        : []
+                case .splitBar:
+                    itemsTrusted == true
+                        ? StyleGeometry.splitCapsules(
+                            frames: itemFrames, menusEnd: currentMenusEnd, overlay: frame, barHeight: barHeight,
+                            display: display, main: screens[0], displays: screens,
+                            horizontalInset: style.horizontalInset, verticalInset: style.verticalInset)
+                        : []
+                case .fullBar:
+                    StyleGeometry.floatingBar(
+                        overlay: frame, barHeight: barHeight, horizontalInset: style.horizontalInset,
+                        verticalInset: style.verticalInset)
+                }
             wanted.append(
                 (
                     id, index, display, frame,
-                    OverlayLook(style: style, barHeight: barHeight, darkBar: dark, pills: pills)
+                    OverlayLook(
+                        style: style, barHeight: barHeight, darkBar: dark, pills: capsules,
+                        blackoutNotch: style.blackoutNotch && hasNotch)
                 ))
         }
         let wantedIDs = Set(wanted.map(\.id))
@@ -306,6 +329,7 @@ public final class StyleController {
         }
         save(appearance)
         rebuild(.edit)
+        refreshStaleItemFramesIfNeeded()
         refreshContrastSoon()
     }
 
@@ -318,6 +342,7 @@ public final class StyleController {
         }
         save(appearance)
         rebuild(.edit)
+        refreshStaleItemFramesIfNeeded()
         refreshContrastSoon()
     }
 
@@ -342,6 +367,11 @@ public final class StyleController {
     public func reloadSettings() {
         settings = store.settings.appearance
         target = .shared
+        onStyleChanged?()
+        if settings.layoutMode == .splitBar {
+            onSplitBarEnabled?()
+        }
+        refreshStaleItemFramesIfNeeded()
         rebuild(.reset)
         refreshContrastSoon()
     }
@@ -378,6 +408,9 @@ public final class StyleController {
         if settings.pills, itemsTrusted == false {
             notes.append(.pillsNeedAccessibility)
         }
+        if settings.layoutMode == .splitBar, itemsTrusted == false {
+            notes.append(.splitNeedsAccessibility)
+        }
         if settings.measureMenuBar {
             if !screenRecording {
                 notes.append(.measureNeedsScreenRecording)
@@ -388,28 +421,66 @@ public final class StyleController {
         return notes
     }
 
-    /// A reading of the bar (R4 of slice 14): its stable items' frames for the pills; the overlays draw them at once.
+    /// A reading of the bar (R4 of slice 14): its stable items' frames for the pills or split bar; the overlays draw
+    /// them at once.
     public func itemsRead(_ reading: MenuBarReading, trusted: Bool) {
+        itemFramesStale = false
         let frames = StyleGeometry.pillFrames(in: reading)
         guard frames != itemFrames || trusted != itemsTrusted else { return }
         itemFrames = frames
         if trusted != itemsTrusted {
             itemsTrusted = trusted
         }
-        if settings.pills {
+        if settings.layoutMode.usesItemFrames {
             rebuild(.items)
         }
     }
 
-    /// The zones began to show, collapsed or sprang (R4.c of slice 14): the pills hide, and one reading 300 ms later
-    /// draws them again.
-    public func zonesChanged() {
-        guard settings.pills, settings.isOn else { return }
+    /// Screen-X region on the icon's display whose hidden items just collapsed out of view (`frame.maxX <= beforeX`).
+    public struct CollapsedRegion: Equatable, Sendable {
+        public var xRange: ClosedRange<Double>
+        public var beforeX: Double
+
+        public init(xRange: ClosedRange<Double>, beforeX: Double) {
+            self.xRange = xRange
+            self.beforeX = beforeX
+        }
+    }
+
+    /// Zones expanded or collapsed: preserves visible item capsules on screen (pruning only items left of a newly
+    /// collapsed boundary on the icon's display) so Split Bar and Pills never flash away before one settled reading
+    /// 300 ms later syncs exact coordinates (`Spec V2` R1).
+    public func zonesChanged(pruning collapsed: CollapsedRegion? = nil) {
+        guard settings.layoutMode.usesItemFrames, settings.mayPaint else {
+            itemFramesStale = true
+            return
+        }
+        itemFramesStale = false
+        if let collapsed {
+            let pruned = itemFrames.filter { frame in
+                !(collapsed.xRange.contains(frame.midX) && frame.minX < collapsed.beforeX - 4)
+            }
+            if pruned != itemFrames {
+                itemFrames = pruned
+                rebuild(.items)
+            }
+        }
+        schedulePillRead(after: Self.pillSettle)
+    }
+
+    private func refreshStaleItemFramesIfNeeded() {
+        guard settings.layoutMode.usesItemFrames, itemFramesStale else { return }
+        itemFramesStale = false
         itemFrames = []
-        rebuild(.items)
+        schedulePillRead(after: .zero)
+    }
+
+    private func schedulePillRead(after delay: Duration) {
         pendingPillRead?.cancel()
         pendingPillRead = Task { @MainActor [weak self, sleep] in
-            try? await pause(sleep, for: Self.pillSettle)
+            if delay > .zero {
+                try? await pause(sleep, for: delay)
+            }
             guard !Task.isCancelled, let self, let reading = await self.readBar?() else { return }
             // A zone change while the reading was on its way started a newer one: this one is stale.
             guard !Task.isCancelled else { return }
@@ -425,7 +496,120 @@ public final class StyleController {
         var appearance = settings
         appearance.pills = on
         save(appearance)
+        refreshStaleItemFramesIfNeeded()
         rebuild(.edit)
+    }
+
+    @ObservationIgnored public var onSplitBarEnabled: (() -> Void)?
+    /// Notifies `SecondaryBarController` when fill, border, preset, or profile appearance changes (`U8`).
+    @ObservationIgnored public var onStyleChanged: (() -> Void)?
+    /// Whether any connected display currently has a camera notch (`U9`).
+    public var hasNotchedDisplay: Bool {
+        MenuBarGeometry.hasNotch(displays())
+    }
+
+    /// Sets the global bar layout mode (`SPEC-FURL-2026-11-18-002` R1–R3).
+    public func setLayoutMode(_ mode: StyleLayoutMode) {
+        guard settings.layoutMode != mode else { return }
+        var appearance = settings
+        appearance.layoutMode = mode
+        save(appearance)
+        if mode == .splitBar {
+            onSplitBarEnabled?()
+        }
+        refreshStaleItemFramesIfNeeded()
+        rebuild(.edit)
+    }
+
+    /// Whether the currently edited target has any visible fill or border for corners, insets and shadows (`R1.b`).
+    public var hasVisibleSurface: Bool {
+        editedStyle.fill != .none || editedStyle.borderWidth > 0
+    }
+
+    /// Selects a layout mode from UI: switching to Split Bar or Pills while there is no fill or border auto-seeds a
+    /// visible glass surface so capsules appear right away (`R1.a`, `R2.a`).
+    public func selectLayoutMode(_ mode: StyleLayoutMode) {
+        if mode.usesItemFrames, !hasVisibleSurface {
+            var style = editedStyle
+            style.fill = .glass(.regular, tint: StyleColor(red: 0.14, green: 0.16, blue: 0.24, alpha: 0.55))
+            style.cornerRadius = max(style.cornerRadius, 10)
+            if style.borderWidth <= 0 {
+                style.borderWidth = 1
+                style.borderColor = StyleColor(red: 1, green: 1, blue: 1, alpha: 0.18)
+            }
+            var appearance = settings
+            switch target {
+            case .shared:
+                appearance.set(style, for: nil, name: nil)
+            case .display(let key):
+                appearance.set(style, for: key, name: displays().first { $0.key == key }?.name)
+            }
+            let becameSplit = appearance.layoutMode != .splitBar && mode == .splitBar
+            appearance.layoutMode = mode
+            save(appearance)
+            if becameSplit {
+                onSplitBarEnabled?()
+            }
+            refreshStaleItemFramesIfNeeded()
+            rebuild(.edit)
+            refreshContrastSoon()
+            return
+        }
+        setLayoutMode(mode)
+    }
+
+    /// Updates the frontmost app's menu right edge for Split Menu Bar (`SPEC-FURL-2026-11-18-002` R2).
+    public func menusEndChanged(_ end: Double?) {
+        guard currentMenusEnd != end else { return }
+        currentMenusEnd = end
+        if settings.layoutMode == .splitBar {
+            rebuild(.items)
+        }
+    }
+
+    /// Applies a one-click `StylePreset` (`SPEC-FURL-2026-11-18-002` R3).
+    public func applyPreset(_ preset: StylePreset) {
+        switch target {
+        case .shared:
+            if preset == .macOSLook {
+                useMacOSLook()
+                return
+            }
+            var appearance = settings
+            let becameSplit = appearance.layoutMode != .splitBar && preset.layoutMode == .splitBar
+            appearance.set(preset.style, for: nil, name: nil)
+            appearance.layoutMode = preset.layoutMode
+            save(appearance)
+            if becameSplit {
+                onSplitBarEnabled?()
+            }
+            refreshStaleItemFramesIfNeeded()
+            rebuild(.edit)
+            refreshContrastSoon()
+        case .display(let key):
+            var appearance = settings
+            appearance.set(preset.style, for: key, name: displays().first { $0.key == key }?.name)
+            save(appearance)
+            rebuild(.edit)
+            refreshContrastSoon()
+        }
+    }
+
+    /// Applies a profile's bundled appearance (`SPEC-FURL-2026-11-18-002` R4).
+    public func applyProfileAppearance(_ profileAppearance: ProfileAppearance) {
+        var appearance = settings
+        let becameSplit = appearance.layoutMode != .splitBar && profileAppearance.layoutMode == .splitBar
+        appearance.set(profileAppearance.style, for: nil, name: nil)
+        appearance.layoutMode = profileAppearance.layoutMode
+        appearance.perDisplay = false
+        target = .shared
+        save(appearance)
+        if becameSplit {
+            onSplitBarEnabled?()
+        }
+        refreshStaleItemFramesIfNeeded()
+        rebuild(.edit)
+        refreshContrastSoon()
     }
 
     /// Measure the Menu Bar on or off (R5 of slice 14): the contrast is checked again.
@@ -465,6 +649,10 @@ public final class StyleController {
                 backdrops = []
             }
             for display in targets {
+                if settings.style(for: display.key).blackoutNotch, MenuBarGeometry.notchSpan(of: display) != nil {
+                    backdrops.append(0.0)
+                    continue
+                }
                 let id = Self.id(of: display)
                 if let kept = backdropSamples[id] {
                     backdrops.append(kept)
@@ -572,9 +760,10 @@ public final class StyleController {
 
     /// Copy Diagnostics' line (R7.f).
     public var diagnostics: StyleDiagnostics {
-        StyleDiagnostics(
-            on: settings.isOn, fill: settings.shared.fill.kind, perDisplay: settings.perDisplay,
-            overlays: overlays.count, displays: displays().count,
+        let screens = displays()
+        return StyleDiagnostics(
+            on: settings.isOn(displays: screens), fill: settings.shared.fill.kind, perDisplay: settings.perDisplay,
+            overlays: overlays.count, displays: screens.count,
             hidden: overlays.values.count { !$0.host.isShown })
     }
 
@@ -685,6 +874,7 @@ public final class StyleController {
         if updated != store.settings {
             store.update(updated)
         }
+        onStyleChanged?()
     }
 
     private func refreshContrastSoon() {

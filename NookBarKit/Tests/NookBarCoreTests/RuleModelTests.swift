@@ -141,4 +141,52 @@ struct RuleModelTests {
         #expect(set.rules.first?.trigger == .shellCommand(ShellCheck(command: "true", intervalSeconds: 60)))
         #expect(set.notLoaded == 1)
     }
+
+    @Test("SPEC-003 R1: 5 new triggers and revertsWhenEnded round-trip, omitting revertsWhenEnded when false")
+    func newTriggersAndRevertsRoundTrip() throws {
+        let studio = try #require(DisplayKey(uuid: "11111111-2222-3333-4444-555555555555"))
+        let triggers: [RuleTrigger] = [
+            .wifiDisconnected,
+            .wifiNotMatching(networkName: "Home"),
+            .bluetoothDisconnected(nameContains: "AirPods"),
+            .displayConnected(display: studio, name: "Studio Display"),
+            .systemAppearance(dark: true),
+        ]
+        let defaultRule = Rule(name: "Plain", trigger: .wifiDisconnected, action: .showZone(.hidden, seconds: 10))
+        let plainJSON = String(decoding: try JSONEncoder().encode(defaultRule), as: UTF8.self)
+        #expect(!plainJSON.contains("revertsWhenEnded"))
+
+        let rules = triggers.enumerated().map { index, trigger in
+            Rule(
+                name: "New \(index)", revertsWhenEnded: trigger.supportsRevert, trigger: trigger,
+                action: .showZone(.hidden, seconds: 15))
+        }
+        let data = try JSONEncoder().encode(RuleSet(rules: rules))
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains(#""revertsWhenEnded":true"#))
+        #expect(text.contains(#""kind":"wifiDisconnected""#))
+        #expect(text.contains(#""kind":"wifiNotMatching""#))
+        #expect(text.contains(#""kind":"bluetoothDisconnected""#))
+        #expect(text.contains(#""kind":"displayConnected""#))
+        #expect(text.contains(#""kind":"systemAppearance""#))
+        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == RuleSet(rules: rules.map { $0.clamped() }))
+    }
+
+    @Test(
+        "SPEC-003 R1.c: instantaneous triggers clamp revertsWhenEnded to false while keeping action seconds",
+        .tags(.negative))
+    func clampsRevertsOnInstantaneousTriggers() throws {
+        let key = try #require(ItemKey(text: "com.example.app"))
+        for trigger in [
+            RuleTrigger.appQuit(bundleIdentifier: "com.apple.Terminal"),
+            .bluetoothDisconnected(nameContains: nil),
+            .iconChanged(item: key, intervalSeconds: 60),
+        ] {
+            #expect(!trigger.supportsRevert)
+            let rule = Rule(
+                name: "Instant", revertsWhenEnded: true, trigger: trigger, action: .showZone(.hidden, seconds: 25))
+            #expect(!rule.clamped().revertsWhenEnded)
+            #expect(rule.clamped().action == .showZone(.hidden, seconds: 25))
+        }
+    }
 }

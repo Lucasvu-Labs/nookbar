@@ -125,4 +125,42 @@ struct StyleSettingsTests {
         #expect(entry["pinned"] as? Int == 1)
         #expect(entry["name"] as? String == "Studio Display")
     }
+
+    @Test(
+        "SPEC-002 R1.a, R3.a, U2: layoutMode syncs two-way with pills, encodes kebab-case, and useMacOSLook resets layoutMode"
+    )
+    func layoutModeAndMayPaint() throws {
+        let legacyJSON = #"{"pills": true}"#
+        var decoded = try JSONDecoder().decode(StyleSettings.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.layoutMode == .pills)
+        #expect(decoded.pills)
+        decoded.pills = false
+        #expect(decoded.layoutMode == .fullBar)
+        decoded.layoutMode = .splitBar
+        #expect(!decoded.pills)
+        // Setting pills = false while in splitBar keeps splitBar (U2).
+        decoded.pills = false
+        #expect(decoded.layoutMode == .splitBar)
+        let encoded = try JSONEncoder().encode(decoded)
+        let obj = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(obj["layoutMode"] as? String == "split-bar")
+        #expect(obj["pills"] as? Bool == false)
+        let roundTrip = try JSONDecoder().decode(StyleSettings.self, from: encoded)
+        #expect(roundTrip.layoutMode == .splitBar)
+        decoded.useMacOSLook()
+        #expect(decoded.layoutMode == .fullBar)
+
+        let notchOnly = StyleSettings(shared: MenuBarStyle(blackoutNotch: true))
+        let externalMetric = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410), key: studio)
+        let notchedMetric = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32), key: builtIn)
+        #expect(notchOnly.mayPaint)
+        #expect(!notchOnly.isOn(displays: [externalMetric]))
+        #expect(notchOnly.isOn(displays: [externalMetric, notchedMetric]))
+    }
 }

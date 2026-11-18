@@ -217,20 +217,22 @@ struct SettingsView: View {
                 MenuBarPane(
                     model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout,
                     wells: model.wells, secondaryBar: model.secondaryBar, pointerReveal: model.pointerReveal,
-                    appIcon: model.appIcon, openSection: { model.select($0) })
+                    appIcon: model.appIcon, menuBarIcon: model.menuBarIcon, openSection: { model.select($0) })
             case .secondaryBar:
                 if let bar = model.secondaryBar, let ownItems = model.ownItems {
-                    SecondaryBarPane(bar: bar, ownItems: ownItems, permissions: model.permissions)
+                    SecondaryBarPane(
+                        bar: bar, ownItems: ownItems, permissions: model.permissions, appIcon: model.appIcon)
                 }
             case .rules:
                 if let rules = model.rules {
-                    RulesPane(rules: rules, permissions: model.permissions)
+                    RulesPane(rules: rules, permissions: model.permissions, appIcon: model.appIcon)
                 }
             case .profiles:
                 if let profiles = model.profiles {
                     ProfilesPane(
                         profiles: profiles, layout: profiles.layout, permissions: model.permissions,
-                        menuBar: model.menuBar, appIcon: model.appIcon, openSection: { model.select($0) })
+                        menuBar: model.menuBar, style: model.style, appIcon: model.appIcon,
+                        openSection: { model.select($0) })
                 }
             case .appearance:
                 if let style = model.style {
@@ -238,7 +240,9 @@ struct SettingsView: View {
                 }
             case .shortcuts:
                 if let shortcuts = model.shortcuts {
-                    ShortcutsPane(shortcuts: shortcuts, secondaryBar: model.secondaryBar, profiles: model.profiles)
+                    ShortcutsPane(
+                        shortcuts: shortcuts, secondaryBar: model.secondaryBar, profiles: model.profiles,
+                        appIcon: model.appIcon)
                 }
             case .widgets:
                 if let ownItems = model.ownItems {
@@ -246,7 +250,7 @@ struct SettingsView: View {
                 }
             case .advanced:
                 if let spacing = model.spacing {
-                    AdvancedPane(spacing: spacing)
+                    AdvancedPane(spacing: spacing, backup: model.backup)
                 }
             case .permissions: PermissionsPane(model: model.permissions)
             case .about: AboutPane(model: model.about)

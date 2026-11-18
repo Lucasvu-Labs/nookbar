@@ -9,8 +9,35 @@ import os
 /// that never prompts), and it never leaves the button down on purpose: a Space change, an error or quit releases a
 /// drag under way at its start point, with ⌘, and puts the pointer back (`releaseHeld()`), once.
 public final class EventDragger: ItemDragging, ItemClicking {
-    /// How many dragged events a drag posts between the button going down and up (S0, G2).
+    /// How many dragged events `.quick` and `.held` drags post between the button going down and up (`16` for `.snappy`).
     public static let moves = 20
+
+    private struct PaceTiming {
+        let settle: Duration
+        let hold: Duration?
+        let moves: Int
+        let step: Duration
+        let endHold: Duration?
+        let afterUp: Duration?
+    }
+
+    // ADR-FURL-2026-11-17-007: .snappy holds 180 ms at start + 80 ms at target + 25 ms post-release settle; .held fallback adds 100 ms + 30 ms.
+    private static func timing(for pace: DragPace) -> PaceTiming {
+        switch pace {
+        case .quick:
+            PaceTiming(
+                settle: .milliseconds(30), hold: nil, moves: moves, step: .milliseconds(6),
+                endHold: nil, afterUp: nil)
+        case .snappy:
+            PaceTiming(
+                settle: .milliseconds(25), hold: .milliseconds(180), moves: 16, step: .milliseconds(10),
+                endHold: .milliseconds(80), afterUp: .milliseconds(25))
+        case .held:
+            PaceTiming(
+                settle: .milliseconds(30), hold: .milliseconds(300), moves: moves, step: .milliseconds(25),
+                endHold: .milliseconds(100), afterUp: .milliseconds(30))
+        }
+    }
 
     /// One event as the dragger makes it.
     public enum Kind: Sendable {
@@ -112,12 +139,13 @@ public final class EventDragger: ItemDragging, ItemClicking {
         guard canPost else { throw DragError.unavailable }
         // A cancelled task, as when NookBar quits, posts nothing at all.
         guard !Task.isCancelled else { throw DragError.interrupted }
+        let timing = Self.timing(for: pace)
         let origin = system.pointer()
         state.withLock { $0 = State(active: true) }
         defer { state.withLock { $0.active = false } }
         try post(.moved, at: start, command: false)
         do {
-            try await system.sleep(.milliseconds(30))
+            try await system.sleep(timing.settle)
         } catch {
             // A cancelled task, as when NookBar quits: nothing is pressed yet, and the pointer goes back.
             try? post(.moved, at: origin, command: false)
@@ -145,31 +173,36 @@ public final class EventDragger: ItemDragging, ItemClicking {
             throw DragError.interrupted
         }
         do {
-            if pace == .held {
-                try await system.sleep(.milliseconds(300))
+            if let hold = timing.hold {
+                try await system.sleep(hold)
             }
-            let step: Duration = pace == .held ? .milliseconds(25) : .milliseconds(6)
-            for index in 1...Self.moves {
-                let share = Double(index) / Double(Self.moves)
+            for index in 1...timing.moves {
+                let share = Double(index) / Double(timing.moves)
                 let point = ScreenPoint(x: start.x + (end.x - start.x) * share, y: start.y + (end.y - start.y) * share)
                 try state.withLock { state in
                     guard state.held != nil, !state.released else { throw DragError.interrupted }
                     try post(.dragged, at: point, command: true)
                 }
-                try await system.sleep(step)
+                try await system.sleep(timing.step)
+            }
+            if let endHold = timing.endHold {
+                try await system.sleep(endHold)
             }
             try state.withLock { state in
                 guard state.held != nil, !state.released else { throw DragError.interrupted }
                 try post(.up, at: end, command: true)
                 state.held = nil
             }
-            try? post(.moved, at: origin, command: false)
-            NookBarLog.layout.notice("Posted a drag of \(Self.moves) moves")
         } catch {
             // An error, a cancelled task or `releaseHeld()` from a Space change or quit: the button never stays down.
             releaseHeld()
             throw DragError.interrupted
         }
+        if let afterUp = timing.afterUp {
+            try? await system.sleep(afterUp)
+        }
+        try? post(.moved, at: origin, command: false)
+        NookBarLog.layout.notice("Posted a drag of \(timing.moves) moves")
     }
 
     /// A button event of a delegated click.

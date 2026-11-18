@@ -24,6 +24,8 @@ extension LayoutController {
         case movedBack(String)
         /// A switch to the named profile is under way (PROF-07).
         case switching(to: String, moved: Int, of: Int)
+        /// NookBar's menu bar controls have an unrepairable zone problem (e.g. turned off in System Settings).
+        case zonesProblem
     }
 
     /// The notices that apply now.
@@ -112,12 +114,14 @@ extension LayoutController.Notice {
                 bundle: .module)
         case .switching(let name, let moved, let total):
             String(localized: "Switching to “\(name)”: moving \(moved + 1) of \(total)…", bundle: .module)
+        case .zonesProblem:
+            ArrangeReason.zonesProblem.explanation
         }
     }
 
     var symbol: String {
         switch self {
-        case .needsAccessibility, .cannotPost, .unsettled: "exclamationmark.triangle"
+        case .needsAccessibility, .cannotPost, .unsettled, .zonesProblem: "exclamationmark.triangle"
         case .running: "arrow.left.arrow.right"
         case .recordsDrags: "info.circle"
         case .result: "info.circle"
@@ -142,6 +146,7 @@ extension LayoutController.Notice {
         case .locked: "arrangement.locked"
         case .movedBack: "arrangement.moved-back"
         case .switching: "arrangement.switching"
+        case .zonesProblem: "arrangement.zones-problem"
         }
     }
 }

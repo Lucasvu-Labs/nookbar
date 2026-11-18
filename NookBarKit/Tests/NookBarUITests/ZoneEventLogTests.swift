@@ -101,4 +101,19 @@ struct ZoneEventLogTests {
                 == "AppKit shows NookBar's items: always-hidden-divider at 1946, 1 pt, drawn; always-hidden-extension at 1930, 16 pt, not drawn; hidden-divider at 1987, 9 pt, drawn; hidden-extension turned off; icon not made"
         )
     }
+
+    @Test("only changed zone events settle StyleController while collapsed and other events do not (SPEC-005 R9)")
+    func shouldSettleStyle() {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        let firstChanged = ZoneEvent.changed(hiddenShown, cause: .click, length: 900, width: 2560)
+        let secondChanged = ZoneEvent.changed(.collapsed, cause: .click, length: 900, width: 2560)
+        let collapsed = ZoneEvent.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 900)
+        let restored = ZoneEvent.restored(.collapsed)
+
+        #expect(firstChanged.shouldSettleStyle)
+        #expect(secondChanged.shouldSettleStyle)
+        #expect(!collapsed.shouldSettleStyle)
+        #expect(!restored.shouldSettleStyle)
+    }
 }

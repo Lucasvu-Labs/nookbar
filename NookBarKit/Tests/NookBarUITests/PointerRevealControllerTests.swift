@@ -10,16 +10,25 @@ import Testing
 final class FakePointerMonitor: PointerMonitoring {
     var handler: ((PointerEvent) -> Void)?
     var starts = 0
+    var watchDrags = false
+    var watchDragHistory: [Bool] = []
 
     var isRunning: Bool { handler != nil }
 
     func start(_ handler: @escaping (PointerEvent) -> Void) {
+        start(handler, watchDrags: false)
+    }
+
+    func start(_ handler: @escaping (PointerEvent) -> Void, watchDrags: Bool) {
         starts += 1
+        self.watchDrags = watchDrags
+        watchDragHistory.append(watchDrags)
         self.handler = handler
     }
 
     func stop() {
         handler = nil
+        watchDrags = false
     }
 
     func send(_ event: PointerEvent) {
@@ -49,7 +58,7 @@ struct PointerRevealControllerTests {
             var rig: Rig?
             controller = PointerRevealController(
                 settings: settings, frames: { PointerRevealTestsFrames.collapsed },
-                visibility: { rig?.visibility ?? .collapsed }, display: { PointerRevealTestsFrames.display },
+                visibility: { rig?.visibility ?? .collapsed }, displays: { [PointerRevealTestsFrames.display] },
                 monitor: monitor, now: { time.now() }, sleep: { try await time.sleep($0) })
             rig = self
             controller.onShow = { [unowned self] in self.shows += 1 }
@@ -65,13 +74,26 @@ struct PointerRevealControllerTests {
     }
 
     @Test("with hover, a click and scrolling all off, no monitor is installed (R10.e)", .tags(.negative))
-    func offByDefault() {
-        let rig = Rig()
+    func offWhenDisabled() {
+        let rig = Rig {
+            $0.revealOnHover = false
+            $0.revealOnClick = false
+            $0.revealOnScroll = false
+        }
         #expect(!rig.monitor.isRunning)
         rig.controller.revealOnHover = true
         #expect(rig.monitor.isRunning)
         rig.controller.revealOnHover = false
         #expect(!rig.monitor.isRunning)
+    }
+
+    @Test("defaults install the monitor automatically when hover, click and scroll are on (SPEC-5 R2)")
+    func defaultsStartMonitor() {
+        let rig = Rig()
+        #expect(rig.controller.revealOnHover)
+        #expect(rig.controller.revealOnClick)
+        #expect(rig.controller.revealOnScroll)
+        #expect(rig.monitor.isRunning)
     }
 
     @Test("resting 300 ms in collapsed Hidden's stretch shows Hidden once (R10.a)")
@@ -155,25 +177,260 @@ struct PointerRevealControllerTests {
         #expect(rig.shows == 0)
     }
 
-    @Test("an event NookBar posted, with its tag, never reaches the reveal (R10.d)", .tags(.negative))
+    @Test("an event NookBar posted, with its tag, never reaches the reveal (R10.d, review F5)", .tags(.negative))
     func tagged() throws {
         var received: [PointerEvent] = []
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, clickCount: 0, pressure: 0))
+        let types: [NSEvent.EventType] = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        let events = try types.map { type in
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: 0, clickCount: 0, pressure: 0))
+        }
         let tagged = MenuBarPointerMonitor(
             isTagged: { _ in true }, pointer: { NSPoint(x: 1500, y: 1425) },
-            screens: { [NSRect(x: 0, y: 0, width: 2560, height: 1440)] })
+            displays: { [PointerRevealTestsFrames.display] })
         tagged.listen { received.append($0) }
-        tagged.take(event)
+        for event in events {
+            tagged.take(event)
+        }
         #expect(received.isEmpty)
+
         let plain = MenuBarPointerMonitor(
             isTagged: { _ in false }, pointer: { NSPoint(x: 1500, y: 1425) },
-            screens: { [NSRect(x: 0, y: 0, width: 2560, height: 1440)] })
+            displays: { [PointerRevealTestsFrames.display] })
         plain.listen { received.append($0) }
-        plain.take(event)
-        #expect(received == [.moved(x: 1500, y: 1425)])
+        for event in events {
+            plain.take(event)
+        }
+        #expect(
+            received == [
+                .moved(x: 1500, y: 1425), .leftDragged(x: 1500, y: 1425), .leftUp(x: 1500, y: 1425),
+            ])
+    }
+
+    @Test(
+        "secondary display empty stretch reveals Hidden, and scroll down hides right after hover without leaving (SPEC-5 R2.b, R2.c)"
+    )
+    func multiDisplayAndScrollDownAfterHover() async {
+        let monitor = FakePointerMonitor()
+        let time = FakeTime()
+        let second = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 0, width: 1512, height: 950), safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 950, width: 660, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 3412, y: 950, width: 660, height: 32))
+        var visibility = ZoneVisibility.collapsed
+        var shows = 0
+        var hides = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(.defaults), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { visibility }, displays: { [PointerRevealTestsFrames.display, second] },
+            menusEnd: { 500 }, alwaysHiddenEmpty: { true },
+            monitor: monitor, now: { time.now() }, sleep: { try await time.sleep($0) })
+        controller.onShow = {
+            shows += 1
+            visibility.show(.hidden)
+        }
+        controller.onHide = {
+            hides += 1
+            visibility = .collapsed
+        }
+        controller.start()
+
+        // Secondary display empty bar click reveals Hidden.
+        monitor.send(.leftDown(x: 3500, y: 965))
+        #expect(shows == 1)
+
+        // Hover on main display after re-collapse -> opens Hidden -> scroll down immediately hides without leaving bar!
+        visibility = .collapsed
+        monitor.send(.moved(x: 700, y: 1425))
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(shows == 2)
+        #expect(visibility.isShown(.hidden))
+        monitor.send(.scrolled(x: 700, y: 1425, deltaY: -1))
+        #expect(hides == 1)
+        #expect(visibility == .collapsed)
+    }
+
+    @Test("profileLocked monitors left-mouse drags in the menu bar even when reveal toggles are all off (SPEC-5 R5.a)")
+    func profileLockedWatchesUserDrags() {
+        var off = NookBarSettings.defaults
+        off.menuBar.revealOnHover = false
+        off.menuBar.revealOnClick = false
+        off.menuBar.revealOnScroll = false
+        let monitor = FakePointerMonitor()
+        var drags = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(off), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { .collapsed }, displays: { [PointerRevealTestsFrames.display] }, monitor: monitor)
+        controller.start()
+        #expect(!monitor.isRunning)
+        #expect(!monitor.watchDrags)
+
+        controller.profileLocked = true
+        #expect(monitor.isRunning)
+        #expect(monitor.watchDrags)
+        #expect(monitor.watchDragHistory == [true])
+        controller.onUserDragInMenuBar = { drags += 1 }
+        #expect(monitor.isRunning)
+        #expect(monitor.watchDrags)
+
+        // Click without dragging does not fire.
+        monitor.send(.leftDown(x: 2200, y: 1425))
+        monitor.send(.leftUp(x: 2200, y: 1425))
+        #expect(drags == 0)
+
+        // Dragging below the menu bar does not fire.
+        monitor.send(.leftDown(x: 800, y: 500))
+        monitor.send(.leftDragged(x: 850, y: 500))
+        monitor.send(.leftUp(x: 850, y: 500))
+        #expect(drags == 0)
+
+        // Real drag inside the menu bar triggers one userDrag callback.
+        monitor.send(.leftDown(x: 2200, y: 1425))
+        monitor.send(.leftDragged(x: 2240, y: 1425))
+        monitor.send(.leftUp(x: 2240, y: 1425))
+        #expect(drags == 1)
+
+        // Toggling profileLocked while reveal is already active restarts the monitor with updated watchDrags (review F5).
+        let revealMonitor = FakePointerMonitor()
+        let revealController = PointerRevealController(
+            settings: FakeSettingsStore(.defaults), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { .collapsed }, displays: { [PointerRevealTestsFrames.display] },
+            monitor: revealMonitor)
+        revealController.start()
+        #expect(revealMonitor.watchDragHistory == [false])
+        revealController.profileLocked = true
+        #expect(revealMonitor.watchDragHistory == [false, true])
+        revealController.profileLocked = false
+        #expect(revealMonitor.watchDragHistory == [false, true, false])
+    }
+
+    @Test("unlocked profile still watches user drags when onUserDragInMenuBar is wired and release dips below the bar")
+    func unlockedProfileWatchesUserDrags() {
+        var off = NookBarSettings.defaults
+        off.menuBar.revealOnHover = false
+        off.menuBar.revealOnClick = false
+        off.menuBar.revealOnScroll = false
+        let monitor = FakePointerMonitor()
+        var drags = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(off), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { .collapsed }, displays: { [PointerRevealTestsFrames.display] },
+            onUserDragInMenuBar: { drags += 1 }, monitor: monitor)
+        controller.start()
+        #expect(monitor.isRunning)
+        #expect(monitor.watchDrags)
+
+        // Dragging >= 4 pt in the menu bar syncs even when unlocked and when release dips slightly below the bar.
+        monitor.send(.leftDown(x: 2200, y: 1425))
+        monitor.send(.leftDragged(x: 2240, y: 1425))
+        monitor.send(.leftUp(x: 2240, y: 1405))
+        #expect(drags == 1)
+
+        // Starting in the bar then dragging vertically into a menu below (< 4 pt inside bar) does not trigger.
+        monitor.send(.leftDown(x: 2200, y: 1425))
+        monitor.send(.leftDragged(x: 2200, y: 1380))
+        monitor.send(.leftUp(x: 2200, y: 1380))
+        #expect(drags == 1)
+    }
+
+    @Test("MenuBarPointerMonitor still delivers leftUp when a bar drag drifts below the bar before release")
+    func monitorTracksDragReleasedBelowBar() throws {
+        var point = NSPoint(x: 2200, y: 1425)
+        var received: [PointerEvent] = []
+        let monitor = MenuBarPointerMonitor(
+            isTagged: { _ in false }, pointer: { point },
+            displays: { [PointerRevealTestsFrames.display] })
+        monitor.listen { received.append($0) }
+
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: 0, clickCount: 0, pressure: 0))
+        }
+
+        monitor.take(try mouse(.leftMouseDown))
+        point = NSPoint(x: 2240, y: 1425)
+        monitor.take(try mouse(.leftMouseDragged))
+        point = NSPoint(x: 2240, y: 1380)
+        monitor.take(try mouse(.leftMouseDragged))
+        point = NSPoint(x: 2240, y: 1360)
+        monitor.take(try mouse(.leftMouseDragged))
+        monitor.take(try mouse(.leftMouseUp))
+
+        #expect(received.last == .leftUp(x: 2240, y: 1360))
+    }
+
+    @Test("onBarExited pairs symmetrically with onBarEntered and onShowGesture reports exact Gesture (SPEC-006 R3)")
+    func barEnteredExitedAndShowGesture() async {
+        let rig = Rig()
+        var barEvents: [String] = []
+        var gestures: [PointerReveal.Gesture] = []
+        rig.controller.onBarEntered = { barEvents.append("enter") }
+        rig.controller.onBarExited = { barEvents.append("exit") }
+        rig.controller.onShowGesture = { gestures.append($0) }
+
+        rig.monitor.send(.moved(x: 1200, y: 1425))
+        await rig.settle()
+        #expect(barEvents == ["enter"])
+        #expect(gestures == [.hover])
+        #expect(rig.shows == 0)
+
+        rig.monitor.send(.moved(x: 1200, y: 900))
+        #expect(barEvents == ["enter", "exit"])
+
+        rig.monitor.send(.leftDown(x: 1200, y: 1425))
+        #expect(gestures == [.hover, .click])
+
+        rig.monitor.send(.scrolled(x: 1200, y: 1425, deltaY: 1))
+        #expect(gestures == [.hover, .click, .scroll(deltaY: 1)])
+    }
+
+    @Test(
+        "R5.a/R5.b: horizontal two-finger scroll reveals on deltaX <= -2, hides on >= 2, ignores < 2 and tagged events",
+        .tags(.negative))
+    func horizontalScrollSwipe() async throws {
+        let rig = Rig {
+            $0.revealOnHover = false
+            $0.revealOnClick = false
+            $0.revealOnScroll = true
+        }
+        var gestures: [PointerReveal.Gesture] = []
+        rig.controller.onShowGesture = {
+            gestures.append($0)
+            rig.shows += 1
+        }
+
+        // Dominant horizontal jitter < 2 pt is ignored without tripping ScrollGate.
+        rig.monitor.send(.scrolled(x: 1500, y: 1425, deltaX: -1.5, deltaY: 0))
+        #expect(rig.shows == 0)
+
+        // Swipe left (deltaX <= -2, abs(deltaX) > abs(deltaY)) reveals Hidden.
+        rig.monitor.send(.scrolled(x: 1500, y: 1425, deltaX: -8, deltaY: 1))
+        #expect(rig.shows == 1)
+        #expect(gestures == [.scroll(deltaX: -8, deltaY: 1)])
+
+        // Within 400 ms ScrollGate, another swipe is ignored.
+        var shown = ZoneVisibility.collapsed
+        shown.show(.hidden)
+        rig.visibility = shown
+        try await rig.time.sleep(.milliseconds(100))
+        rig.monitor.send(.scrolled(x: 900, y: 1425, deltaX: 8, deltaY: 0))
+        #expect(rig.hides == 0)
+
+        // Past 400 ms ScrollGate, swipe right (deltaX >= 2) hides Hidden.
+        try await rig.time.sleep(.milliseconds(350))
+        rig.monitor.send(.scrolled(x: 900, y: 1425, deltaX: 8, deltaY: 0))
+        #expect(rig.hides == 1)
+
+        // Pure vertical scroll still works after gate resets.
+        rig.visibility = .collapsed
+        try await rig.time.sleep(.milliseconds(450))
+        rig.monitor.send(.scrolled(x: 1500, y: 1425, deltaX: 0, deltaY: 3))
+        #expect(rig.shows == 2)
     }
 }
 

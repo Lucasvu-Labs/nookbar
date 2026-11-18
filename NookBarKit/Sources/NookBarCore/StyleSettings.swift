@@ -25,8 +25,20 @@ public struct StyleSettings: Equatable, Sendable {
     public var shared: MenuBarStyle
     public var perDisplay: Bool
     public private(set) var displays: [DisplayStyle]
-    /// A pill behind each visible item instead of one bar (STYLE-09, R4 of slice 14), for every display.
-    public var pills: Bool
+    /// How the style lays out across the bar (`SPEC-FURL-2026-11-18-002` R1).
+    public var layoutMode: StyleLayoutMode
+    /// A pill behind each visible item instead of one bar (STYLE-09, R4 of slice 14), synchronized two-way with
+    /// `layoutMode` (`SPEC-FURL-2026-11-18-002` R1, U2).
+    public var pills: Bool {
+        get { layoutMode == .pills }
+        set {
+            if newValue {
+                layoutMode = .pills
+            } else if layoutMode == .pills {
+                layoutMode = .fullBar
+            }
+        }
+    }
     /// The contrast check measures the bar with a screenshot without NookBar's windows (STYLE-16, R5 of slice 14).
     public var measureMenuBar: Bool
     /// The fields this build does not know, written back as they were.
@@ -35,11 +47,12 @@ public struct StyleSettings: Equatable, Sendable {
     /// `displays`, the first entry of each display, the first `mostDisplays` of them.
     public init(
         shared: MenuBarStyle = .macOSLook, perDisplay: Bool = false, displays: [DisplayStyle] = [],
-        pills: Bool = false, measureMenuBar: Bool = false, otherFields: [String: JSONValue] = [:]
+        pills: Bool = false, layoutMode: StyleLayoutMode? = nil, measureMenuBar: Bool = false,
+        otherFields: [String: JSONValue] = [:]
     ) {
         self.shared = shared
         self.perDisplay = perDisplay
-        self.pills = pills
+        self.layoutMode = layoutMode ?? (pills ? .pills : .fullBar)
         self.measureMenuBar = measureMenuBar
         var seen: Set<DisplayKey> = []
         self.displays = Array(displays.filter { seen.insert($0.display).inserted }.prefix(Self.mostDisplays))
@@ -71,16 +84,31 @@ public struct StyleSettings: Equatable, Sendable {
         displays = Array(([entry] + displays.filter { $0.display != display }).prefix(Self.mostDisplays))
     }
 
-    /// Use the macOS Look (R7.b, Q6): the shared style goes back to Apple's look and each display's own style is no
-    /// longer used; the saved ones stay for when the user turns styles per display on again.
+    /// Use the macOS Look (R7.b, Q6, SPEC-002 R3): the shared style goes back to Apple's look, layoutMode returns to
+    /// `.fullBar`, and each display's own style is no longer used; the saved ones stay for when the user turns styles
+    /// per display on again.
     public mutating func useMacOSLook() {
         shared = .macOSLook
         perDisplay = false
+        layoutMode = .fullBar
     }
 
-    /// Whether some display could paint with these settings.
+    /// Whether some display without a notch could paint with these settings.
     public var isOn: Bool {
         shared.isActive || (perDisplay && displays.contains { $0.style.isActive })
+    }
+
+    /// Fast pre-display gate: false when Apple's look and no `blackoutNotch` are set (`SPEC-FURL-2026-11-18-002` R1).
+    public var mayPaint: Bool {
+        isOn || shared.blackoutNotch || (perDisplay && displays.contains { $0.style.blackoutNotch })
+    }
+
+    /// Whether any display in `displays` paints with these settings (`SPEC-FURL-2026-11-18-002` R1).
+    public func isOn(displays: [DisplayMetrics]) -> Bool {
+        if isOn { return true }
+        return displays.contains { display in
+            style(for: display.key).paints(hasNotch: MenuBarGeometry.notchSpan(of: display) != nil)
+        }
     }
 }
 
@@ -109,21 +137,24 @@ extension DisplayStyle: Codable {
 
 extension StyleSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case style, perDisplay, displays, pills, measureMenuBar
+        case style, perDisplay, displays, pills, layoutMode, measureMenuBar
     }
 
     /// A missing or unreadable value reads as its default; an entry whose display is not a UUID is dropped.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let entries = ((try? container.decodeIfPresent(Lenient<DisplayStyle>.self, forKey: .displays)) ?? nil)?.elements
+        let pills = ((try? container.decodeIfPresent(Bool.self, forKey: .pills)) ?? nil) ?? false
+        let mode = (try? container.decodeIfPresent(StyleLayoutMode.self, forKey: .layoutMode)) ?? nil
         self.init(
             shared: ((try? container.decodeIfPresent(MenuBarStyle.self, forKey: .style)) ?? nil) ?? .macOSLook,
             perDisplay: ((try? container.decodeIfPresent(Bool.self, forKey: .perDisplay)) ?? nil) ?? false,
             displays: entries ?? [],
-            pills: ((try? container.decodeIfPresent(Bool.self, forKey: .pills)) ?? nil) ?? false,
+            pills: pills,
+            layoutMode: mode,
             measureMenuBar: ((try? container.decodeIfPresent(Bool.self, forKey: .measureMenuBar)) ?? nil) ?? false,
             otherFields: JSONValue.otherFields(
-                in: decoder, besides: ["style", "perDisplay", "displays", "pills", "measureMenuBar"]))
+                in: decoder, besides: ["style", "perDisplay", "displays", "pills", "layoutMode", "measureMenuBar"]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -133,6 +164,9 @@ extension StyleSettings: Codable {
         try container.encode(perDisplay, forKey: .perDisplay)
         try container.encode(displays, forKey: .displays)
         try container.encode(pills, forKey: .pills)
+        if layoutMode != .fullBar {
+            try container.encode(layoutMode, forKey: .layoutMode)
+        }
         try container.encode(measureMenuBar, forKey: .measureMenuBar)
     }
 }

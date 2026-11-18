@@ -117,4 +117,14 @@ struct ShortcutsPaneTests {
         #expect(store.settings.shortcuts.combo(for: .toggleHidden) == nil)
         #expect(Set(hotkeys.registered.values) == [.quickSearchDefault])
     }
+
+    @Test("SPEC-003 R4: ShortcutsPane passes appIcon to item ShortcutRows")
+    func itemRowsReceiveAppIcon() {
+        let icon = NSImage(size: NSSize(width: 16, height: 16))
+        let store = FakeSettingsStore()
+        let shortcuts = ShortcutsController(settings: store, registrar: FakeHotkeys())
+        let pane = ShortcutsPane(shortcuts: shortcuts, appIcon: { $0 == "com.example.weather" ? icon : nil })
+        #expect(pane.appIcon("com.example.weather") === icon)
+        #expect(pane.appIcon("com.example.other") == nil)
+    }
 }

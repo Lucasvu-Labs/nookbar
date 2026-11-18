@@ -9,15 +9,21 @@ public struct OverlayLook: Equatable, Sendable {
     public var style: MenuBarStyle
     public var barHeight: Double
     public var darkBar: Bool
-    /// STYLE-09's pills, measured from the overlay's top-left corner: nil paints one bar, an empty list nothing (R4 of
-    /// slice 14).
+    /// STYLE-09's pills or Split/Floating capsules, measured from the overlay's top-left corner: nil paints one full
+    /// bar, an empty list nothing (R4 of slice 14, `SPEC-FURL-2026-11-18-002` R2).
     public var pills: [ScreenRect]?
+    /// Whether this notched display paints a solid black strip behind `barView` (`SPEC-FURL-2026-11-18-002` R1).
+    public var blackoutNotch: Bool
 
-    public init(style: MenuBarStyle, barHeight: Double, darkBar: Bool, pills: [ScreenRect]? = nil) {
+    public init(
+        style: MenuBarStyle, barHeight: Double, darkBar: Bool, pills: [ScreenRect]? = nil,
+        blackoutNotch: Bool = false
+    ) {
         self.style = style
         self.barHeight = barHeight
         self.darkBar = darkBar
         self.pills = pills
+        self.blackoutNotch = blackoutNotch
     }
 }
 
@@ -235,6 +241,11 @@ final class StyleLookView: NSView {
     private(set) var gradientLayer: CAGradientLayer?
     private(set) var effectView: NSVisualEffectView?
     private(set) var glassView: NSGlassEffectView?
+    private(set) var capsuleEffectViews: [NSVisualEffectView] = []
+    private(set) var capsuleGlassViews: [NSGlassEffectView] = []
+    private(set) var borderClipLayer: CALayer?
+    private(set) var notchBlackoutLayer: CALayer?
+    private(set) var shadowCutoutMask: CAShapeLayer?
     private let shadowMask = CALayer()
     /// With pills, the bar shows only inside them, and their border is drawn as one path (R4 of slice 14).
     private(set) var pillMask: CAShapeLayer?
@@ -242,6 +253,15 @@ final class StyleLookView: NSView {
 
     var barLayer: CALayer {
         barView.layer ?? CALayer()
+    }
+
+    /// True when Liquid Glass or Material capsules must be framed individually so Window Server respects split/inset shapes (`R2.b`).
+    private var usesPerCapsuleViews: Bool {
+        guard look.pills != nil else { return false }
+        switch look.style.fill {
+        case .material, .glass: return true
+        case .none, .solid, .gradient: return false
+        }
     }
 
     init(look: OverlayLook, frame: NSRect) {
@@ -270,10 +290,27 @@ final class StyleLookView: NSView {
         let height = min(look.barHeight, bounds.height)
         let bar = NSRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
         barView.frame = bar
+        notchBlackoutLayer?.frame = bar
         fillLayer?.frame = barView.bounds
         gradientLayer?.frame = barView.bounds
-        effectView?.frame = barView.bounds
-        glassView?.frame = barView.bounds
+        borderClipLayer?.frame = barView.bounds
+        if let pills = look.pills {
+            for (index, view) in capsuleEffectViews.enumerated() where pills.indices.contains(index) {
+                let rect = pillRect(pills[index], in: bar.size)
+                view.frame = rect
+                view.layer?.cornerCurve = .continuous
+                view.layer?.masksToBounds = true
+                view.layer?.cornerRadius = capsuleCornerRadius(for: rect)
+            }
+            for (index, view) in capsuleGlassViews.enumerated() where pills.indices.contains(index) {
+                let rect = pillRect(pills[index], in: bar.size)
+                view.frame = rect
+                view.cornerRadius = capsuleCornerRadius(for: rect)
+            }
+        } else {
+            effectView?.frame = barView.bounds
+            glassView?.frame = barView.bounds
+        }
         shadowHost.frame = bounds
         shadowMask.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - height, 0))
         let pillsPath = look.pills.map { pillPath($0, in: bar.size) }
@@ -281,6 +318,14 @@ final class StyleLookView: NSView {
         pillMask?.path = pillsPath
         pillBorder?.frame = barView.bounds
         pillBorder?.path = pillsPath
+        if let shadowCutoutMask, let pillsPath {
+            shadowCutoutMask.frame = bounds
+            let cutout = CGMutablePath()
+            cutout.addRect(bounds)
+            let translate = CGAffineTransform(translationX: 0, y: bar.minY)
+            cutout.addPath(pillsPath, transform: translate)
+            shadowCutoutMask.path = cutout
+        }
         if let shadowLayer {
             shadowLayer.frame = bar
             let radius = look.style.cornerRadius(forBarHeight: height)
@@ -292,12 +337,20 @@ final class StyleLookView: NSView {
         }
     }
 
+    private func pillRect(_ pill: ScreenRect, in size: CGSize) -> CGRect {
+        CGRect(x: pill.x, y: size.height - pill.y - pill.height, width: pill.width, height: pill.height)
+    }
+
+    private func capsuleCornerRadius(for rect: CGRect) -> CGFloat {
+        min(look.style.cornerRadius, max(rect.height, 0) / 2, max(rect.width, 0) / 2)
+    }
+
     /// The pills as one path in the bar's own coordinates, whose origin is its bottom-left corner.
     private func pillPath(_ pills: [ScreenRect], in size: CGSize) -> CGPath {
         let path = CGMutablePath()
         for pill in pills {
-            let rect = CGRect(x: pill.x, y: size.height - pill.y - pill.height, width: pill.width, height: pill.height)
-            let radius = min(look.style.cornerRadius, rect.height / 2, rect.width / 2)
+            let rect = pillRect(pill, in: size)
+            let radius = capsuleCornerRadius(for: rect)
             path.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
         }
         return path
@@ -308,12 +361,14 @@ final class StyleLookView: NSView {
         let radius = style.cornerRadius(forBarHeight: look.barHeight)
         let layer = barLayer
         layer.cornerCurve = .continuous
-        layer.masksToBounds = true
+        layer.masksToBounds = !usesPerCapsuleViews
         if look.pills != nil {
-            // Pills (STYLE-09): the fill shows only inside them, and the mask clips the outer half of the border's
-            // stroke, so a stroke twice as wide draws the border inside each pill.
+            // Pills (STYLE-09): solid/gradient mask the bar layer; glass/material frame individual capsule subviews so
+            // Window Server clips each backdrop independently (`R2.b`).
             let mask = CAShapeLayer()
-            layer.mask = mask
+            if !usesPerCapsuleViews {
+                layer.mask = mask
+            }
             pillMask = mask
         } else {
             layer.cornerRadius = radius
@@ -337,22 +392,34 @@ final class StyleLookView: NSView {
             layer.insertSublayer(gradient, at: 0)
             gradientLayer = gradient
         case .material(let material):
-            let effect = NSVisualEffectView()
-            effect.material = material.effectMaterial
-            effect.blendingMode = .behindWindow
-            effect.state = .active
-            effect.autoresizingMask = [.width, .height]
-            barView.addSubview(effect)
-            effectView = effect
+            if let pills = look.pills {
+                for _ in pills {
+                    let effect = makeEffectView(material: material, autoresizing: false)
+                    effect.wantsLayer = true
+                    effect.layer?.cornerCurve = .continuous
+                    effect.layer?.masksToBounds = true
+                    barView.addSubview(effect)
+                    capsuleEffectViews.append(effect)
+                }
+                effectView = capsuleEffectViews.first
+            } else {
+                let effect = makeEffectView(material: material, autoresizing: true)
+                barView.addSubview(effect)
+                effectView = effect
+            }
         case .glass(let glass, let tint):
-            let view = NSGlassEffectView()
-            view.style = glass == .clear ? .clear : .regular
-            view.tintColor = tint.map(\.nsColor)
-            view.cornerRadius = radius
-            view.contentView = NSView()
-            view.autoresizingMask = [.width, .height]
-            barView.addSubview(view)
-            glassView = view
+            if let pills = look.pills {
+                for _ in pills {
+                    let view = makeGlassView(glass: glass, tint: tint, radius: radius, autoresizing: false)
+                    barView.addSubview(view)
+                    capsuleGlassViews.append(view)
+                }
+                glassView = capsuleGlassViews.first
+            } else {
+                let view = makeGlassView(glass: glass, tint: tint, radius: radius, autoresizing: true)
+                barView.addSubview(view)
+                glassView = view
+            }
         }
         // The pills' border goes on top of the fill, the material or the glass.
         if look.pills != nil, style.borderWidth > 0 {
@@ -360,7 +427,16 @@ final class StyleLookView: NSView {
             border.fillColor = nil
             border.strokeColor = style.borderColor.cgColor
             border.lineWidth = style.borderWidth * 2
-            layer.addSublayer(border)
+            if usesPerCapsuleViews {
+                let clip = CALayer()
+                clip.mask = pillMask
+                clip.zPosition = 10
+                clip.addSublayer(border)
+                layer.addSublayer(clip)
+                borderClipLayer = clip
+            } else {
+                layer.addSublayer(border)
+            }
             pillBorder = border
         }
         if style.shadow {
@@ -370,11 +446,50 @@ final class StyleLookView: NSView {
             shadow.shadowRadius = StyleShadow.blur
             shadow.shadowOffset = CGSize(width: 0, height: -StyleShadow.offset)
             shadowHost.addSublayer(shadow)
-            shadowMask.backgroundColor = CGColor(gray: 0, alpha: 1)
-            shadowHost.mask = shadowMask
+            if look.pills != nil {
+                let cutout = CAShapeLayer()
+                cutout.fillRule = .evenOdd
+                cutout.fillColor = CGColor(gray: 0, alpha: 1)
+                shadowHost.mask = cutout
+                shadowCutoutMask = cutout
+            } else {
+                shadowMask.backgroundColor = CGColor(gray: 0, alpha: 1)
+                shadowHost.mask = shadowMask
+            }
             self.layer?.insertSublayer(shadowHost, at: 0)
             shadowLayer = shadow
         }
+        if look.blackoutNotch {
+            let blackout = CALayer()
+            blackout.backgroundColor = StyleColor.black.cgColor
+            self.layer?.insertSublayer(blackout, at: style.shadow ? 1 : 0)
+            notchBlackoutLayer = blackout
+        }
+    }
+
+    private func makeEffectView(material: StyleMaterial, autoresizing: Bool) -> NSVisualEffectView {
+        let effect = NSVisualEffectView()
+        effect.material = material.effectMaterial
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        if autoresizing {
+            effect.autoresizingMask = [.width, .height]
+        }
+        return effect
+    }
+
+    private func makeGlassView(
+        glass: GlassStyle, tint: StyleColor?, radius: Double, autoresizing: Bool
+    ) -> NSGlassEffectView {
+        let view = NSGlassEffectView()
+        view.style = glass == .clear ? .clear : .regular
+        view.tintColor = tint.map(\.nsColor)
+        view.cornerRadius = radius
+        view.contentView = NSView()
+        if autoresizing {
+            view.autoresizingMask = [.width, .height]
+        }
+        return view
     }
 }
 

@@ -83,4 +83,47 @@ struct ZoneTests {
         let behind = Data(#"{"hidden": false, "alwaysHidden": true}"#.utf8)
         #expect(try JSONDecoder().decode(ZoneVisibility.self, from: behind) == .allShown)
     }
+
+    #if DEBUG
+        @Test("Debug concealer allow-list adds MenuBarAgent raw codes 0...8 and named system identifiers")
+        func systemMenuBarItems() {
+            let items: [(bundleID: String, identifier: String?)] = [
+                ("com.apple.MenuBarAgent", nil),
+                ("com.apple.controlcenter", "com.apple.menuextra.clock"),
+                ("com.apple.systemuiserver", "com.apple.menuextra.clock"),
+                ("com.apple.systemuiserver", ""),
+                ("com.apple.systemuiserver", "com.apple.menuextra.appleuser"),
+                ("com.example.other", "ignored"),
+            ]
+            #expect(
+                SystemMenuBarItems.allowed(from: items) == [
+                    "battery",
+                    "bluetooth",
+                    "clock",
+                    "com.apple.menuextra.appleuser",
+                    "com.apple.menuextra.clock",
+                    "displays",
+                    "keyboard",
+                    "primaryBentoBox",
+                    "screenMirroring",
+                    "volume",
+                    "wifi",
+                ])
+            #expect(SystemMenuBarItems.allowedRawValues(from: items) == Array(0...8))
+            #expect(SystemMenuBarItems.allowedBundles(from: items).contains("com.apple.Spotlight"))
+        }
+
+        @Test(
+            "Debug concealer allow-list is empty when no MenuBarAgent or named system owner appears", .tags(.negative))
+        func systemMenuBarItemsEmpty() {
+            let items: [(bundleID: String, identifier: String?)] = [
+                ("com.example.other", "id"),
+                ("com.apple.controlcenter", nil),
+                ("com.apple.systemuiserver", ""),
+            ]
+            #expect(SystemMenuBarItems.allowed(from: items).isEmpty)
+            #expect(SystemMenuBarItems.allowedRawValues(from: items).isEmpty)
+            #expect(SystemMenuBarItems.allowedBundles(from: items).isEmpty)
+        }
+    #endif
 }

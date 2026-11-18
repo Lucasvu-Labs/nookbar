@@ -40,8 +40,12 @@ public final class SettingsModel {
     public let style: StyleController?
     /// Settings › Advanced (slice 13): the system spacing, nil where it is not set up.
     public let spacing: SpacingModel?
+    /// Settings › Advanced (`SPEC-003` R5): full configuration backup and restore.
+    public var backup: BackupModel?
     /// The icon of the app with a bundle identifier, for the zones' chips; the composition root gives it.
     @ObservationIgnored public let appIcon: (String) -> NSImage?
+    /// NookBar's menu bar template logo for Settings › Menu Bar's icon preview.
+    @ObservationIgnored public let menuBarIcon: NSImage?
     /// Called after a reset, so that the window takes its default size and place again.
     @ObservationIgnored public var onReset: (() -> Void)?
 
@@ -56,20 +60,35 @@ public final class SettingsModel {
         ownItems: OwnItemsController? = nil, shortcuts: ShortcutsController? = nil,
         pointerReveal: PointerRevealController? = nil, profiles: ProfilesController? = nil,
         rules: RulesController? = nil, style: StyleController? = nil, spacing: SpacingModel? = nil,
-        appIcon: @escaping (String) -> NSImage? = { _ in nil }
+        backup: BackupModel? = nil,
+        appIcon: @escaping (String) -> NSImage? = { _ in nil },
+        menuBarIcon: NSImage? = NSImage(named: "MenuBarIcon")
     ) {
         self.rules = rules
         self.style = style
         self.spacing = spacing
+        self.backup = backup
         self.zones = zones
         self.layout = layout
         self.secondaryBar = secondaryBar
         self.ownItems = ownItems
         self.appIcon = appIcon
+        self.menuBarIcon = menuBarIcon
         self.shortcuts = shortcuts
         self.pointerReveal = pointerReveal
         self.profiles = profiles
-        wells = layout.map { ZoneWellsModel(layout: $0, ownItems: ownItems) }
+        let builtWells = layout.map { layoutController in
+            let model = ZoneWellsModel(layout: layoutController, ownItems: ownItems)
+            model.profiles = profiles
+            model.runningApps = { [weak secondaryBar] in secondaryBar?.running ?? [] }
+            if let delegator = secondaryBar?.delegator {
+                model.clickItem = { member, button in
+                    Task { @MainActor in _ = await delegator.click(member, button: button) }
+                }
+            }
+            return model
+        }
+        wells = builtWells
         // SETT-01's order: General, Menu Bar, Secondary Bar, Rules, Profiles, Appearance, Shortcuts, Widgets,
         // Advanced, Permissions, About.
         let bar = secondaryBar != nil && ownItems != nil
@@ -88,6 +107,7 @@ public final class SettingsModel {
         if !sections.contains(selection) {
             selection = .general
         }
+        wells?.openSection = { [weak self] section in self?.select(section) }
     }
 
     /// The frame the window had when it last moved, if it is one to restore.
@@ -154,18 +174,22 @@ public final class SettingsModel {
         reset.layoutUnsettled = store.settings.layoutUnsettled
         reset.profiles = store.settings.profiles
         store.update(reset)
+        reloadAllSettings()
+        selection = .general
+        updateWatch()
+        onReset?()
+    }
+
+    /// Reloads settings from `store` across every connected controller (`SPEC-003` R5).
+    public func reloadAllSettings() {
         zones?.reloadSettings()
         layout?.reloadSettings()
         secondaryBar?.reloadSettings()
         shortcuts?.reloadSettings()
         pointerReveal?.reloadSettings()
-        // Check Icon Changes goes back off with the file, and the icon checks stop (R2.e of slice 14).
         rules?.reloadSettings()
-        // The style is a setting: Reset puts Apple's look back, the displays' own styles included (R7.g of slice 11).
         style?.reloadSettings()
-        selection = .general
         updateWatch()
-        onReset?()
     }
 
     /// Hands the store a change, and nothing when nothing changed.

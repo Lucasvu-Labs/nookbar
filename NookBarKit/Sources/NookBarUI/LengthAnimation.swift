@@ -174,6 +174,14 @@ public final class LengthAnimation {
         onFrame?()
     }
 
+    /// Stops an in-flight spring immediately without firing the previous completion handler.
+    public func cancel() {
+        ticker.stop()
+        isRunning = false
+        changes = []
+        completion = nil
+    }
+
     private func finish() {
         ticker.stop()
         isRunning = false

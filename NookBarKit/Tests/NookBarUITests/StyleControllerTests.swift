@@ -346,7 +346,9 @@ struct StyleControllerTests {
         return StyleRig(settings)
     }
 
-    @Test("R4.a: with Pills on, three items read with Accessibility draw three pills on their display's overlay")
+    @Test(
+        "R4.a: with Pills on, three items read with Accessibility draw three pills on their display's overlay and project to secondary displays"
+    )
     func pillsDrawn() throws {
         let rig = Self.pillsOn()
         rig.controller.start()
@@ -360,15 +362,21 @@ struct StyleControllerTests {
                 ScreenRect(x: 1998, y: 2, width: 28, height: 26), ScreenRect(x: 2028, y: 2, width: 44, height: 26),
                 ScreenRect(x: 2078, y: 2, width: 26, height: 26),
             ])
-        #expect(rig.overlays[1].looks.last?.look.pills == [])
-        #expect(rig.events.contains(.pills(3, displays: 1)))
+        // Main-display items (560, 530, 480 pt from right edge) project onto the 1512 pt built-in display right of its notch.
+        #expect(
+            rig.overlays[1].looks.last?.look.pills == [
+                ScreenRect(x: 950, y: 2, width: 28, height: 29), ScreenRect(x: 980, y: 2, width: 44, height: 29),
+                ScreenRect(x: 1030, y: 2, width: 26, height: 29),
+            ])
+        #expect(rig.events.contains(.pills(6, displays: 2)))
         // The same frames again draw nothing again.
         let looks = rig.overlays.map(\.looks.count)
         rig.controller.itemsRead(Self.threeItems(), trusted: true)
         #expect(rig.overlays.map(\.looks.count) == looks)
     }
 
-    @Test("R4.c: a zone change hides the pills at once, and one reading 300 ms after the last change draws them again")
+    @Test(
+        "R1: zone toggles keep visible pills and Split Bar right capsule solid while scheduling one 300 ms settle read")
     func pillsAfterZoneChange() async throws {
         let rig = Self.pillsOn()
         rig.controller.start()
@@ -378,8 +386,9 @@ struct StyleControllerTests {
             reads += 1
             return Self.threeItems(x: 1500)
         }
+        // Expanding (unhide) keeps existing visible pills on screen instead of flashing empty.
         rig.controller.zonesChanged()
-        #expect(rig.overlays[0].looks.last?.look.pills == [])
+        #expect(rig.overlays[0].looks.last?.look.pills?.count == 3)
         #expect(reads == 0)
         // A second change before the wait ends waits again: still one reading.
         rig.controller.zonesChanged()
@@ -387,6 +396,44 @@ struct StyleControllerTests {
         #expect(reads == 1)
         #expect(rig.sleeps.durations.contains(.milliseconds(300)))
         #expect(rig.overlays[0].looks.last?.look.pills?.first == ScreenRect(x: 1498, y: 2, width: 28, height: 26))
+
+        // Collapsing left of 2030 (b at 2030, a at 2000..<2024) prunes only collapsed items on main display,
+        // keeping icon/visible pills (2030, 2080) and secondary-display items (x: 2650) solid.
+        var multiScan = BarFixture.scan([
+            BarFixture.item("com.example.a", x: 2000, app: "A"),
+            BarFixture.item("com.example.b", x: 2030, width: 40, app: "B"),
+            BarFixture.item("com.example.c", x: 2080, width: 22, app: "C"),
+            BarFixture.item("com.example.d", x: 2650, width: 24, app: "D"),
+        ])
+        multiScan.trusted = true
+        rig.controller.itemsRead(MenuBarReading(scan: multiScan, readAt: .now, readDate: Date()), trusted: true)
+        rig.controller.zonesChanged(pruning: StyleController.CollapsedRegion(xRange: 0...2560, beforeX: 2030))
+        #expect(
+            rig.overlays[0].looks.last?.look.pills == [
+                ScreenRect(x: 2028, y: 2, width: 44, height: 26),
+                ScreenRect(x: 2078, y: 2, width: 26, height: 26),
+            ])
+        await rig.controller.pendingPillRead?.value
+
+        // Obsidian Split (splitBar) never loses its right capsule on collapse or expand.
+        var splitSettings = StyleFixture.settings(StylePreset.obsidianSplit.style)
+        splitSettings.appearance.layoutMode = .splitBar
+        let splitRig = StyleRig(splitSettings)
+        splitRig.controller.readBar = { nil as MenuBarReading? }
+        splitRig.controller.start()
+        splitRig.controller.menusEndChanged(380)
+        splitRig.controller.itemsRead(Self.threeItems(), trusted: true)
+        #expect(splitRig.overlays[0].looks.last?.look.pills?.count == 2)
+
+        splitRig.controller.zonesChanged(pruning: StyleController.CollapsedRegion(xRange: 0...2560, beforeX: 2030))
+        let splitCollapsed = try #require(splitRig.overlays[0].looks.last?.look.pills)
+        #expect(splitCollapsed.count == 2)
+        if splitCollapsed.count == 2 {
+            #expect(splitCollapsed[1].minX >= 2020)
+        }
+
+        splitRig.controller.zonesChanged()
+        #expect(splitRig.overlays[0].looks.last?.look.pills?.count == 2)
     }
 
     @Test("R4.c: a zone change while the pills' reading is on its way drops that reading", .tags(.negative))
@@ -457,5 +504,185 @@ struct StyleControllerTests {
         #expect(reads == 0)
         #expect(rig.overlays.map(\.looks.count) == looks)
         #expect(!rig.events.contains { if case .pills = $0 { true } else { false } })
+    }
+
+    @Test(
+        "SPEC-002 R1.b, R1.c: blackoutNotch alone creates an overlay only on the notched display and uses 0 luminance backdrop",
+        .tags(.negative))
+    func notchBlackoutOnlyOnNotchedDisplay() async throws {
+        let rig = StyleRig(StyleFixture.settings(MenuBarStyle(blackoutNotch: true)))
+        rig.controller.start()
+        try #require(rig.overlays.count == 1)
+        #expect(rig.overlays[0].display.key == StyleFixture.builtInKey)
+        #expect(rig.overlays[0].looks.last?.look.blackoutNotch == true)
+        #expect(rig.events.contains(.started(on: true, overlays: 1, nookBarWindows: 0)))
+
+        // Unplugging the notched display leaves only the external display: overlay closes and diagnostics.on is false.
+        rig.displays = [StyleFixture.external]
+        rig.windows.bars = [StyleFixture.externalBar]
+        rig.controller.rebuild(.displays)
+        #expect(rig.overlays[0].closed)
+        #expect(!rig.controller.diagnostics.on)
+
+        // External display with active fill + blackoutNotch = true still getsOverlayLook.blackoutNotch == false (INV2).
+        let both = StyleRig(
+            StyleFixture.settings(
+                MenuBarStyle(fill: .solid(StyleColor(red: 1, green: 1, blue: 1, alpha: 0.5)), blackoutNotch: true)))
+        both.displays = [StyleFixture.external, StyleFixture.builtIn]
+        both.wallpaper.samples[StyleFixture.externalKey] = .luminance(0.8)
+        both.wallpaper.samples[StyleFixture.builtInKey] = .luminance(0.8)
+        both.controller.start()
+        try #require(both.overlays.count == 2)
+        #expect(both.overlays[0].looks.last?.look.blackoutNotch == false)
+        #expect(both.overlays[1].looks.last?.look.blackoutNotch == true)
+        // Contrast on builtIn uses 0.0 luminance without sampling builtIn's wallpaper!
+        both.controller.target = .display(StyleFixture.builtInKey)
+        both.controller.setPerDisplay(true)
+        both.controller.target = .display(StyleFixture.builtInKey)
+        await both.controller.refreshContrast()
+        #expect(!both.wallpaper.requests.contains { $0.display == StyleFixture.builtInKey })
+    }
+
+    @Test(
+        "SPEC-002 R2.a, R2.c: Split Bar updates capsules on menusEndChanged, itemsRead and zonesChanged, and warns when untrusted",
+        .tags(.negative))
+    func splitBarUpdatesAndUntrusted() async throws {
+        let rig = StyleRig()
+        var splitCallbacks = 0
+        rig.controller.onSplitBarEnabled = { splitCallbacks += 1 }
+        rig.controller.start()
+        rig.controller.itemsRead(Self.threeItems(x: 1980), trusted: true)
+        rig.controller.menusEndChanged(420)
+        rig.controller.edit {
+            $0.horizontalInset = 6
+            $0.verticalInset = 2
+        }
+        rig.controller.setLayoutMode(.splitBar)
+        #expect(splitCallbacks == 1)
+        #expect(
+            rig.overlays[0].looks.last?.look.pills == [
+                ScreenRect(x: 6, y: 2, width: 422, height: 26),
+                ScreenRect(x: 1972, y: 2, width: 582, height: 26),
+            ])
+        let countBefore = rig.controller.appliedAfterLaunch
+        rig.controller.menusEndChanged(420)
+        #expect(rig.controller.appliedAfterLaunch == countBefore)
+        rig.controller.menusEndChanged(480)
+        #expect(rig.overlays[0].looks.last?.look.pills?.first == ScreenRect(x: 6, y: 2, width: 482, height: 26))
+
+        // Untrusted scanner clears capsules and reports .splitNeedsAccessibility (R2.c).
+        rig.controller.itemsRead(Self.threeItems(trusted: false), trusted: false)
+        #expect(rig.overlays[0].looks.last?.look.pills == [])
+        #expect(rig.controller.notes.contains(.splitNeedsAccessibility))
+    }
+
+    @Test(
+        "SPEC-002 R3.a, R3.b, R4.a: applyPreset respects target (.shared vs .display) and applyProfileAppearance overrides perDisplay"
+    )
+    func presetsAndProfileAppearance() throws {
+        let rig = StyleRig(.defaults)
+        rig.controller.start()
+        rig.controller.applyPreset(.obsidianSplit)
+        #expect(rig.controller.settings.layoutMode == .splitBar)
+        #expect(rig.controller.settings.shared == StylePreset.obsidianSplit.style)
+        #expect(rig.open.count == 2)
+
+        rig.controller.setPerDisplay(true)
+        rig.controller.select(.display(StyleFixture.builtInKey))
+        rig.controller.applyPreset(.notchStealth)
+        #expect(rig.controller.settings.ownStyle(for: StyleFixture.builtInKey) == StylePreset.notchStealth.style)
+        #expect(rig.controller.settings.shared == StylePreset.obsidianSplit.style)
+        #expect(rig.controller.settings.layoutMode == .splitBar)
+        #expect(rig.controller.settings.perDisplay)
+
+        // applyProfileAppearance sets shared, layoutMode, and turns perDisplay off (R4.a).
+        let profileLook = ProfileAppearance(style: StylePreset.warmSunset.style, layoutMode: .fullBar)
+        rig.controller.applyProfileAppearance(profileLook)
+        #expect(rig.controller.settings.shared == StylePreset.warmSunset.style)
+        #expect(rig.controller.settings.layoutMode == .fullBar)
+        #expect(!rig.controller.settings.perDisplay)
+        #expect(rig.controller.target == .shared)
+
+        // applyPreset(.macOSLook) on .shared resets to Apple's look and closes overlays (R3.a).
+        rig.controller.applyPreset(.macOSLook)
+        #expect(rig.controller.settings.shared == .macOSLook)
+        #expect(rig.controller.settings.layoutMode == .fullBar)
+        #expect(rig.open.isEmpty)
+
+        // reloadSettings fires onSplitBarEnabled only when layoutMode is .splitBar.
+        var splitCallbacks = 0
+        rig.controller.onSplitBarEnabled = { splitCallbacks += 1 }
+        rig.controller.reloadSettings()
+        #expect(splitCallbacks == 0)
+        var updated = rig.store.settings
+        updated.appearance.layoutMode = .splitBar
+        rig.store.update(updated)
+        rig.controller.reloadSettings()
+        #expect(splitCallbacks == 1)
+    }
+
+    @Test("switching from fullBar to splitBar after zonesChanged refreshes stale itemFrames and fires onStyleChanged")
+    func staleItemFramesRefreshOnSplitBarSwitch() async {
+        let rig = StyleRig(StyleFixture.settings(StylePreset.liquidIndigo.style))
+        var styleChanges = 0
+        rig.controller.onStyleChanged = { styleChanges += 1 }
+        var readCalls = 0
+        let collapsedReading = MenuBarReading(
+            scan: MenuBarScan(
+                trusted: true, apps: [],
+                items: [
+                    ScannedItem(
+                        reading: ItemReading(
+                            bundleIdentifier: "com.example.one", identifier: "one", title: nil, description: nil,
+                            frame: ScreenRect(x: 2400, y: 4, width: 22, height: 22)),
+                        appName: "One")
+                ],
+                droppedElements: 0, duration: .milliseconds(5)),
+            readAt: .now, readDate: Date(timeIntervalSinceReferenceDate: 0))
+        rig.controller.readBar = {
+            readCalls += 1
+            return collapsedReading
+        }
+        rig.controller.start()
+        // Full scan with expanded items ran while in .fullBar, then zones collapsed while still in .fullBar:
+        rig.controller.itemsRead(Self.threeItems(trusted: true), trusted: true)
+        rig.controller.zonesChanged()
+        #expect(readCalls == 0)
+
+        // Switching to .splitBar must refresh via readBar instead of keeping ghost frames from the expanded scan!
+        rig.controller.setLayoutMode(.splitBar)
+        #expect(styleChanges == 1)
+        await rig.controller.pendingPillRead?.value
+        #expect(readCalls == 1)
+        // Right capsule starts at 2400 - 8 = 2392; liquidIndigo has horizontalInset=6, verticalInset=2 -> width 162, height 26!
+        #expect(rig.overlays[0].looks.last?.look.pills?.last == ScreenRect(x: 2392, y: 2, width: 162, height: 26))
+
+        // R2-1: When already in .splitBar with Fill: None (mayPaint == false) and zonesChanged() marks frames stale,
+        // enabling a fill via edit(_:) refreshes stale itemFrames!
+        var emptySplitSettings = NookBarSettings.defaults
+        emptySplitSettings.appearance = StyleSettings(shared: .macOSLook, layoutMode: .splitBar)
+        let emptySplit = StyleRig(emptySplitSettings)
+        var editReads = 0
+        emptySplit.controller.readBar = {
+            editReads += 1
+            return collapsedReading
+        }
+        emptySplit.controller.start()
+        emptySplit.controller.itemsRead(Self.threeItems(trusted: true), trusted: true)
+        emptySplit.controller.zonesChanged()
+        #expect(editReads == 0)
+        emptySplit.controller.edit { $0.fill = StylePreset.liquidIndigo.style.fill }
+        await emptySplit.controller.pendingPillRead?.value
+        #expect(editReads == 1)
+
+        // R1.a, R1.b, R2.a: Picking Split Bar or Pills from UI while Fill is None & Border is 0 auto-seeds a visible glass surface!
+        let uiRig = StyleRig(.defaults)
+        uiRig.controller.start()
+        #expect(!uiRig.controller.hasVisibleSurface)
+        uiRig.controller.selectLayoutMode(.splitBar)
+        #expect(uiRig.controller.settings.layoutMode == .splitBar)
+        #expect(uiRig.controller.hasVisibleSurface)
+        #expect(uiRig.controller.editedStyle.fill != .none)
+        #expect(uiRig.controller.editedStyle.cornerRadius >= 10)
     }
 }

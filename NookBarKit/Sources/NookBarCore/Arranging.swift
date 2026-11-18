@@ -5,9 +5,9 @@ import Foundation
 public enum ArrangementEdit: Equatable, Sendable {
     /// The item goes first in `zone`: right of the icon for Visible, right of the zone's divider pair otherwise.
     case move(ItemKey, to: Zone)
-    /// One place to the left inside Visible.
+    /// One place to the left inside its zone.
     case left(ItemKey)
-    /// One place to the right inside Visible.
+    /// One place to the right inside its zone.
     case right(ItemKey)
 
     /// The item the edit moves.
@@ -50,22 +50,27 @@ extension Arrangement {
     public func applying(_ edit: ArrangementEdit) -> Arrangement {
         switch edit {
         case .move(let key, let zone):
-            guard contains(key) else { return self }
+            guard contains(key) || key.isOwnItem else { return self }
             var lists = Zone.allCases.map { zone in keys(in: zone).filter { $0 != key } }
             let index = Zone.allCases.firstIndex(of: zone) ?? 0
             lists[index].insert(key, at: 0)
             return Arrangement(visible: lists[0], hidden: lists[1], alwaysHidden: lists[2])
         case .left(let key):
-            guard let index = visible.firstIndex(of: key), index > 0 else { return self }
-            var order = visible
-            order.swapAt(index, index - 1)
-            return Arrangement(visible: order, hidden: hidden, alwaysHidden: alwaysHidden)
+            return swapping(key, delta: -1)
         case .right(let key):
-            guard let index = visible.firstIndex(of: key), index < visible.count - 1 else { return self }
-            var order = visible
-            order.swapAt(index, index + 1)
-            return Arrangement(visible: order, hidden: hidden, alwaysHidden: alwaysHidden)
+            return swapping(key, delta: 1)
         }
+    }
+
+    private func swapping(_ key: ItemKey, delta: Int) -> Arrangement {
+        guard let targetZone = zone(of: key) else { return self }
+        let order = keys(in: targetZone)
+        guard let index = order.firstIndex(of: key),
+            order.indices.contains(index + delta)
+        else { return self }
+        var copy = self
+        copy.update(targetZone) { $0.swapAt(index, index + delta) }
+        return copy
     }
 
     /// The arrangement after each of `edits`, in order.
@@ -108,6 +113,9 @@ public enum ArrangeJob: Equatable, Sendable {
     /// Visible items under a display's notch, first into Hidden (HIDE-08, R2 of slice 10).
     case notch([ItemKey])
 
+    /// Repairs separated or out-of-order divider and extension controls back into place next to the icon.
+    case repairControls
+
     public enum Kind: String, CaseIterable, Sendable {
         case settings
         case placement
@@ -119,6 +127,7 @@ public enum ArrangeJob: Equatable, Sendable {
         case newProfile = "new-profile"
         case moveBack = "move-back"
         case notch
+        case repair
     }
 
     public var kind: Kind {
@@ -133,6 +142,7 @@ public enum ArrangeJob: Equatable, Sendable {
         case .capture: .newProfile
         case .moveBack: .moveBack
         case .notch: .notch
+        case .repairControls: .repair
         }
     }
 

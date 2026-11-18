@@ -50,4 +50,48 @@ struct RoomCheckTests {
         #expect(!RoomCheck.keepsHiddenShown(mainDisplayWidth: 2560, hiddenFits: true))
         #expect(!RoomCheck.keepsHiddenShown(mainDisplayWidth: 3440, hiddenFits: false))
     }
+
+    @Test(
+        "multi-display room check projects leftmost item from right edge and menusEnd from left edge onto target display's notch (SPEC-006 R4)"
+    )
+    func multiDisplayProjection() {
+        let external = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+        let notchedBuiltIn = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950),
+            safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32))
+        let reading = Fixture.reading([
+            Fixture.control(.alwaysHiddenDivider, x: 1650),
+            Fixture.control(.alwaysHiddenExtension, x: 1660),
+            Fixture.item("com.example.h1", x: 1750, width: 30, app: "H1"),
+            Fixture.control(.hiddenDivider, x: 1850),
+            Fixture.control(.hiddenExtension, x: 1860),
+            Fixture.control(.icon, x: 1880),
+        ])
+        // Hidden item sits at 1750 on 2560 pt external (810 pt from right edge). With menusEnd = 600:
+        // On non-notched external, 1750 >= 608 fits; projected onto built-in (4072 - 810 = 3262), 3262 >= 3160 + 8
+        // yet lands inside built-in notch (3223.5...3408.5) so it does not fit (R4.a).
+        let displays = [external, notchedBuiltIn]
+        #expect(RoomCheck.fits(zones: [.hidden], in: reading, menusEnd: 600, on: external, displays: displays) == true)
+        #expect(
+            RoomCheck.fits(zones: [.hidden], in: reading, menusEnd: 600, on: notchedBuiltIn, displays: displays)
+                == false)
+
+        // With menusEnd extending further right (`2560 + 860 = 3420`) and item far right (`x = 2400 -> 3912`), fits.
+        let wideItems = Fixture.reading([
+            Fixture.control(.alwaysHiddenDivider, x: 2300),
+            Fixture.control(.alwaysHiddenExtension, x: 2310),
+            Fixture.item("com.example.h1", x: 2400, width: 30, app: "H1"),
+            Fixture.control(.hiddenDivider, x: 2450),
+            Fixture.control(.hiddenExtension, x: 2460),
+            Fixture.control(.icon, x: 2480),
+        ])
+        #expect(
+            RoomCheck.fits(zones: [.hidden], in: wideItems, menusEnd: 600, on: notchedBuiltIn, displays: displays)
+                == true)
+    }
 }

@@ -57,4 +57,22 @@ struct RevealLeasesTests {
         #expect(Set(leases.removeAll()) == [.item(stats), .zone(.hidden)])
         #expect(leases.count == 0)
     }
+
+    @Test("SPEC-003 R2: distantFuture holds skip nextEnd and per-rule holds preserve RULE-09 when one rule ends")
+    func perRuleStatefulHolds() {
+        let r1 = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+        let r2 = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+        var leases = RevealLeases()
+        #expect(leases.add(.zone(.hidden), zone: .hidden, until: .distantFuture, rule: r1) == .began)
+        #expect(leases.nextEnd == nil)
+        #expect(leases.add(.zone(.hidden), zone: .hidden, until: start.addingTimeInterval(20), rule: r2) == .extended)
+        // While r1 holds distantFuture, nextEnd stays nil (the zone will not expire at +20 s!).
+        #expect(leases.nextEnd == nil)
+
+        // Ending r1 while r2's 20 s lease is still in the future keeps the zone open and exposes +20 s as nextEnd!
+        #expect(leases.removeRule(r1, at: start.addingTimeInterval(5)).isEmpty)
+        #expect(leases.nextEnd == start.addingTimeInterval(20))
+        #expect(leases.expire(at: start.addingTimeInterval(20)) == [.zone(.hidden)])
+        #expect(leases.count == 0)
+    }
 }

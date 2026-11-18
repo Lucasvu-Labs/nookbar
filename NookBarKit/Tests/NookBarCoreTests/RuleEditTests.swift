@@ -50,6 +50,13 @@ struct RuleEditTests {
         #expect(check(rule("Profile", .powerAdapter(connected: true), .switchProfile(missing))) == .missingProfile)
         #expect(
             check(rule("Profile", .powerAdapter(connected: true), .switchProfile(missing)), profiles: [missing]) == nil)
+        #expect(check(rule("Away", .wifiNotMatching(networkName: ""))) == .invalidNetwork)
+        #expect(
+            check(rule("Away", .wifiNotMatching(networkName: String(repeating: "ơ", count: 17)))) == .invalidNetwork)
+        #expect(check(rule("Away", .wifiNotMatching(networkName: "Home"))) == nil)
+        #expect(check(rule("BTDrop", .bluetoothDisconnected(nameContains: "   "))) == .missingDevice)
+        #expect(check(rule("BTDrop", .bluetoothDisconnected(nameContains: nil))) == nil)
+        #expect(check(rule("Display", .displayConnected(display: .unset, name: nil))) == .missingDisplay)
     }
 
     @Test(

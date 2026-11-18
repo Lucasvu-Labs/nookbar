@@ -47,7 +47,7 @@ public struct AppleScriptCheck: Equatable, Sendable {
     }
 }
 
-/// What makes a rule fire (RULE-02 to RULE-08, RULE-14).
+/// What makes a rule fire (RULE-02 to RULE-08, RULE-14, SPEC-FURL-2026-11-18-003 R1).
 public enum RuleTrigger: Equatable, Sendable {
     case appLaunched(bundleIdentifier: String)
     case appQuit(bundleIdentifier: String)
@@ -55,12 +55,28 @@ public enum RuleTrigger: Equatable, Sendable {
     case batteryBelow(percent: Int)
     case powerAdapter(connected: Bool)
     case wifiJoined(networkName: String)
+    case wifiDisconnected
+    case wifiNotMatching(networkName: String)
     /// Nil is any device.
     case bluetoothConnected(nameContains: String?)
+    case bluetoothDisconnected(nameContains: String?)
+    case displayConnected(display: DisplayKey, name: String?)
+    case systemAppearance(dark: Bool)
     case timeWindow(TimeWindow)
     case shellCommand(ShellCheck)
     case iconChanged(item: ItemKey, intervalSeconds: Int)
     case appleScript(AppleScriptCheck)
+
+    /// Whether a rule with this trigger can hold while true and revert when its condition ends (`SPEC-003` R1).
+    public var supportsRevert: Bool {
+        switch self {
+        case .appQuit, .bluetoothDisconnected, .iconChanged: false
+        case .appLaunched, .appActivated, .batteryBelow, .powerAdapter, .wifiJoined, .wifiDisconnected,
+            .wifiNotMatching, .bluetoothConnected, .displayConnected, .systemAppearance, .timeWindow, .shellCommand,
+            .appleScript:
+            true
+        }
+    }
 }
 
 /// What a rule does when it fires.
@@ -75,13 +91,18 @@ public struct Rule: Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
     public var isEnabled: Bool
+    public var revertsWhenEnded: Bool
     public var trigger: RuleTrigger
     public var action: RuleAction
 
-    public init(id: UUID = UUID(), name: String, isEnabled: Bool = true, trigger: RuleTrigger, action: RuleAction) {
+    public init(
+        id: UUID = UUID(), name: String, isEnabled: Bool = true, revertsWhenEnded: Bool = false,
+        trigger: RuleTrigger, action: RuleAction
+    ) {
         self.id = id
         self.name = name
         self.isEnabled = isEnabled
+        self.revertsWhenEnded = revertsWhenEnded
         self.trigger = trigger
         self.action = action
     }
@@ -125,8 +146,16 @@ extension Rule {
         case .appleScript(var check):
             check.intervalSeconds = clamp(check.intervalSeconds, RuleLimits.shellIntervalSeconds)
             rule.trigger = .appleScript(check)
-        case .appLaunched, .appQuit, .appActivated, .powerAdapter, .wifiJoined, .bluetoothConnected:
+        case .displayConnected(let display, let rawName):
+            let trimmed = rawName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kept = trimmed.flatMap { $0.isEmpty ? nil : String($0.prefix(256)) }
+            rule.trigger = .displayConnected(display: display, name: kept)
+        case .appLaunched, .appQuit, .appActivated, .powerAdapter, .wifiJoined, .wifiDisconnected, .wifiNotMatching,
+            .bluetoothConnected, .bluetoothDisconnected, .systemAppearance:
             break
+        }
+        if !rule.trigger.supportsRevert {
+            rule.revertsWhenEnded = false
         }
         // No length means "until the window ends" only for a time window; any other trigger shows for 10 s (Q5 of
         // slice 9).
@@ -147,12 +176,39 @@ extension Rule {
     }
 }
 
-extension Rule: Codable {}
+extension Rule: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case id, name, isEnabled, revertsWhenEnded, trigger, action
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            name: try container.decode(String.self, forKey: .name),
+            isEnabled: try container.decode(Bool.self, forKey: .isEnabled),
+            revertsWhenEnded: try container.decodeIfPresent(Bool.self, forKey: .revertsWhenEnded) ?? false,
+            trigger: try container.decode(RuleTrigger.self, forKey: .trigger),
+            action: try container.decode(RuleAction.self, forKey: .action))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(isEnabled, forKey: .isEnabled)
+        if revertsWhenEnded {
+            try container.encode(true, forKey: .revertsWhenEnded)
+        }
+        try container.encode(trigger, forKey: .trigger)
+        try container.encode(action, forKey: .action)
+    }
+}
 
 extension RuleTrigger: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, bundleIdentifier, percent, connected, networkName, nameContains, startMinute, endMinute, weekdays
-        case command, intervalSeconds, approval, item, target, script
+        case command, intervalSeconds, approval, item, target, script, display, name, dark
     }
 
     public init(from decoder: any Decoder) throws {
@@ -166,8 +222,19 @@ extension RuleTrigger: Codable {
         case "batteryBelow": self = .batteryBelow(percent: try int(.percent))
         case "powerAdapter": self = .powerAdapter(connected: try container.decode(Bool.self, forKey: .connected))
         case "wifiJoined": self = .wifiJoined(networkName: try string(.networkName))
+        case "wifiDisconnected": self = .wifiDisconnected
+        case "wifiNotMatching": self = .wifiNotMatching(networkName: try string(.networkName))
         case "bluetoothConnected":
             self = .bluetoothConnected(nameContains: try container.decodeIfPresent(String.self, forKey: .nameContains))
+        case "bluetoothDisconnected":
+            self = .bluetoothDisconnected(
+                nameContains: try container.decodeIfPresent(String.self, forKey: .nameContains))
+        case "displayConnected":
+            self = .displayConnected(
+                display: try container.decode(DisplayKey.self, forKey: .display),
+                name: try container.decodeIfPresent(String.self, forKey: .name))
+        case "systemAppearance":
+            self = .systemAppearance(dark: try container.decode(Bool.self, forKey: .dark))
         case "timeWindow":
             self = .timeWindow(
                 TimeWindow(
@@ -214,6 +281,11 @@ extension RuleTrigger: Codable {
         case .wifiJoined(let name):
             try container.encode("wifiJoined", forKey: .kind)
             try container.encode(name, forKey: .networkName)
+        case .wifiDisconnected:
+            try container.encode("wifiDisconnected", forKey: .kind)
+        case .wifiNotMatching(let name):
+            try container.encode("wifiNotMatching", forKey: .kind)
+            try container.encode(name, forKey: .networkName)
         case .bluetoothConnected(let part):
             try container.encode("bluetoothConnected", forKey: .kind)
             if let part {
@@ -221,6 +293,20 @@ extension RuleTrigger: Codable {
             } else {
                 try container.encodeNil(forKey: .nameContains)
             }
+        case .bluetoothDisconnected(let part):
+            try container.encode("bluetoothDisconnected", forKey: .kind)
+            if let part {
+                try container.encode(part, forKey: .nameContains)
+            } else {
+                try container.encodeNil(forKey: .nameContains)
+            }
+        case .displayConnected(let display, let name):
+            try container.encode("displayConnected", forKey: .kind)
+            try container.encode(display, forKey: .display)
+            try container.encodeIfPresent(name, forKey: .name)
+        case .systemAppearance(let dark):
+            try container.encode("systemAppearance", forKey: .kind)
+            try container.encode(dark, forKey: .dark)
         case .timeWindow(let window):
             try container.encode("timeWindow", forKey: .kind)
             try container.encode(window.startMinute, forKey: .startMinute)
@@ -291,9 +377,8 @@ extension RuleAction: Codable {
 
 /// The rules a document holds, as `rules.json` keeps them (RULE-17, D4): at most `RuleLimits.rules`, clamped, one per
 /// ID. The rules it could not load, because their trigger or action is unknown or incomplete, their ID came before, or
-/// they came past the limit, are
-/// kept as they were written and written back after the others, so a later build's rules survive a save (R1 of
-/// slice 9).
+/// they came past the limit, are kept as they were written and written back after the others, so a later build's rules
+/// survive a save (R1 of slice 9).
 public struct RuleSet: Equatable, Sendable {
     public static let schemaVersion = 1
 

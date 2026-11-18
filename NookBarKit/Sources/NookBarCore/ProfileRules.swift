@@ -47,6 +47,16 @@ public enum ProfileRules {
         }
         return .success(name)
     }
+
+    /// Name for a duplicated profile (`"<base> Copy"` within 64 characters, `SPEC-003` R4).
+    public static func duplicateName(of raw: String) -> String {
+        let suffix = " Copy"
+        let maxBase = longestName - suffix.count
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let truncated = String(trimmed.prefix(maxBase)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = truncated.isEmpty ? ProfileSet.firstProfileName : truncated
+        return base + suffix
+    }
 }
 
 /// Which of the temporary arrangements is on (HIDE-14, HIDE-15): the menu bar is away from the active profile until
@@ -59,25 +69,53 @@ public enum ProfileMode: String, CaseIterable, Sendable {
 /// Where each kind of profile run moves the menu bar (PROF-02, PROF-05, HIDE-14, HIDE-15), from the keys a full reading
 /// holds; system items and items macOS locks are never among them and never move.
 public enum ProfileTargets {
-    /// A switch: the profile's arrangement, with each present key it never held first in `newItemZone` (PROF-05).
-    public static func switching(to profile: Profile, present: [ItemKey], newItemZone: Zone) -> Arrangement {
-        profile.arrangement.target(present: present, newItemZone: newItemZone)
+    /// A switch: the profile's arrangement, with each present third-party key it never held first in `newItemZone`
+    /// (`PROF-05`) and each unrecorded `isOwnItem` key preserved in its `observed` zone (defaulting to `.visible`).
+    public static func switching(
+        to profile: Profile, present: [ItemKey], observed: Arrangement? = nil, newItemZone: Zone
+    ) -> Arrangement {
+        var seeded = profile.arrangement
+        for key in present where key.isOwnItem && seeded.zone(of: key) == nil {
+            let fallbackZone = observed?.zone(of: key) ?? .visible
+            var zones = [Zone.visible: seeded.visible, .hidden: seeded.hidden, .alwaysHidden: seeded.alwaysHidden]
+            zones[fallbackZone, default: []].append(key)
+            seeded = Arrangement(
+                visible: zones[.visible] ?? [], hidden: zones[.hidden] ?? [], alwaysHidden: zones[.alwaysHidden] ?? [])
+        }
+        return seeded.target(present: present, newItemZone: newItemZone)
     }
 
-    /// Focus Mode: the switch's target, with each Visible key that is not on the profile's Focus Mode list moved, in its
-    /// order, to the start of Hidden. A listed key whose app does not run is ignored.
-    public static func focusMode(_ profile: Profile, present: [ItemKey], newItemZone: Zone) -> Arrangement {
-        let base = switching(to: profile, present: present, newItemZone: newItemZone)
+    /// Focus Mode: the switch's target, with each Visible third-party key not on the profile's Focus Mode list moved,
+    /// in order, to the start of Hidden while keeping `isOwnItem` keys in their current zones.
+    public static func focusMode(
+        _ profile: Profile, present: [ItemKey], observed: Arrangement? = nil, newItemZone: Zone
+    ) -> Arrangement {
+        let base = switching(to: profile, present: present, observed: observed, newItemZone: newItemZone)
         let kept = Set(profile.focusAllowlist)
+        let staysVisible = { (key: ItemKey) in kept.contains(key) || key.isOwnItem }
         return Arrangement(
-            visible: base.visible.filter(kept.contains),
-            hidden: base.visible.filter { !kept.contains($0) } + base.hidden,
+            visible: base.visible.filter(staysVisible),
+            hidden: base.visible.filter { !staysVisible($0) } + base.hidden,
             alwaysHidden: base.alwaysHidden)
     }
 
-    /// Clean Setup: every present key in Always Hidden.
-    public static func cleanSetup(present: [ItemKey]) -> Arrangement {
-        Arrangement(alwaysHidden: present)
+    /// Clean Setup: every present third-party key in Always Hidden while keeping `isOwnItem` keys in `observed` zones.
+    public static func cleanSetup(present: [ItemKey], observed: Arrangement? = nil) -> Arrangement {
+        var visible: [ItemKey] = []
+        var hidden: [ItemKey] = []
+        var alwaysHidden: [ItemKey] = []
+        for key in present {
+            if key.isOwnItem {
+                switch observed?.zone(of: key) ?? .visible {
+                case .visible: visible.append(key)
+                case .hidden: hidden.append(key)
+                case .alwaysHidden: alwaysHidden.append(key)
+                }
+            } else {
+                alwaysHidden.append(key)
+            }
+        }
+        return Arrangement(visible: visible, hidden: hidden, alwaysHidden: alwaysHidden)
     }
 }
 

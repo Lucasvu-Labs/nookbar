@@ -74,13 +74,13 @@ struct OwnItemsFileTests {
         #expect(folder.text("layout.json") == nil)
     }
 
-    @Test("a hand-edited width reads as the nearest preset (R5.b)", .tags(.negative))
+    @Test("a hand-edited width rounds and clamps into 8...80 pt (BAR-05)", .tags(.negative))
     func handEditedWidth() throws {
         let folder = try TemporaryFolder()
         try folder.makeData()
         try folder.write(
-            #"{"schemaVersion": 1, "spacers": [{"id": "00000000-0000-0000-0000-000000000006", "width": 20}]}"#,
+            #"{"schemaVersion": 1, "spacers": [{"id": "00000000-0000-0000-0000-000000000006", "width": 20.4}, {"id": "00000000-0000-0000-0000-000000000007", "width": 200}, {"id": "00000000-0000-0000-0000-000000000008", "width": 2}]}"#,
             to: "layout.json")
-        #expect(OwnItemsFile(store: try store(folder)).items.spacers.map(\.width) == [16])
+        #expect(OwnItemsFile(store: try store(folder)).items.spacers.map(\.width) == [20, 80, 8])
     }
 }

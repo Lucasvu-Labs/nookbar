@@ -17,6 +17,9 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
     public var onClick: ((ItemKey, ClickButton) -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onDismissRequest: ((SecondaryBarController.CloseReason) -> Void)?
+    public var onPointerHoverChanged: ((Bool) -> Void)?
+    public var onToggleAlwaysHidden: (() -> Void)?
+    public var onSelectGroupFilter: ((UUID?) -> Void)?
 
     private let appIcon: (String) -> NSImage?
     private let reduceMotion: () -> Bool
@@ -52,6 +55,9 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
         contentView = content
         content.onClick = { [weak self] key, button in self?.onClick?(key, button) }
         content.onOpenSettings = { [weak self] in self?.onOpenSettings?() }
+        content.onHoverChanged = { [weak self] inside in self?.onPointerHoverChanged?(inside) }
+        content.onToggleAlwaysHidden = { [weak self] in self?.onToggleAlwaysHidden?() }
+        content.onSelectGroupFilter = { [weak self] groupID in self?.onSelectGroupFilter?(groupID) }
     }
 
     public override var canBecomeKey: Bool { false }
@@ -162,20 +168,45 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
     }
 }
 
-/// The bar's content (R1, R2, R3): its members in rows, each a button with its picture, its app's icon or a menu bar
-/// symbol, then the notice, with Open Settings when it is about Accessibility, or "No hidden items".
-final class SecondaryBarContentView: NSVisualEffectView {
+/// The bar's content (R1, R2, R3, SPEC-FURL-2026-11-17-006): adaptive indigo Liquid Glass strip matching
+/// Settings › Menu Bar, sharp `1:1` Retina cells with hover/press pills, and high-contrast notices/controls.
+final class SecondaryBarContentView: NSView {
+    static let cornerRadius: CGFloat = 12
+
     var onClick: ((ItemKey, ClickButton) -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onHoverChanged: ((Bool) -> Void)?
+    var onToggleAlwaysHidden: (() -> Void)?
+    var onSelectGroupFilter: ((UUID?) -> Void)?
+
+    private let glassView = NSGlassEffectView()
+    private let tintLayer = CAGradientLayer()
+    private var currentPictures: [ItemPicture] = []
+    private var currentStyleLook: MenuBarStyle?
+    private var cells: [SecondaryBarCell] = []
+    private var labels: [NSTextField] = []
+    private var settingsButtons: [NSButton] = []
+    private var filterActions: [UUID?] = []
+    private var hoverTrackingArea: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        material = .menu
-        blendingMode = .behindWindow
-        state = .active
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
+        layer?.borderWidth = 1
+
+        glassView.style = .regular
+        glassView.cornerRadius = Self.cornerRadius
+        glassView.contentView = NSView()
+        glassView.autoresizingMask = [.width, .height]
+        addSubview(glassView)
+
+        tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
+        tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
+        layer?.insertSublayer(tintLayer, above: glassView.layer)
+        updateBackdropTheme()
     }
 
     @available(*, unavailable)
@@ -183,9 +214,177 @@ final class SecondaryBarContentView: NSVisualEffectView {
         fatalError("not used")
     }
 
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glassView.frame = bounds
+        tintLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self,
+            userInfo: nil)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHoverChanged?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHoverChanged?(false)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBackdropTheme()
+    }
+
+    var darkBackdrop: Bool {
+        let systemDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if let style = currentStyleLook, style.fill != .none {
+            switch style.fill {
+            case .solid(let color):
+                return color.luminance < 0.45
+            case .gradient(let left, let right):
+                return ((left.luminance + right.luminance) / 2.0) < 0.45
+            case .glass(_, let tint?):
+                return tint.luminance < 0.45
+            case .material(.hud):
+                return true
+            case .material, .glass, .none:
+                break
+            }
+        }
+        return ZoneWellTheme.isDarkBackdrop(pictures: currentPictures, darkAppearance: systemDark)
+    }
+
+    private static func nsColor(_ color: StyleColor, minimumAlpha: Double = 0) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat(color.red),
+            green: CGFloat(color.green),
+            blue: CGFloat(color.blue),
+            alpha: CGFloat(max(color.alpha, minimumAlpha)))
+    }
+
+    private func updateBackdropTheme() {
+        let dark = darkBackdrop
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let fillAlpha: CGFloat = reduceTransparency ? 0.98 : 0.84
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let style = currentStyleLook, style.fill != .none {
+            switch style.fill {
+            case .solid(let color):
+                let tinted = Self.nsColor(color, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                glassView.style = .regular
+                glassView.tintColor = tinted
+                tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
+                tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
+                tintLayer.colors = [tinted.cgColor, tinted.cgColor]
+            case .gradient(let left, let right):
+                let leftColor = Self.nsColor(left, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                let rightColor = Self.nsColor(right, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                glassView.style = .regular
+                glassView.tintColor = leftColor
+                tintLayer.startPoint = CGPoint(x: 0, y: 0.5)
+                tintLayer.endPoint = CGPoint(x: 1, y: 0.5)
+                tintLayer.colors = [leftColor.cgColor, rightColor.cgColor]
+            case .glass(let glassStyle, let tint):
+                glassView.style = glassStyle == .clear ? .clear : .regular
+                let baseTint =
+                    tint.map { Self.nsColor($0, minimumAlpha: 0.55) }
+                    ?? (dark
+                        ? NSColor(calibratedRed: 0.16, green: 0.18, blue: 0.24, alpha: 0.55)
+                        : NSColor.white.withAlphaComponent(0.60))
+                glassView.tintColor = baseTint
+                tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
+                tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
+                tintLayer.colors = [baseTint.cgColor, baseTint.cgColor]
+            case .material(let material):
+                glassView.style = .regular
+                let matColor =
+                    (material == .hud || dark)
+                    ? NSColor(calibratedWhite: 0.14, alpha: fillAlpha)
+                    : NSColor(calibratedWhite: 0.94, alpha: fillAlpha)
+                glassView.tintColor = matColor
+                tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
+                tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
+                tintLayer.colors = [matColor.cgColor, matColor.cgColor]
+            case .none:
+                break
+            }
+            if style.borderWidth > 0 {
+                layer?.borderWidth = CGFloat(style.borderWidth)
+                layer?.borderColor = Self.nsColor(style.borderColor).cgColor
+            } else {
+                layer?.borderWidth = 1
+                layer?.borderColor =
+                    (dark ? NSColor.white.withAlphaComponent(0.22) : NSColor.black.withAlphaComponent(0.16)).cgColor
+            }
+        } else {
+            glassView.style = .regular
+            glassView.tintColor =
+                dark
+                ? NSColor(calibratedRed: 0.22, green: 0.23, blue: 0.68, alpha: 0.72)
+                : NSColor(calibratedRed: 0.94, green: 0.95, blue: 1.0, alpha: 0.72)
+            tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
+            tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
+            layer?.borderWidth = 1
+            if dark {
+                tintLayer.colors = [
+                    NSColor(calibratedRed: 0.27, green: 0.28, blue: 0.76, alpha: fillAlpha).cgColor,
+                    NSColor(calibratedRed: 0.21, green: 0.22, blue: 0.65, alpha: fillAlpha).cgColor,
+                ]
+                layer?.borderColor = NSColor.white.withAlphaComponent(0.26).cgColor
+            } else {
+                tintLayer.colors = [
+                    NSColor.white.withAlphaComponent(reduceTransparency ? 0.98 : 0.90).cgColor,
+                    NSColor(calibratedRed: 0.90, green: 0.92, blue: 0.99, alpha: reduceTransparency ? 0.98 : 0.86)
+                        .cgColor,
+                ]
+                layer?.borderColor = NSColor(calibratedRed: 0.24, green: 0.26, blue: 0.66, alpha: 0.22).cgColor
+            }
+        }
+        CATransaction.commit()
+        let textColor =
+            dark
+            ? NSColor.white.withAlphaComponent(0.90)
+            : NSColor(calibratedWhite: 0.14, alpha: 0.84)
+        for label in labels {
+            label.textColor = textColor
+        }
+        let buttonAppearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        for button in settingsButtons {
+            button.appearance = buttonAppearance
+        }
+        for cell in cells {
+            cell.updateTheme(darkBackdrop: dark)
+        }
+    }
+
     /// Lays `content` out within `maximumWidth` and returns the bar's size.
     func show(_ content: BarContent, appIcon: (String) -> NSImage?, maximumWidth: Double) -> NSSize {
-        subviews.forEach { $0.removeFromSuperview() }
+        for view in subviews where view !== glassView {
+            view.removeFromSuperview()
+        }
+        cells = []
+        labels = []
+        settingsButtons = []
+        filterActions = []
+        currentPictures = content.cells.compactMap(\.picture)
+        currentStyleLook = content.styleLook
+
         let padding = SecondaryBarLayout.padding
         let spacing = SecondaryBarLayout.spacing
         let rowHeight = SecondaryBarLayout.rowHeight
@@ -195,15 +394,72 @@ final class SecondaryBarContentView: NSVisualEffectView {
             content.cells.isEmpty
             ? (width: 0.0, height: 0.0) : SecondaryBarLayout.size(widths, maximumWidth: maximumWidth)
 
+        // Optional header bar: group filter pills + inline Always Hidden toggle.
+        var headerButtons: [NSButton] = []
+        for (idx, pill) in content.groupPills.enumerated() {
+            filterActions.append(pill.id)
+            let displayTitle = pill.symbol != nil ? " " + pill.title : pill.title
+            let button = NSButton(title: displayTitle, target: self, action: #selector(selectFilter(_:)))
+            button.tag = idx
+            button.bezelStyle = .recessed
+            button.setButtonType(.onOff)
+            button.state = pill.selected ? .on : .off
+            button.showsBorderOnlyWhileMouseInside = !pill.selected
+            button.controlSize = .small
+            if let symbol = pill.symbol,
+                let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            {
+                icon.isTemplate = true
+                button.image = icon
+                button.imagePosition = .imageLeading
+            }
+            button.setAccessibilityIdentifier("secondary-bar.group.\(pill.id?.uuidString ?? "all")")
+            button.sizeToFit()
+            settingsButtons.append(button)
+            headerButtons.append(button)
+        }
+        if let toggle = content.alwaysHiddenToggle {
+            let title =
+                toggle.isExpanded
+                ? String(localized: "Hide Always Hidden", bundle: .module)
+                : String(localized: "Always Hidden (+\(toggle.count))", bundle: .module)
+            let button = NSButton(title: " " + title, target: self, action: #selector(toggleAlwaysHidden(_:)))
+            button.bezelStyle = .recessed
+            button.setButtonType(.onOff)
+            button.state = toggle.isExpanded ? .on : .off
+            button.showsBorderOnlyWhileMouseInside = !toggle.isExpanded
+            button.controlSize = .small
+            if let icon = NSImage(
+                systemSymbolName: "eye.trianglebadge.exclamationmark", accessibilityDescription: nil)
+            {
+                icon.isTemplate = true
+                button.image = icon
+                button.imagePosition = .imageLeading
+            }
+            button.setAccessibilityIdentifier("secondary-bar.always-hidden-toggle")
+            button.sizeToFit()
+            settingsButtons.append(button)
+            headerButtons.append(button)
+        }
+        let headerRowHeight = headerButtons.map { Double($0.frame.height) }.max() ?? 0
+        let headerButtonsWidth =
+            headerButtons.reduce(0.0) { $0 + Double($1.frame.width) }
+            + spacing * Double(max(headerButtons.count - 1, 0))
+        let headerTotalWidth = headerButtons.isEmpty ? 0 : min(maximumWidth, headerButtonsWidth + 2 * padding)
+
         // The texts under the members: "No hidden items" when there are none, then the notice and its button.
         var texts: [NSView] = []
         let textWidth = max(min(maximumWidth - 2 * padding, 320), 120)
         if content.cells.isEmpty {
-            texts.append(
-                Self.label(String(localized: "No hidden items", bundle: .module), "secondary-bar.empty", textWidth))
+            let emptyLabel = Self.label(
+                String(localized: "No hidden items", bundle: .module), "secondary-bar.empty", textWidth)
+            labels.append(emptyLabel)
+            texts.append(emptyLabel)
         }
         if let notice = content.notice {
-            texts.append(Self.label(notice.text, "secondary-bar.notice", textWidth))
+            let noticeLabel = Self.label(notice.text, "secondary-bar.notice", textWidth)
+            labels.append(noticeLabel)
+            texts.append(noticeLabel)
             if notice == .noAccessibility {
                 let button = NSButton(
                     title: String(localized: "Open Settings", bundle: .module), target: self,
@@ -211,35 +467,64 @@ final class SecondaryBarContentView: NSVisualEffectView {
                 button.setAccessibilityIdentifier("secondary-bar.open-settings")
                 button.controlSize = .small
                 button.sizeToFit()
+                settingsButtons.append(button)
                 texts.append(button)
             }
         }
         let textsHeight = texts.reduce(0) { $0 + Double($1.frame.height) } + spacing * Double(max(texts.count - 1, 0))
         let textsWidth = texts.map { Double($0.frame.width) }.max() ?? 0
-        let width = max(grid.width, texts.isEmpty ? 0 : textsWidth + 2 * padding)
+        let headerExtraHeight =
+            headerButtons.isEmpty
+            ? 0
+            : (headerRowHeight + (content.cells.isEmpty && texts.isEmpty ? 2 * padding : spacing))
+        let baseGridHeight =
+            content.cells.isEmpty
+            ? (headerButtons.isEmpty ? 0 : padding)
+            : grid.height
+        let width = max(max(grid.width, headerTotalWidth), texts.isEmpty ? 0 : textsWidth + 2 * padding)
         let height =
-            grid.height + (texts.isEmpty ? 0 : textsHeight + (content.cells.isEmpty ? 2 * padding : padding))
+            baseGridHeight + headerExtraHeight
+            + (texts.isEmpty ? 0 : textsHeight + (content.cells.isEmpty ? 2 * padding : padding))
         frame = NSRect(x: 0, y: 0, width: width, height: height)
 
-        // Rows from the top; AppKit's y grows upwards.
+        let dark = darkBackdrop
+        var topCursor = height - padding
+        if !headerButtons.isEmpty {
+            var hx = padding
+            let hy = topCursor - headerRowHeight
+            for button in headerButtons {
+                let bw = min(Double(button.frame.width), max(24, width - hx - padding))
+                button.frame = NSRect(x: hx, y: hy, width: bw, height: headerRowHeight)
+                addSubview(button)
+                hx += bw + spacing
+                if hx >= width - padding { break }
+            }
+            topCursor = hy - spacing
+        }
+        // Rows from topCursor downwards; AppKit's y grows upwards.
         for (rowIndex, row) in rows.enumerated() {
             var x = padding
-            let y = height - padding - rowHeight - Double(rowIndex) * (rowHeight + spacing)
+            let y = topCursor - rowHeight - Double(rowIndex) * (rowHeight + spacing)
             for index in row {
-                let cell = SecondaryBarCell(content.cells[index], appIcon: appIcon)
+                let cell = SecondaryBarCell(content.cells[index], appIcon: appIcon, darkBackdrop: dark)
                 cell.frame = NSRect(x: x, y: y, width: content.cells[index].width, height: rowHeight)
                 cell.onClick = { [weak self] key, button in self?.onClick?(key, button) }
+                cells.append(cell)
                 addSubview(cell)
                 x += content.cells[index].width + spacing
             }
         }
-        var y = height - grid.height - (content.cells.isEmpty ? padding : 0)
+        var y =
+            content.cells.isEmpty
+            ? topCursor
+            : (topCursor - (grid.height - 2 * padding) - padding)
         for text in texts {
             y -= Double(text.frame.height)
             text.setFrameOrigin(NSPoint(x: padding, y: y))
             addSubview(text)
             y -= spacing
         }
+        updateBackdropTheme()
         return NSSize(width: width, height: height)
     }
 
@@ -247,11 +532,19 @@ final class SecondaryBarContentView: NSVisualEffectView {
         onOpenSettings?()
     }
 
+    @objc private func toggleAlwaysHidden(_ sender: Any?) {
+        onToggleAlwaysHidden?()
+    }
+
+    @objc private func selectFilter(_ sender: NSButton) {
+        guard filterActions.indices.contains(sender.tag) else { return }
+        onSelectGroupFilter?(filterActions[sender.tag])
+    }
+
     private static func label(_ text: String, _ identifier: String, _ width: Double) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.setAccessibilityIdentifier(identifier)
         label.font = .menuFont(ofSize: 0)
-        label.textColor = .secondaryLabelColor
         label.preferredMaxLayoutWidth = width
         let size = label.fittingSize
         label.frame = NSRect(x: 0, y: 0, width: min(Double(size.width), width), height: Double(size.height))
@@ -259,41 +552,158 @@ final class SecondaryBarContentView: NSVisualEffectView {
     }
 }
 
-/// One member of the bar: a button with the item's picture, its app's icon or a menu bar symbol (R1, R2, R3). It takes
-/// the first click of a panel that is not key, and tells a right click from a left one.
+/// One member of the bar (R1, R2, SPEC-FURL-2026-11-17-006): a crisp Retina image (via `WellPictureImageCache`), its
+/// app's template-aware icon or a menu bar symbol, hover/press pill affordance, and full `"App – Item"` tooltips.
 final class SecondaryBarCell: NSButton {
     var key: ItemKey?
     var onClick: ((ItemKey, ClickButton) -> Void)?
+    private var cellPicture: ItemPicture?
+    private var darkBackdrop = true
+    private var isHovered = false
+    private var isPressed = false
+    private var hoverTrackingArea: NSTrackingArea?
 
-    convenience init(_ cell: BarContent.Cell, appIcon: (String) -> NSImage?) {
+    convenience init(_ cell: BarContent.Cell, appIcon: (String) -> NSImage?, darkBackdrop: Bool = true) {
         self.init(frame: .zero)
         key = cell.key
-        title = ""
+        cellPicture = cell.picture
+        self.darkBackdrop = darkBackdrop
+        let badge = cell.badgeText ?? ""
+        title = badge
+        font = .systemFont(ofSize: 11, weight: .semibold)
         isBordered = false
-        imagePosition = .imageOnly
+        imagePosition = badge.isEmpty ? .imageOnly : .imageLeading
         imageScaling = .scaleProportionallyDown
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        layer?.cornerRadius = 6
         image = Self.image(for: cell, appIcon: appIcon)
-        toolTip = cell.appName
-        setAccessibilityLabel(cell.appName)
+        toolTip = cell.tooltipText
+        setAccessibilityLabel(cell.tooltipText)
         target = self
         action = #selector(clicked(_:))
+        updateTheme(darkBackdrop: darkBackdrop)
     }
 
-    /// The item's picture at its size in points, else its app's icon, else a menu bar symbol, never another app's
-    /// picture for an item NookBar cannot name (BAR-02).
-    static func image(for cell: BarContent.Cell, appIcon: (String) -> NSImage?) -> NSImage? {
-        if let picture = cell.picture, let image = NSImage(data: picture.png), picture.pixelWidth > 0 {
-            let scale = Double(picture.pixelWidth) / max(cell.width, 1)
-            image.size = NSSize(
-                width: Double(picture.pixelWidth) / scale,
-                height: min(Double(picture.pixelHeight) / scale, SecondaryBarLayout.rowHeight))
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self,
+            userInfo: nil)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        isHovered = true
+        updateAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        isHovered = false
+        isPressed = false
+        updateAppearance()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        updateAppearance()
+        super.mouseDown(with: event)
+        isPressed = false
+        updateAppearance()
+    }
+
+    static func contrastingBackingColor(for picture: ItemPicture?, darkAppearance: Bool) -> NSColor? {
+        guard let picture, picture.needsContrastingBacking(darkAppearance: darkAppearance) else { return nil }
+        return darkAppearance
+            ? NSColor.white.withAlphaComponent(0.84)
+            : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.86)
+    }
+
+    func updateTheme(darkBackdrop: Bool) {
+        self.darkBackdrop = darkBackdrop
+        updateAppearance()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        if let backing = Self.contrastingBackingColor(for: cellPicture, darkAppearance: darkBackdrop) {
+            layer?.backgroundColor = backing.cgColor
+        } else if isPressed {
+            layer?.backgroundColor =
+                darkBackdrop
+                ? NSColor.white.withAlphaComponent(0.24).cgColor
+                : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.18).cgColor
+        } else if isHovered {
+            layer?.backgroundColor =
+                darkBackdrop
+                ? NSColor.white.withAlphaComponent(0.15).cgColor
+                : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.11).cgColor
+        } else {
+            layer?.backgroundColor = nil
+        }
+        if cellPicture == nil {
+            let tint =
+                darkBackdrop
+                ? NSColor.white.withAlphaComponent(0.92)
+                : NSColor(calibratedWhite: 0.12, alpha: 0.85)
+            contentTintColor = tint
+        } else {
+            contentTintColor = nil
+        }
+    }
+
+    /// The item's cached picture sized at exact `1:1` Retina `pointScale` (never mutating cached `NSImage` size), else
+    /// its app icon or a menu bar symbol, never another app's picture for an item NookBar cannot name (BAR-02).
+    static func image(for cell: BarContent.Cell, appIcon: (String) -> NSImage?, fitting: NSSize? = nil) -> NSImage? {
+        if let picture = cell.picture,
+            let cached = WellPictureImageCache.shared.image(for: picture.png),
+            let image = cached.copy() as? NSImage,
+            picture.pixelWidth > 0, picture.pixelHeight > 0
+        {
+            let naturalWidth: Double
+            let naturalHeight: Double
+            if let pointScale = picture.pointScale, pointScale > 0 {
+                naturalWidth = Double(picture.pixelWidth) / pointScale
+                naturalHeight = Double(picture.pixelHeight) / pointScale
+            } else {
+                let targetWidth = (picture.pointWidth ?? cell.width)
+                let fallbackScale = targetWidth > 0 ? Double(picture.pixelWidth) / targetWidth : 2.0
+                let safeScale = fallbackScale > 0 ? fallbackScale : 2.0
+                naturalWidth = Double(picture.pixelWidth) / safeScale
+                naturalHeight = Double(picture.pixelHeight) / safeScale
+            }
+            let maxWidth = fitting.map { max(Double($0.width), 1) } ?? max(cell.width, naturalWidth)
+            let maxHeight = fitting.map { max(Double($0.height), 1) } ?? SecondaryBarLayout.rowHeight
+            if naturalWidth <= maxWidth, naturalHeight <= maxHeight {
+                image.size = NSSize(width: naturalWidth, height: naturalHeight)
+            } else {
+                let factor = min(maxWidth / max(naturalWidth, 1), maxHeight / max(naturalHeight, 1))
+                image.size = NSSize(width: naturalWidth * factor, height: naturalHeight * factor)
+            }
             return image
         }
+        let maxSide = fitting.map { Double(min($0.width, $0.height)) } ?? 18
+        if let sfSymbol = cell.sfSymbol,
+            let symbolImage = NSImage(systemSymbolName: sfSymbol, accessibilityDescription: cell.tooltipText)
+        {
+            symbolImage.isTemplate = true
+            return symbolImage
+        }
         if let icon = appIcon(cell.key.bundleIdentifier)?.copy() as? NSImage {
-            icon.size = NSSize(width: 18, height: 18)
+            icon.size = NSSize(width: maxSide, height: maxSide)
             return icon
         }
-        let symbol = NSImage(systemSymbolName: "menubar.rectangle", accessibilityDescription: cell.appName)
+        let symbol = NSImage(systemSymbolName: "menubar.rectangle", accessibilityDescription: cell.tooltipText)
         symbol?.isTemplate = true
         return symbol
     }

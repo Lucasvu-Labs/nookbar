@@ -89,14 +89,34 @@ struct MenuTests {
     @Test("each main menu item is titled after its menu")
     func mainMenuTitles() {
         let menu = MainMenu.make(openSettings: {})
-        #expect(menu.items.map(\.title) == ["NookBar", "Window"])
+        #expect(menu.items.map(\.title) == ["NookBar", "Edit", "Window"])
         #expect(menu.items.map(\.title) == menu.items.map { $0.submenu?.title ?? "" })
     }
 
-    @Test("the main menu gives Settings its key equivalents: ⌘, ⌘W and ⌘Q")
-    func mainMenuKeyEquivalents() {
+    @Test(
+        "the main menu gives Settings its key equivalents: ⌘, ⌘W and ⌘Q, plus standard Edit shortcuts (⌘A, ⌘X, ⌘C, ⌘V, ⌘Z)"
+    )
+    func mainMenuKeyEquivalents() throws {
         let menu = MainMenu.make(openSettings: {})
         let keys = menu.items.compactMap(\.submenu).flatMap(\.items).map(\.keyEquivalent)
-        #expect(Set(keys).isSuperset(of: [",", "w", "q"]))
+        #expect(Set(keys).isSuperset(of: [",", "w", "q", "a", "x", "c", "v", "z"]))
+
+        let editMenu = try #require(menu.items.first { $0.title == "Edit" }?.submenu)
+        let editItems = editMenu.items.filter { !$0.isSeparatorItem }
+        #expect(editItems.allSatisfy { $0.target == nil })
+        let byKey = Dictionary(
+            editItems.filter { !$0.keyEquivalent.isEmpty }.map { ($0.keyEquivalent, $0) },
+            uniquingKeysWith: { first, _ in first })
+        #expect(byKey["a"]?.action == #selector(NSText.selectAll(_:)))
+        #expect(byKey["x"]?.action == #selector(NSText.cut(_:)))
+        #expect(byKey["c"]?.action == #selector(NSText.copy(_:)))
+        #expect(byKey["v"]?.action == #selector(NSText.paste(_:)))
+        #expect(byKey["z"]?.action == #selector(TestEditActions.undo(_:)))
+        #expect(byKey["Z"]?.action == #selector(TestEditActions.redo(_:)))
     }
+}
+
+@objc private protocol TestEditActions {
+    func undo(_ sender: Any?)
+    func redo(_ sender: Any?)
 }

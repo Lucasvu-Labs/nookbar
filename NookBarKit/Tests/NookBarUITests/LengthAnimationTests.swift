@@ -98,6 +98,28 @@ struct LengthAnimationTests {
         instant.run([(item: item, length: 1)]) {}
         #expect(instantFrames == 1)
     }
+
+    @Test("cancel stops an active spring immediately without firing completion (SPEC-002 R3)")
+    func cancelStopsWithoutCompletion() throws {
+        let bar = FakeMenuBar()
+        let item = bar.make(.hiddenDivider, length: 1)
+        let ticker = FakeTicker()
+        let animation = LengthAnimation(ticker: ticker, reduceMotion: { false })
+        var completions = 0
+        animation.run([(item: item, length: 1080)]) { completions += 1 }
+        ticker.tick(100)
+        ticker.tick(100 + 1.0 / 60)
+        let reached = try #require(item.lengths.last)
+        #expect(reached > 1 && reached < 1080)
+        animation.cancel()
+        #expect(!ticker.isRunning)
+        #expect(!animation.isRunning)
+        #expect(completions == 0)
+        let countAfterCancel = item.lengths.count
+        ticker.tick(100 + 2.0 / 60)
+        #expect(item.lengths.count == countAfterCancel)
+        #expect(completions == 0)
+    }
 }
 
 /// The zones the user opened close on their own (HIDE-04, R6).

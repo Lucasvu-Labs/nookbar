@@ -70,7 +70,7 @@ struct PointerRevealTests {
 
     @Test("a gesture whose setting is off asks for nothing (R10.e)", .tags(.negative))
     func settingOff() {
-        let off = MenuBarSettings()
+        let off = MenuBarSettings(revealOnHover: false, revealOnClick: false, revealOnScroll: false)
         for gesture in [PointerReveal.Gesture.hover, .click, .scroll(deltaY: 3), .scroll(deltaY: -3)] {
             #expect(PointerReveal.action(for: gesture, in: .hidden, visibility: .collapsed, settings: off) == nil)
         }
@@ -93,6 +93,142 @@ struct PointerRevealTests {
         #expect(PointerReveal.clamped(50) == 100)
         #expect(PointerReveal.clamped(9_999) == 2_000)
         #expect(PointerReveal.clamped(300) == 300)
+    }
+
+    @Test("empty stretch reaches menusEnd + 4 on main display and covers secondary displays (SPEC-5 R2.b)")
+    func emptyStretchAndMultiDisplay() {
+        let stretches = PointerReveal.stretches(
+            frames: Self.collapsedFrames(), visibility: .collapsed, display: Self.display, menusEnd: 500)
+        #expect(stretches == [.hidden: ScreenRect(x: 504, y: 1410, width: 1692, height: 30)])
+
+        let second = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 0, width: 1512, height: 950), safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 950, width: 660, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 3412, y: 950, width: 660, height: 32))
+        let secondaryWithMenus = PointerReveal.stretches(
+            frames: Self.collapsedFrames(), visibility: .collapsed, display: second, menusEnd: 2900,
+            mainDisplay: Self.display)
+        #expect(secondaryWithMenus[.hidden]?.minX == 3412)
+        #expect((secondaryWithMenus[.hidden]?.width ?? 0) > 200)
+    }
+
+    @Test(
+        "secondary display ignores undrawn, hidden, or zero-width main anchors when computing rightReserved (review F2)"
+    )
+    func secondaryIgnoresUndrawnOrHiddenIcon() {
+        let second = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 0, width: 1512, height: 950), safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 950, width: 660, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 3412, y: 950, width: 660, height: 32))
+        let undrawnMain: [ControlItem: ControlFrame] = [
+            .icon: ControlFrame(frame: .zero, drawn: false, visible: true),
+            .hiddenExtension: ControlFrame(frame: .zero, drawn: true, visible: true),
+        ]
+        let fallback = PointerReveal.stretches(
+            frames: undrawnMain, visibility: .collapsed, display: second, menusEnd: 2900, mainDisplay: Self.display)
+        #expect(fallback[.hidden] == ScreenRect(x: 3412, y: 950, width: 420, height: 32))
+
+        let hiddenIconValidExt: [ControlItem: ControlFrame] = [
+            .icon: ControlFrame(frame: .zero, drawn: true, visible: false),
+            .hiddenExtension: ControlFrame(
+                frame: ScreenRect(x: 2100, y: 1410, width: 100, height: 30), drawn: true, visible: true),
+        ]
+        let fromExt = PointerReveal.stretches(
+            frames: hiddenIconValidExt, visibility: .collapsed, display: second, menusEnd: 2900,
+            mainDisplay: Self.display)
+        #expect(fromExt[.hidden] == ScreenRect(x: 3412, y: 950, width: 200, height: 32))
+    }
+
+    @Test(
+        "vertically stacked secondary displays overlapping main X range ignore main-display control frames (review F7)"
+    )
+    func verticallyStackedSecondaryDisplayIgnoresPrimaryFrames() {
+        let below = DisplayMetrics(
+            frame: ScreenRect(x: 500, y: -982, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 500, y: -982, width: 1512, height: 950), safeAreaTop: 32)
+        let above = DisplayMetrics(
+            frame: ScreenRect(x: 500, y: 1440, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 500, y: 1440, width: 1512, height: 950), safeAreaTop: 32)
+        // Primary display collapsedFrames have hiddenExtension on [1100..<2196) at y=1410, overlapping [500..<2012) in X.
+        for secondary in [below, above] {
+            let stretches = PointerReveal.stretches(
+                frames: Self.collapsedFrames(), visibility: .collapsed, display: secondary, menusEnd: nil,
+                mainDisplay: Self.display)
+            let expectedLeft = 500.0 + 1512.0 * 0.35
+            let expectedRight = 2012.0 - 364.0
+            let expectedBarY = secondary.frame.maxY - 32.0
+            #expect(
+                stretches[.hidden]
+                    == ScreenRect(
+                        x: expectedLeft, y: expectedBarY, width: expectedRight - expectedLeft, height: 32))
+        }
+    }
+
+    @Test(
+        "while Hidden is shown, scroll down hides across empty bar and click hides only left of drawn controls (SPEC-5 R2.c)"
+    )
+    func collapseWhileShownTargets() throws {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        let shownFrames: [ControlItem: ControlFrame] = [
+            .alwaysHiddenDivider: ControlFrame(frame: ScreenRect(x: 1900, y: 1410, width: 17, height: 30), drawn: true),
+            .alwaysHiddenExtension: ControlFrame(
+                frame: ScreenRect(x: 1917, y: 1410, width: 16, height: 30), drawn: true),
+            .hiddenDivider: ControlFrame(frame: ScreenRect(x: 1933, y: 1410, width: 25, height: 30), drawn: true),
+            .hiddenExtension: ControlFrame(frame: ScreenRect(x: 1958, y: 1410, width: 16, height: 30), drawn: true),
+            .icon: ControlFrame(frame: ScreenRect(x: 1974, y: 1410, width: 40, height: 30), drawn: true),
+        ]
+        let targets = PointerReveal.targets(
+            frames: shownFrames, visibility: hiddenShown, display: Self.display, menusEnd: 500, alwaysHiddenEmpty: true)
+        let target = try #require(PointerReveal.target(atX: 1920, y: 1425, in: targets, display: Self.display))
+        #expect(
+            PointerReveal.action(for: .scroll(deltaY: -1), hitting: target, visibility: hiddenShown, settings: on)
+                == .hide)
+        #expect(PointerReveal.action(for: .hover, hitting: target, visibility: hiddenShown, settings: on) == nil)
+        // Clicking over drawn divider/item (x = 1920 >= 1900) does NOT collapse; clicking genuine empty bar left of 1900 (x = 700) DOES.
+        #expect(PointerReveal.action(for: .click, hitting: target, visibility: hiddenShown, settings: on) == nil)
+        let emptyTarget = try #require(PointerReveal.target(atX: 700, y: 1425, in: targets, display: Self.display))
+        #expect(PointerReveal.action(for: .click, hitting: emptyTarget, visibility: hiddenShown, settings: on) == .hide)
+    }
+
+    @Test(
+        "horizontal 2-finger swipe shows on deltaX <= -2, hides on deltaX >= 2, ignores tiny jitter, and keeps vertical scroll (SPEC-001 R5.a, R5.b)",
+        .tags(.negative)
+    )
+    func horizontalSwipeAndVerticalScrollPriority() throws {
+        let collapsedTargets = PointerReveal.targets(
+            frames: Self.collapsedFrames(), visibility: .collapsed, display: Self.display, menusEnd: 500)
+        let revealTarget = try #require(
+            PointerReveal.target(atX: 1500, y: 1425, in: collapsedTargets, display: Self.display))
+        #expect(
+            PointerReveal.action(
+                for: .scroll(deltaX: -8, deltaY: 1), hitting: revealTarget, visibility: .collapsed, settings: on)
+                == .show)
+        #expect(
+            PointerReveal.action(
+                for: .scroll(deltaX: -1.5, deltaY: 0), hitting: revealTarget, visibility: .collapsed, settings: on)
+                == nil)
+        #expect(
+            PointerReveal.action(
+                for: .scroll(deltaX: 0, deltaY: 3), hitting: revealTarget, visibility: .collapsed, settings: on)
+                == .show)
+
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        let shownTargets = PointerReveal.targets(
+            frames: Self.collapsedFrames(), visibility: hiddenShown, display: Self.display, menusEnd: 500)
+        let collapseTarget = try #require(
+            PointerReveal.target(atX: 1500, y: 1425, in: shownTargets, display: Self.display))
+        #expect(
+            PointerReveal.action(
+                for: .scroll(deltaX: 8, deltaY: 0), hitting: collapseTarget, visibility: hiddenShown, settings: on)
+                == .hide)
+        #expect(
+            PointerReveal.action(
+                for: .scroll(deltaX: 1.5, deltaY: 0), hitting: collapseTarget, visibility: hiddenShown, settings: on)
+                == nil)
     }
 }
 

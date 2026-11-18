@@ -28,7 +28,7 @@ cd -P "$(dirname "$0")/.."
 
 APP_ID="com.lucasvu-labs.nookbar"
 EXECUTABLE="$PWD/build/DerivedData/Build/Products/Debug/NookBar.app/Contents/MacOS/NookBar"
-EXPECTED=(status-menu.txt status-menu-no-accessibility.txt status-menu-profiles.txt main-menu.txt)
+EXPECTED=(status-menu.txt status-menu-no-accessibility.txt status-menu-profiles.txt status-menu-quick-actions.txt main-menu.txt)
 for picture in settings-general-light settings-general-dark settings-about-light settings-about-dark \
   settings-reset-question settings-restart-question settings-general-restart settings-about-notice \
   settings-permissions-light settings-permissions-dark settings-permissions-states settings-general-login-on \
@@ -48,7 +48,7 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-permissions-rules settings-menu-bar-displays settings-appearance settings-appearance-dark \
   settings-appearance-gradient settings-appearance-warning settings-appearance-opaque settings-appearance-per-display \
   settings-appearance-covered settings-advanced settings-advanced-applied style-overlays style-overlays-dark \
-  settings-appearance-pills style-overlays-pills quick-search-navigation settings-rules-editor-icon \
+  settings-appearance-pills style-overlays-pills style-overlays-split quick-search-navigation settings-rules-editor-icon \
   settings-rules-applescript settings-rules-editor-applescript settings-rules-approve-script; do
   EXPECTED+=("$picture.png" "$picture.txt")
 done

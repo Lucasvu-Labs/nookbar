@@ -106,7 +106,9 @@ struct ItemDragTests {
         #expect(dropped.firstIndex(of: .stable(key("x"))) == dropped.firstIndex(of: .stable(key("h1"))).map { $0 + 1 })
     }
 
-    @Test("onto the icon, the drop is three quarters across it, from either side")
+    @Test(
+        "onto the icon or an item, rightward drags clear into the next non-zone item while leftward keeps 0.75 (SPEC-007 R2.a)"
+    )
     func ontoTheIcon() throws {
         let reading = reading(Self.standard)
         let fromRight = try #require(
@@ -114,11 +116,21 @@ struct ItemDragTests {
         #expect(fromRight.end == ScreenPoint(x: 1958, y: 15.5))
         let fromLeft = try #require(
             ItemDrag.points(for: ItemMove(item: key("h1"), after: .control(.icon)), in: reading, ownSpans: Self.spans))
-        #expect(fromLeft.end == ScreenPoint(x: 1958, y: 15.5))
+        // `a` sits at 1970...1994 right after `icon`: 0.25 across `a` = 1976 clears `icon`'s right edge (1964).
+        #expect(fromLeft.end == ScreenPoint(x: 1976, y: 15.5))
         let dropped = drop(fromLeft, in: reading, spans: Self.spans)
         #expect(
             dropped.firstIndex(of: .stable(key("h1")))
                 == dropped.firstIndex(of: .own(ControlItem.icon.identifier)).map { $0 + 1 })
+
+        // Rightward onto an item (`a` at 1970...1994, followed by `b` at 2000...2030) also clears into 0.25 of `b` (2007.5).
+        let rightwardAfterA = try #require(
+            ItemDrag.points(for: ItemMove(item: key("h1"), after: .item(key("a"))), in: reading, ownSpans: Self.spans))
+        #expect(rightwardAfterA.end == ScreenPoint(x: 2007.5, y: 15.5))
+        let droppedAfterA = drop(rightwardAfterA, in: reading, spans: Self.spans)
+        #expect(
+            droppedAfterA.firstIndex(of: .stable(key("h1")))
+                == droppedAfterA.firstIndex(of: .stable(key("a"))).map { $0 + 1 })
     }
 
     @Test("after a divider's pair, the drop is a quarter across the item right of the pair, from either side")
@@ -207,6 +219,91 @@ struct ItemDragTests {
         #expect(ItemDrag.points(for: ItemMove(item: key("gone"), after: .control(.icon)), in: reading) == nil)
         #expect(ItemDrag.points(for: ItemMove(item: key("a"), after: .item(key("gone"))), in: reading) == nil)
         #expect(!ItemDrag.landed(ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider)), in: reading))
+    }
+
+    @Test(
+        "landed accepts intervening non-planner items (system/locked), treats own groups as planner slots, and rejects split pairs or wrong side (SPEC-001 R1.c)"
+    )
+    func landedWithNonPlannerItemsAndBrokenPairs() {
+        let groupUUID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let groupID = OwnItemKind.group.identifier(groupUUID)
+        let groupKey = ItemKey.ownItem(.group, id: groupUUID)
+        let scanItems = [
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.apple.MenuBarAgent",
+                    frame: ScreenRect(x: 1760, y: 3.5, width: 28, height: 24)),
+                appName: "MenuBarAgent"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.example.x",
+                    frame: ScreenRect(x: 1795, y: 3.5, width: 24, height: 24)),
+                appName: "x"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: Self.nookBar, identifier: ControlItem.alwaysHiddenDivider.identifier,
+                    frame: ScreenRect(x: 1830, y: 3.5, width: 1, height: 24)),
+                appName: "NookBar"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: Self.nookBar, identifier: ControlItem.hiddenDivider.identifier,
+                    frame: ScreenRect(x: 1900, y: 3.5, width: 1, height: 24)),
+                appName: "NookBar"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: Self.nookBar, identifier: ControlItem.icon.identifier,
+                    frame: ScreenRect(x: 1940, y: 3.5, width: 24, height: 24)),
+                appName: "NookBar"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.apple.MenuBarAgent",
+                    frame: ScreenRect(x: 1970, y: 3.5, width: 24, height: 24)),
+                appName: "MenuBarAgent"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: Self.nookBar, identifier: groupID,
+                    frame: ScreenRect(x: 2000, y: 3.5, width: 12, height: 24)),
+                appName: "NookBar"),
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.example.a",
+                    frame: ScreenRect(x: 2035, y: 3.5, width: 24, height: 24)),
+                appName: "a"),
+        ]
+        let compactReading = MenuBarReading(
+            scan: MenuBarScan(
+                trusted: true,
+                apps: [
+                    AppScan(
+                        target: ScanTarget(processIdentifier: 1, bundleIdentifier: Self.nookBar, name: "NookBar"),
+                        outcome: .read)
+                ],
+                items: scanItems),
+            readAt: .now, readDate: Date())
+        // System item at index 0 before `x`, extensions omitted in test reading -> `after: nil` is landed.
+        #expect(ItemDrag.landed(ItemMove(item: key("x"), after: nil), in: compactReading))
+        // System item right after `icon` before `groupKey` -> `groupKey` after `.control(.icon)` is landed.
+        #expect(ItemDrag.landed(ItemMove(item: groupKey, after: .control(.icon)), in: compactReading))
+        // Negative (SPEC-001 R1.c): `a` sits AFTER `groupKey`, so `a` with `after: .control(.icon)` is NOT landed!
+        #expect(!ItemDrag.landed(ItemMove(item: key("a"), after: .control(.icon)), in: compactReading))
+        // `a` with `after: .item(groupKey)` IS landed, and dragging `x` after `groupKey` uses `ownItemSpans` when provided.
+        #expect(ItemDrag.landed(ItemMove(item: key("a"), after: .item(groupKey)), in: compactReading))
+        let ownDrag = ItemDrag.points(
+            for: ItemMove(item: groupKey, after: nil), in: compactReading,
+            ownItemSpans: [groupKey: 1998...2026])
+        #expect(ownDrag?.start.x == 2012)
+        // Negative: `x` sits left of `icon` (`index < anchor`), never landed for `after: .control(.icon)`.
+        #expect(!ItemDrag.landed(ItemMove(item: key("x"), after: .control(.icon)), in: compactReading))
+
+        // Negative: an item wedged between hiddenDivider and hiddenExtension splits the pair and is not landed.
+        let splitEntries: [Entry] = [
+            .own(.alwaysHiddenDivider, x: 1830, width: 1), .own(.alwaysHiddenExtension, x: 1847, width: 0),
+            .own(.hiddenDivider, x: 1900, width: 1), .item("a", x: 1910, width: 24),
+            .own(.hiddenExtension, x: 1940, width: 0), .own(.icon, x: 1965, width: 24),
+        ]
+        #expect(
+            !ItemDrag.landed(ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider)), in: reading(splitEntries))
+        )
     }
 
     /// A reading of `entries`' items in the order `order` names them, laid out again left to right.
