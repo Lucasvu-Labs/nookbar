@@ -26,8 +26,14 @@ public final class PermissionsModel {
     @ObservationIgnored public var onAccessibilityGranted: (() -> Void)?
     /// The permission NookBar's helper beside System Settings is for, while one is asked for (PERM-11): set when NookBar
     /// opens System Settings for Accessibility or Screen Recording while its own check does not grant it, cleared once
-    /// that check grants it or the helper closes (R3, R4 of SPEC-FURL-2026-11-16-001).
+    /// that check grants it or the helper closes (R3, R4 of SPEC-FURL-2026-11-16-001); also set, read as allowed, when
+    /// Open System Settings is pressed while the row reads Allowed (R1 of SPEC-FURL-2026-11-18-007).
     public private(set) var helper: Permission?
+    /// Whether the helper was asked for while its permission's row read Allowed (R1, R2 of SPEC-FURL-2026-11-18-007):
+    /// macOS keeps a running NookBar's answer until a switch changes, so a row removed with − still reads Allowed, and
+    /// that helper says how to list NookBar again or to restart it. NookBar's own check allowing the permission does
+    /// not close it; reading it not allowed turns it into the usual helper.
+    public private(set) var helperReadsAllowed = false
     /// Called with the helper's permission each time one is asked for, and with nil when it closes, for its controller.
     @ObservationIgnored public var onHelper: ((Permission?) -> Void)?
     /// Called when a helper closes, with why, for the log (R7).
@@ -60,7 +66,10 @@ public final class PermissionsModel {
     @ObservationIgnored private let requester: any PermissionRequesting
     @ObservationIgnored private let systemSettings: any SystemSettingsOpening
     @ObservationIgnored private let store: any SettingsStoring
+    /// Restart NookBar for Screen Recording (PERM-12), and for Accessibility on a helper asked for while its row read
+    /// Allowed (R3 of SPEC-FURL-2026-11-18-007).
     @ObservationIgnored private let restarter: (any AppRestarting)?
+    @ObservationIgnored private let accessibilityRestarter: (any AppRestarting)?
     @ObservationIgnored private let interval: Duration
     /// NookBar's own check of each permission at the last read.
     @ObservationIgnored private var appGranted: [Permission: Bool] = [:]
@@ -78,6 +87,7 @@ public final class PermissionsModel {
         systemSettings: any SystemSettingsOpening,
         store: any SettingsStoring,
         restarter: (any AppRestarting)? = nil,
+        accessibilityRestarter: (any AppRestarting)? = nil,
         watchInterval: Duration = PermissionsModel.watchInterval
     ) {
         self.checker = checker
@@ -85,6 +95,7 @@ public final class PermissionsModel {
         self.systemSettings = systemSettings
         self.store = store
         self.restarter = restarter
+        self.accessibilityRestarter = accessibilityRestarter
         self.interval = watchInterval
     }
 
@@ -254,9 +265,16 @@ public final class PermissionsModel {
             }
         }
         // The helper is there to get NookBar into the list and switched on, which NookBar's own check shows; a
-        // NookBarScanner that is not trusted is the row's note (R4.a, R3.d of SPEC-FURL-2026-11-16-001).
-        if let helper, appGranted[helper] == true {
-            closeHelper(.allowed)
+        // NookBarScanner that is not trusted is the row's note (R4.a, R3.d of SPEC-FURL-2026-11-16-001). One asked
+        // for while the row read Allowed stays until it is closed, and turns into the usual helper once NookBar's own
+        // check reads the permission not allowed (R2 of SPEC-FURL-2026-11-18-007).
+        if let helper, let granted = appGranted[helper] {
+            if granted, !helperReadsAllowed {
+                closeHelper(.allowed)
+            } else if !granted, helperReadsAllowed {
+                helperReadsAllowed = false
+                onHelper?(helper)
+            }
         }
     }
 
@@ -303,23 +321,31 @@ public final class PermissionsModel {
 
     /// Open System Settings: the permission's pane, and its path as text, which shows whatever System Settings opened
     /// at (PERM-09). For Accessibility or Screen Recording that NookBar's own check does not grant, it asks for the
-    /// helper beside System Settings too (PERM-11, R3 of SPEC-FURL-2026-11-16-001).
+    /// helper beside System Settings too (PERM-11, R3 of SPEC-FURL-2026-11-16-001), and for one whose row reads Allowed,
+    /// the helper read as allowed; when only NookBarScanner is not trusted, for none (R1 of SPEC-FURL-2026-11-18-007).
     public func openSystemSettings(_ permission: Permission) {
         systemSettings.openPane(for: permission)
         pathsShown.insert(permission)
-        if welcomePermissions.contains(permission), appGranted[permission] != true {
-            askForHelper(permission)
+        guard welcomePermissions.contains(permission) else { return }
+        if appGranted[permission] != true {
+            askForHelper(permission, readsAllowed: false)
+        } else if state(of: permission) == .granted {
+            // Not a stray helper for an allowed permission: macOS does not tell a running NookBar that its row was
+            // removed with −, so this row may read Allowed wrongly (PERM-11, finding 34 of nookbar-v1.md).
+            askForHelper(permission, readsAllowed: true)
         }
     }
 
     /// Asks for the helper for `permission`, which replaces another permission's (R4.b); asking again for the same one
     /// asks its controller to start over.
-    private func askForHelper(_ permission: Permission) {
+    private func askForHelper(_ permission: Permission, readsAllowed: Bool) {
         if let current = helper, current != permission {
             helper = nil
+            helperReadsAllowed = false
             onHelperEnd?(current, .replaced)
         }
         helper = permission
+        helperReadsAllowed = readsAllowed
         onHelper?(permission)
         updateWatch()
     }
@@ -329,6 +355,7 @@ public final class PermissionsModel {
     public func closeHelper(_ end: HelperEnd = .closed) {
         guard let permission = helper else { return }
         helper = nil
+        helperReadsAllowed = false
         onHelperEnd?(permission, end)
         onHelper?(nil)
         updateWatch()
@@ -345,6 +372,25 @@ public final class PermissionsModel {
     /// Restart NookBar (R6.c).
     public func restart() {
         restarter?.restart()
+    }
+
+    /// What the helper shows while one is asked for (R3, R6 of SPEC-FURL-2026-11-16-001): Restart NookBar as the rows
+    /// offer it, or, read as allowed, whenever the helper's permission has a restarter (R1 of SPEC-FURL-2026-11-18-007).
+    public var helperContent: PermissionHelperContent? {
+        guard let helper else { return nil }
+        let offersRestart = helperReadsAllowed ? restarter(for: helper) != nil : offersRestart(helper)
+        return PermissionHelperContent(
+            permission: helper, offersRestart: offersRestart, readsAllowed: helperReadsAllowed)
+    }
+
+    /// Restart NookBar on the helper, through the restarter of its permission, so that the log says why (R6.c of
+    /// SPEC-FURL-2026-11-16-001, R3 of SPEC-FURL-2026-11-18-007).
+    public func restartFromHelper() {
+        restarter(for: helper ?? .screenRecording)?.restart()
+    }
+
+    private func restarter(for permission: Permission) -> (any AppRestarting)? {
+        permission == .accessibility ? accessibilityRestarter : restarter
     }
 
     private func save(_ history: PermissionHistory) {
