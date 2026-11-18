@@ -91,6 +91,11 @@
                     PermissionHelperContent(permission: .screenRecording, offersRestart: true), .darkAqua,
                     "permission-helper-screen-recording-dark"
                 ),
+                // SPEC-FURL-2026-11-18-007: asked for while Accessibility's row reads Allowed (R1).
+                (
+                    PermissionHelperContent(permission: .accessibility, offersRestart: true, readsAllowed: true), .aqua,
+                    "permission-helper-read-as-allowed"
+                ),
             ] {
                 write(
                     await Snapshots.permissionHelper(content, icon: appIcon, appearance: appearance), as: name)

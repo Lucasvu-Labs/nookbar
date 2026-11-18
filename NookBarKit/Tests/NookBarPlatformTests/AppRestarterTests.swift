@@ -86,4 +86,11 @@ extension AppRestarterTests {
         #expect(AppRestarter.Reason.language.rawValue == "for a new interface language")
         #expect(AppRestarter(reason: .screenRecording).reason.rawValue == "for screen-recording")
     }
+
+    @Test(
+        "a restart from the helper read as allowed for Accessibility says so after Restarting (R3.c of SPEC-FURL-2026-11-18-007)"
+    )
+    func accessibilityReason() {
+        #expect(AppRestarter.Reason(rawValue: "for accessibility") != nil)
+    }
 }

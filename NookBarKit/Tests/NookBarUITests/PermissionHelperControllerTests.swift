@@ -66,6 +66,7 @@ struct PermissionHelperControllerTests {
         let presenter = FakePresenter()
         let clock = HandClock()
         let restarter = FakeRestarter()
+        let accessibilityRestarter = FakeRestarter()
         let model: PermissionsModel
         let controller: PermissionHelperController
         var shown: [Permission] = []
@@ -73,7 +74,8 @@ struct PermissionHelperControllerTests {
 
         init() {
             let clock = clock
-            model = PermissionsModel.fake(checker: checker, restarter: restarter)
+            model = PermissionsModel.fake(
+                checker: checker, restarter: restarter, accessibilityRestarter: accessibilityRestarter)
             controller = PermissionHelperController(
                 model: model, locator: locator, displays: { [Rig.display] }, presenter: presenter,
                 interval: .seconds(3600), now: { clock.time })
@@ -224,6 +226,31 @@ struct PermissionHelperControllerTests {
         #expect(rig.presenter.contents == [PermissionHelperContent(permission: .screenRecording, offersRestart: true)])
         rig.presenter.onRestart?()
         #expect(rig.restarter.restarts == 1)
+    }
+
+    @Test(
+        "asked for while the row reads Allowed, it shows that form beside System Settings, stays while allowed and restarts for its permission (R1.a, R2.a, R3.a of SPEC-FURL-2026-11-18-007)"
+    )
+    func readAsAllowed() {
+        let rig = Rig()
+        rig.checker.granted = [.accessibility]
+        rig.model.refresh()
+        rig.locator.presence = Rig.front
+        rig.model.openSystemSettings(.accessibility)
+        #expect(
+            rig.presenter.contents == [
+                PermissionHelperContent(permission: .accessibility, offersRestart: true, readsAllowed: true)
+            ])
+        #expect(rig.presenter.isShown)
+        rig.model.refresh()
+        rig.look(after: 0.5)
+        #expect(rig.model.helper == .accessibility)
+        #expect(rig.presenter.isShown)
+        #expect(rig.ends.isEmpty)
+        #expect(rig.shown == [.accessibility])
+        rig.presenter.onRestart?()
+        #expect(rig.accessibilityRestarter.restarts == 1)
+        #expect(rig.restarter.restarts == 0)
     }
 
     @Test("with no request, it never looks at System Settings", .tags(.negative))

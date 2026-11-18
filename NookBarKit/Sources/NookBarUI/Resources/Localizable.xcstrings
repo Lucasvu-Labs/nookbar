@@ -4187,6 +4187,16 @@
         }
       }
     },
+    "Removed NookBar from this list while it was running? macOS doesn't tell NookBar, so it still shows Allowed. Drag NookBar in again and turn it on, or restart NookBar to read the list again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã gỡ NookBar khỏi danh sách này trong lúc NookBar đang chạy? macOS không báo cho NookBar, nên nó vẫn hiện Đã cho phép. Kéo NookBar vào lại rồi bật nó lên, hoặc khởi động lại NookBar để đọc lại danh sách."
+          }
+        }
+      }
+    },
     "Rename…" : {
       "localizations" : {
         "vi" : {

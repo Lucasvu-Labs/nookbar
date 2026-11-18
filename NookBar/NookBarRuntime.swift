@@ -162,12 +162,14 @@ final class NookBarRuntime {
             shipped: Bundle.main.localizations.filter { $0 != "Base" }
         )
         // Permissions are read with checks that never prompt, and asked for only on Allow…, which also opens System
-        // Settings with the helper beside it; Restart NookBar applies Screen Recording (ADR-FURL-2026-11-16-001).
+        // Settings with the helper beside it; Restart NookBar applies Screen Recording (ADR-FURL-2026-11-16-001), and,
+        // on the helper read as allowed, lets NookBar read a row removed while it ran (SPEC-FURL-2026-11-18-007).
         let permissionsAccess = SystemPermissions()
         let permissions = PermissionsModel(
             checker: permissionsAccess, requester: permissionsAccess, systemSettings: SystemSettingsPanes(),
             store: settingsFile,
-            restarter: AppRestarter(arguments: Self.restartArguments, reason: .screenRecording))
+            restarter: AppRestarter(arguments: Self.restartArguments, reason: .screenRecording),
+            accessibilityRestarter: AppRestarter(arguments: Self.restartArguments, reason: .accessibility))
         permissions.onChange = { permission, state in
             NookBarLog.app.notice(
                 "Permission \(permission.rawValue, privacy: .public) is \(state.rawValue, privacy: .public)")
@@ -181,7 +183,13 @@ final class NookBarRuntime {
             model: permissions, locator: SystemSettingsPanes(), displays: { Self.displayMetrics() },
             presenter: PermissionHelperPanel(bundleURL: Bundle.main.bundleURL, icon: NSApp.applicationIconImage))
         permissionHelper.onShown = { permission in
-            NookBarLog.app.notice("Showed the permission helper for \(permission.rawValue, privacy: .public)")
+            // SPEC-FURL-2026-11-18-007 R4: the helper asked for while the row read Allowed says so.
+            if permissions.helperReadsAllowed {
+                NookBarLog.app.notice(
+                    "Showed the permission helper for \(permission.rawValue, privacy: .public), read as allowed")
+            } else {
+                NookBarLog.app.notice("Showed the permission helper for \(permission.rawValue, privacy: .public)")
+            }
         }
         self.permissionHelper = permissionHelper
         let loginItem = LoginItemModel(item: MainAppLoginItem())

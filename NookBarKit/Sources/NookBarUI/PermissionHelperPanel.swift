@@ -4,8 +4,10 @@ import NookBarCore
 /// NookBar's permission helper (PERM-11, R3 and D3 of SPEC-FURL-2026-11-16-001): a small utility panel beside System
 /// Settings that never makes NookBar the active app, floats on every Space, cannot be moved, since it follows System
 /// Settings' window, and closes with its title bar's button. It names the permission as its row does, holds the
-/// running copy's icon to drag into the list, says what to do, and offers Restart NookBar for Screen Recording. Its
-/// body is AppKit, as Quick Search's is, so that its words can be read back.
+/// running copy's icon to drag into the list, says what to do, and offers Restart NookBar for Screen Recording. Read
+/// as allowed, it says instead that macOS does not tell NookBar of a row removed while it runs, and offers Restart
+/// NookBar for either permission (R1 of SPEC-FURL-2026-11-18-007). Its body is AppKit, as Quick Search's is, so that
+/// its words can be read back.
 public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, NSWindowDelegate {
     /// The panel's width, in points: room for the Vietnamese words beside the icon.
     public static let width = 380.0
@@ -21,6 +23,7 @@ public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, N
     private let titleLabel = NSTextField(labelWithString: "")
     private let dragLabel = NSTextField(wrappingLabelWithString: "")
     private let listedLabel = NSTextField(wrappingLabelWithString: "")
+    private let removedLabel = NSTextField(wrappingLabelWithString: "")
     private let restartLabel = NSTextField(wrappingLabelWithString: "")
     private let words = NSStackView()
 
@@ -48,7 +51,7 @@ public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, N
 
     /// The panel's lines of text, hidden ones included, for the tests.
     var texts: [NSTextField] {
-        [titleLabel, dragLabel, listedLabel, restartLabel]
+        [titleLabel, dragLabel, listedLabel, removedLabel, restartLabel]
     }
 
     private func build() {
@@ -58,14 +61,18 @@ public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, N
             localized:
                 "Already in the list but still not allowed? Turn it off and on again, or remove it with − and drag it in again.",
             bundle: .module)
+        removedLabel.stringValue = String(
+            localized:
+                "Removed NookBar from this list while it was running? macOS doesn't tell NookBar, so it still shows Allowed. Drag NookBar in again and turn it on, or restart NookBar to read the list again.",
+            bundle: .module)
         restartLabel.stringValue = String(
             localized: "macOS applies Screen Recording after NookBar restarts.", bundle: .module)
-        for label in [listedLabel, restartLabel] {
+        for label in [listedLabel, removedLabel, restartLabel] {
             label.textColor = .secondaryLabelColor
             label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         }
         let textWidth = Self.width - 2 * Self.inset - Self.iconSide - 12
-        for label in [titleLabel, dragLabel, listedLabel, restartLabel] {
+        for label in [titleLabel, dragLabel, listedLabel, removedLabel, restartLabel] {
             label.preferredMaxLayoutWidth = textWidth
             label.widthAnchor.constraint(equalToConstant: textWidth).isActive = true
         }
@@ -74,7 +81,7 @@ public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, N
         restartButton.target = self
         restartButton.action = #selector(restart(_:))
 
-        words.setViews([titleLabel, dragLabel, listedLabel, restartLabel, restartButton], in: .top)
+        words.setViews([titleLabel, dragLabel, listedLabel, removedLabel, restartLabel, restartButton], in: .top)
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = 6
@@ -99,12 +106,16 @@ public final class PermissionHelperPanel: NSPanel, PermissionHelperPresenting, N
         apply(nil)
     }
 
-    /// Shows `content`'s words and buttons: the row's title, and Restart NookBar only when it is offered.
+    /// Shows `content`'s words and buttons: the row's title, and Restart NookBar only when it is offered. Read as
+    /// allowed, the note on a removed row takes the place of the notes for a listed NookBar and for Screen Recording.
     private func apply(_ content: PermissionHelperContent?) {
         titleLabel.stringValue = content?.permission.title ?? ""
         titleLabel.isHidden = content == nil
+        let readsAllowed = content?.readsAllowed == true
+        listedLabel.isHidden = readsAllowed
+        removedLabel.isHidden = !readsAllowed
         let restart = content?.offersRestart == true
-        restartLabel.isHidden = !restart
+        restartLabel.isHidden = !restart || readsAllowed
         restartButton.isHidden = !restart
         words.layoutSubtreeIfNeeded()
         setContentSize(NSSize(width: Self.width, height: contentHeight))
