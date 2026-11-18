@@ -498,6 +498,136 @@ struct RulesControllerTests {
     }
 
     @Test(
+        "SPEC-003 R2.a: a refused revert is logged with its reason, as a refused switch is (SPEC-FURL-2026-11-18-008 R1)",
+        .tags(.negative))
+    func refusedProfileRevertIsLogged() async throws {
+        let everyday = UUID()
+        let work = UUID()
+        let studio = try #require(DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let builtIn = try #require(DisplayKey(uuid: "11111111-1111-1111-1111-111111111111"))
+        let profileRule = Rule(
+            id: Rig.id(1), name: "Studio Work", revertsWhenEnded: true,
+            trigger: .displayConnected(display: studio, name: "Studio"), action: .switchProfile(work))
+        let rig = Rig([profileRule])
+        rig.profiles.ruleProfiles = [(everyday, "Everyday"), (work, "Work")]
+        rig.profiles.activeRuleProfileID = everyday
+        rig.displays.connected = [builtIn]
+        await rig.controller.start(granted: [])
+
+        rig.displays.report([builtIn, studio])
+        #expect(rig.outcomes.last == .switchedProfile)
+        // The items are being laid out again after the display change: the revert is refused, and the log says why.
+        rig.profiles.result = .refused(.temporaryItems)
+        rig.displays.report([builtIn])
+        #expect(rig.profiles.requests == [work, everyday])
+        #expect(rig.outcomes.last == .skipped(.identityUnstable))
+    }
+
+    @Test(
+        "SPEC-003 R5: an import that keeps a held reverting rule keeps its hold until the condition ends; one that drops it ends the hold (SPEC-FURL-2026-11-18-008 R2)"
+    )
+    func importKeepsHoldsOfUnchangedRules() async {
+        let darkHold = Rule(
+            id: Rig.id(1), name: "Dark Hidden", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let rig = Rig([darkHold])
+        rig.appearance.dark = false
+        await rig.controller.start(granted: [])
+        rig.appearance.report(dark: true)
+        #expect(rig.holder.shown == [.hidden])
+
+        await rig.controller.replaceRuleSet(RuleSet(rules: [darkHold]))
+        #expect(rig.holder.shown == [.hidden])
+        rig.appearance.report(dark: false)
+        #expect(rig.holder.shown.isEmpty)
+
+        rig.appearance.report(dark: true)
+        #expect(rig.holder.shown == [.hidden])
+        await rig.controller.replaceRuleSet(RuleSet(rules: []))
+        #expect(rig.holder.shown.isEmpty)
+    }
+
+    @Test(
+        "SPEC-003 R2.b: with room on the bar, a reverting rule's reveal holds the zone until its condition ends, and none is left when the condition ends before the bar answers (SPEC-FURL-2026-11-18-008 R5)"
+    )
+    func revertingRevealWithRoomHoldsUntilConditionEnds() async {
+        let darkHold = Rule(
+            id: Rig.id(1), name: "Dark Hidden", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let rig = Rig([darkHold])
+        rig.appearance.dark = false
+        rig.controller.revealOverflow = { _ in false }
+        await rig.controller.start(granted: [])
+
+        rig.appearance.report(dark: true)
+        await rig.settle { rig.holder.shown == [.hidden] }
+        #expect(rig.holder.shown == [.hidden])
+        #expect(rig.clock.sleepingUntil.isEmpty)
+        rig.appearance.report(dark: false)
+        #expect(rig.holder.shown.isEmpty)
+
+        var answer: CheckedContinuation<Bool, Never>?
+        rig.controller.revealOverflow = { _ in
+            await withCheckedContinuation { continuation in answer = continuation }
+        }
+        rig.appearance.report(dark: true)
+        await rig.settle { answer != nil }
+        rig.appearance.report(dark: false)
+        answer?.resume(returning: false)
+        await rig.settle()
+        #expect(rig.holder.shown.isEmpty)
+        #expect(rig.controller.diagnostics.leases == 0)
+    }
+
+    @Test(
+        "SPEC-003 R3: without Location the current Wi-Fi name is nil and CoreWLAN is not asked (SPEC-FURL-2026-11-18-008 R5)",
+        .tags(.negative))
+    func wifiNameNeedsLocation() async {
+        let rig = Rig([])
+        var asked = 0
+        rig.controller.currentWiFi = {
+            asked += 1
+            return "Studio-5G"
+        }
+        await rig.controller.start(granted: [])
+        #expect(rig.controller.currentWiFiName == nil)
+        #expect(asked == 0)
+    }
+
+    @Test(
+        "SPEC-003 R2.c: deleting a held reverting rule releases its zone at once, and deleting a held profile rule reverts the profile (SPEC-FURL-2026-11-18-008 R5)"
+    )
+    func deletingHeldRulesReleasesThem() async throws {
+        let everyday = UUID()
+        let work = UUID()
+        let studio = try #require(DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let builtIn = try #require(DisplayKey(uuid: "11111111-1111-1111-1111-111111111111"))
+        let darkHold = Rule(
+            id: Rig.id(1), name: "Dark Hidden", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let profileRule = Rule(
+            id: Rig.id(2), name: "Studio Work", revertsWhenEnded: true,
+            trigger: .displayConnected(display: studio, name: "Studio"), action: .switchProfile(work))
+        let rig = Rig([darkHold, profileRule])
+        rig.profiles.ruleProfiles = [(everyday, "Everyday"), (work, "Work")]
+        rig.profiles.activeRuleProfileID = everyday
+        rig.displays.connected = [builtIn]
+        rig.appearance.dark = false
+        await rig.controller.start(granted: [])
+
+        rig.appearance.report(dark: true)
+        #expect(rig.holder.shown == [.hidden])
+        rig.controller.delete(darkHold.id)
+        #expect(rig.holder.shown.isEmpty)
+
+        rig.displays.report([builtIn, studio])
+        #expect(rig.profiles.requests == [work])
+        rig.controller.delete(profileRule.id)
+        #expect(rig.profiles.requests == [work, everyday])
+        #expect(rig.outcomes.last == .revertedProfile)
+    }
+
+    @Test(
         "SPEC-003 R2.a: revertsWhenEnded switches profile and reverts when display unplugs, and holds Hidden across overlapping rules"
     )
     func statefulProfileRevertAndMultiRuleHold() async throws {

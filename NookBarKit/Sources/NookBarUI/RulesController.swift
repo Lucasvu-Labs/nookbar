@@ -547,6 +547,13 @@ public final class RulesController {
 
     /// Replaces the entire `RuleSet` atomically, as on backup import (`SPEC-003` R5).
     public func replaceRuleSet(_ next: RuleSet) async {
+        // The approvals are verified first: each check awaits off the main actor, and no event may meet a set that is
+        // half replaced meanwhile (SPEC-FURL-2026-11-18-008 R2).
+        var verified: [UUID: Bool] = [:]
+        for rule in next.rules {
+            guard let text = rule.trigger.approvedText else { continue }
+            verified[rule.id] = await verifyApproval(approvals, text, rule.trigger.approval)
+        }
         revealGeneration &+= 1
         for pending in pendingReveals.values {
             pending.task.cancel()
@@ -554,20 +561,17 @@ public final class RulesController {
         pendingReveals = [:]
         activeRevealRules = []
         let now = clock.now()
-        for existing in rules {
+        // As in commit(): the engine says which active rules the new set ends. A rule the set keeps unchanged keeps
+        // its hold, and a rule it ends or drops loses it, without a profile revert (R2).
+        let ended = Set(engine.replaceRules(next.rules).map(\.id))
+        let kept = Set(next.rules.map(\.id))
+        for existing in rules where ended.contains(existing.id) || !kept.contains(existing.id) {
             releaseRuleHold(existing.id, at: now, reason: "backup-import", allowProfileRevert: false)
         }
-        profileHoldStack = []
-        returnProfileID = nil
-        approved = [:]
+        approved = verified
         rules = next.rules
         notLoaded = next.notLoaded
         store.save(next)
-        for rule in rules {
-            guard let text = rule.trigger.approvedText else { continue }
-            approved[rule.id] = await verifyApproval(approvals, text, rule.trigger.approval)
-        }
-        _ = engine.replaceRules(rules)
         reportNeeds()
         if ready, !stopped {
             refresh()
@@ -1072,14 +1076,8 @@ public final class RulesController {
                 returnProfileID = nil
             }
             let previousActive = profiles?.activeRuleProfileID
-            let outcome: RuleOutcome =
-                switch profiles?.requestForRule(id) ?? .unknownProfile {
-                case .accepted: .switchedProfile
-                case .unknownProfile: .failed(.profileNotFound)
-                case .refused(.noAccessibility): .skipped(.needsAccessibility)
-                case .refused(.temporaryItems): .skipped(.identityUnstable)
-                case .refused: .failed(.profileRefused)
-                }
+            let outcome = Self.profileOutcome(
+                profiles?.requestForRule(id) ?? .unknownProfile, accepted: .switchedProfile)
             if reverts, outcome == .switchedProfile {
                 if profileHoldStack.isEmpty {
                     returnProfileID = previousActive
@@ -1141,11 +1139,22 @@ public final class RulesController {
             targetReturn = returnProfileID
             returnProfileID = nil
         }
-        guard allowProfileRevert, let targetReturn, targetReturn != heldProfile else { return }
-        if profiles?.requestForRule(targetReturn) == .accepted,
-            let rule = endedRule ?? rules.first(where: { $0.id == ruleID })
-        {
-            record(rule, .revertedProfile)
+        guard allowProfileRevert, let targetReturn, targetReturn != heldProfile, let profiles else { return }
+        let result = profiles.requestForRule(targetReturn)
+        // A refused revert is logged with its reason, as a refused switch is (SPEC-FURL-2026-11-18-008 R1).
+        if let rule = endedRule ?? rules.first(where: { $0.id == ruleID }) {
+            record(rule, Self.profileOutcome(result, accepted: .revertedProfile))
+        }
+    }
+
+    /// What a rule's profile request came to, for its log: the switch and its revert read the answer alike.
+    private static func profileOutcome(_ result: ProfileRequestResult, accepted: RuleOutcome) -> RuleOutcome {
+        switch result {
+        case .accepted: accepted
+        case .unknownProfile: .failed(.profileNotFound)
+        case .refused(.noAccessibility): .skipped(.needsAccessibility)
+        case .refused(.temporaryItems): .skipped(.identityUnstable)
+        case .refused: .failed(.profileRefused)
         }
     }
 

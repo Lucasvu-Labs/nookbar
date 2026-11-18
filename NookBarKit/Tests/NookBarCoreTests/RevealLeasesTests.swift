@@ -75,4 +75,23 @@ struct RevealLeasesTests {
         #expect(leases.expire(at: start.addingTimeInterval(20)) == [.zone(.hidden)])
         #expect(leases.count == 0)
     }
+
+    @Test(
+        "SPEC-003 R2: removing a rule keeps a target an unnamed hold still covers, and ends it once that hold is past (SPEC-FURL-2026-11-18-008 R5)"
+    )
+    func removeRuleWithAnonymousHold() {
+        let rule = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+        var covered = RevealLeases()
+        covered.add(.zone(.hidden), zone: .hidden, until: start.addingTimeInterval(30))
+        covered.add(.zone(.hidden), zone: .hidden, until: .distantFuture, rule: rule)
+        #expect(covered.removeRule(rule, at: start.addingTimeInterval(5)).isEmpty)
+        #expect(covered.nextEnd == start.addingTimeInterval(30))
+        #expect(covered.count == 1)
+
+        var past = RevealLeases()
+        past.add(.zone(.hidden), zone: .hidden, until: start.addingTimeInterval(3))
+        past.add(.zone(.hidden), zone: .hidden, until: .distantFuture, rule: rule)
+        #expect(past.removeRule(rule, at: start.addingTimeInterval(5)) == [.zone(.hidden)])
+        #expect(past.count == 0)
+    }
 }

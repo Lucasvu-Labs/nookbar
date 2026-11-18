@@ -37,8 +37,9 @@ struct MenuBarPane: View {
                 if let layout {
                     ArrangementNotices(
                         layout: layout, permissions: permissions,
-                        omitting: (layout.lastFullReading != nil && wells != nil)
-                            ? ArrangementNotices.inlineDuplicates : [])
+                        omitting: ArrangementNotices.omitted(
+                            fullReading: layout.lastFullReading != nil,
+                            wellNotices: wells.map { [$0.staticUnavailableNotice, $0.transientNotice] }))
                 }
             }
             if let layout {
@@ -128,6 +129,14 @@ struct ArrangementNotices: View {
         LayoutController.Notice.running(.settings, moved: 0, of: 0).rowID,
         LayoutController.Notice.switching(to: "", moved: 0, of: 0).rowID,
     ]
+
+    /// The notices the top section leaves to the wells, once a full reading draws them: `wellNotices` are the ones
+    /// the wells show now, nil without wells. Only those are left out, so a locked profile stays named while the
+    /// wells show another notice (SPEC-FURL-2026-11-18-008 R4).
+    static func omitted(fullReading: Bool, wellNotices: [LayoutController.Notice?]?) -> Set<String> {
+        guard fullReading, let wellNotices else { return [] }
+        return inlineDuplicates.intersection(wellNotices.compactMap { $0?.rowID })
+    }
 
     @Bindable var layout: LayoutController
     @Bindable var permissions: PermissionsModel

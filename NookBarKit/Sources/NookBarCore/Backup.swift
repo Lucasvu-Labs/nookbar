@@ -83,7 +83,10 @@ public enum NookBarBackup {
         guard String(data: data, encoding: .utf8) != nil,
             let header = try? JSONDecoder().decode(Header.self, from: data), header.format == format
         else { return .failure(.unreadable) }
-        guard header.version == version else { return .failure(.unsupportedVersion(header.version)) }
+        // Only a larger version comes from a newer NookBar; version 1 is the first format, so a smaller one is
+        // unreadable (SPEC-FURL-2026-11-18-008 R3).
+        guard header.version <= version else { return .failure(.unsupportedVersion(header.version)) }
+        guard header.version == version else { return .failure(.unreadable) }
         guard let incoming = try? JSONDecoder().decode(Incoming.self, from: data) else {
             return .failure(.unreadable)
         }
