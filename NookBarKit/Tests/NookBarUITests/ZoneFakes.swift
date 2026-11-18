@@ -221,7 +221,8 @@ extension ZonesController {
                 try await time.sleep(duration)
                 await bar.placePending()
             },
-            displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon })
+            displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon },
+            missionControlOpen: { windows.readMissionControl() })
         return (controller, icon)
     }
 }

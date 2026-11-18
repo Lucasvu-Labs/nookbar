@@ -5,9 +5,9 @@ import NookBarCore
 
 /// What may keep NookBar from dragging now (HIDE-24, R5): Zoom, the main display's menu bar off screen, Mission Control
 /// (a WindowManager window at its level, or a Dock window above its own, over a display: ADR-FURL-2026-11-13-001), a
-/// Spotlight window, a Space change under 1 s ago, an open menu and a mouse in use. It reads the window list's owners,
-/// levels and bounds, which macOS gives without Screen Recording, and never a window's name; `DragSafety` in
-/// NookBarCore decides.
+/// Spotlight window (Spotlight's own, or Siri AI's field on macOS 27.2), a Space change under 1 s ago, an open menu and
+/// a mouse in use. It reads the window list's owners, levels and bounds, which macOS gives without Screen Recording,
+/// and never a window's name; `DragSafety` in NookBarCore decides.
 @MainActor
 public final class DragGuard: DragConditionsReading {
     /// What the guard reads of macOS; tests replace each call.
@@ -106,8 +106,14 @@ public final class DragGuard: DragConditionsReading {
             sinceMouseMoved: system.sinceMouseMoved(), sinceSpaceChange: spaceChangedAt.map { $0.duration(to: now) })
     }
 
+    /// Whether Mission Control covers a display now (ADR-FURL-2026-11-13-001), from the window list and the displays
+    /// alone: a run of arranging trusts no reading of the bar taken meanwhile (SPEC-FURL-2026-11-18-006).
+    public var missionControlOpen: Bool {
+        DragSafety.missionControlOpen(windows: system.windows(), displays: system.displays())
+    }
+
     /// The window list as owners' bundles, levels and bounds: `bundleOf` maps an owner's process ID to its bundle, which
-    /// only identifies the Dock, WindowManager and Spotlight here, never an item.
+    /// only identifies the Dock, WindowManager, Spotlight and Siri AI here, never an item.
     nonisolated public static func ownedWindows(from list: [[String: Any]], bundleOf: (Int32) -> String?)
         -> [OwnedWindow]
     {
