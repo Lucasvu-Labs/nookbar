@@ -41,6 +41,8 @@ macOS ties the Accessibility, Screen Recording and Automation permissions to the
 
 ### Commands
 
+`make build`, `make test`, `make release`, `make test-one` and `make package-test` fail when the compiler prints a Swift warning in this checkout's sources, even one that the warnings-as-errors settings let through; a build that does not recompile a file prints none of its warnings, so run `make clean` first to see them all.
+
 | Command | What it does |
 | :--- | :--- |
 | `make build` | Builds the Debug app with NookBarScanner |
@@ -55,7 +57,7 @@ macOS ties the Accessibility, Screen Recording and Automation permissions to the
 | `make test` | Runs the NookBarKit tests through the NookBar scheme, as CI does |
 | `make package-test` | Runs the same tests with SwiftPM alone, one at a time as the scheme does; fails when a test run ends without its summary, as when a test process quits early |
 | `make test-one FILTER=x` | Runs only the tests whose name matches `x`; fails when none matches or a test run ends without its summary |
-| `make test-log-check` | Checks on saved SwiftPM logs, with a stand-in for `swift test`, that `make test-one` and `make package-test` fail a test run cut off before its summary or a filter that matches nothing, and pass a full run; nothing builds; run it when their recipes change (not in `make check` or CI) |
+| `make test-log-check` | Checks on saved logs, with stand-ins for `swift` and `xcodebuild`, that `make test-one` and `make package-test` fail a test run cut off before its summary or a filter that matches nothing, that those two and `make build`, `make test` and `make release` fail on a Swift warning in this checkout's sources, and that a run without either passes; nothing builds; run it when their recipes change (not in `make check` or CI) |
 | `make coverage` | Runs the tests with a coverage report per file |
 | `make lint` | `swift-format lint --strict` across `NookBar/`, `NookBarScanner/` and `NookBarKit/` |
 | `make format` | Formats the same sources in place |
