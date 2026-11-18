@@ -33,7 +33,7 @@ LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
 
 .PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
-	test-one \
+	test-one test-log-check \
 	coverage lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
@@ -45,6 +45,7 @@ help:
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
 	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
+	@echo "  make test-log-check     The log checks of build, test, release, test-one and package-test, on saved logs"
 	@echo "  make coverage           NookBarKit tests with a coverage report per file"
 	@echo "  make lint | format      swift-format: strict lint, or format in place"
 	@echo "  make strings            Add the interface strings of the last build to the String Catalogs"
@@ -73,8 +74,22 @@ help:
 	@echo "  make reset-data         Move NookBar's data folder and defaults to the Trash"
 	@echo "  make clean              Remove build/ and NookBarKit/.build"
 
+# build, test, release, test-one and package-test show their tool's output as it comes and keep it in a log that loses
+# its name as soon as it is open for writing (7) and reading (8), so macOS frees it however the recipe ends, Ctrl-C and
+# kill -9 included; an EXIT trap would not do, since bash 3.2 often skips it on SIGTERM. The tool itself does not get
+# 7 and 8, so a daemon it leaves running cannot keep the log alive (measure.sh closes its fd 9 for the same reason).
+# Checks then read the log through /dev/fd/8 and fail the recipe with exit 1; otherwise it exits as its tool did. All
+# five fail on a Swift warning in this checkout's sources: .treatAllWarnings(as: .error) and
+# SWIFT_TREAT_WARNINGS_AS_ERRORS let some through, such as #ActorIsolatedCall (scripts/check_build_warnings.py,
+# SPEC-FURL-2026-11-18-009). A build that does not recompile a file prints none of its warnings. Run make
+# test-log-check after changing these recipes or the scripts.
+LOG_OPEN = log="$$(mktemp)"; exec 7>"$$log" 8<"$$log"; rm -f "$$log";
+LOG_KEEP = 7>&- 8<&- 2>&1 | tee /dev/fd/7; status=$${PIPESTATUS[0]};
+LOG_WARNINGS = python3 -I scripts/check_build_warnings.py $@ "$(CURDIR)" /dev/fd/8 || status=1;
+
 build:
-	$(XCODEBUILD) -destination '$(DESTINATION)' -configuration Debug build $(BUILD_FLAGS)
+	@$(LOG_OPEN) $(XCODEBUILD) -destination '$(DESTINATION)' -configuration Debug build $(BUILD_FLAGS) $(LOG_KEEP) \
+		$(LOG_WARNINGS) exit $$status
 
 # Universal (arm64 and x86_64), Hardened Runtime on, signed through Config/Signing.xcconfig as Debug is: with the
 # Apple Development identity Config/Local.xcconfig names, or ad hoc without one. Xcode decides whether to copy
@@ -83,21 +98,25 @@ build:
 # build copy it, then sign the app again (ADR-FURL-2026-11-13-002).
 release:
 	rm -rf "$(DERIVED_DATA)/Build/Products/Release/NookBar.app/Contents/XPCServices"
-	$(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build
+	@$(LOG_OPEN) $(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build $(LOG_KEEP) \
+		$(LOG_WARNINGS) exit $$status
 
 test:
-	$(XCODEBUILD) -destination '$(DESTINATION)' test
+	@$(LOG_OPEN) $(XCODEBUILD) -destination '$(DESTINATION)' test $(LOG_KEEP) $(LOG_WARNINGS) exit $$status
 
+# SwiftPM exits 0 when FILTER matches no test, so a typo would pass, and when a test process ends early with exit 0,
+# so the tests after it would pass without running. scripts/check_test_log.py reads the log before the warnings check:
+# test-one fails on SwiftPM's warning, and both fail on a test run without its "Test run with" summary, naming the test
+# that started last (SPEC-FURL-2026-11-16-004). xcodebuild, and so make test, fails such a run by itself.
 package-test:
-	$(SWIFT_TEST)
+	@$(LOG_OPEN) $(SWIFT_TEST) $(LOG_KEEP) \
+		python3 -I scripts/check_test_log.py $@ "$$status" /dev/fd/8 || status=1; $(LOG_WARNINGS) exit $$status
 
-# SwiftPM exits 0 when FILTER matches no test, so a typo would pass: the target fails on SwiftPM's warning.
 test-one:
 	@test -n "$(FILTER)" || { echo "usage: make test-one FILTER=CopyElection"; exit 2; }
-	@log="$$(mktemp)"; $(SWIFT_TEST) --filter "$(FILTER)" 2>&1 | tee "$$log"; \
-		status=$${PIPESTATUS[0]}; \
-		if grep -q 'No matching test cases were run' "$$log"; then status=1; echo "test-one: no test matches $(FILTER)" >&2; fi; \
-		rm -f "$$log"; exit $$status
+	@$(LOG_OPEN) $(SWIFT_TEST) --filter "$(FILTER)" $(LOG_KEEP) \
+		python3 -I scripts/check_test_log.py $@ "$$status" /dev/fd/8 "$(FILTER)" || status=1; \
+		$(LOG_WARNINGS) exit $$status
 
 # SwiftPM builds one test bundle per test target; the report merges them.
 coverage:
@@ -203,6 +222,14 @@ probe-grants: build
 # that nothing opens on the menu bar; run it when a script changes. Not in make check or CI.
 lock-check:
 	scripts/check-run-lock.sh
+
+# SPEC-FURL-2026-11-16-004 and SPEC-FURL-2026-11-18-009: build, test, release, test-one and package-test on saved logs,
+# through stand-ins for swift and xcodebuild, so that nothing builds: a test run cut off before its "Test run with"
+# summary, a filter that matches no test, or a Swift warning in this checkout's sources must fail them, and a run
+# without one must pass. Run it when those recipes or their scripts change. Not in make check or CI
+# (ADR-FURL-2026-11-13-002).
+test-log-check:
+	scripts/test-log-check.sh
 
 logs:
 	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'
