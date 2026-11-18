@@ -643,6 +643,8 @@ final class NookBarRuntime {
                     if menusEndCache.pid == pid {
                         menusEndCache.pid = nil
                         menusEndCache.value = nil
+                        // The split bar must not keep the previous app's menu width (review F9).
+                        style.menusEndChanged(nil)
                     }
                 }
             }

@@ -371,6 +371,23 @@ struct SecondaryBarControllerTests {
         #expect(!rig.controller.pictures.isEmpty)
     }
 
+    @Test(
+        "finishPendingCapture comes back at its timeout while a capture stalls, so the launch is not held (review F2)",
+        .tags(.negative))
+    func finishPendingCaptureTimesOut() async {
+        let rig = Rig(pictures: true)
+        rig.pictures.delay = .seconds(5)
+        rig.noteFullReading()
+        let clock = ContinuousClock()
+        let started = clock.now
+        await rig.controller.finishPendingCapture(timeout: .milliseconds(50))
+        #expect(clock.now - started < .seconds(1))
+        let idle = Rig(pictures: true)
+        let idleStarted = clock.now
+        await idle.controller.finishPendingCapture(timeout: .seconds(5))
+        #expect(clock.now - idleStarted < .seconds(1))
+    }
+
     @Test("a reading that comes once the zones are collapsing starts no capture (R2, review F1)", .tags(.negative))
     func noCaptureWhileCollapsed() async {
         let rig = Rig(pictures: true)

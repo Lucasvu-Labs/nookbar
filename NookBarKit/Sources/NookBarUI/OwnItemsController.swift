@@ -148,8 +148,9 @@ public final class OwnItemsController {
     private static let placePollGap: Duration = .milliseconds(20)
 
     /// Makes the status items of `layout.json` one by one, waiting for each to leave x = 0 before starting the next.
+    /// A quit that came first (`removeAll`) still holds: nothing is made (review F5).
     public func start() async {
-        stopped = false
+        guard !stopped else { return }
         for spacer in items.spacers {
             guard !Task.isCancelled, !stopped else { return }
             draw(spacer)

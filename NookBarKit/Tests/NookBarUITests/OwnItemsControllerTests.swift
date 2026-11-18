@@ -91,6 +91,14 @@ struct OwnItemsControllerTests {
         #expect(rig.events.last == .removedOwnItems(3))
     }
 
+    @Test("a quit that comes before start keeps start from making items (review F5, SPEC-005 R4.b)", .tags(.negative))
+    func removeAllBeforeStart() async {
+        let rig = Rig(stored())
+        rig.controller.removeAll()
+        await rig.controller.start()
+        #expect(rig.made.isEmpty)
+    }
+
     @Test("adding a Visible item to a group saves it with its zone and moves it to Hidden (R6.a)")
     func addMember() async {
         let rig = Rig(stored())
