@@ -135,4 +135,63 @@ struct RulesPaneTests {
             RuleAction.showZone(.hidden, seconds: nil).text(profiles: [], items: [])
                 == "Show Hidden until the window ends")
     }
+
+    @Test("SPEC-003 R3: RuleEditor supports all 5 new triggers and enforces supportsRevert")
+    func newTriggersAndSupportsRevertInEditor() throws {
+        let studio = try #require(DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let rules: [Rule] = [
+            Rule(
+                id: RulesRig.id(11), name: "Offline", revertsWhenEnded: true,
+                trigger: .wifiDisconnected, action: .showZone(.hidden, seconds: 10)),
+            Rule(
+                id: RulesRig.id(12), name: "Away", revertsWhenEnded: true,
+                trigger: .wifiNotMatching(networkName: "Home"), action: .showZone(.hidden, seconds: 10)),
+            Rule(
+                id: RulesRig.id(13), name: "BTDrop", revertsWhenEnded: false,
+                trigger: .bluetoothDisconnected(nameContains: "AirPods"), action: .showZone(.hidden, seconds: 10)),
+            Rule(
+                id: RulesRig.id(14), name: "Display", revertsWhenEnded: true,
+                trigger: .displayConnected(display: studio, name: "Studio Display"),
+                action: .showZone(.hidden, seconds: 10)),
+            Rule(
+                id: RulesRig.id(15), name: "Dark", revertsWhenEnded: true,
+                trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10)),
+        ]
+        for rule in rules {
+            let editor = RuleEditor(rule: rule)
+            #expect(try editor.build().get() == rule)
+        }
+
+        // Instantaneous triggers report supportsRevert == false and build revertsWhenEnded == false.
+        let editor = RuleEditor()
+        editor.name = "Instant"
+        editor.revertsWhenEnded = true
+        editor.triggerKind = .appQuit
+        editor.bundleIdentifier = "com.apple.Terminal"
+        #expect(!editor.supportsRevert)
+        #expect(try !editor.build().get().revertsWhenEnded)
+
+        // Display trigger without choosing a display fails with missingDisplay.
+        editor.triggerKind = .displayConnected
+        editor.selectedDisplay = nil
+        #expect(throws: RuleEditError.missingDisplay) { try editor.build().get() }
+    }
+
+    @Test("selectApplication sets trimmed bundle identifier and auto-fills empty rule name without losing manual name")
+    func selectApplicationFillsBundleAndName() throws {
+        let editor = RuleEditor()
+        editor.triggerKind = .appActivated
+        editor.selectApplication(name: "Xcode", bundle: "com.apple.dt.Xcode")
+        #expect(editor.bundleIdentifier == "com.apple.dt.Xcode")
+        #expect(editor.name == "Xcode")
+        let built = try editor.build().get()
+        let checked = try RuleEditCheck.checked(built, profiles: []).get()
+        #expect(checked.trigger == .appActivated(bundleIdentifier: "com.apple.dt.Xcode"))
+
+        // If user already typed a custom rule name, choosing another app keeps the custom name.
+        editor.name = "Focus Coding"
+        editor.selectApplication(name: "Simulator", bundle: "com.apple.iphonesimulator")
+        #expect(editor.bundleIdentifier == "com.apple.iphonesimulator")
+        #expect(editor.name == "Focus Coding")
+    }
 }

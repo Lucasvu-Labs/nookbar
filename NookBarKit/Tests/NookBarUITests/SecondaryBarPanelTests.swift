@@ -50,13 +50,126 @@ struct SecondaryBarPanelTests {
         #expect(!panel.hidesOnDeactivate)
     }
 
+    private static func solidPNG(width: Int, height: Int, alpha: CGFloat = 1) -> Data {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.white.withAlphaComponent(alpha).setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])!
+    }
+
     @Test("three members: the panel's size is their row's, under its item 34 pt from the top (R1, R1.d)")
     func layout() {
         let panel = panel()
         let anchor = BarAnchor(frame: ScreenRect(x: 1960, y: 1410, width: 40, height: 30), display: BarFixture.main)
         let frame = panel.layout(BarContent(cells: cells), anchor: anchor)
-        #expect(frame == NSRect(x: 1900, y: 1366, width: 100, height: 40))
+        #expect(frame == NSRect(x: 1900, y: 1364, width: 100, height: 42))
         #expect(views(SecondaryBarCell.self, in: panel.contentView).count == 3)
+    }
+
+    @Test(
+        "wide Retina capture renders at 1:1 pointScale without distorting or mutating cached NSImage (SPEC-006 R1.a, R1.b)"
+    )
+    func retinaScaleWithoutMutatingCache() throws {
+        let png = Self.solidPNG(width: 166, height: 44)
+        let cachedBefore = try #require(WellPictureImageCache.shared.image(for: png))
+        let originalCacheSize = cachedBefore.size
+
+        let picture = ItemPicture(
+            png: png, pixelWidth: 166, pixelHeight: 44, pointWidth: 83, pointScale: 2.0,
+            hasTransparentBackground: true, glyphsAreLight: true)
+        let cell = BarContent.Cell(key: BarFixture.key("stats"), appName: "Stats", width: 87, picture: picture)
+        let image = try #require(SecondaryBarCell.image(for: cell, appIcon: { _ in nil }))
+        #expect(abs(image.size.width - 83) < 0.01)
+        #expect(abs(image.size.height - 22) < 0.01)
+        #expect(cachedBefore.size == originalCacheSize)
+    }
+
+    @Test(
+        "adaptive backdrop keeps matching-polarity glyphs box-free, exposes hover tracking, and wraps continuous corners (SPEC-006 R2.a, R2.b)"
+    )
+    func adaptiveBackdropAndHoverTracking() throws {
+        let png = Self.solidPNG(width: 44, height: 44)
+        let lightPicture = ItemPicture(
+            png: png, pixelWidth: 44, pixelHeight: 44, pointWidth: 22, pointScale: 2.0,
+            hasTransparentBackground: true, glyphsAreLight: true)
+        let darkPicture = ItemPicture(
+            png: png, pixelWidth: 44, pixelHeight: 44, pointWidth: 22, pointScale: 2.0,
+            hasTransparentBackground: true, glyphsAreLight: false)
+
+        let panel = panel()
+        panel.appearance = NSAppearance(named: .aqua)
+        _ = panel.layout(
+            BarContent(cells: [
+                BarContent.Cell(key: BarFixture.key("h1"), appName: "H1", width: 26, picture: lightPicture)
+            ]),
+            anchor: BarFixture.anchor)
+        #expect(panel.contentView?.layer?.cornerRadius == 12)
+        let lightCell = try #require(views(SecondaryBarCell.self, in: panel.contentView).first)
+        // Dark indigo backdrop matches light glyphs in Light Mode, so no extra per-cell box is painted.
+        #expect(lightCell.layer?.backgroundColor == nil)
+        #expect(!lightCell.trackingAreas.isEmpty)
+
+        // When discordant dark glyph appears among mostly light glyphs, it receives contrasting pill backing.
+        _ = panel.layout(
+            BarContent(
+                cells: [
+                    BarContent.Cell(key: BarFixture.key("h1"), appName: "H1", width: 26, picture: lightPicture),
+                    BarContent.Cell(key: BarFixture.key("h2"), appName: "H2", width: 26, picture: lightPicture),
+                    BarContent.Cell(key: BarFixture.key("x"), appName: "X", width: 26, picture: darkPicture),
+                ],
+                notice: .noAccessibility),
+            anchor: BarFixture.anchor)
+        let cellsInDarkStrip = views(SecondaryBarCell.self, in: panel.contentView)
+        #expect(cellsInDarkStrip.count == 3)
+        #expect(cellsInDarkStrip[0].layer?.backgroundColor == nil)
+        #expect(cellsInDarkStrip[2].layer?.backgroundColor != nil)
+        let notice = try #require(view("secondary-bar.notice", in: panel) as? NSTextField)
+        let color = try #require(notice.textColor?.usingColorSpace(.sRGB))
+        #expect(color.redComponent > 0.7 && color.greenComponent > 0.7 && color.blueComponent > 0.7)
+
+        // Hover / exit changes pill background and notifies onPointerHoverChanged.
+        var hoveredEvents: [Bool] = []
+        panel.onPointerHoverChanged = { hoveredEvents.append($0) }
+        let content = try #require(panel.contentView as? SecondaryBarContentView)
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: 0, pressure: 0))
+        content.mouseEntered(with: event)
+        content.mouseExited(with: event)
+        #expect(hoveredEvents == [true, false])
+        cellsInDarkStrip[0].mouseEntered(with: event)
+        #expect(cellsInDarkStrip[0].layer?.backgroundColor != nil)
+        cellsInDarkStrip[0].mouseExited(with: event)
+        #expect(cellsInDarkStrip[0].layer?.backgroundColor == nil)
+
+        // Predominantly dark glyphs select frosted light indigo backdrop (`darkBackdrop == false`), leaving dark glyphs
+        // box-free and reading labels in dark ink.
+        _ = panel.layout(
+            BarContent(cells: [
+                BarContent.Cell(
+                    key: BarFixture.key("h1"), appName: "H1", width: 26, picture: darkPicture, itemName: "CPU"),
+                BarContent.Cell(
+                    key: BarFixture.key("h2"), appName: "H2", width: 26, picture: darkPicture, itemName: ""),
+                BarContent.Cell(
+                    key: BarFixture.key("h3"), appName: "H3", width: 26, picture: lightPicture, itemName: "Net"),
+            ]),
+            anchor: BarFixture.anchor)
+        let cellsInLightStrip = views(SecondaryBarCell.self, in: panel.contentView)
+        #expect(cellsInLightStrip.count == 3)
+        #expect(cellsInLightStrip[0].layer?.backgroundColor == nil)
+        #expect(cellsInLightStrip[2].layer?.backgroundColor != nil)
+        #expect(cellsInLightStrip[0].toolTip == "H1 – CPU")
+        #expect(cellsInLightStrip[1].toolTip == "H2")
+        #expect(cellsInLightStrip[2].toolTip == "H3 – Net")
+        #expect(
+            BarContent.Cell(key: BarFixture.key("stats"), appName: "Stats", width: 24, itemName: "Stats").tooltipText
+                == "Stats")
     }
 
     @Test("no member: the bar says there are no hidden items (R1.b)", .tags(.negative))
@@ -117,5 +230,61 @@ struct SecondaryBarPanelTests {
         let motion = SecondaryBarPanel.motion(reduceMotion: true)
         #expect(motion.offset == 0)
         #expect(motion.duration == 0)
+    }
+
+    @Test("transparent light picture adds contrasting backing in Light Mode and drops it in Dark Mode (SPEC-001 R3.b)")
+    func transparentCellContrast() {
+        let lightPicture = ItemPicture(
+            png: Data(), pixelWidth: 44, pixelHeight: 48, pointWidth: 22, hasTransparentBackground: true,
+            glyphsAreLight: true)
+        #expect(SecondaryBarCell.contrastingBackingColor(for: lightPicture, darkAppearance: false) != nil)
+        #expect(SecondaryBarCell.contrastingBackingColor(for: lightPicture, darkAppearance: true) == nil)
+    }
+
+    @Test(
+        "R4: SecondaryBarPanel renders AlwaysHiddenToggle, GroupFilterPills, own SF Symbol + badge cells, and MenuBarStyle tint/border"
+    )
+    func controlsOwnSymbolCellsAndStyleLook() throws {
+        let panel = panel()
+        let groupID = UUID(uuidString: "00000000-0000-0000-0000-000000000055")!
+        var toggledAlwaysHidden = 0
+        var selectedFilters: [UUID?] = []
+        panel.onToggleAlwaysHidden = { toggledAlwaysHidden += 1 }
+        panel.onSelectGroupFilter = { selectedFilters.append($0) }
+
+        let groupCell = BarContent.Cell(
+            key: ItemKey.ownItem(.group, id: groupID), appName: "Tools", width: 72,
+            sfSymbol: "folder", badgeText: "Tools 2")
+        let style = MenuBarStyle(
+            fill: .gradient(
+                StyleColor(red: 0.92, green: 0.94, blue: 0.98, alpha: 0.92),
+                StyleColor(red: 0.85, green: 0.89, blue: 0.96, alpha: 0.92)),
+            borderWidth: 2.0,
+            borderColor: StyleColor(red: 0.2, green: 0.3, blue: 0.7, alpha: 0.8))
+        let content = BarContent(
+            cells: [cells[0], groupCell],
+            alwaysHiddenToggle: BarContent.AlwaysHiddenToggle(isExpanded: false, count: 2),
+            groupPills: [
+                BarContent.GroupFilterPill(id: nil, title: "All", selected: true),
+                BarContent.GroupFilterPill(id: groupID, title: "Tools", symbol: "folder", selected: false),
+            ],
+            styleLook: style)
+
+        let frame = panel.layout(content, anchor: BarFixture.anchor)
+        #expect(frame.height > 42)
+        #expect(panel.contentView?.layer?.borderWidth == 2.0)
+
+        let ahButton = try #require(view("secondary-bar.always-hidden-toggle", in: panel) as? NSButton)
+        ahButton.performClick(nil)
+        #expect(toggledAlwaysHidden == 1)
+
+        let groupPill = try #require(view("secondary-bar.group.\(groupID.uuidString)", in: panel) as? NSButton)
+        groupPill.performClick(nil)
+        #expect(selectedFilters == [groupID])
+
+        let renderedCells = views(SecondaryBarCell.self, in: panel.contentView)
+        #expect(renderedCells.count == 2)
+        #expect(renderedCells[1].title == "Tools 2")
+        #expect(renderedCells[1].image != nil)
     }
 }

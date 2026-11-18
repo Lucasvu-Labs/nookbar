@@ -61,7 +61,7 @@ help:
 	@echo "  make smoke              Open the Debug build and check its agent, single-copy, XPC, restart and quit behaviour"
 	@echo "  make snapshots          Draw the Settings window and list the menus in English and Vietnamese (build/snapshots)"
 	@echo "  make measure            Measure a Release build's memory, CPU, wakeups and launch time against the budgets"
-	@echo "  make probes             Measure the S0 gates on this Mac (PROBE=G1,G2; needs the grants and Bartender quit)"
+	@echo "  make probes             Measure the S0 gates on this Mac (PROBE=G1,G2; needs the grants and conflicting menu bar managers quit)"
 	@echo "  make probe-grants       The owner's: ask macOS for Accessibility and Screen Recording for the Debug build"
 	@echo "  make lock-check         The run lock that lets one of smoke, snapshots, measure and probes run at a time,"
 	@echo "                          checked with stand-ins on copies of the scripts (nothing opens)"
@@ -150,7 +150,7 @@ check: lint test strings-check ai-config-check
 # lets the copy run or run-fresh opens move other apps' items. make watch always records.
 DRAG_ARGS = $(if $(filter post,$(DRAGS)),-NookBarDrags post)
 
-run: build
+run: build kill
 	open "$(DEBUG_APP)" $(if $(DRAG_ARGS),--args $(DRAG_ARGS))
 
 # LANG is usually set by the shell (en_US.UTF-8), so only an explicit vi or en changes the language for this start.

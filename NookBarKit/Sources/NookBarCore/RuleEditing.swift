@@ -115,6 +115,7 @@ public enum RuleEditError: Error, Equatable, Sendable {
     case invalidNetwork
     /// No text for the device, and not Any device.
     case missingDevice
+    case missingDisplay
     case sameStartAndEnd
     case command(CommandProblem)
     /// An AppleScript rule's script cannot be approved (RULE-14).
@@ -160,12 +161,14 @@ public enum RuleEditCheck {
                 case .appQuit: .appQuit(bundleIdentifier: trimmed)
                 default: .appActivated(bundleIdentifier: trimmed)
                 }
-        case .wifiJoined(let name):
+        case .wifiJoined(let name), .wifiNotMatching(let name):
             guard !name.isEmpty, name.utf8.count <= longestNetworkName else { return .failure(.invalidNetwork) }
-        case .bluetoothConnected(let part):
+        case .bluetoothConnected(let part), .bluetoothDisconnected(let part):
             if let part, part.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return .failure(.missingDevice)
             }
+        case .displayConnected(let display, _):
+            guard display != .unset else { return .failure(.missingDisplay) }
         case .timeWindow(let window):
             guard !window.isEmpty else { return .failure(.sameStartAndEnd) }
         case .shellCommand(let check):
@@ -180,7 +183,7 @@ public enum RuleEditCheck {
             }
             check.target = target
             result.trigger = .appleScript(check)
-        case .batteryBelow, .powerAdapter, .iconChanged:
+        case .batteryBelow, .powerAdapter, .iconChanged, .wifiDisconnected, .systemAppearance:
             break
         }
         if case .switchProfile(let id) = rule.action, !profiles.contains(id) {

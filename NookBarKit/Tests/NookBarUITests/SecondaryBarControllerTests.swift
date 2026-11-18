@@ -25,16 +25,24 @@ struct SecondaryBarControllerTests {
         final class Shown {
             var value = true
         }
+        final class ScreenRecordingState {
+            var granted: Bool
+            init(_ granted: Bool) { self.granted = granted }
+        }
+        let screenRecordingState: ScreenRecordingState
         var log: [String] { presenter.log ?? [] }
 
         init(
             accessibility: Bool = true, screenRecording: Bool = true, pictures on: Bool = false,
+            itemPicturesChosen: Bool? = true,
             menusEnd: Double? = 700,
             mainWidth: Double = 2560, replies: [MenuBarScan] = [BarFixture.scan(BarFixture.leasedItems())],
             ownItems: OwnItems = OwnItems()
         ) {
+            screenRecordingState = ScreenRecordingState(screenRecording)
             var stored = NookBarSettings.defaults
             stored.secondaryBar.itemPictures = on
+            stored.secondaryBar.itemPicturesChosen = itemPicturesChosen
             settings = FakeSettingsStore(stored)
             scanner = FakeClickScanner(replies, menusEnd: menusEnd)
             var main = BarFixture.main
@@ -50,10 +58,11 @@ struct SecondaryBarControllerTests {
                 sleep: { try await time.sleep($0) })
             let presenter = presenter
             let shown = shown
+            let recorder = screenRecordingState
             controller = SecondaryBarController(
                 settings: settings, zones: zones, delegator: delegator, scanner: scanner,
                 apps: FakeRunningApps(BarFixture.targets), pictures: pictures,
-                screenRecordingGranted: { screenRecording }, accessibilityGranted: { accessibility },
+                screenRecordingGranted: { recorder.granted }, accessibilityGranted: { accessibility },
                 zonesShown: { shown.value }, menuBarOwner: { 42 }, displays: { [main] }, ownItems: { ownItems },
                 presenter: { presenter })
         }
@@ -165,9 +174,10 @@ struct SecondaryBarControllerTests {
     @Test("R4: a click on the icon whose items fit reaches the zones with the display it came from")
     func clickCarriesItsDisplay() async {
         let rig = TwoDisplays()
-        // Hidden's leftmost item at x 900 fits right of the app menus' end at 700.
+        // Hidden's leftmost item at x 2100 (460 pt from mainA's right edge -> x 3612 on builtInB) fits right of
+        // builtInB's notch (3408.5) and projected menusEnd (3260).
         rig.controller.noteReading(
-            BarFixture.reading(BarFixture.items(hiddenStart: 900)), mainMenuBarOnScreen: true)
+            BarFixture.reading(BarFixture.items(hiddenStart: 2100)), mainMenuBarOnScreen: true)
         await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
         #expect(rig.zones.clicks == [.toggleHidden])
         #expect(rig.zones.displays == [BarFixture.keyB])
@@ -348,6 +358,19 @@ struct SecondaryBarControllerTests {
         #expect(rig.controller.pictures.isEmpty)
     }
 
+    @Test(
+        "waiting on finishPendingCapture keeps launch pictures when launch collapse runs immediately after (SPEC-005 R6.a)"
+    )
+    func finishPendingCaptureKeepsLaunchPictures() async {
+        let rig = Rig(pictures: true)
+        rig.pictures.delay = .milliseconds(40)
+        rig.noteFullReading()
+        await rig.controller.finishPendingCapture(timeout: .milliseconds(500))
+        rig.shown.value = false
+        #expect(rig.pictures.captures.count == 1)
+        #expect(!rig.controller.pictures.isEmpty)
+    }
+
     @Test("a reading that comes once the zones are collapsing starts no capture (R2, review F1)", .tags(.negative))
     func noCaptureWhileCollapsed() async {
         let rig = Rig(pictures: true)
@@ -439,6 +462,427 @@ struct SecondaryBarControllerTests {
                 == SecondaryBarDiagnostics(
                     pictures: false, spacers: 2, groups: 1, members: 1, widgets: 1,
                     lastClick: .refused(.noAccessibility)))
+    }
+
+    @Test("auto-enables itemPictures when Screen Recording is granted and user made no manual choice (SPEC-001 R1.a)")
+    func autoEnablesWhenGranted() async {
+        let rig = Rig(screenRecording: true, pictures: false, itemPicturesChosen: nil)
+        rig.noteFullReading()
+        #expect(rig.controller.itemPictures)
+        #expect(rig.settings.settings.secondaryBar.itemPicturesChosen == nil)
+        _ = await waitFor { !rig.controller.pictures.isEmpty && !rig.controller.systemPictures.isEmpty }
+        #expect(!rig.controller.pictures.isEmpty)
+        #expect(rig.controller.systemPictures.count == 2)
+        #expect(rig.pictures.captureRequests.count == 1)
+    }
+
+    @Test(
+        "reloadSettings auto-enables and triggers capture when Screen Recording becomes granted with a reading (SPEC-001 R1.a)"
+    )
+    func reloadSettingsAutoEnablesAndCaptures() async {
+        let rig = Rig(screenRecording: false, pictures: false, itemPicturesChosen: nil)
+        rig.noteFullReading()
+        await Task.yield()
+        #expect(!rig.controller.itemPictures)
+        #expect(rig.pictures.captureRequests.isEmpty)
+
+        rig.screenRecordingState.granted = true
+        rig.controller.reloadSettings()
+        #expect(rig.controller.itemPictures)
+        _ = await waitFor { !rig.controller.pictures.isEmpty }
+        #expect(rig.pictures.captureRequests.count == 1)
+    }
+
+    @Test(
+        "explicitly turning itemPictures off keeps it off and clears systemPictures (SPEC-001 R1.b, R2.c)",
+        .tags(.negative))
+    func explicitOffStaysOffAndClearsSystem() async {
+        let rig = Rig(screenRecording: true, pictures: false, itemPicturesChosen: nil)
+        rig.noteFullReading()
+        _ = await waitFor { !rig.controller.systemPictures.isEmpty }
+
+        rig.controller.itemPictures = false
+        #expect(rig.settings.settings.secondaryBar.itemPicturesChosen == true)
+        #expect(rig.controller.pictures.isEmpty)
+        #expect(rig.controller.systemPictures.isEmpty)
+
+        rig.noteFullReading()
+        rig.controller.reloadSettings()
+        await Task.yield()
+        #expect(!rig.controller.itemPictures)
+        #expect(rig.pictures.captureRequests.count == 1)
+    }
+
+    @Test(
+        "system-only readings still capture and replace positional systemPictures without leaking into ItemKey map (SPEC-001 R2.a)"
+    )
+    func systemOnlyCapturesAndReplaces() async {
+        let rig = Rig(screenRecording: true, pictures: true)
+        let systemOnly1 = BarFixture.reading([
+            BarFixture.control(.alwaysHiddenDivider, x: 500),
+            BarFixture.control(.alwaysHiddenExtension, x: 510),
+            BarFixture.control(.hiddenDivider, x: 600),
+            BarFixture.control(.hiddenExtension, x: 610),
+            BarFixture.control(.icon, x: 630),
+            BarFixture.item("com.apple.MenuBarAgent", x: 700, width: 32),
+            BarFixture.item("com.apple.MenuBarAgent", x: 740, width: 88),
+        ])
+        rig.controller.noteReading(systemOnly1, mainMenuBarOnScreen: true)
+        _ = await waitFor { rig.controller.systemPictures.count == 2 }
+        #expect(rig.controller.systemPictures[5]?.pointWidth == 32)
+        #expect(rig.controller.systemPictures[6]?.pointWidth == 88)
+        #expect(rig.controller.pictures.isEmpty)
+
+        let systemOnly2 = BarFixture.reading([
+            BarFixture.control(.alwaysHiddenDivider, x: 500),
+            BarFixture.control(.alwaysHiddenExtension, x: 510),
+            BarFixture.control(.hiddenDivider, x: 600),
+            BarFixture.control(.hiddenExtension, x: 610),
+            BarFixture.control(.icon, x: 630),
+            BarFixture.item("com.apple.MenuBarAgent", x: 760, width: 45),
+        ])
+        rig.controller.noteReading(systemOnly2, mainMenuBarOnScreen: true)
+        _ = await waitFor {
+            rig.controller.systemPictures.count == 1 && rig.controller.systemPictures[5]?.pointWidth == 45
+        }
+        #expect(rig.controller.systemPictures[6] == nil)
+    }
+
+    @Test("R1.a: wide Retina picture expands cell width up to 220 pt and propagates itemName (SPEC-006 R1)")
+    func wideRetinaCellWidthAndItemName() throws {
+        let key = try #require(ItemKey(bundleIdentifier: "com.example.stats", name: "CPU"))
+        let member = BarMember(key: key, appName: "Stats", zone: .hidden, width: 24, itemName: key.name)
+        let retinaWide = ItemPicture(
+            png: Data([0x89]), pixelWidth: 166, pixelHeight: 44, pointWidth: 83, pointScale: 2.0,
+            hasTransparentBackground: true, glyphsAreLight: true)
+        let ultraWide = ItemPicture(
+            png: Data([0x89]), pixelWidth: 600, pixelHeight: 44, pointWidth: 300, pointScale: 2.0)
+
+        #expect(SecondaryBarController.cellWidth(for: member, picture: nil) == 24)
+        #expect(SecondaryBarController.cellWidth(for: member, picture: retinaWide) == 87)
+        #expect(SecondaryBarController.cellWidth(for: member, picture: ultraWide) == 220)
+
+        let cell = BarContent.Cell(
+            key: key, appName: "Stats", width: SecondaryBarController.cellWidth(for: member, picture: retinaWide),
+            picture: retinaWide, itemName: member.itemName)
+        #expect(cell.itemName == "CPU")
+        #expect(cell.tooltipText == "Stats – CPU")
+    }
+
+    @Test("R3.a: alwaysShow opens Secondary Bar directly on icon and Show/Hide widget without menusEnd or zones.click")
+    func alwaysShowOpensDirectly() async {
+        let rig = Rig()
+        rig.noteFullReading()
+        #expect(!rig.controller.alwaysShow)
+
+        rig.controller.alwaysShow = true
+        #expect(rig.controller.alwaysShow)
+        #expect(rig.settings.settings.secondaryBar.alwaysShow)
+
+        rig.zones.visibility = .collapsed
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.opening == .zones([.hidden]))
+        #expect(rig.scanner.menusCalls.isEmpty)
+        #expect(rig.zones.clicks.isEmpty)
+
+        // Second click closes Secondary Bar cleanly.
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(!rig.controller.isOpen)
+
+        // Show/Hide widget opens directly too.
+        await rig.controller.perform(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.opening == .zones([.hidden]))
+        #expect(rig.zones.clicks.isEmpty)
+
+        // Option-click toggles Always Hidden + Hidden directly.
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        await rig.controller.iconClicked(.toggleAlwaysHidden, anchor: BarFixture.anchor)
+        #expect(rig.controller.opening == .zones([.alwaysHidden, .hidden]))
+        #expect(rig.scanner.menusCalls.isEmpty)
+        #expect(rig.zones.clicks.isEmpty)
+
+        // Turning alwaysShow off resumes RoomCheck.
+        rig.controller.close(.escape)
+        rig.controller.alwaysShow = false
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(rig.scanner.menusCalls == [42])
+    }
+
+    @Test(
+        "R3.b: alwaysShow collapses shown zones normally; hover opens auto-dismiss only after 350 ms outside menu bar and panel",
+        .tags(.negative))
+    func hoverAutoDismissAndCollapse() async {
+        // Collapsing already-shown zones still works when alwaysShow == true.
+        let rig = Rig(menusEnd: 700)
+        rig.noteFullReading(hiddenStart: 650)
+        rig.controller.alwaysShow = true
+        var hiddenOnly = ZoneVisibility.collapsed
+        hiddenOnly.show(.hidden)
+        rig.zones.visibility = hiddenOnly
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(!rig.controller.isOpen)
+        #expect(rig.zones.clicks == [.toggleHidden])
+
+        // Hover while pointer stays inside menu bar keeps panel open past 350 ms, then dismisses 350 ms after exit.
+        rig.zones.visibility = .collapsed
+        rig.controller.notePointerInMenuBar(true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor, fromHover: true)
+        #expect(rig.controller.isOpen)
+        try? await Task.sleep(for: .milliseconds(420))
+        #expect(rig.controller.isOpen)
+
+        // Moving off menu bar into panel within 350 ms cancels dismiss.
+        rig.controller.notePointerInMenuBar(false)
+        try? await Task.sleep(for: .milliseconds(100))
+        rig.presenter.onPointerHoverChanged?(true)
+        try? await Task.sleep(for: .milliseconds(350))
+        #expect(rig.controller.isOpen)
+
+        // Leaving panel for 350 ms closes with .hoverExited (verified via HIDE-06 fallback too).
+        var closedReasons: [SecondaryBarController.CloseReason] = []
+        rig.controller.onEvent = { event in
+            if case .closed(let reason) = event {
+                closedReasons.append(reason)
+            }
+        }
+        rig.presenter.onPointerHoverChanged?(false)
+        #expect(await waitFor(seconds: 2) { !rig.controller.isOpen })
+        #expect(closedReasons == [.hoverExited])
+
+        // Re-verify HIDE-06 fallback (`alwaysShow == false`) with hover exit auto-dismiss.
+        rig.controller.alwaysShow = false
+        rig.controller.notePointerInMenuBar(true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor, fromHover: true)
+        #expect(rig.controller.isOpen)
+        rig.controller.notePointerInMenuBar(false)
+        #expect(await waitFor(seconds: 2) { !rig.controller.isOpen })
+
+        // Manual click does NOT auto-dismiss on pointer exit.
+        rig.controller.notePointerInMenuBar(true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor, fromHover: false)
+        rig.controller.notePointerInMenuBar(false)
+        rig.presenter.onPointerHoverChanged?(false)
+        try? await Task.sleep(for: .milliseconds(420))
+        #expect(rig.controller.isOpen)
+    }
+
+    @Test(
+        "R4.a/R4.b: iconClicked projects leftmost frame and menusEnd onto target display before checking target notch")
+    func multiDisplayNotchProjection() async {
+        let zones = FakeZoneClicker()
+        let displays = [BarFixture.mainA, BarFixture.builtInB]
+        // External mainA (0...2560, no notch) has item frame at x=1688 (right edge 2560 -> 872 from right).
+        // On builtInB (2560...4072, notch 3223.5...3408.5), projected leftmost is 4072 - 872 = 3200.
+        // menusEnd=600 projects to 2560 + 600 = 3160 (item fits right of menus, yet collides with builtInB's notch!).
+        let scanner = FakeClickScanner([], menusEnd: 600)
+        var items = BarFixture.items(hiddenStart: 1688)
+        items = items.map { item in
+            guard item.reading.frame.minX == 1688 else { return item }
+            var copy = item
+            copy.reading.frame = ScreenRect(x: 1688, y: 3, width: 24, height: 24)
+            return copy
+        }
+        let delegator = ClickDelegator(
+            zones: FakeLeases(), scanner: scanner, apps: FakeRunningApps(BarFixture.targets),
+            clicker: FakeClicker(), conditions: FakeDragConditions(), windows: FakeMenuWindows(),
+            displays: { displays }, accessibilityGranted: { true }, menuBarOwner: { 42 })
+        let presenter = FakeBarPresenter()
+        let controller = SecondaryBarController(
+            settings: FakeSettingsStore(), zones: zones, delegator: delegator, scanner: scanner,
+            apps: FakeRunningApps(BarFixture.targets), pictures: FakePictures(),
+            screenRecordingGranted: { false }, accessibilityGranted: { true }, zonesShown: { true },
+            menuBarOwner: { 42 }, displays: { displays }, ownItems: { OwnItems() }, presenter: { presenter })
+        controller.noteReading(BarFixture.reading(items), mainMenuBarOnScreen: true)
+
+        // Click on built-in display (has notch covering 3223.5...3408.5) opens Secondary Bar.
+        await controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(controller.isOpen(on: BarFixture.keyB))
+        #expect(zones.clicks.isEmpty)
+
+        // Click on external display (no notch, 1688 >= 600 + 24) opens zone on external menu bar.
+        controller.close(.escape)
+        await controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorA)
+        #expect(!controller.isOpen)
+        #expect(zones.clicks == [.toggleHidden])
+    }
+
+    @Test(
+        "R4.a/R4.b/R4.c/INV1: Secondary Bar excludes spacers, activates own Group/Widget without CGEvent, expands Always Hidden inline, switches Group filter pills, maps styleLook and auto-dismisses after entering panel unless notice/clicking",
+        .tags(.negative))
+    func ownItemsAlwaysHiddenToggleGroupFilterStyleAndAutoDismiss() async throws {
+        let spacerID = UUID(uuidString: "00000000-0000-0000-0000-000000000011")!
+        let groupID = UUID(uuidString: "00000000-0000-0000-0000-000000000012")!
+        let widgetID = UUID(uuidString: "00000000-0000-0000-0000-000000000013")!
+        let own = OwnItems(
+            spacers: [Spacer(id: spacerID, width: 24, style: .line)],
+            groups: [
+                ItemGroup(
+                    id: groupID, name: "Tools", symbol: "folder", showsName: true, showsBadge: true,
+                    members: [GroupMember(key: BarFixture.key("a"), previousZone: .visible)])
+            ],
+            widgets: [Widget(id: widgetID, symbol: "magnifyingglass", badge: "Find", action: .quickSearch)])
+
+        let scanItems: [ScannedItem] = [
+            BarFixture.item("com.example.x", x: 600, app: "X"),
+            BarFixture.control(.alwaysHiddenDivider, x: 630),
+            BarFixture.control(.alwaysHiddenExtension, x: 640),
+            BarFixture.item(BarFixture.own, x: 650, width: 24, identifier: OwnItemKind.spacer.identifier(spacerID)),
+            BarFixture.item("com.example.h1", x: 680, width: 22, app: "H1"),
+            BarFixture.item(BarFixture.own, x: 710, width: 48, identifier: OwnItemKind.group.identifier(groupID)),
+            BarFixture.item(BarFixture.own, x: 764, width: 42, identifier: OwnItemKind.widget.identifier(widgetID)),
+            BarFixture.control(.hiddenDivider, x: 815),
+            BarFixture.control(.hiddenExtension, x: 825),
+            BarFixture.control(.icon, x: 840),
+            BarFixture.item("com.example.a", x: 870, app: "A"),
+        ]
+        let rig = Rig(ownItems: own)
+        var settings = rig.settings.settings
+        settings.appearance.shared = MenuBarStyle(
+            fill: .solid(StyleColor(red: 0.12, green: 0.15, blue: 0.22, alpha: 0.9)),
+            borderWidth: 1.5, borderColor: .white)
+        rig.settings.update(settings)
+        var quickSearches = 0
+        rig.controller.onQuickSearch = { quickSearches += 1 }
+        rig.controller.noteReading(BarFixture.reading(scanItems), mainMenuBarOnScreen: true)
+
+        // R4.a: Open Hidden -> Spacer excluded; H1 + Group + Widget included; AlwaysHiddenToggle offered; styleLook mapped!
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor)
+        let firstContent = try #require(rig.presenter.last)
+        #expect(
+            firstContent.cells.map(\.key) == [
+                BarFixture.key("h1"),
+                ItemKey.ownItem(.group, id: groupID),
+                ItemKey.ownItem(.widget, id: widgetID),
+            ])
+        #expect(firstContent.cells.dropFirst().first?.sfSymbol == "folder")
+        #expect(firstContent.cells.dropFirst().first?.badgeText == "Tools 1")
+        #expect(firstContent.alwaysHiddenToggle == BarContent.AlwaysHiddenToggle(isExpanded: false, count: 1))
+        #expect(firstContent.groupPills.map(\.id) == [nil, groupID])
+        #expect(firstContent.styleLook != nil)
+        #expect(firstContent.styleLook?.fill != StyleFill.none)
+
+        // R4.a: Expanding Always Hidden updates the open bar inline to include `x`.
+        rig.presenter.onToggleAlwaysHidden?()
+        let expandedContent = try #require(rig.presenter.last)
+        #expect(expandedContent.alwaysHiddenToggle?.isExpanded == true)
+        #expect(expandedContent.cells.first?.key == BarFixture.key("x"))
+
+        // R4.b/INV1: Clicking own Group cell switches inline to group members (`a`) without ClickDelegator, and `All` filter returns!
+        await rig.controller.memberClicked(ItemKey.ownItem(.group, id: groupID), button: .left)
+        #expect(rig.controller.opening == .group(groupID))
+        #expect(rig.presenter.last?.cells.map(\.key) == [BarFixture.key("a")])
+        #expect(rig.clicker.clicks.isEmpty)
+
+        rig.presenter.onSelectGroupFilter?(nil)
+        #expect(rig.controller.opening == .zones([.alwaysHidden, .hidden]))
+        #expect(rig.presenter.last?.cells.first?.key == BarFixture.key("x"))
+
+        // R4.b/INV1: Clicking own Widget cell runs Quick Search action and closes the bar with zero CGEvent clicks.
+        await rig.controller.memberClicked(ItemKey.ownItem(.widget, id: widgetID), button: .left)
+        #expect(!rig.controller.isOpen)
+        #expect(quickSearches == 1)
+        #expect(rig.clicker.clicks.isEmpty)
+
+        // R4.b: Click-opened bar does NOT auto-dismiss before pointer enters panel, then DOES auto-dismiss 350 ms after entering and leaving when menuBar.autoCollapse == true!
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor, openedByHover: false)
+        rig.presenter.onPointerHoverChanged?(false)
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(rig.controller.isOpen)
+
+        rig.presenter.onPointerHoverChanged?(true)
+        rig.presenter.onPointerHoverChanged?(false)
+        #expect(await waitFor(seconds: 2) { !rig.controller.isOpen })
+
+        // R4.c (neg): When notice != nil, leaving panel after entering does NOT auto-dismiss!
+        rig.controller.open(
+            .zones([.hidden]), anchor: BarFixture.anchor, notice: .noAccessibility, openedByHover: false)
+        rig.presenter.onPointerHoverChanged?(true)
+        rig.presenter.onPointerHoverChanged?(false)
+        try? await Task.sleep(for: .milliseconds(420))
+        #expect(rig.controller.isOpen)
+    }
+
+    @Test(
+        "SPEC-003 R2.b: openForRuleOverflow opens Secondary Bar when alwaysShow is on and closeRuleOverflow respects group view"
+    )
+    func ruleOverflowLifecycle() async throws {
+        let groupID = UUID()
+        let rig = Rig(
+            ownItems: OwnItems(
+                groups: [
+                    ItemGroup(
+                        id: groupID, name: "Tools",
+                        members: [GroupMember(key: BarFixture.key("a"), previousZone: .visible)])
+                ]))
+        var events: [BarEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.noteFullReading()
+        rig.controller.alwaysShow = true
+
+        #expect(await rig.controller.openForRuleOverflow(.hidden))
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.opening == .zones([.hidden]))
+
+        // Closing rule overflow closes with .ruleEnded when still showing zones.
+        rig.controller.closeRuleOverflow(.hidden)
+        #expect(!rig.controller.isOpen)
+        #expect(events.last == .closed(.ruleEnded))
+
+        // If user switches Secondary Bar to a group while rule overflow is active, closeRuleOverflow does NOT close the group!
+        #expect(await rig.controller.openForRuleOverflow(.alwaysHidden))
+        #expect(rig.controller.opening == .zones([.alwaysHidden, .hidden]))
+        rig.controller.open(.group(groupID), anchor: BarFixture.anchor)
+        #expect(rig.controller.opening == .group(groupID))
+        rig.controller.closeRuleOverflow(.alwaysHidden)
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.opening == .group(groupID))
+
+        // Manual group view already open is NOT clobbered by background openForRuleOverflow,
+        // rule-overflow bar does NOT auto-dismiss on pointer exit, and manual outsideClick notifies onRuleOverflowDismissed!
+        #expect(await rig.controller.openForRuleOverflow(.hidden))
+        #expect(rig.controller.opening == .group(groupID))
+
+        rig.controller.close(.outsideClick)
+        var dismissedNotified = 0
+        rig.controller.onRuleOverflowDismissed = { dismissedNotified += 1 }
+        var collapseSettings = rig.settings.settings
+        collapseSettings.menuBar.autoCollapse = true
+        rig.settings.update(collapseSettings)
+        #expect(await rig.controller.openForRuleOverflow(.hidden))
+        rig.presenter.onPointerHoverChanged?(true)
+        rig.presenter.onPointerHoverChanged?(false)
+        try? await Task.sleep(for: .milliseconds(420))
+        #expect(rig.controller.isOpen)
+        #expect(dismissedNotified == 0)
+
+        rig.controller.close(.outsideClick)
+        #expect(dismissedNotified == 1)
+
+        // F2 (Round 2):
+        // (a) Piggybacking on an already-open manual group notifies onRuleOverflowDismissed on outsideClick.
+        dismissedNotified = 0
+        rig.controller.open(.group(groupID), anchor: BarFixture.anchor)
+        #expect(await rig.controller.openForRuleOverflow(.hidden))
+        #expect(rig.controller.opening == .group(groupID))
+        rig.controller.close(.outsideClick)
+        #expect(dismissedNotified == 1)
+
+        // (b) After Rule 1 opens Secondary Bar and user switches to a group, Rule 2 does NOT clobber the group.
+        #expect(await rig.controller.openForRuleOverflow(.hidden))
+        rig.controller.open(.group(groupID), anchor: BarFixture.anchor)
+        #expect(await rig.controller.openForRuleOverflow(.alwaysHidden))
+        #expect(rig.controller.opening == .group(groupID))
+        rig.controller.close(.outsideClick)
+
+        // (c) Piggybacking .alwaysHidden onto a manually opened .zones([.hidden]) restores .zones([.hidden]) on closeRuleOverflow.
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor)
+        #expect(await rig.controller.openForRuleOverflow(.alwaysHidden))
+        #expect(rig.controller.opening == .zones([.alwaysHidden, .hidden]))
+        rig.controller.closeRuleOverflow(.alwaysHidden)
+        #expect(rig.controller.isOpen)
+        #expect(rig.controller.opening == .zones([.hidden]))
     }
 
     private func waitFor(seconds: Double = 2, _ condition: () -> Bool) async -> Bool {

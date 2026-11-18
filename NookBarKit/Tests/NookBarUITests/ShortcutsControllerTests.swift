@@ -358,7 +358,7 @@ struct ShortcutsControllerTests {
         rig.controller.start()
         #expect(
             rig.controller.diagnostics.line
-                == "Shortcuts: 2 of 7 actions bound, 1 item shortcuts, 0 profile shortcuts, 0 not registered; reveal: hover off, click off, scroll off; icon shown"
+                == "Shortcuts: 2 of 7 actions bound, 1 item shortcuts, 0 profile shortcuts, 0 not registered; reveal: hover on, click on, scroll on; icon shown"
         )
     }
 }

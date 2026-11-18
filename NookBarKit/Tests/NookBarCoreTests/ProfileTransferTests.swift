@@ -122,4 +122,29 @@ struct ProfileTransferTests {
             ProfileTransfer.profiles(in: file(profile(arrangement: #"{"visible": [\#(many)]}"#)), existing: 0)
                 == .failure(.tooManyKeys(1)))
     }
+
+    @Test(
+        "SPEC-002 R4.a, R4.c: ProfileTransfer preserves optional ProfileAppearance and clamps out-of-range style values",
+        .tags(.negative))
+    func appearanceTransfer() throws {
+        let appearance = ProfileAppearance(
+            style: MenuBarStyle(fill: .solid(.black), cornerRadius: 11, horizontalInset: 6, verticalInset: 3),
+            layoutMode: .splitBar)
+        let work = Profile(
+            name: "Work", symbol: "briefcase", arrangement: Arrangement(visible: [key("a")]), appearance: appearance)
+        let plain = Profile(name: "Plain", arrangement: Arrangement(visible: [key("a")]))
+        let exported = try ProfileTransfer.export([work, plain])
+        let imported = try ProfileTransfer.profiles(in: exported, existing: 0).get()
+        #expect(imported.count == 2)
+        #expect(imported[0].appearance == appearance)
+        #expect(imported[1].appearance == nil)
+
+        let clampedJSON = file(
+            #"{"name": "Clamped", "arrangement": {"visible": []}, "appearance": {"layoutMode": "split-bar", "style": {"horizontalInset": 50, "cornerRadius": 99}}}"#
+        )
+        let clamped = try ProfileTransfer.profiles(in: clampedJSON, existing: 0).get()
+        #expect(clamped.first?.appearance?.layoutMode == .splitBar)
+        #expect(clamped.first?.appearance?.style.horizontalInset == 16)
+        #expect(clamped.first?.appearance?.style.cornerRadius == 20)
+    }
 }

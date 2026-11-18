@@ -38,6 +38,11 @@ public final class WiFiNetwork: WiFiWatching {
         handler = nil
     }
 
+    /// Current Wi-Fi SSID without raising any system prompt; callers check Location grant first (`SPEC-003` R3).
+    public func currentSSID() -> String? {
+        (client ?? CWWiFiClient.shared()).interface()?.ssid()
+    }
+
     private func changed() {
         handler?(client?.interface()?.ssid())
     }

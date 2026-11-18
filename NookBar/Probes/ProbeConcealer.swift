@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import Foundation
+    import NookBarCore
     import ObjectiveC
     import ScreenCaptureKit
     import Synchronization
@@ -58,7 +59,7 @@
         }
 
         /// `PROBE=G6-activate` (D7), only while the owner watches: an assertion that allows every running app but
-        /// NookBar, and the system items that G3 reads from Control Center and SystemUIServer. While it holds, for 3 s
+        /// NookBar, and the system items from Control Center, SystemUIServer and MenuBarAgent. While it holds, for 3 s
         /// at most, the probe reads the allowed items' frames every 100 ms and invalidates at once when one leaves the
         /// menu bar; one picture meanwhile shows whether NookBar's own red item is hidden.
         static func activate(_ run: ProbeRun) async -> ProbeResult {
@@ -90,12 +91,17 @@
                 result.reason = "Accessibility listed no other app's item or not the probe's item, so nothing was tried"
                 return result
             }
+            let mapped = allowed.map { ($0.bundleID, $0.identifier) }
             let bundles = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-                .subtracting([ProbeMenuBar.nookBarID]).sorted()
-            let systemOwners: Set = ["com.apple.controlcenter", "com.apple.systemuiserver"]
-            let systemItems = allowed.filter { systemOwners.contains($0.bundleID) }.compactMap(\.identifier).sorted()
+                .union(allowed.map(\.bundleID))
+                .union(SystemMenuBarItems.allowedBundles(from: mapped))
+                .subtracting([ProbeMenuBar.nookBarID])
+                .sorted()
+            let systemItems = SystemMenuBarItems.allowed(from: mapped)
+            let systemCodes = SystemMenuBarItems.allowedRawValues(from: mapped)
             result.measurements["allowedBundleIdentifiers"] = bundles
             result.measurements["allowedSystemItems"] = systemItems
+            result.measurements["allowedSystemItemCodes"] = systemCodes
             result.measurements["parameterKinds"] = [systemKind, bundleKind]
             let drawnBefore = await ReadingProbes.isDrawn(
                 probeFrame, blue: false, savingAs: "G6-activate-before.png", in: run.folder)
@@ -105,7 +111,8 @@
                     .takeUnretainedValue(),
                 let configuration = allocated.perform(
                     NSSelectorFromString("initWithAllowedSystemItems:allowedBundleIdentifiers:"),
-                    with: collection(systemItems, as: systemKind), with: collection(bundles, as: bundleKind))?
+                    with: collection(systemCodes.map(NSNumber.init(value:)), as: systemKind),
+                    with: collection(bundles, as: bundleKind))?
                     .takeRetainedValue()
             else {
                 result.reason = "the configuration could not be made"
@@ -196,7 +203,7 @@
             return ["NSArray", "NSSet", "NSOrderedSet"].first { attributes.hasPrefix("T@\"\($0)\"") }
         }
 
-        private static func collection(_ values: [String], as kind: String) -> AnyObject {
+        private static func collection(_ values: [Any], as kind: String) -> AnyObject {
             switch kind {
             case "NSSet": NSSet(array: values)
             case "NSOrderedSet": NSOrderedSet(array: values)

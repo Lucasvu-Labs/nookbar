@@ -55,8 +55,8 @@ struct NookBarSettingsTests {
                                      "bluetooth": {"asked": false, "seenGranted": false}},
                      "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
-                                 "newItemZone": "hidden", "revealOnHover": false, "revealOnClick": false,
-                                 "revealOnScroll": false, "hoverDelay": 300, "iconHidden": false,
+                                 "newItemZone": "hidden", "revealOnHover": true, "revealOnClick": true,
+                                 "revealOnScroll": true, "hoverDelay": 300, "iconHidden": false,
                                  "moveFromNotch": false, "displays": []},
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
@@ -132,7 +132,7 @@ struct NookBarSettingsTests {
             written["menuBar"] as? NSDictionary == [
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
                 "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
-                "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
+                "revealOnHover": true, "revealOnClick": true, "revealOnScroll": true, "hoverDelay": 300,
                 "iconHidden": false, "moveFromNotch": false, "displays": [],
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
@@ -240,21 +240,44 @@ struct NookBarSettingsTests {
     @Test("item pictures are off until the user turns them on, and the setting is written and read back (R2)")
     func secondaryBarSettings() throws {
         #expect(!NookBarSettings.defaults.secondaryBar.itemPictures)
+        #expect(NookBarSettings.defaults.secondaryBar.itemPicturesChosen == nil)
         var settings = NookBarSettings.defaults
         settings.secondaryBar.itemPictures = true
         let data = try JSONEncoder().encode(settings)
         let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
         #expect(written["secondaryBar"] as? NSDictionary == ["itemPictures": true])
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+
+        settings.secondaryBar.itemPictures = false
+        settings.secondaryBar.itemPicturesChosen = true
+        let chosenData = try JSONEncoder().encode(settings)
+        let chosenWritten = try #require(try JSONSerialization.jsonObject(with: chosenData) as? NSDictionary)
+        #expect(
+            chosenWritten["secondaryBar"] as? NSDictionary == [
+                "itemPictures": false, "itemPicturesChosen": true,
+            ])
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: chosenData) == settings)
+
+        #expect(!NookBarSettings.defaults.secondaryBar.alwaysShow)
+        settings.secondaryBar.alwaysShow = true
+        let alwaysData = try JSONEncoder().encode(settings)
+        let alwaysWritten = try #require(try JSONSerialization.jsonObject(with: alwaysData) as? NSDictionary)
+        #expect(
+            alwaysWritten["secondaryBar"] as? NSDictionary == [
+                "itemPictures": false, "itemPicturesChosen": true, "alwaysShow": true,
+            ])
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: alwaysData).secondaryBar.alwaysShow)
     }
 
     @Test("a hand-edited secondary bar reads safely and keeps what this build does not know", .tags(.negative))
     func secondaryBarHandEdited() throws {
-        let odd = try decode(#"{"secondaryBar": {"itemPictures": "yes", "rows": 2}}"#)
+        let odd = try decode(#"{"secondaryBar": {"itemPictures": "yes", "alwaysShow": "maybe", "rows": 2}}"#)
         #expect(!odd.secondaryBar.itemPictures)
+        #expect(!odd.secondaryBar.alwaysShow)
         #expect(odd.secondaryBar.otherFields == ["rows": .integer(2)])
         let on = try decode(#"{"secondaryBar": {"itemPictures": true}}"#)
         #expect(on.secondaryBar.itemPictures)
+        #expect(!on.secondaryBar.alwaysShow)
     }
 
     @Test("the profile to return to after a Focus and the mode on are written and read back (R3, R10)")

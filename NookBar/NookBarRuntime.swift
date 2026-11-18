@@ -3,6 +3,7 @@ import NookBarCore
 import NookBarPlatform
 import NookBarStorage
 import NookBarUI
+import UniformTypeIdentifiers
 import os
 
 /// The composition root: the only place that wires NookBarPlatform's and NookBarStorage's adapters into NookBarUI.
@@ -126,6 +127,7 @@ final class NookBarRuntime {
     private let shortcuts: ShortcutsController
     private let quickSearch: QuickSearchController
     private let pointerReveal: PointerRevealController
+    private let userDragSync: UserDragSync
     private let profiles: ProfilesController
     private let rules: RulesController
     private let style: StyleController
@@ -287,17 +289,49 @@ final class NookBarRuntime {
         }
         let ownItems = OwnItemsController(
             store: ownItemsFile,
-            makeItem: { kind, id in OwnStatusBarItem(kind, id: id, nameSuffix: nameSuffix) },
+            makeItem: { kind, id in
+                OwnStatusBarItem(
+                    kind, id: id, nameSuffix: nameSuffix, isTagged: { SyntheticEvents.isTagged($0) })
+            },
             mover: layout,
-            showEveryZone: { zones.showEveryZone() })
+            showEveryZone: { zones.showEveryZone() },
+            hoverDelay: { [settingsFile] in settingsFile.settings.menuBar.hoverDelay })
         self.ownItems = ownItems
+        layout.ownItemSpans = { [weak ownItems] in ownItems?.ownItemSpans ?? [:] }
+        layout.ownItemInfo = { [weak ownItems] key in
+            guard let (kind, id) = key.ownItem else { return nil }
+            switch kind {
+            case .spacer:
+                return ("NookBar", String(localized: "Spacer"))
+            case .group:
+                let name = ownItems?.items.groups.first { $0.id == id }?.name
+                return ("NookBar", (name?.isEmpty == false) ? name : String(localized: "Group"))
+            case .widget:
+                let widget = ownItems?.items.widgets.first { $0.id == id }
+                let label = widget.map { $0.badge.isEmpty ? $0.action.effective.title : $0.badge }
+                return ("NookBar", label)
+            }
+        }
+        ownItems.onOwnItemRemoved = { [weak layout] key in
+            layout?.removeOwnItemKey(key)
+        }
+        ownItems.onStructureChanged = { [weak zones, weak menuBar] _ in
+            guard zones?.everyZoneShown == true else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                if zones?.everyZoneShown == true {
+                    menuBar?.note(.zonesShown)
+                }
+            }
+        }
         let menuBarOwner: () -> Int32? = { NSWorkspace.shared.menuBarOwningApplication?.processIdentifier }
         let delegator = ClickDelegator(
             zones: zones, scanner: scanner, apps: runningApps, clicker: dragger, conditions: dragGuard,
             windows: windows,
             displays: { Self.displayMetrics() },
             accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, menuBarOwner: menuBarOwner,
-            isArranging: { layout.isArranging }, recordsClicks: Self.recordDrags)
+            isArranging: { layout.isArranging }, recordsClicks: Self.recordDrags,
+            repairControls: { [weak layout] in await layout?.repairControlsAndWait() ?? false })
         // BAR-15 (slice 14): a press of an item that had no room, by its outcome only.
         delegator.onPress = { outcome in
             let pressLine = outcome.logLine
@@ -324,6 +358,9 @@ final class NookBarRuntime {
         secondaryBar.onEvent = barLog
         ownItems.onEvent = barLog
         ownItems.onGroupClick = { id, anchor in secondaryBar.openGroup(id, anchor: Self.clickAnchor(anchor)) }
+        ownItems.onGroupHover = { id, anchor in
+            secondaryBar.openGroup(id, anchor: Self.clickAnchor(anchor), fromHover: true)
+        }
         ownItems.onWidgetClick = { action, anchor in
             let anchor = Self.clickAnchor(anchor)
             Task { @MainActor in await secondaryBar.perform(action, anchor: anchor) }
@@ -370,6 +407,27 @@ final class NookBarRuntime {
             shortcuts.pruneProfiles(keeping: Set(profiles.profiles.map(\.id)), profilesWereRead: true)
         }
         statusItem.profileMenu = { profiles.menu }
+        statusItem.quickActions = {
+            StatusItemController.QuickActions(
+                hiddenShown: zones.visibility.isShown(.hidden),
+                alwaysHiddenShown: zones.visibility.isShown(.alwaysHidden),
+                isUnsettled: layout.isUnsettled,
+                canRestore: layout.canDrag,
+                toggleHidden: {
+                    let anchor = Self.clickAnchor(statusItem.host.anchor)
+                    Task { @MainActor in await secondaryBar.iconClicked(.toggleHidden, anchor: anchor) }
+                },
+                toggleAlwaysHidden: {
+                    let anchor = Self.clickAnchor(statusItem.host.anchor)
+                    Task { @MainActor in await secondaryBar.iconClicked(.toggleAlwaysHidden, anchor: anchor) }
+                },
+                openSecondaryBar: {
+                    let anchor = Self.clickAnchor(statusItem.host.anchor)
+                    Task { @MainActor in await secondaryBar.perform(.secondaryBar, anchor: anchor) }
+                },
+                openQuickSearch: { quickSearch.open() },
+                restoreLayout: { layout.restore() })
+        }
         // Slice 9 (SPEC-FURL-2026-11-09-013): rules, approvals and leases. A rule shows zones through the zones' holds,
         // never a drag; a Switch profile is a run of the layout controller; a shell command runs only with its approval,
         // as zsh -f with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006).
@@ -379,11 +437,12 @@ final class NookBarRuntime {
         let ruleLogFile = RuleLogFile(store: store) { error in
             NookBarLog.app.error("Could not save rule-log.json: \(NookBarLog.describe(error), privacy: .public)")
         }
+        let wifiSource = WiFiNetwork()
         let rules = RulesController(
             store: rulesFile, logStore: ruleLogFile,
             sources: RuleSourceSet(
-                apps: runningApps, power: PowerSources(), wifi: WiFiNetwork(), bluetooth: BluetoothDevices(),
-                clock: ClockChanges()),
+                apps: runningApps, power: PowerSources(), wifi: wifiSource, bluetooth: BluetoothDevices(),
+                clock: ClockChanges(), displays: ConnectedDisplays(), appearance: SystemAppearanceObserver()),
             runner: ShellCommandRunner(), approvals: CommandApprovals(),
             // RULE-14: Automation of an AppleScript rule's app, read without a prompt and asked only on Allow…
             // (ADR-FURL-2026-11-10-004).
@@ -437,9 +496,10 @@ final class NookBarRuntime {
             },
             darkBar: { statusItem.barIsDark }, options: { Self.accessibilityOptions() }, wallpaper: WallpaperSampler())
         self.style = style
-        style.onEvent = { event in
+        style.onEvent = { [weak secondaryBar] event in
             let styleLine = event.logLine
             NookBarLog.style.notice("\(styleLine, privacy: .public)")
+            secondaryBar?.refreshAppearance()
         }
         // Slice 14: the pills read the bar once after the zones change (STYLE-09), and Measure the Menu Bar pictures
         // the bar without NookBar's windows while Screen Recording is granted (STYLE-16).
@@ -450,14 +510,24 @@ final class NookBarRuntime {
         style.measureBar = { strip in await capture.luminance(of: strip) }
         style.screenRecordingGranted = { permissions.state(of: .screenRecording) == .granted }
         let logZone = zones.onEvent
-        zones.onEvent = { event in
+        zones.onEvent = { [weak zones] event in
             logZone?(event)
-            switch event {
-            case .changed, .collapsed: style.zonesChanged()
-            default: break
+            if event.shouldSettleStyle {
+                style.zonesChanged(pruning: Self.styleCollapsePrune(for: event, zones: zones))
             }
         }
         rules.appChoices = { Self.appChoices() }
+        rules.currentWiFi = { wifiSource.currentSSID() }
+        rules.displayChoices = { ConnectedDisplays.choices() }
+        rules.chooseApp = { Self.chooseApplication() }
+        rules.appName = { Self.appName($0) }
+        secondaryBar.iconAnchor = { statusItem.host.anchor }
+        ownItems.onItemsChanged = { [weak secondaryBar] in secondaryBar?.refreshAppearance() }
+        style.onStyleChanged = { [weak secondaryBar] in secondaryBar?.refreshAppearance() }
+        zones.onRuleLeasesCleared = { [weak rules] in rules?.noteUserCollapsedZones() }
+        secondaryBar.onRuleOverflowDismissed = { [weak rules] in rules?.noteOverflowDismissed() }
+        rules.revealOverflow = { zone in await secondaryBar.openForRuleOverflow(zone) }
+        rules.endOverflow = { zone in secondaryBar.closeRuleOverflow(zone) }
         let logPermission = permissions.onChange
         permissions.onChange = { permission, state in
             logPermission?(permission, state)
@@ -465,6 +535,7 @@ final class NookBarRuntime {
             if permission == .screenRecording {
                 rules.iconOptionsChanged()
                 style.screenRecordingChanged()
+                secondaryBar.reloadSettings()
             }
         }
         // R7.b: macOS's answer to a Location or Bluetooth prompt reaches the rules without a relaunch.
@@ -533,20 +604,86 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-08-002).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-17-007).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
+        final class MenusEndCache {
+            var pid: pid_t?
+            var value: Double?
+        }
+        let menusEndCache = MenusEndCache()
+        let refreshMenusEnd: @MainActor (Bool) -> Void = { force in
+            guard let pid = menuBarOwner() else { return }
+            guard force || menusEndCache.pid != pid else { return }
+            menusEndCache.pid = pid
+            menusEndCache.value = nil
+            Task { @MainActor in
+                do {
+                    let end = try await scanner.menusEnd(of: pid)
+                    if menusEndCache.pid == pid {
+                        menusEndCache.value = end
+                        style.menusEndChanged(end)
+                    }
+                } catch {
+                    if menusEndCache.pid == pid {
+                        menusEndCache.pid = nil
+                        menusEndCache.value = nil
+                    }
+                }
+            }
+        }
+        style.onSplitBarEnabled = { refreshMenusEnd(true) }
         let pointerReveal = PointerRevealController(
             settings: settingsFile, frames: { zones.ownFrames }, visibility: { zones.visibility },
-            display: { Self.displayMetrics().first },
-            monitor: MenuBarPointerMonitor(isTagged: { SyntheticEvents.isTagged($0) }))
+            displays: { Self.displayMetrics() },
+            menusEnd: {
+                guard let pid = menuBarOwner(), menusEndCache.pid == pid else { return nil }
+                return menusEndCache.value
+            },
+            alwaysHiddenEmpty: { zones.alwaysHiddenIsEmpty },
+            monitor: MenuBarPointerMonitor(
+                isTagged: { SyntheticEvents.isTagged($0) }, displays: { Self.displayMetrics() }))
         self.pointerReveal = pointerReveal
+        pointerReveal.onBarEntered = {
+            refreshMenusEnd(false)
+            secondaryBar.notePointerInMenuBar(true)
+        }
+        pointerReveal.onBarExited = {
+            secondaryBar.notePointerInMenuBar(false)
+        }
         pointerReveal.isBlocked = { secondaryBar.isOpen || quickSearch.isOpen }
-        pointerReveal.onShow = {
-            Task { @MainActor in await secondaryBar.iconClicked(.toggleHidden, anchor: shortcutAnchor()) }
+        pointerReveal.onShowGesture = { gesture in
+            let anchor = shortcutAnchor()
+            let fromHover = gesture == .hover
+            Task { @MainActor in
+                await secondaryBar.iconClicked(.toggleHidden, anchor: anchor, fromHover: fromHover)
+            }
         }
         // HIDE-09: the gesture counts for the display under the pointer.
         pointerReveal.onHide = {
             zones.click(.toggleHidden, from: BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key)
+        }
+        pointerReveal.profileLocked = profiles.active?.locked == true
+        var lastActiveProfileID = profiles.active?.id
+        layout.onProfilesChanged = { [weak pointerReveal, weak style] next in
+            pointerReveal?.profileLocked = next?.active?.locked == true
+            let activeID = next?.active?.id
+            if activeID != lastActiveProfileID {
+                lastActiveProfileID = activeID
+                if let appearance = next?.active?.appearance {
+                    style?.applyProfileAppearance(appearance)
+                }
+            }
+        }
+        let userDragSync = UserDragSync(
+            everyZoneShown: { zones.everyZoneShown },
+            accessibilityGranted: { permissions.state(of: .accessibility) == .granted },
+            beginLease: { zones.beginLease(.alwaysHidden) },
+            endLease: { zones.endLease($0) },
+            scanWithFollowUp: { menuBar.note(.userDrag) },
+            scanSettledAndWait: { await menuBar.scanUserDragAndWait() })
+        self.userDragSync = userDragSync
+        pointerReveal.onUserDragInMenuBar = { [weak userDragSync] in
+            userDragSync?.handleDrag()
         }
 
         dragGuard.onSpaceChange = {
@@ -558,7 +695,7 @@ final class NookBarRuntime {
         menuBar.onScan = { trigger, reading, onScreen, decision in
             let scanLine = reading.logLine(trigger: trigger, mainMenuBarOnScreen: onScreen, decision: decision)
             NookBarLog.scanner.notice("\(scanLine, privacy: .public)")
-            zones.noteReading(reading)
+            zones.noteReading(reading, mainMenuBarOnScreen: onScreen)
             // A run's last reading went through the layout already.
             if trigger != .arranged {
                 layout.noteReading(reading, mainMenuBarOnScreen: onScreen, decision: decision)
@@ -569,30 +706,35 @@ final class NookBarRuntime {
             ownItems.refreshTitles(reading: secondaryBar.lastFullReading, running: secondaryBar.running)
         }
         // The zones collapse back as saved only once the launch's scan has read the bar with every zone shown, or failed
-        // (R8), whatever trigger carried it.
+        // (R8), whatever trigger carried it, after letting any launch picture capture finish first (SPEC-005 R6).
         let focusFilterConnected = Flag()
+        let launchGate = LaunchGate()
         menuBar.onLaunchScanEnded = {
-            zones.noteLaunchScanEnded()
-            // PROF-03: the Focus filter acts once launching has ended, and a Focus already on is read once.
-            if !focusFilterConnected.isSet {
-                focusFilterConnected.isSet = true
-                FocusFilterBridge.connect { profiles.focusFilter($0) }
-                Task { @MainActor in
-                    let current = await FocusFilterBridge.current()
-                    let state = current == nil ? "unavailable" : current == .some(nil) ? "no profile" : "a profile"
-                    let profileLine = ProfileEvent.focusFilter("at launch, \(state)").logLine
-                    NookBarLog.layout.notice("\(profileLine, privacy: .public)")
-                    if let current {
-                        profiles.focusFilter(current)
+            Task { @MainActor in
+                await secondaryBar.finishPendingCapture()
+                zones.noteLaunchScanEnded()
+                // PROF-03: the Focus filter acts once launching has ended, and a Focus already on is read once.
+                if !focusFilterConnected.isSet {
+                    focusFilterConnected.isSet = true
+                    FocusFilterBridge.connect { profiles.focusFilter($0) }
+                    Task { @MainActor in
+                        let current = await FocusFilterBridge.current()
+                        let state = current == nil ? "unavailable" : current == .some(nil) ? "no profile" : "a profile"
+                        let profileLine = ProfileEvent.focusFilter("at launch, \(state)").logLine
+                        NookBarLog.layout.notice("\(profileLine, privacy: .public)")
+                        if let current {
+                            profiles.focusFilter(current)
+                        }
                     }
                 }
+                #if DEBUG
+                    HotkeyBench.startOnce(shortcuts: shortcuts, quickSearch: quickSearch)
+                #endif
+                #if DEBUG || NOOKBAR_MEASURE
+                    StyleBench.startOnce(style: style)
+                #endif
+                launchGate.finish()
             }
-            #if DEBUG
-                HotkeyBench.startOnce(shortcuts: shortcuts, quickSearch: quickSearch)
-            #endif
-            #if DEBUG || NOOKBAR_MEASURE
-                StyleBench.startOnce(style: style)
-            #endif
         }
         menuBar.onNotAnswering = { trigger, error in
             NookBarLog.scanner.error(
@@ -632,12 +774,16 @@ final class NookBarRuntime {
             let spacingLine = event.logLine
             NookBarLog.app.notice("\(spacingLine, privacy: .public)")
         }
-        let settings = SettingsWindowController(
-            model: SettingsModel(
-                store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
-                menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
-                shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules, style: style,
-                spacing: spacing, appIcon: { Self.appIcon($0) }))
+        let settingsModel = SettingsModel(
+            store: settingsFile, language: language, about: about, permissions: permissions, loginItem: loginItem,
+            menuBar: menuBar, zones: zones, layout: layout, secondaryBar: secondaryBar, ownItems: ownItems,
+            shortcuts: shortcuts, pointerReveal: pointerReveal, profiles: profiles, rules: rules, style: style,
+            spacing: spacing, appIcon: { Self.appIcon($0) })
+        settingsModel.backup = BackupModel(
+            files: ProfileFileAccess(), settingsStore: settingsFile, ownItems: ownItems, layout: layout, rules: rules,
+            reloadSettings: { [weak settingsModel] in settingsModel?.reloadAllSettings() },
+            onPruneShortcuts: { kept in shortcuts.pruneProfiles(keeping: kept, profilesWereRead: true) })
+        let settings = SettingsWindowController(model: settingsModel)
         self.settings = settings
         showSettings = { section in settings.show(section: section) }
         rules.onOpenPermissions = { settings.show(section: .permissions) }
@@ -671,9 +817,7 @@ final class NookBarRuntime {
             }
         }
         // The router runs what it held once the launch's scan has ended, after the Focus filter's own start.
-        let launchScanEnded = menuBar.onLaunchScanEnded
-        menuBar.onLaunchScanEnded = {
-            launchScanEnded?()
+        launchGate.whenDone {
             CommandBridge.router.connect(commandHandlers)
         }
         secondaryBar.onOpenSettings = { section in settings.show(section: section) }
@@ -720,6 +864,9 @@ final class NookBarRuntime {
             MainActor.assumeIsolated {
                 menuBar.note(.displaysChanged)
                 style.rebuild(.displays)
+                if style.settings.layoutMode == .splitBar {
+                    refreshMenusEnd(true)
+                }
                 zones.displaysChanged()
                 secondaryBar.close(.displaysChanged)
                 quickSearch.close(.displaysChanged)
@@ -732,6 +879,12 @@ final class NookBarRuntime {
             MainActor.assumeIsolated {
                 secondaryBar.close(.appActivated)
                 style.rebuild(.appActivated)
+                if style.settings.layoutMode == .splitBar {
+                    refreshMenusEnd(true)
+                } else {
+                    menusEndCache.pid = nil
+                    menusEndCache.value = nil
+                }
             }
         }
         // R9 of slice 11: a change of Space, a wake and the accessibility display options bring the style's overlays in
@@ -739,7 +892,12 @@ final class NookBarRuntime {
         spaceChanges = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { style.spaceChanged() }
+            MainActor.assumeIsolated {
+                style.spaceChanged()
+                if style.settings.layoutMode == .splitBar {
+                    refreshMenusEnd(true)
+                }
+            }
         }
         wakes = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -760,7 +918,7 @@ final class NookBarRuntime {
             style.start()
             await zones.start()
             // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
-            ownItems.start()
+            await ownItems.start()
             // SEARCH-10: the shortcuts register at launch; the pointer's monitors start only for a gesture that is on.
             // A profile's shortcut whose profile is gone goes first, unless profiles.json could not be read (R8.e).
             shortcuts.pruneProfiles(
@@ -775,6 +933,9 @@ final class NookBarRuntime {
                 "Displays: \(displays.count), \(notched) with a notch, \(zones.displayRecords.count) remembered")
             await logScannerVersion()
             menuBar.note(.launch)
+            if style.settings.layoutMode == .splitBar {
+                refreshMenusEnd(true)
+            }
             // Slice 9: the rules start once NookBar's items are placed, so that a hold shows its zone at once.
             await rules.start(granted: permissions.ruleGrants)
         }
@@ -808,6 +969,8 @@ final class NookBarRuntime {
         shortcuts.stop()
         quickSearch.close(.quit)
         pointerReveal.stop()
+        userDragSync.stop()
+        menuBar.stop()
         zones.saveState()
         settingsFile.flush()
         session.end()
@@ -818,12 +981,58 @@ final class NookBarRuntime {
         NookBarLog.app.notice("Removed NookBar's 5 status items and \(own) own items; quitting")
     }
 
-    /// The regular apps that run, by name, for the rule editor's app menu.
+    /// Region of NookBar's own display whose hidden items just collapsed out of view (`Spec V2` R1).
+    private static func styleCollapsePrune(
+        for event: ZoneEvent, zones: ZonesController?
+    ) -> StyleController.CollapsedRegion? {
+        guard case .changed(let visibility, _, _, _, _) = event,
+            !visibility.isShown(.hidden) || !visibility.isShown(.alwaysHidden),
+            let frames = zones?.ownFrames,
+            let iconFrame = frames[.icon]?.frame, iconFrame.minX > 0
+        else { return nil }
+        let displays = displayMetrics()
+        guard
+            let iconDisplay = displays.first(where: {
+                $0.frame.minX <= iconFrame.midX && iconFrame.midX <= $0.frame.maxX
+            })
+        else { return nil }
+        let xRange = iconDisplay.frame.minX...iconDisplay.frame.maxX
+        if !visibility.isShown(.hidden) {
+            return StyleController.CollapsedRegion(xRange: xRange, beforeX: iconFrame.minX)
+        }
+        let hiddenFloor = [frames[.alwaysHiddenDivider], frames[.alwaysHiddenExtension]]
+            .compactMap { control -> Double? in
+                guard let control, control.drawn, xRange.contains(control.frame.midX) else { return nil }
+                return control.frame.maxX
+            }
+            .max()
+        return StyleController.CollapsedRegion(xRange: xRange, beforeX: hiddenFloor ?? iconFrame.minX)
+    }
+
+    /// The running apps (.app bundles, both foreground and menu bar accessories), deduplicated by bundle ID.
     private static func appChoices() -> [(name: String, bundle: String)] {
-        NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
-            .compactMap { app in app.bundleIdentifier.map { (name: app.localizedName ?? $0, bundle: $0) } }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let sorted = NSWorkspace.shared.runningApplications
+            .filter { app in
+                app.activationPolicy != .prohibited
+                    && !app.isTerminated
+                    && app.bundleURL?.pathExtension == "app"
+                    && app.bundleIdentifier != Self.bundleIdentifier
+            }
+            .sorted { lhs, rhs in
+                if lhs.activationPolicy != rhs.activationPolicy {
+                    return lhs.activationPolicy == .regular
+                }
+                let lhsName = lhs.localizedName ?? lhs.bundleIdentifier ?? ""
+                let rhsName = rhs.localizedName ?? rhs.bundleIdentifier ?? ""
+                return lhsName.localizedStandardCompare(rhsName) == .orderedAscending
+            }
+        var seen: Set<String> = []
+        var result: [(name: String, bundle: String)] = []
+        for app in sorted {
+            guard let bundle = app.bundleIdentifier, seen.insert(bundle).inserted else { continue }
+            result.append((name: app.localizedName ?? bundle, bundle: bundle))
+        }
+        return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// Reduce Transparency, Increase Contrast and Reduce Motion, as the style reads them (R6, R10 of slice 11).
@@ -883,6 +1092,33 @@ final class NookBarRuntime {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier).map {
             NSWorkspace.shared.icon(forFile: $0.path)
         }
+    }
+
+    private static func appName(_ bundleIdentifier: String) -> String? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier),
+            let bundle = Bundle(url: url)
+        else { return nil }
+        return (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? url.deletingPathExtension().lastPathComponent
+    }
+
+    private static func chooseApplication() -> (name: String, bundle: String)? {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.level = .modalPanel
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
+            let identifier = bundle.bundleIdentifier, !identifier.isEmpty
+        else { return nil }
+        let name =
+            (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? url.deletingPathExtension().lastPathComponent
+        return (name: name, bundle: identifier)
     }
 
     #if DEBUG
@@ -963,6 +1199,27 @@ final class NookBarRuntime {
 /// Set once a task ended, for a wait that also ends then (R7 of slice 7).
 private final class Flag {
     var isSet = false
+}
+
+/// Runs a launch-completion callback once `finish()` has completed on the main actor (SPEC-005 R6).
+@MainActor
+private final class LaunchGate {
+    private var finished = false
+    private var pending: (@MainActor () -> Void)?
+
+    func finish() {
+        finished = true
+        pending?()
+        pending = nil
+    }
+
+    func whenDone(_ action: @escaping @MainActor () -> Void) {
+        if finished {
+            action()
+        } else {
+            pending = action
+        }
+    }
 }
 
 /// What Copy Diagnostics reports (DIAG-01), gathered when it is pressed.

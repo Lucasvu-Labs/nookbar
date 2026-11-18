@@ -285,4 +285,32 @@ struct MenuBarReadingTests {
         #expect(!summary.contains("tinyspeck"))
         #expect(!summary.contains("example"))
     }
+
+    @Test(
+        "hasAlwaysHiddenOccupants counts user spacers left of always-hidden-divider and returns nil when collapsed (SPEC-5 R1.a, R1.b)"
+    )
+    func alwaysHiddenOccupants() {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        let spacerScan = MenuBarScan(
+            trusted: true,
+            apps: [AppScan(target: Self.target(nookBar, 1), outcome: .read)],
+            items: [
+                Self.item(nookBar, x: 100, identifier: ItemIdentity.ownIdentifierPrefix + "spacer.1"),
+                Self.item(nookBar, x: 200, identifier: "\(nookBar).always-hidden-divider"),
+                Self.item(nookBar, x: 220, identifier: "\(nookBar).always-hidden-extension"),
+                Self.item(nookBar, x: 400, identifier: "\(nookBar).hidden-divider"),
+                Self.item(nookBar, x: 420, identifier: "\(nookBar).hidden-extension"),
+                Self.item(nookBar, x: 500, identifier: "\(nookBar).icon"),
+            ])
+        let withSpacer = reading(spacerScan)
+        #expect(withSpacer.zoneCounts == ZoneCounts(alwaysHidden: 0, hidden: 0, visible: 0))
+        #expect(withSpacer.hasAlwaysHiddenOccupants == true)
+
+        var emptyScan = spacerScan
+        emptyScan.items.removeFirst()
+        #expect(reading(emptyScan).hasAlwaysHiddenOccupants == false)
+
+        let collapsed = reading(spacerScan, zonesShown: false)
+        #expect(collapsed.hasAlwaysHiddenOccupants == nil)
+    }
 }

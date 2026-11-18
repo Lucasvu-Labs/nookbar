@@ -6,7 +6,9 @@ import Observation
 public enum PointerEvent: Equatable, Sendable {
     case moved(x: Double, y: Double)
     case leftDown(x: Double, y: Double)
-    case scrolled(x: Double, y: Double, deltaY: Double)
+    case leftDragged(x: Double, y: Double)
+    case leftUp(x: Double, y: Double)
+    case scrolled(x: Double, y: Double, deltaX: Double = 0, deltaY: Double)
 }
 
 /// Where pointer events come from: global and local mouse monitors in the app, a list in tests.
@@ -14,7 +16,14 @@ public enum PointerEvent: Equatable, Sendable {
 public protocol PointerMonitoring: AnyObject {
     var isRunning: Bool { get }
     func start(_ handler: @escaping (PointerEvent) -> Void)
+    func start(_ handler: @escaping (PointerEvent) -> Void, watchDrags: Bool)
     func stop()
+}
+
+extension PointerMonitoring {
+    public func start(_ handler: @escaping (PointerEvent) -> Void, watchDrags: Bool) {
+        start(handler)
+    }
 }
 
 /// A global and a local `NSEvent` monitor for mouse moves, left mouse downs and scrolls: mouse events only, no key, so
@@ -24,26 +33,33 @@ public protocol PointerMonitoring: AnyObject {
 public final class MenuBarPointerMonitor: PointerMonitoring {
     private let isTagged: (NSEvent) -> Bool
     private let pointer: () -> NSPoint
-    private let screens: () -> [NSRect]
+    private let displays: () -> [DisplayMetrics]
     private var monitors: [Any] = []
     private var handler: ((PointerEvent) -> Void)?
     private var wasNearBar = false
+    private var trackingDragInBar = false
+    private var watchDrags = false
 
-    /// `pointer` and `screens` are the pointer's place and the displays' frames, in AppKit's coordinates.
+    /// `pointer` and `displays` give the pointer's place and connected displays in AppKit coordinates.
     public init(
         isTagged: @escaping (NSEvent) -> Bool, pointer: @escaping () -> NSPoint = { NSEvent.mouseLocation },
-        screens: @escaping () -> [NSRect] = { NSScreen.screens.map(\.frame) }
+        displays: @escaping () -> [DisplayMetrics] = { NSScreen.screens.map { DisplayMetrics($0) } }
     ) {
         self.isTagged = isTagged
         self.pointer = pointer
-        self.screens = screens
+        self.displays = displays
     }
 
     public var isRunning: Bool { !monitors.isEmpty }
 
     public func start(_ handler: @escaping (PointerEvent) -> Void) {
+        start(handler, watchDrags: false)
+    }
+
+    public func start(_ handler: @escaping (PointerEvent) -> Void, watchDrags: Bool) {
         guard monitors.isEmpty else { return }
         self.handler = handler
+        self.watchDrags = watchDrags
         installMonitors()
     }
 
@@ -53,7 +69,10 @@ public final class MenuBarPointerMonitor: PointerMonitoring {
     }
 
     private func installMonitors() {
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .scrollWheel]
+        var mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .scrollWheel]
+        if watchDrags {
+            mask.insert([.leftMouseDragged, .leftMouseUp])
+        }
         if let global = NSEvent.addGlobalMonitorForEvents(
             matching: mask,
             handler: { [weak self] event in
@@ -80,24 +99,36 @@ public final class MenuBarPointerMonitor: PointerMonitoring {
         monitors = []
         handler = nil
         wasNearBar = false
+        trackingDragInBar = false
+        watchDrags = false
     }
 
     /// One event from either monitor: NookBar's own tagged ones are dropped (HIDE-29), moves far from the bars too.
+    /// Drags that start in a menu bar stay tracked until release so a downward pointer slip still delivers `.leftUp`.
     func take(_ event: NSEvent) {
         guard !isTagged(event), let handler else { return }
         let point = pointer()
-        let nearBar = screens().contains { frame in
-            frame.contains(point) && point.y >= frame.maxY - 40
+        let nearBar = MenuBarGeometry.menuBarContains(x: point.x, y: point.y, displays: displays())
+        if (event.type == .leftMouseDown || event.type == .leftMouseDragged), nearBar {
+            trackingDragInBar = true
         }
-        guard nearBar || wasNearBar else { return }
+        let draggingInBar = trackingDragInBar && (event.type == .leftMouseDragged || event.type == .leftMouseUp)
+        if event.type == .leftMouseUp {
+            trackingDragInBar = false
+        }
+        guard nearBar || wasNearBar || draggingInBar else { return }
         wasNearBar = nearBar
         switch event.type {
         case .mouseMoved:
             handler(.moved(x: point.x, y: point.y))
         case .leftMouseDown:
             handler(.leftDown(x: point.x, y: point.y))
+        case .leftMouseDragged:
+            handler(.leftDragged(x: point.x, y: point.y))
+        case .leftMouseUp:
+            handler(.leftUp(x: point.x, y: point.y))
         case .scrollWheel:
-            handler(.scrolled(x: point.x, y: point.y, deltaY: event.scrollingDeltaY))
+            handler(.scrolled(x: point.x, y: point.y, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY))
         default:
             break
         }
@@ -110,6 +141,7 @@ public final class MenuBarPointerMonitor: PointerMonitoring {
 @Observable
 public final class PointerRevealController {
     @ObservationIgnored public var onShow: (() -> Void)?
+    @ObservationIgnored public var onShowGesture: ((PointerReveal.Gesture) -> Void)?
     @ObservationIgnored public var onHide: (() -> Void)?
     /// Whether the secondary bar or Quick Search is open, when no gesture counts (R10.g).
     @ObservationIgnored public var isBlocked: () -> Bool = { false }
@@ -117,19 +149,44 @@ public final class PointerRevealController {
     @ObservationIgnored private let store: any SettingsStoring
     @ObservationIgnored private let frames: () -> [ControlItem: ControlFrame]
     @ObservationIgnored private let visibility: () -> ZoneVisibility
-    @ObservationIgnored private let display: () -> DisplayMetrics?
+    @ObservationIgnored private let displays: () -> [DisplayMetrics]
+    @ObservationIgnored private let menusEnd: () -> Double?
+    @ObservationIgnored private let alwaysHiddenEmpty: () -> Bool
+    @ObservationIgnored public var onUserDragInMenuBar: (() -> Void)? {
+        didSet {
+            guard started else { return }
+            updateMonitoring()
+        }
+    }
+    @ObservationIgnored public var onBarEntered: (() -> Void)?
+    @ObservationIgnored public var onBarExited: (() -> Void)?
+    public var profileLocked: Bool = false {
+        didSet {
+            guard oldValue != profileLocked, started else { return }
+            updateMonitoring()
+        }
+    }
     @ObservationIgnored private let monitor: any PointerMonitoring
     @ObservationIgnored private let now: () -> ContinuousClock.Instant
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     /// The stretch the pointer is in, and whether a gesture already counted since it came in.
-    @ObservationIgnored private var current: Zone?
+    @ObservationIgnored private var currentTarget: PointerReveal.Stretch?
+    @ObservationIgnored private var currentDisplay: DisplayMetrics?
+    @ObservationIgnored private var lastPoint: ScreenPoint?
+    @ObservationIgnored private var insideMenuBar = false
+    @ObservationIgnored private var dragStart: ScreenPoint?
+    @ObservationIgnored private var sawDragInBar = false
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var watchingDrags = false
     @ObservationIgnored private var spent = false
     @ObservationIgnored private var hover: Task<Void, Never>?
     @ObservationIgnored private var scrolls = ScrollGate()
 
     public init(
         settings: any SettingsStoring, frames: @escaping () -> [ControlItem: ControlFrame],
-        visibility: @escaping () -> ZoneVisibility, display: @escaping () -> DisplayMetrics?,
+        visibility: @escaping () -> ZoneVisibility, displays: @escaping () -> [DisplayMetrics],
+        menusEnd: @escaping () -> Double? = { nil }, alwaysHiddenEmpty: @escaping () -> Bool = { false },
+        onUserDragInMenuBar: (() -> Void)? = nil,
         monitor: any PointerMonitoring,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -137,7 +194,10 @@ public final class PointerRevealController {
         store = settings
         self.frames = frames
         self.visibility = visibility
-        self.display = display
+        self.displays = displays
+        self.menusEnd = menusEnd
+        self.alwaysHiddenEmpty = alwaysHiddenEmpty
+        self.onUserDragInMenuBar = onUserDragInMenuBar
         self.monitor = monitor
         self.now = now
         self.sleep = sleep
@@ -202,25 +262,52 @@ public final class PointerRevealController {
         updateMonitoring()
     }
 
-    /// Starts the monitors when a gesture is on (R10.e: none while all three are off).
+    private var wantsDrags: Bool {
+        profileLocked || onUserDragInMenuBar != nil
+    }
+
+    /// Starts the monitors while a reveal gesture is enabled, a locked profile needs drag detection, or user drags are
+    /// observed (R10.e: none when none of these apply).
     public func start() {
+        started = true
         updateMonitoring()
     }
 
     public func stop() {
+        started = false
+        stopMonitor()
+    }
+
+    private func stopMonitor() {
         hover?.cancel()
         hover = nil
+        currentTarget = nil
+        currentDisplay = nil
+        lastPoint = nil
+        let wasInside = insideMenuBar
+        insideMenuBar = false
+        if wasInside {
+            onBarExited?()
+        }
+        dragStart = nil
+        sawDragInBar = false
+        watchingDrags = false
+        spent = false
         monitor.stop()
     }
 
     private func updateMonitoring() {
         let menuBar = store.settings.menuBar
-        let wanted = menuBar.revealOnHover || menuBar.revealOnClick || menuBar.revealOnScroll
-        if wanted, !monitor.isRunning {
-            monitor.start { [weak self] event in self?.handle(event) }
+        let wantsDrags = wantsDrags
+        let wanted = menuBar.revealOnHover || menuBar.revealOnClick || menuBar.revealOnScroll || wantsDrags
+        if wanted, !monitor.isRunning || watchingDrags != wantsDrags {
+            if monitor.isRunning {
+                monitor.stop()
+            }
+            watchingDrags = wantsDrags
+            monitor.start({ [weak self] event in self?.handle(event) }, watchDrags: wantsDrags)
         } else if !wanted, monitor.isRunning {
-            stop()
-            current = nil
+            stopMonitor()
         }
     }
 
@@ -229,35 +316,94 @@ public final class PointerRevealController {
     public func handle(_ event: PointerEvent) {
         switch event {
         case .moved(let x, let y):
-            enter(zone(atX: x, y: y))
-        case .leftDown(let x, let y):
-            enter(zone(atX: x, y: y))
-            if let current {
-                act(.click, in: current)
+            let hitDisplay = displayContaining(x: x, y: y)
+            if hitDisplay != nil, !insideMenuBar {
+                insideMenuBar = true
+                onBarEntered?()
+            } else if hitDisplay == nil, insideMenuBar {
+                insideMenuBar = false
+                onBarExited?()
             }
-        case .scrolled(let x, let y, let deltaY):
-            enter(zone(atX: x, y: y))
-            if let current {
-                act(.scroll(deltaY: deltaY), in: current)
+            lastPoint = ScreenPoint(x: x, y: y)
+            enter(target(atX: x, y: y), on: hitDisplay)
+        case .leftDown(let x, let y):
+            let hitDisplay = displayContaining(x: x, y: y)
+            if wantsDrags, hitDisplay != nil {
+                dragStart = ScreenPoint(x: x, y: y)
+                sawDragInBar = false
+            } else {
+                dragStart = nil
+                sawDragInBar = false
+            }
+            lastPoint = ScreenPoint(x: x, y: y)
+            if let hit = target(atX: x, y: y) {
+                currentDisplay = hitDisplay
+                currentTarget = hit
+                act(.click, hitting: hit)
+            }
+        case .leftDragged(let x, let y):
+            guard wantsDrags, displayContaining(x: x, y: y) != nil else { break }
+            if let start = dragStart {
+                if hypot(x - start.x, y - start.y) >= 4 {
+                    sawDragInBar = true
+                }
+            } else {
+                dragStart = ScreenPoint(x: x, y: y)
+            }
+        case .leftUp:
+            let dragged = sawDragInBar
+            dragStart = nil
+            sawDragInBar = false
+            if wantsDrags, dragged {
+                onUserDragInMenuBar?()
+            }
+        case .scrolled(let x, let y, let deltaX, let deltaY):
+            lastPoint = ScreenPoint(x: x, y: y)
+            if let hit = target(atX: x, y: y) {
+                currentTarget = hit
+                act(.scroll(deltaX: deltaX, deltaY: deltaY), hitting: hit)
             }
         }
     }
 
-    /// The stretch at (x, y) now, nil outside every stretch.
-    private func zone(atX x: Double, y: Double) -> Zone? {
-        guard let display = display() else { return nil }
-        let stretches = PointerReveal.stretches(frames: frames(), visibility: visibility(), display: display)
-        return PointerReveal.zone(atX: x, y: y, in: stretches, display: display)
+    private func displayContaining(x: Double, y: Double) -> DisplayMetrics? {
+        let all = displays()
+        guard MenuBarGeometry.menuBarContains(x: x, y: y, displays: all) else { return nil }
+        return all.first { x >= $0.frame.minX && x < $0.frame.maxX && y >= $0.frame.minY && y <= $0.frame.maxY }
     }
 
-    /// The pointer is in `zone`'s stretch, or none: a new entry re-arms the gestures and starts the hover wait.
-    private func enter(_ zone: Zone?) {
-        guard zone != current else { return }
-        current = zone
-        spent = false
+    private func target(atX x: Double, y: Double) -> PointerReveal.Stretch? {
+        let all = displays()
+        guard let hit = displayContaining(x: x, y: y) else { return nil }
+        let stretches = PointerReveal.targets(
+            frames: frames(), visibility: visibility(), display: hit, menusEnd: menusEnd(),
+            alwaysHiddenEmpty: alwaysHiddenEmpty(), mainDisplay: all.first)
+        return PointerReveal.target(atX: x, y: y, in: stretches, display: hit)
+    }
+
+    /// The pointer is in `target`'s stretch on `display`, or none: leaving or switching displays resets `spent`.
+    private func enter(_ next: PointerReveal.Stretch?, on display: DisplayMetrics?) {
+        guard let next, let display else {
+            currentTarget = nil
+            currentDisplay = nil
+            spent = false
+            hover?.cancel()
+            hover = nil
+            return
+        }
+        let sameDisplay = currentDisplay?.frame == display.frame
+        if !sameDisplay {
+            spent = false
+        }
+        guard !sameDisplay || next.kind != currentTarget?.kind else {
+            currentTarget = next
+            return
+        }
+        currentDisplay = display
+        currentTarget = next
         hover?.cancel()
         hover = nil
-        guard let zone, store.settings.menuBar.revealOnHover else { return }
+        guard case .reveal = next.kind, !spent, store.settings.menuBar.revealOnHover else { return }
         let delay = Duration.milliseconds(store.settings.menuBar.hoverDelay)
         let sleep = sleep
         hover = Task { @MainActor [weak self] in
@@ -266,24 +412,40 @@ public final class PointerRevealController {
             } catch {
                 return
             }
-            guard let self, !Task.isCancelled, self.current == zone else { return }
-            self.act(.hover, in: zone)
+            guard let self, !Task.isCancelled, !self.spent,
+                let point = self.lastPoint,
+                let fresh = self.target(atX: point.x, y: point.y),
+                case .reveal = fresh.kind
+            else { return }
+            self.act(.hover, hitting: fresh)
         }
     }
 
-    /// One gesture per entry, none while the bar or Quick Search is open, a scroll only once per 400 ms.
-    private func act(_ gesture: PointerReveal.Gesture, in zone: Zone) {
-        guard !spent, !isBlocked(),
+    private func act(_ gesture: PointerReveal.Gesture, hitting target: PointerReveal.Stretch) {
+        if case .hover = gesture, spent {
+            return
+        }
+        guard !isBlocked(),
             let action = PointerReveal.action(
-                for: gesture, in: zone, visibility: visibility(), settings: store.settings.menuBar)
+                for: gesture, hitting: target, visibility: visibility(), settings: store.settings.menuBar)
         else { return }
         if case .scroll = gesture, !scrolls.admits(at: now()) {
             return
         }
-        spent = true
+        if case .hover = gesture {
+            spent = true
+        } else if case .click = gesture {
+            spent = true
+        }
         switch action {
-        case .show: onShow?()
-        case .hide: onHide?()
+        case .show:
+            if let onShowGesture {
+                onShowGesture(gesture)
+            } else {
+                onShow?()
+            }
+        case .hide:
+            onHide?()
         }
     }
 }

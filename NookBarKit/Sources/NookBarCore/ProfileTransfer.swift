@@ -58,7 +58,8 @@ public enum ProfileTransfer {
                     arrangement: Exported.Lists(
                         visible: profile.arrangement.visible.map(\.text),
                         hidden: profile.arrangement.hidden.map(\.text),
-                        alwaysHidden: profile.arrangement.alwaysHidden.map(\.text)))
+                        alwaysHidden: profile.arrangement.alwaysHidden.map(\.text)),
+                    appearance: profile.appearance)
             })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -106,7 +107,8 @@ public enum ProfileTransfer {
                 Profile(
                     id: newID(), name: kept, symbol: symbol, locked: raw.locked ?? false,
                     focusAllowlist: listed.compactMap { $0 },
-                    arrangement: Arrangement(visible: keys[0], hidden: keys[1], alwaysHidden: keys[2])))
+                    arrangement: Arrangement(visible: keys[0], hidden: keys[1], alwaysHidden: keys[2]),
+                    appearance: raw.appearance))
         }
         return .success(imported)
     }
@@ -129,6 +131,7 @@ public enum ProfileTransfer {
         var locked: Bool
         var focusAllowlist: [String]
         var arrangement: Lists
+        var appearance: ProfileAppearance?
     }
 
     private struct Header: Decodable {
@@ -150,6 +153,7 @@ public enum ProfileTransfer {
             var locked: Bool?
             var focusAllowlist: [String]?
             var arrangement: Lists?
+            var appearance: ProfileAppearance?
         }
 
         var profiles: [Raw]

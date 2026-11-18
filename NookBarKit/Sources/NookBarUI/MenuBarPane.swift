@@ -13,6 +13,7 @@ struct MenuBarPane: View {
     var secondaryBar: SecondaryBarController?
     var pointerReveal: PointerRevealController?
     var appIcon: (String) -> NSImage? = { _ in nil }
+    var menuBarIcon: NSImage? = nil
     var openSection: (SettingsSection) -> Void = { _ in }
     @State private var details = false
 
@@ -34,7 +35,10 @@ struct MenuBarPane: View {
                     PermissionRow(model: permissions, permission: .accessibility)
                 }
                 if let layout {
-                    ArrangementNotices(layout: layout, permissions: permissions)
+                    ArrangementNotices(
+                        layout: layout, permissions: permissions,
+                        omitting: (layout.lastFullReading != nil && wells != nil)
+                            ? ArrangementNotices.inlineDuplicates : [])
                 }
             }
             if let layout {
@@ -50,7 +54,9 @@ struct MenuBarPane: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        ZoneWellsView(model: wells, pictures: secondaryBar?.pictures ?? [:], appIcon: appIcon)
+                        ZoneWellsView(
+                            model: wells, pictures: secondaryBar?.pictures ?? [:],
+                            systemPictures: secondaryBar?.systemPictures ?? [:], appIcon: appIcon)
                     }
                 }
                 Section(String(localized: "Add", bundle: .module)) {
@@ -60,7 +66,7 @@ struct MenuBarPane: View {
             if let zones {
                 CustomizeSection(
                     zones: zones, secondaryBar: secondaryBar, pointerReveal: pointerReveal, permissions: permissions,
-                    openSection: openSection)
+                    menuBarIcon: menuBarIcon, openSection: openSection)
                 DisplaysSection(zones: zones)
             }
             Section {
@@ -116,19 +122,34 @@ struct ZoneNotices: View {
 /// The arrangement's notices, with Restore and Keep This Layout while the layout is unsettled (HIDE-22). Each row is keyed
 /// by its notice's kind: the zones' notices share the section (SPEC-FURL-2026-11-13-002 R1).
 struct ArrangementNotices: View {
+    static let inlineDuplicates: Set<String> = [
+        LayoutController.Notice.recordsDrags.rowID,
+        LayoutController.Notice.locked("").rowID,
+        LayoutController.Notice.running(.settings, moved: 0, of: 0).rowID,
+        LayoutController.Notice.switching(to: "", moved: 0, of: 0).rowID,
+    ]
+
     @Bindable var layout: LayoutController
     @Bindable var permissions: PermissionsModel
     /// Whether the lock's notice shows: Settings › Profiles shows the lock in the profile's row instead.
     var showsLock = true
+    var omitting: Set<String> = []
+
+    static func visible(
+        in notices: [LayoutController.Notice], showsLock: Bool, omitting: Set<String> = []
+    ) -> [LayoutController.Notice] {
+        notices.filter { notice in
+            if case .locked = notice, !showsLock { return false }
+            return !omitting.contains(notice.rowID)
+        }
+    }
 
     private var busy: Bool {
         if case .running = layout.activity { true } else { false }
     }
 
     private var shown: [LayoutController.Notice] {
-        layout.notices.filter { notice in
-            if case .locked = notice { showsLock } else { true }
-        }
+        Self.visible(in: layout.notices, showsLock: showsLock, omitting: omitting)
     }
 
     var body: some View {
@@ -220,15 +241,30 @@ struct CustomizeSection: View {
     var secondaryBar: SecondaryBarController?
     var pointerReveal: PointerRevealController?
     @Bindable var permissions: PermissionsModel
+    var menuBarIcon: NSImage? = nil
     var openSection: (SettingsSection) -> Void
 
+    private var menuLogo: NSImage? {
+        guard let copy = menuBarIcon?.copy() as? NSImage else { return nil }
+        copy.isTemplate = true
+        copy.size = NSSize(width: 16, height: 14)
+        return copy
+    }
+
     var body: some View {
+        let pickerLogo = menuLogo
         Section(String(localized: "Customize", bundle: .module)) {
             Picker(String(localized: "Icon", bundle: .module), selection: $zones.iconStyle) {
                 ForEach(IconStyle.allCases, id: \.self) { style in
-                    Text(style.title).tag(style)
+                    Label {
+                        Text(style.title)
+                    } icon: {
+                        IconStyleGlyph(style: style, logo: pickerLogo)
+                    }
+                    .tag(style)
                 }
             }
+            IconPreviewGrid(selection: $zones.iconStyle, logo: pickerLogo)
             Toggle(String(localized: "Show divider lines", bundle: .module), isOn: $zones.dividerLines)
                 .toggleStyle(.switch)
             Toggle(String(localized: "Collapse automatically", bundle: .module), isOn: $zones.autoCollapse)
@@ -349,7 +385,7 @@ struct RevealRows: View {
         }
         Toggle(String(localized: "Show hidden items on click", bundle: .module), isOn: $reveal.revealOnClick)
             .toggleStyle(.switch)
-        Toggle(String(localized: "Scroll to show and hide", bundle: .module), isOn: $reveal.revealOnScroll)
+        Toggle(String(localized: "Scroll or swipe to show and hide", bundle: .module), isOn: $reveal.revealOnScroll)
             .toggleStyle(.switch)
         Text(
             "These work over the empty part of the menu bar where NookBar keeps hidden items.",
@@ -468,7 +504,77 @@ extension IconStyle {
         case .lines: String(localized: "Lines", bundle: .module)
         case .sparkles: String(localized: "Sparkles", bundle: .module)
         case .circle: String(localized: "Circles", bundle: .module)
+        case .bolt: String(localized: "Bolt", bundle: .module)
+        case .flame: String(localized: "Flame", bundle: .module)
+        case .star: String(localized: "Star", bundle: .module)
+        case .moon: String(localized: "Moon & Stars", bundle: .module)
+        case .wand: String(localized: "Magic Wand", bundle: .module)
+        case .cat: String(localized: "Cat", bundle: .module)
         }
+    }
+}
+
+/// Renders one `IconStyle`'s glyph cleanly inside both the dropdown `Picker` and preview tiles.
+private struct IconStyleGlyph: View {
+    let style: IconStyle
+    let logo: NSImage?
+
+    var body: some View {
+        if let symbol = style.symbolName {
+            Image(systemName: symbol)
+        } else if let logo {
+            Image(nsImage: logo)
+                .renderingMode(.template)
+        } else {
+            Image(systemName: "menubar.dock.rectangle")
+        }
+    }
+}
+
+/// Visual icon selector grid so users immediately see what `Chevron` and every fun icon look like before picking.
+private struct IconPreviewGrid: View {
+    @Binding var selection: IconStyle
+    let logo: NSImage?
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(IconStyle.allCases, id: \.self) { style in
+                let selected = selection == style
+                Button {
+                    selection = style
+                } label: {
+                    VStack(spacing: 4) {
+                        IconStyleGlyph(style: style, logo: logo)
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(height: 18)
+                        Text(style.title)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 4)
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.04))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(
+                                selected ? Color.accentColor : Color.primary.opacity(0.10),
+                                lineWidth: selected ? 1.5 : 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help(style.title)
+                .accessibilityLabel(style.title)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

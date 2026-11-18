@@ -2,11 +2,13 @@ import AppKit
 import NookBarCore
 import SwiftUI
 
-/// Settings › Rules (slice 9): the rules with their state, Add Rule…, the editor, Approve…, the rule log, and the
-/// automation links with Open Focus Settings.
+/// Settings › Rules (slice 9, SPEC-FURL-2026-11-18-003 R3): the rules with their state, Test Rule, Add Rule…, the
+/// editor with stateful revert / Choose App… / Use Current Wi-Fi / Display picker, Approve…, the rule log with Clear,
+/// and the automation links with Open Focus Settings.
 struct RulesPane: View {
     @Bindable var rules: RulesController
     @Bindable var permissions: PermissionsModel
+    var appIcon: (String) -> NSImage? = { _ in nil }
     @State private var deleting: Rule?
 
     var body: some View {
@@ -38,7 +40,16 @@ struct RulesPane: View {
             Section {
                 RuleLogList(rules: rules)
             } header: {
-                Text("Rule log", bundle: .module)
+                HStack {
+                    Text("Rule log", bundle: .module)
+                    Spacer()
+                    if !rules.log.entries.isEmpty {
+                        Button(String(localized: "Clear Log", bundle: .module)) {
+                            rules.clearLog()
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
             Section {
                 AutomationLinks(rules: rules)
@@ -48,7 +59,9 @@ struct RulesPane: View {
         }
         .formStyle(.grouped)
         .sheet(item: $rules.editor, onDismiss: { rules.closeEditor() }) { editor in
-            RuleEditorSheet(editor: editor, rules: rules, permissions: permissions) { rules.closeEditor() }
+            RuleEditorSheet(editor: editor, rules: rules, permissions: permissions, appIcon: appIcon) {
+                rules.closeEditor()
+            }
         }
         .sheet(item: $rules.approving) { rule in
             ApproveSheet(rule: rule, rules: rules) { rules.approving = nil }
@@ -93,7 +106,6 @@ struct RulesPane: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
-
 }
 
 extension RuleEditor: Identifiable {}
@@ -112,6 +124,14 @@ private struct RuleRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(rule.name).font(.headline)
+                if rule.revertsWhenEnded {
+                    Text("Auto-revert", bundle: .module)
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                }
                 Spacer()
                 Toggle(
                     String(localized: "On", bundle: .module),
@@ -121,9 +141,11 @@ private struct RuleRow: View {
             }
             Text(rule.trigger.text)
                 .foregroundStyle(.secondary)
-            Text(rule.action.text(profiles: rules.profileChoices, items: rules.itemChoices))
-                .foregroundStyle(.secondary)
-            // One line when it fits; otherwise the state above the buttons, so that no button's title is cut (review F11).
+            Text(
+                rule.action.text(
+                    profiles: rules.profileChoices, items: rules.itemChoices, revertsWhenEnded: rule.revertsWhenEnded)
+            )
+            .foregroundStyle(.secondary)
             ViewThatFits(in: .horizontal) {
                 HStack {
                     stateLabel(status)
@@ -162,6 +184,7 @@ private struct RuleRow: View {
             }
             Button(String(localized: "Open Permissions", bundle: .module)) { rules.openPermissions() }
         }
+        Button(String(localized: "Test Rule", bundle: .module)) { rules.testRule(rule.id) }
         if rule.trigger.source != nil {
             Button(String(localized: "Edit…", bundle: .module), action: edit)
         }
@@ -179,7 +202,6 @@ private struct RuleLogList: View {
                 .foregroundStyle(.secondary)
         } else {
             let names = Dictionary(rules.rules.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-            // Every entry the log keeps, at most 200 of the last 30 days (R8, review F10).
             ForEach(Array(rules.log.entries.enumerated()), id: \.offset) { _, entry in
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.date.formatted(date: .abbreviated, time: .shortened))
@@ -228,11 +250,12 @@ private struct AutomationLinks: View {
     }
 }
 
-/// The editor (R1): Save checks the rule and approves a command the user typed (R4).
+/// The editor (R1, R3): Save checks the rule and approves a command the user typed (R4).
 private struct RuleEditorSheet: View {
     @Bindable var editor: RuleEditor
     @Bindable var rules: RulesController
     @Bindable var permissions: PermissionsModel
+    let appIcon: (String) -> NSImage?
     let close: () -> Void
     @State private var problem: RuleEditError?
     @State private var saving = false
@@ -251,8 +274,18 @@ private struct RuleEditorSheet: View {
                         Text(kind.title).tag(kind)
                     }
                 }
-                .onChange(of: editor.triggerKind) { rules.editing(editor.trigger) }
-                TriggerFields(editor: editor, rules: rules, permissions: permissions)
+                .onChange(of: editor.triggerKind) {
+                    rules.editing(editor.trigger)
+                    if !editor.supportsRevert {
+                        editor.revertsWhenEnded = false
+                    }
+                }
+                TriggerFields(editor: editor, rules: rules, permissions: permissions, appIcon: appIcon)
+                if editor.supportsRevert {
+                    Toggle(
+                        String(localized: "Revert when condition ends", bundle: .module),
+                        isOn: $editor.revertsWhenEnded)
+                }
                 Picker(String(localized: "Then", bundle: .module), selection: $editor.actionKind) {
                     ForEach(RuleEditor.ActionKind.allCases, id: \.self) { kind in
                         Text(kind.title).tag(kind)
@@ -274,7 +307,7 @@ private struct RuleEditorSheet: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 520, minHeight: 520)
+        .frame(minWidth: 540, minHeight: 540)
     }
 
     private func save() {
@@ -300,19 +333,14 @@ private struct TriggerFields: View {
     @Bindable var editor: RuleEditor
     @Bindable var rules: RulesController
     @Bindable var permissions: PermissionsModel
+    let appIcon: (String) -> NSImage?
 
     var body: some View {
         switch editor.triggerKind {
         case .appLaunched, .appQuit, .appActivated:
-            HStack {
-                TextField(String(localized: "App's bundle identifier", bundle: .module), text: $editor.bundleIdentifier)
-                Menu(String(localized: "Running Apps", bundle: .module)) {
-                    ForEach(rules.appChoices(), id: \.bundle) { app in
-                        Button(app.name) { editor.bundleIdentifier = app.bundle }
-                    }
-                }
-                .fixedSize()
-            }
+            AppBundlePickerField(
+                bundleIdentifier: $editor.bundleIdentifier, forScript: false, editor: editor, rules: rules,
+                appIcon: appIcon)
         case .battery:
             Stepper(
                 String(localized: "Below \(editor.batteryPercent) %", bundle: .module), value: $editor.batteryPercent,
@@ -322,15 +350,41 @@ private struct TriggerFields: View {
                 Text("Connected", bundle: .module).tag(true)
                 Text("Disconnected", bundle: .module).tag(false)
             }
-        case .wifi:
-            TextField(String(localized: "Network name", bundle: .module), text: $editor.networkName)
+        case .wifi, .wifiNotMatching:
+            HStack {
+                TextField(String(localized: "Network name", bundle: .module), text: $editor.networkName)
+                if let current = rules.currentWiFiName, !current.isEmpty {
+                    Button(String(localized: "Use Current Wi-Fi", bundle: .module)) {
+                        editor.networkName = current
+                    }
+                    .fixedSize()
+                }
+            }
             PermissionNote(permission: .location, permissions: permissions)
-        case .bluetooth:
+        case .wifiDisconnected:
+            PermissionNote(permission: .location, permissions: permissions)
+        case .bluetooth, .bluetoothDisconnected:
             Toggle(String(localized: "Any device", bundle: .module), isOn: $editor.anyDevice)
             if !editor.anyDevice {
                 TextField(String(localized: "Device name contains", bundle: .module), text: $editor.deviceText)
             }
             PermissionNote(permission: .bluetooth, permissions: permissions)
+        case .displayConnected:
+            let choices = mergedDisplayChoices
+            Picker(String(localized: "Display", bundle: .module), selection: $editor.selectedDisplay) {
+                Text("Choose a display", bundle: .module).tag(DisplayKey?.none)
+                ForEach(choices, id: \.key) { choice in
+                    Text(choice.name).tag(DisplayKey?.some(choice.key))
+                }
+            }
+            .onChange(of: editor.selectedDisplay) {
+                editor.selectedDisplayName = choices.first { $0.key == editor.selectedDisplay }?.name
+            }
+        case .systemAppearance:
+            Picker(String(localized: "Appearance", bundle: .module), selection: $editor.darkAppearance) {
+                Text("Dark Mode", bundle: .module).tag(true)
+                Text("Light Mode", bundle: .module).tag(false)
+            }
         case .timeWindow:
             MinutePicker(title: String(localized: "Starts", bundle: .module), minute: $editor.startMinute)
             MinutePicker(title: String(localized: "Ends", bundle: .module), minute: $editor.endMinute)
@@ -339,7 +393,10 @@ private struct TriggerFields: View {
             Picker(String(localized: "Item", bundle: .module), selection: $editor.iconItem) {
                 Text("Choose an item", bundle: .module).tag(ItemKey?.none)
                 ForEach(rules.itemChoices) { member in
-                    Text(member.appName).tag(ItemKey?.some(member.key))
+                    Text(member.displayTitle).tag(ItemKey?.some(member.key))
+                }
+                if let current = editor.iconItem, !rules.itemChoices.contains(where: { $0.key == current }) {
+                    Text(current.text).tag(ItemKey?.some(current))
                 }
             }
             Stepper(
@@ -353,15 +410,8 @@ private struct TriggerFields: View {
             .font(.callout)
             .foregroundStyle(.secondary)
         case .appleScript:
-            HStack {
-                TextField(String(localized: "App's bundle identifier", bundle: .module), text: $editor.scriptTarget)
-                Menu(String(localized: "Running Apps", bundle: .module)) {
-                    ForEach(rules.appChoices(), id: \.bundle) { app in
-                        Button(app.name) { editor.scriptTarget = app.bundle }
-                    }
-                }
-                .fixedSize()
-            }
+            AppBundlePickerField(
+                bundleIdentifier: $editor.scriptTarget, forScript: true, editor: editor, rules: rules, appIcon: appIcon)
             VStack(alignment: .leading, spacing: 4) {
                 TextField(String(localized: "Script", bundle: .module), text: $editor.script, axis: .vertical)
                     .lineLimit(1...6)
@@ -397,6 +447,80 @@ private struct TriggerFields: View {
                 value: $editor.intervalMinutes, in: 1...1440)
         }
     }
+
+    private var mergedDisplayChoices: [(key: DisplayKey, name: String)] {
+        var result = rules.displayChoices()
+        if let saved = editor.selectedDisplay, saved != .unset, !result.contains(where: { $0.key == saved }) {
+            result.insert((key: saved, name: editor.selectedDisplayName ?? saved.uuid), at: 0)
+        }
+        return result
+    }
+}
+
+/// Bundle-identifier text field paired with Running Apps menu, Choose App… button, and resolved app badge (`R3`).
+private struct AppBundlePickerField: View {
+    @Binding var bundleIdentifier: String
+    let forScript: Bool
+    @Bindable var editor: RuleEditor
+    @Bindable var rules: RulesController
+    let appIcon: (String) -> NSImage?
+
+    var body: some View {
+        let trimmed = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName =
+            trimmed.isEmpty
+            ? nil
+            : rules.appName(trimmed) ?? rules.appChoices().first(where: { $0.bundle == trimmed })?.name
+
+        LabeledContent(String(localized: "Application", bundle: .module)) {
+            HStack(spacing: 8) {
+                if !trimmed.isEmpty {
+                    HStack(spacing: 6) {
+                        if let icon = appIcon(trimmed) {
+                            Image(nsImage: icon)
+                                .resizable()
+                                .frame(width: 18, height: 18)
+                        }
+                        Text(verbatim: resolvedName ?? trimmed)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                } else {
+                    Text("None selected", bundle: .module)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Menu(String(localized: "Running Apps", bundle: .module)) {
+                    let choices = rules.appChoices()
+                    if choices.isEmpty {
+                        Text("No running apps found", bundle: .module)
+                    } else {
+                        ForEach(choices, id: \.bundle) { app in
+                            Button(app.name) {
+                                editor.selectApplication(name: app.name, bundle: app.bundle, forScript: forScript)
+                            }
+                        }
+                    }
+                }
+                .fixedSize()
+                if let chooseApp = rules.chooseApp {
+                    Button(String(localized: "Choose App…", bundle: .module)) {
+                        if let chosen = chooseApp() {
+                            editor.selectApplication(name: chosen.name, bundle: chosen.bundle, forScript: forScript)
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+        }
+        TextField(
+            String(localized: "Bundle ID", bundle: .module),
+            text: $bundleIdentifier,
+            prompt: Text(verbatim: "com.apple.finder")
+        )
+        .textFieldStyle(.roundedBorder)
+        .font(.body.monospaced())
+    }
 }
 
 /// The fields of the action the editor shows.
@@ -411,17 +535,26 @@ private struct ActionFields: View {
                 Picker(String(localized: "Item", bundle: .module), selection: $editor.item) {
                     Text("Choose an item", bundle: .module).tag(ItemKey?.none)
                     ForEach(rules.itemChoices) { member in
-                        Text(member.appName).tag(ItemKey?.some(member.key))
+                        Text(member.displayTitle).tag(ItemKey?.some(member.key))
+                    }
+                    if let current = editor.item, !rules.itemChoices.contains(where: { $0.key == current }) {
+                        Text(current.text).tag(ItemKey?.some(current))
                     }
                 }
             }
-            if editor.triggerKind == .timeWindow {
-                Toggle(String(localized: "Until the window ends", bundle: .module), isOn: $editor.untilWindowEnds)
-            }
-            if editor.triggerKind != .timeWindow || !editor.untilWindowEnds {
-                Stepper(
-                    String(localized: "For \(editor.seconds) s", bundle: .module), value: $editor.seconds,
-                    in: RuleLimits.showSeconds, step: 5)
+            if editor.supportsRevert, editor.revertsWhenEnded {
+                Text("Stays shown while the condition holds, then closes automatically.", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                if editor.triggerKind == .timeWindow {
+                    Toggle(String(localized: "Until the window ends", bundle: .module), isOn: $editor.untilWindowEnds)
+                }
+                if editor.triggerKind != .timeWindow || !editor.untilWindowEnds {
+                    Stepper(
+                        String(localized: "For \(editor.seconds) s", bundle: .module), value: $editor.seconds,
+                        in: RuleLimits.showSeconds, step: 5)
+                }
             }
         case .switchProfile:
             Picker(String(localized: "Profile", bundle: .module), selection: $editor.profile) {
@@ -577,7 +710,6 @@ private struct ApproveSheet: View {
         .frame(width: 520)
     }
 
-    /// What the sheet shows, and Approve approves only if the rule still holds it.
     private var shown: ApprovedText? {
         switch rule.trigger {
         case .shellCommand(let check): .shell(check.command)
@@ -613,7 +745,12 @@ extension RuleEditor.TriggerKind {
         case .battery: String(localized: "The battery falls below", bundle: .module)
         case .adapter: String(localized: "The power adapter changes", bundle: .module)
         case .wifi: String(localized: "This Mac joins a Wi-Fi network", bundle: .module)
+        case .wifiDisconnected: String(localized: "Wi-Fi disconnects", bundle: .module)
+        case .wifiNotMatching: String(localized: "Wi-Fi is not a network", bundle: .module)
         case .bluetooth: String(localized: "A Bluetooth device connects", bundle: .module)
+        case .bluetoothDisconnected: String(localized: "A Bluetooth device disconnects", bundle: .module)
+        case .displayConnected: String(localized: "A display connects", bundle: .module)
+        case .systemAppearance: String(localized: "Appearance changes", bundle: .module)
         case .timeWindow: String(localized: "A time window starts", bundle: .module)
         case .shell: String(localized: "A shell command succeeds", bundle: .module)
         case .icon: String(localized: "An item's icon changes", bundle: .module)
@@ -634,7 +771,6 @@ extension RuleEditor.ActionKind {
 }
 
 extension RuleTrigger {
-    /// The event in the user's words, with the names the user typed.
     var text: String {
         switch self {
         case .appLaunched(let bundle): String(localized: "When \(bundle) opens", bundle: .module)
@@ -644,9 +780,18 @@ extension RuleTrigger {
         case .powerAdapter(true): String(localized: "When the power adapter is connected", bundle: .module)
         case .powerAdapter(false): String(localized: "When the power adapter is disconnected", bundle: .module)
         case .wifiJoined(let network): String(localized: "When this Mac joins “\(network)”", bundle: .module)
+        case .wifiDisconnected: String(localized: "When Wi-Fi disconnects", bundle: .module)
+        case .wifiNotMatching(let network): String(localized: "When Wi-Fi is not “\(network)”", bundle: .module)
         case .bluetoothConnected(nil): String(localized: "When any Bluetooth device connects", bundle: .module)
         case .bluetoothConnected(let part?):
             String(localized: "When a device named like “\(part)” connects", bundle: .module)
+        case .bluetoothDisconnected(nil): String(localized: "When any Bluetooth device disconnects", bundle: .module)
+        case .bluetoothDisconnected(let part?):
+            String(localized: "When a device named like “\(part)” disconnects", bundle: .module)
+        case .displayConnected(let display, let name):
+            String(localized: "When display \(name ?? display.uuid) connects", bundle: .module)
+        case .systemAppearance(true): String(localized: "When Dark Mode is on", bundle: .module)
+        case .systemAppearance(false): String(localized: "When Light Mode is on", bundle: .module)
         case .timeWindow(let window):
             String(
                 localized:
@@ -681,21 +826,30 @@ extension RuleTrigger {
 }
 
 extension RuleAction {
-    /// The action in the user's words, with the profile's or item's name.
-    func text(profiles: [(id: UUID, name: String)], items: [BarMember]) -> String {
+    func text(profiles: [(id: UUID, name: String)], items: [BarMember], revertsWhenEnded: Bool = false) -> String {
         switch self {
         case .showZone(let zone, let seconds):
             let name =
                 zone == .alwaysHidden
                 ? String(localized: "Always Hidden", bundle: .module) : String(localized: "Hidden", bundle: .module)
+            if revertsWhenEnded {
+                return String(localized: "Hold \(name) shown while condition holds", bundle: .module)
+            }
             return seconds.map { String(localized: "Show \(name) for \($0) s", bundle: .module) }
                 ?? String(localized: "Show \(name) until the window ends", bundle: .module)
         case .showItem(let key, let seconds):
-            let name = items.first { $0.key == key }?.appName ?? key.text
+            let name = items.first { $0.key == key }?.displayTitle ?? key.text
+            if revertsWhenEnded {
+                return String(localized: "Hold \(name)'s zone shown while condition holds", bundle: .module)
+            }
             return seconds.map { String(localized: "Show \(name)'s zone for \($0) s", bundle: .module) }
                 ?? String(localized: "Show \(name)'s zone until the window ends", bundle: .module)
         case .switchProfile(let id):
             let name = profiles.first { $0.id == id }?.name ?? String(localized: "a deleted profile", bundle: .module)
+            if revertsWhenEnded {
+                return String(
+                    localized: "Switch to \(name) and revert when condition ends", bundle: .module)
+            }
             return String(localized: "Switch to \(name)", bundle: .module)
         }
     }
@@ -720,7 +874,6 @@ extension RuleStatus {
 }
 
 extension RuleOutcome {
-    /// What the rule log says, in the interface's language as it is when the log shows (R8.b).
     var text: String {
         switch self {
         case .showedZone(let zone, let seconds):
@@ -732,7 +885,15 @@ extension RuleOutcome {
         case .showedItem(let seconds):
             return seconds.map { String(localized: "Showed an item for \($0) s", bundle: .module) }
                 ?? String(localized: "Showed an item until the window ended", bundle: .module)
+        case .heldZone(let zone):
+            let name =
+                zone == .alwaysHidden
+                ? String(localized: "Always Hidden", bundle: .module) : String(localized: "Hidden", bundle: .module)
+            return String(localized: "Held \(name) while condition held", bundle: .module)
+        case .heldItem:
+            return String(localized: "Held an item while condition held", bundle: .module)
         case .switchedProfile: return String(localized: "Switched profile", bundle: .module)
+        case .revertedProfile: return String(localized: "Reverted to previous profile", bundle: .module)
         case .skipped(.notApproved): return String(localized: "Skipped: the command is not approved", bundle: .module)
         case .skipped(.needsLocation): return String(localized: "Skipped: needs Location access", bundle: .module)
         case .skipped(.needsBluetooth): return String(localized: "Skipped: needs Bluetooth access", bundle: .module)
@@ -760,6 +921,7 @@ extension RuleEditError {
             String(localized: "Give the app's bundle identifier, such as com.apple.finder.", bundle: .module)
         case .invalidNetwork: String(localized: "Give the network's name, at most 32 bytes.", bundle: .module)
         case .missingDevice: String(localized: "Give part of the device's name, or choose Any device.", bundle: .module)
+        case .missingDisplay: String(localized: "Choose a display.", bundle: .module)
         case .sameStartAndEnd: String(localized: "The window must end at another time than it starts.", bundle: .module)
         case .command(.empty): String(localized: "Give the command to check.", bundle: .module)
         case .command(.tooLong): String(localized: "A command has at most 2,000 characters.", bundle: .module)
@@ -810,7 +972,6 @@ extension RulesMessage {
 }
 
 extension Command {
-    /// What a listed link does, for Settings › Rules (R10).
     func linkTitle(profiles: [(id: UUID, name: String)]) -> String {
         switch self {
         case .toggle(.alwaysHidden): String(localized: "Show or hide Always Hidden", bundle: .module)

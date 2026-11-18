@@ -187,10 +187,12 @@ public protocol LoginItemManaging {
     func openSystemSettings()
 }
 
-/// How a drag moves (S0, G2): quick, 20 moves in 120 ms right after the button goes down, or held like a hand, the
-/// button down 300 ms and then 20 moves in 500 ms.
+/// How a drag moves (S0, G2, ADR-FURL-2026-11-17-007): `quick` (120 ms after 30 ms settle), `snappy` for pass 1
+/// (25 ms settle, 180 ms ⌘ hold, 16 moves in 160 ms, 80 ms target dwell, 25 ms post-up = 470 ms), or `held` like a
+/// hand (30 ms settle, 300 ms ⌘ hold, 20 moves in 500 ms, 100 ms target dwell, 30 ms post-up = 960 ms).
 public enum DragPace: String, Sendable {
     case quick
+    case snappy
     case held
 }
 
@@ -262,11 +264,56 @@ public struct ItemPicture: Equatable, Sendable {
     public var png: Data
     public var pixelWidth: Int
     public var pixelHeight: Int
+    /// Point width of the item frame in the menu bar when captured, used to preserve wide telemetry proportions.
+    public var pointWidth: Double?
+    /// Backing pixel scale (`pixel / point`) captured from the display when known.
+    public var pointScale: Double?
+    /// Whether the capture came from a transparent isolated layer rather than an opaque desktop composite.
+    public var hasTransparentBackground: Bool
+    /// Whether visible glyph pixels in a transparent capture are light (`true`), dark (`false`), or unknown (`nil`).
+    public var glyphsAreLight: Bool?
 
-    public init(png: Data, pixelWidth: Int, pixelHeight: Int) {
+    public init(
+        png: Data, pixelWidth: Int, pixelHeight: Int, pointWidth: Double? = nil, pointScale: Double? = nil,
+        hasTransparentBackground: Bool = false, glyphsAreLight: Bool? = nil
+    ) {
         self.png = png
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
+        self.pointWidth = pointWidth
+        self.pointScale = pointScale
+        self.hasTransparentBackground = hasTransparentBackground
+        self.glyphsAreLight = glyphsAreLight
+    }
+
+    /// Whether a contrasting backing is required behind a transparent item picture for `darkAppearance`.
+    public func needsContrastingBacking(darkAppearance: Bool) -> Bool {
+        guard hasTransparentBackground, let glyphsAreLight else { return false }
+        return glyphsAreLight != darkAppearance
+    }
+}
+
+/// Frames to capture in one menu bar screenshot: named app items and positional system items.
+public struct PictureCaptureRequest: Equatable, Sendable {
+    public var items: [ItemKey: ScreenRect]
+    public var system: [Int: ScreenRect]
+    public var menuBar: ScreenRect
+
+    public init(items: [ItemKey: ScreenRect] = [:], system: [Int: ScreenRect] = [:], menuBar: ScreenRect) {
+        self.items = items
+        self.system = system
+        self.menuBar = menuBar
+    }
+}
+
+/// Pictures cropped from one capture of the menu bar, keeping system items separate from named app items.
+public struct PictureCaptureResult: Equatable, Sendable {
+    public var items: [ItemKey: ItemPicture]
+    public var system: [Int: ItemPicture]
+
+    public init(items: [ItemKey: ItemPicture] = [:], system: [Int: ItemPicture] = [:]) {
+        self.items = items
+        self.system = system
     }
 }
 
@@ -275,6 +322,15 @@ public protocol ItemPictureCapturing: Sendable {
     /// The pictures of the items at `frames`, in the coordinates of events, cut from one capture of `menuBar`; empty
     /// without Screen Recording or when the capture fails.
     func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture]
+
+    /// Pictures of both named items and positional system items from one capture of `request.menuBar`.
+    func capture(_ request: PictureCaptureRequest) async -> PictureCaptureResult
+}
+
+extension ItemPictureCapturing {
+    public func capture(_ request: PictureCaptureRequest) async -> PictureCaptureResult {
+        PictureCaptureResult(items: await capture(request.items, menuBar: request.menuBar))
+    }
 }
 
 /// NookBar's global shortcuts (SEARCH-01, SEARCH-05, SEARCH-10, PERM-06): Carbon's hotkeys, which need no event tap, no
@@ -352,6 +408,20 @@ public protocol BluetoothWatching: AnyObject {
 @MainActor
 public protocol ClockChangeWatching: AnyObject {
     func start(_ handler: @escaping @MainActor () -> Void)
+    func stop()
+}
+
+/// Connected displays by UUID (`SPEC-003` R1): started only while an enabled rule needs `.displays`.
+@MainActor
+public protocol DisplayWatching: AnyObject {
+    func start(_ handler: @escaping @MainActor (Set<DisplayKey>) -> Void) -> Set<DisplayKey>
+    func stop()
+}
+
+/// System dark/light appearance (`SPEC-003` R1): started only while an enabled rule needs `.appearance`.
+@MainActor
+public protocol AppearanceWatching: AnyObject {
+    func start(_ handler: @escaping @MainActor (Bool) -> Void) -> Bool
     func stop()
 }
 

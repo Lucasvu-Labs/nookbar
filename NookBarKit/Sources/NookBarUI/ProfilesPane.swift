@@ -10,6 +10,7 @@ struct ProfilesPane: View {
     @Bindable var layout: LayoutController
     @Bindable var permissions: PermissionsModel
     var menuBar: MenuBarModel?
+    var style: StyleController?
     var appIcon: (String) -> NSImage? = { _ in nil }
     var openSection: (SettingsSection) -> Void = { _ in }
     @State private var newName = ""
@@ -49,7 +50,7 @@ struct ProfilesPane: View {
                     ProfileRow(
                         profile: profile, active: profile.id == profiles.active?.id,
                         requested: profile.id == layout.requestedProfile, busy: busy, profiles: profiles,
-                        delete: { deleting = profile })
+                        style: style, delete: { deleting = profile })
                 }
             }
             Section(String(localized: "New Profile", bundle: .module)) {
@@ -139,7 +140,7 @@ struct ProfilesPane: View {
                     Spacer()
                 }
                 Text(
-                    "A file of profiles holds their names, symbols, locks, Focus Mode lists and arrangements, never your settings or rules.",
+                    "A file of profiles holds their names, symbols, locks, Focus Mode lists, appearances and arrangements, never your settings or rules.",
                     bundle: .module
                 )
                 .font(.callout)
@@ -192,6 +193,7 @@ struct ProfileRow: View {
     let requested: Bool
     let busy: Bool
     let profiles: ProfilesController
+    var style: StyleController?
     let delete: () -> Void
     @State private var renaming = false
     @State private var name = ""
@@ -218,6 +220,11 @@ struct ProfileRow: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel(String(localized: "Locked", bundle: .module))
                     }
+                    if profile.appearance != nil {
+                        Image(systemName: "paintbrush.pointed")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(String(localized: "Appearance saved", bundle: .module))
+                    }
                     Spacer()
                     if !active {
                         Button(String(localized: "Switch", bundle: .module)) {
@@ -230,6 +237,10 @@ struct ProfileRow: View {
                             name = profile.name
                             renaming = true
                         }
+                        Button(String(localized: "Duplicate", bundle: .module)) {
+                            profiles.duplicate(profile.id)
+                        }
+                        .disabled(profiles.profiles.count >= ProfileRules.mostProfiles)
                         Picker(
                             String(localized: "Symbol", bundle: .module),
                             selection: Binding(get: { profile.symbol }, set: { profiles.setSymbol(profile.id, $0) })
@@ -243,6 +254,20 @@ struct ProfileRow: View {
                                 ? String(localized: "Unlock", bundle: .module)
                                 : String(localized: "Lock", bundle: .module)
                         ) { profiles.setLocked(profile.id, !profile.locked) }
+                        if let style {
+                            Divider()
+                            Button(String(localized: "Save Current Appearance", bundle: .module)) {
+                                profiles.saveAppearance(
+                                    ProfileAppearance(
+                                        style: style.editedStyle, layoutMode: style.settings.layoutMode),
+                                    to: profile.id)
+                            }
+                            if profile.appearance != nil {
+                                Button(String(localized: "Clear Saved Appearance", bundle: .module)) {
+                                    profiles.clearProfileAppearance(profile.id)
+                                }
+                            }
+                        }
                         Divider()
                         Button(String(localized: "Delete…", bundle: .module), role: .destructive) { delete() }
                             .disabled(!profiles.canDelete(profile.id))

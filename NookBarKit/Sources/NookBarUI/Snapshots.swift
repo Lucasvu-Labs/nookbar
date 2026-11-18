@@ -63,9 +63,10 @@
 
         /// NookBar's six icon styles as its status item draws them, then the chevron turned for an open Hidden (R10).
         public static func iconStyles(logo: NSImage?, appearance: NSAppearance.Name) async -> Picture {
+            let count = IconStyle.allCases.count + 1
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 320, height: 44), styleMask: [.titled], backing: .buffered,
-                defer: false)
+                contentRect: NSRect(x: 0, y: 0, width: max(320, count * 40 + 24), height: 44), styleMask: [.titled],
+                backing: .buffered, defer: false)
             window.title = String(localized: "Icon", bundle: .module)
             let stack = NSStackView()
             stack.spacing = 12
@@ -294,7 +295,14 @@
                 window.setFrameOrigin(screen.visibleFrame.origin)
             }
             window.orderFrontRegardless()
+            if window.attachedSheet == nil {
+                window.makeFirstResponder(nil)
+            }
             try? await Task.sleep(for: .milliseconds(900))
+            if window.attachedSheet == nil {
+                window.makeFirstResponder(nil)
+                window.displayIfNeeded()
+            }
             return await picture(window)
         }
 

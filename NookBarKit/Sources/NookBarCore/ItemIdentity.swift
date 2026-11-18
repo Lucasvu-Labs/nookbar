@@ -66,6 +66,29 @@ public struct ItemKey: Hashable, Sendable, CustomStringConvertible {
 
     public var description: String { text }
 
+    private init(uncheckedBundleIdentifier: String, name: String?) {
+        self.bundleIdentifier = uncheckedBundleIdentifier
+        self.name = name
+    }
+
+    public static let ownBundleIdentifier = "com.lucasvu-labs.nookbar"
+
+    public static func ownItem(_ kind: OwnItemKind, id: UUID) -> ItemKey {
+        ItemKey(uncheckedBundleIdentifier: ownBundleIdentifier, name: "\(kind.rawValue).\(id.uuidString)")
+    }
+
+    public var ownItem: (kind: OwnItemKind, id: UUID)? {
+        guard bundleIdentifier == Self.ownBundleIdentifier, let name, let dot = name.firstIndex(of: "."),
+            let kind = OwnItemKind(rawValue: String(name[..<dot])),
+            let id = UUID(uuidString: String(name[name.index(after: dot)...]))
+        else { return nil }
+        return (kind, id)
+    }
+
+    public var isOwnItem: Bool {
+        ownItem != nil
+    }
+
     /// A name as a key holds it: in Unicode NFC, with format characters dropped, control characters, line and
     /// paragraph separators and runs of white space as one space, trimmed, and cut so that the key keeps to
     /// `maximumLength`; nil when nothing is left.
@@ -156,6 +179,20 @@ public enum ItemIdentity: Hashable, Sendable {
     /// The key a layout, profile, rule or shortcut may save, or nil.
     public var stableKey: ItemKey? {
         if case .stable(let key) = self { key } else { nil }
+    }
+
+    /// The key an `Arrangement` tracks (`stableKey` for unlocked third-party items, `ItemKey.ownItem` for user spacers,
+    /// groups, and widgets, nil for `ControlItem`, `.system`, locked, and `.temporary`).
+    public var arrangementKey: ItemKey? {
+        switch self {
+        case .stable(let key):
+            return LockedItems.isLocked(self) ? nil : key
+        case .own(let identifier):
+            guard let (kind, id) = OwnItemKind.parse(identifier: identifier) else { return nil }
+            return ItemKey.ownItem(kind, id: id)
+        case .system, .temporary:
+            return nil
+        }
     }
 
     /// The identities of a reading's items, in the reading's order. An app that lists one item is named by its

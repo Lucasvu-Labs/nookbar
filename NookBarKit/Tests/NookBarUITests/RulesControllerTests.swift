@@ -496,6 +496,281 @@ struct RulesControllerTests {
         await rig.settle()
         #expect(box.reads == 1 && box.captures.count == 1)
     }
+
+    @Test(
+        "SPEC-003 R2.a: revertsWhenEnded switches profile and reverts when display unplugs, and holds Hidden across overlapping rules"
+    )
+    func statefulProfileRevertAndMultiRuleHold() async throws {
+        let everyday = UUID()
+        let work = UUID()
+        let studio = try #require(DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let builtIn = try #require(DisplayKey(uuid: "11111111-1111-1111-1111-111111111111"))
+
+        let profileRule = Rule(
+            id: Rig.id(1), name: "Studio Work", revertsWhenEnded: true,
+            trigger: .displayConnected(display: studio, name: "Studio"), action: .switchProfile(work))
+        let darkHold = Rule(
+            id: Rig.id(2), name: "Dark Hidden", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let adapterHold = Rule(
+            id: Rig.id(3), name: "Adapter Hidden", revertsWhenEnded: true,
+            trigger: .powerAdapter(connected: true), action: .showZone(.hidden, seconds: 10))
+
+        let rig = Rig([profileRule, darkHold, adapterHold])
+        rig.profiles.ruleProfiles = [(everyday, "Everyday"), (work, "Work")]
+        rig.profiles.activeRuleProfileID = everyday
+        rig.displays.connected = [builtIn]
+        rig.appearance.dark = false
+        rig.power.reading = PowerReading(batteryPercent: 80, onAdapter: false)
+        await rig.controller.start(granted: [])
+        #expect(rig.displays.isRunning && rig.appearance.isRunning && rig.power.isRunning)
+
+        // Plug in Studio Display -> switches to Work; unplug -> reverts to Everyday + logs revertedProfile!
+        rig.displays.report([builtIn, studio])
+        #expect(rig.profiles.requests == [work])
+        #expect(rig.outcomes.last == .switchedProfile)
+        rig.displays.report([builtIn])
+        #expect(rig.profiles.requests == [work, everyday])
+        #expect(rig.outcomes.last == .revertedProfile)
+
+        // Turn on both Dark Mode and Power Adapter -> both hold Hidden without arming an expiry timer!
+        rig.appearance.report(dark: true)
+        rig.power.report(PowerReading(batteryPercent: 80, onAdapter: true))
+        #expect(rig.holder.shown == [.hidden])
+        #expect(rig.clock.sleepingUntil.isEmpty)
+        #expect(rig.outcomes.suffix(2) == [.heldZone(.hidden), .heldZone(.hidden)])
+
+        // Ending Dark Mode alone keeps Hidden open because Adapter Hidden still holds it (RULE-09)!
+        rig.appearance.report(dark: false)
+        #expect(rig.holder.shown == [.hidden])
+        // Ending Power Adapter releases the last hold!
+        rig.power.report(PowerReading(batteryPercent: 80, onAdapter: false))
+        #expect(rig.holder.shown.isEmpty)
+    }
+
+    @Test(
+        "SPEC-003 R2.b & R2.c: disabling a reverting rule releases its hold immediately, and overflow opens/closes Secondary Bar without holder lease"
+    )
+    func disableReleasesHoldAndOverflowRoutesToSecondaryBar() async {
+        let darkHold = Rule(
+            id: Rig.id(1), name: "Dark Hidden", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let timedRule = Rule(
+            id: Rig.id(2), name: "Timed Overflow",
+            trigger: Self.finder, action: .showZone(.hidden, seconds: 10))
+        let rig = Rig([darkHold, timedRule])
+        rig.appearance.dark = false
+        await rig.controller.start(granted: [])
+
+        // R2.c: Turn on Dark Mode -> held; disable rule -> immediately released!
+        rig.appearance.report(dark: true)
+        #expect(rig.holder.shown == [.hidden])
+        rig.controller.setEnabled(darkHold.id, false)
+        #expect(rig.holder.shown.isEmpty)
+
+        // R2.b: Overflow callback returns true -> opens overflow without calling holder.beginRuleLease, and closes after 10 s!
+        var overflowOpened: [Zone] = []
+        var overflowClosed: [Zone] = []
+        rig.controller.revealOverflow = { zone in
+            overflowOpened.append(zone)
+            return true
+        }
+        rig.controller.endOverflow = { zone in
+            overflowClosed.append(zone)
+        }
+        rig.holder.begun.removeAll()
+        rig.apps.handler?(.activated("com.apple.finder"))
+        await rig.settle { overflowOpened == [.hidden] }
+        #expect(overflowOpened == [.hidden])
+        #expect(rig.holder.begun.isEmpty)
+        rig.clock.advance(by: 10)
+        await rig.settle { overflowClosed == [.hidden] }
+        #expect(overflowClosed == [.hidden])
+    }
+
+    @Test(
+        "SPEC-003 R1.b, R3.a-c: Wi-Fi deadline timer fires after 10 s, testRule runs finite action without running shell, and clearLog empties log"
+    )
+    func wifiDeadlineTimerTestRuleAndClearLog() async {
+        let offlineRule = Rule(
+            id: Rig.id(1), name: "Offline", revertsWhenEnded: true,
+            trigger: .wifiDisconnected, action: .showZone(.hidden, seconds: 15))
+        let unapprovedShell = Rule(
+            id: Rig.id(2), name: "Shell", revertsWhenEnded: true,
+            trigger: .shellCommand(ShellCheck(command: "echo secret", intervalSeconds: 60)),
+            action: .showZone(.alwaysHidden, seconds: 12))
+        let rig = Rig([offlineRule, unapprovedShell])
+        rig.wifi.name = "Home"
+        rig.controller.currentWiFi = { "Studio-5G" }
+        await rig.controller.start(granted: [.location])
+        #expect(rig.controller.currentWiFiName == "Studio-5G")
+
+        // Lose Wi-Fi -> waits 10 s on ManualClock, then fires Offline!
+        rig.wifi.join(nil)
+        #expect(rig.holder.shown.isEmpty)
+        rig.clock.advance(by: 10)
+        await rig.settle { rig.holder.shown == [.hidden] }
+        #expect(rig.holder.shown == [.hidden])
+        rig.wifi.join("Home")
+        #expect(rig.holder.shown.isEmpty)
+
+        // R3.a & R3.c: testRule on unapproved reverting shell rule runs action for finite 12 s without running shell!
+        rig.controller.testRule(unapprovedShell.id)
+        #expect(rig.runner.commands.isEmpty)
+        #expect(rig.holder.shown == [.alwaysHidden])
+        #expect(rig.outcomes.last == .showedZone(.alwaysHidden, seconds: 12))
+        rig.clock.advance(by: 12)
+        await rig.settle { rig.holder.shown.isEmpty }
+        #expect(rig.holder.shown.isEmpty)
+
+        // R3.b: clearLog empties entries and updates store.
+        #expect(!rig.controller.log.entries.isEmpty)
+        rig.controller.clearLog()
+        #expect(rig.controller.log.entries.isEmpty)
+        #expect(rig.logStore.log.entries.isEmpty)
+    }
+
+    @Test(
+        "async revealOverflow cancellation, user-collapse stale-hold cleanup, stopped-source release, and nested/manual profile revert"
+    )
+    func asyncRevealRaceCollapseCleanupStoppedSourceAndProfileStack() async {
+        // 1. F1/A1: Rapid condition end while revealOverflow is suspended must not leak an orphan hold.
+        let appHold = Rule(
+            id: Rig.id(31), name: "RapidApp", revertsWhenEnded: true,
+            trigger: .appActivated(bundleIdentifier: "com.apple.Terminal"),
+            action: .showZone(.hidden, seconds: 10))
+        let raceRig = Rig([appHold])
+        var resumeOverflow: CheckedContinuation<Bool, Never>?
+        var closedZones: [Zone] = []
+        raceRig.controller.revealOverflow = { _ in
+            await withCheckedContinuation { continuation in
+                resumeOverflow = continuation
+            }
+        }
+        raceRig.controller.endOverflow = { closedZones.append($0) }
+        await raceRig.controller.start(granted: [])
+
+        raceRig.apps.handler?(.activated("com.apple.Terminal"))
+        await raceRig.settle { resumeOverflow != nil }
+        // Condition ends BEFORE revealOverflow returns!
+        raceRig.apps.handler?(.activated("com.apple.finder"))
+        resumeOverflow?.resume(returning: true)
+        await raceRig.settle { closedZones == [.hidden] }
+        #expect(closedZones == [.hidden])
+        #expect(raceRig.controller.diagnostics.leases == 0)
+
+        // 2. F2/A2 & F3/A6: User collapse clears stale .distantFuture so a subsequent finite rule expires on time,
+        // and revoking Bluetooth permission immediately ends active Bluetooth holds.
+        let darkHold = Rule(
+            id: Rig.id(32), name: "DarkHold", revertsWhenEnded: true,
+            trigger: .systemAppearance(dark: true), action: .showZone(.hidden, seconds: 10))
+        let finiteRule = Rule(
+            id: Rig.id(33), name: "FiniteShow", revertsWhenEnded: false,
+            trigger: .appActivated(bundleIdentifier: "com.apple.Notes"),
+            action: .showZone(.hidden, seconds: 10))
+        let btHold = Rule(
+            id: Rig.id(34), name: "BTHold", revertsWhenEnded: true,
+            trigger: .bluetoothConnected(nameContains: "AirPods"),
+            action: .showItem(BarFixture.key("x"), seconds: 10))
+        let holdRig = Rig([darkHold, finiteRule, btHold])
+        var holdEvents: [RulesEvent] = []
+        holdRig.controller.onEvent = { holdEvents.append($0) }
+        holdRig.controller.noteReading(BarFixture.reading(), mainMenuBarOnScreen: true)
+        await holdRig.controller.start(granted: [.bluetooth])
+
+        holdRig.appearance.report(dark: true)
+        #expect(holdRig.holder.shown == [.hidden])
+        holdRig.holder.collapseByUser()
+        #expect(holdRig.holder.shown.isEmpty)
+
+        // Finite 10 s rule fires after user collapsed DarkHold -> MUST expire after 10 s!
+        holdRig.apps.handler?(.activated("com.apple.Notes"))
+        #expect(holdRig.holder.shown == [.hidden])
+        holdRig.clock.advance(by: 10)
+        await holdRig.settle { holdRig.holder.shown.isEmpty }
+        #expect(holdRig.holder.shown.isEmpty)
+
+        // Bluetooth hold on .alwaysHidden item releases and logs .alwaysHidden when Bluetooth permission is revoked!
+        holdRig.bluetooth.handler?(.connected(id: "aa:bb", name: "AirPods"))
+        #expect(holdRig.holder.shown == [.alwaysHidden])
+        holdRig.controller.permissionsChanged(granted: [])
+        #expect(holdRig.holder.shown.isEmpty)
+        #expect(holdEvents.contains(.leaseEnded(.alwaysHidden, reason: "disabled")))
+
+        // 3. A4/U7.1: Nested profile revert stack (Everyday -> Work -> Coding -> Work -> Everyday) + manual override protection.
+        let everyday = Rig.id(101)
+        let work = Rig.id(102)
+        let coding = Rig.id(103)
+        let gaming = Rig.id(104)
+        let studio = DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
+        let r1 = Rule(
+            id: Rig.id(41), name: "DockedWork", revertsWhenEnded: true,
+            trigger: .displayConnected(display: studio, name: "Studio"),
+            action: .switchProfile(work))
+        let r2 = Rule(
+            id: Rig.id(42), name: "XcodeCoding", revertsWhenEnded: true,
+            trigger: .appActivated(bundleIdentifier: "com.apple.dt.Xcode"),
+            action: .switchProfile(coding))
+        let profRig = Rig([r1, r2])
+        profRig.profiles.ruleProfiles = [
+            (everyday, "Everyday"), (work, "Work"), (coding, "Coding"), (gaming, "Gaming"),
+        ]
+        profRig.profiles.activeRuleProfileID = everyday
+        await profRig.controller.start(granted: [])
+
+        profRig.displays.report([studio])
+        #expect(profRig.profiles.activeRuleProfileID == work)
+        profRig.apps.handler?(.activated("com.apple.dt.Xcode"))
+        #expect(profRig.profiles.activeRuleProfileID == coding)
+        // Leaving Xcode while display is still connected reverts to Work (not stuck on Coding)!
+        profRig.apps.handler?(.activated("com.apple.finder"))
+        #expect(profRig.profiles.activeRuleProfileID == work)
+        // Disconnecting display reverts to Everyday!
+        profRig.displays.report([])
+        #expect(profRig.profiles.activeRuleProfileID == everyday)
+
+        // Manual switch to Gaming while DockedWork is active is NOT clobbered when display disconnects!
+        profRig.displays.report([studio])
+        #expect(profRig.profiles.activeRuleProfileID == work)
+        profRig.profiles.activeRuleProfileID = gaming
+        profRig.displays.report([])
+        #expect(profRig.profiles.activeRuleProfileID == gaming)
+
+        // 4. R2-A3: Rapid same-rule flap (fire -> end -> re-fire while Task 1 is suspended in revealOverflow)
+        // must not cancel Task 2 or call endOverflow underneath Task 2!
+        let flapRule = Rule(
+            id: Rig.id(51), name: "Flap", revertsWhenEnded: true,
+            trigger: .appActivated(bundleIdentifier: "com.apple.Terminal"),
+            action: .showZone(.hidden, seconds: 10))
+        let flapRig = Rig([flapRule])
+        var continuations: [CheckedContinuation<Bool, Never>] = []
+        var flapEndedZones: [Zone] = []
+        flapRig.controller.revealOverflow = { _ in
+            await withCheckedContinuation { cont in
+                continuations.append(cont)
+            }
+        }
+        flapRig.controller.endOverflow = { zone in flapEndedZones.append(zone) }
+        await flapRig.controller.start(granted: [])
+        flapRig.apps.handler?(.activated("com.apple.finder"))  // baseline
+
+        // Fire 1 -> end -> Fire 2 before Continuation 1 resumes:
+        flapRig.apps.handler?(.activated("com.apple.Terminal"))
+        await flapRig.settle { continuations.count == 1 }
+        flapRig.apps.handler?(.activated("com.apple.finder"))
+        flapRig.apps.handler?(.activated("com.apple.Terminal"))
+        await flapRig.settle { continuations.count == 2 }
+
+        // Task 1 resumes first (cancelled) with true — must NOT call endOverflow while Task 2 is still pending for .hidden!
+        continuations[0].resume(returning: true)
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(flapEndedZones.isEmpty)
+
+        // Task 2 resumes with true — registers overflow lease cleanly!
+        continuations[1].resume(returning: true)
+        await flapRig.settle { flapRig.controller.diagnostics.leases == 1 }
+        #expect(flapRig.controller.diagnostics.leases == 1)
+    }
 }
 
 /// What the rules tell the log (R8 of slice 9, DIAG-03): case names, counts and exit codes only.

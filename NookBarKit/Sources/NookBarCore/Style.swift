@@ -209,10 +209,74 @@ public enum StyleShadow {
     public static let offset = 1.0
 }
 
+/// How a style lays its bar out across a display (`SPEC-FURL-2026-11-18-002` R1).
+public enum StyleLayoutMode: String, CaseIterable, Codable, Sendable {
+    case fullBar = "full-bar"
+    case splitBar = "split-bar"
+    case pills = "pills"
+
+    public var usesItemFrames: Bool {
+        self == .pills || self == .splitBar
+    }
+}
+
+/// Curated one-click appearance presets (`SPEC-FURL-2026-11-18-002` R3).
+public enum StylePreset: String, CaseIterable, Sendable {
+    case macOSLook
+    case liquidIndigo
+    case obsidianSplit
+    case frostedPills
+    case notchStealth
+    case warmSunset
+
+    public var style: MenuBarStyle {
+        switch self {
+        case .macOSLook:
+            .macOSLook
+        case .liquidIndigo:
+            MenuBarStyle(
+                fill: .glass(.regular, tint: StyleColor(red: 0.28, green: 0.30, blue: 0.68, alpha: 0.45)),
+                cornerRadius: 10, borderWidth: 0.5,
+                borderColor: StyleColor(red: 1, green: 1, blue: 1, alpha: 0.28), shadow: true,
+                horizontalInset: 6, verticalInset: 2)
+        case .obsidianSplit:
+            MenuBarStyle(
+                fill: .solid(StyleColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 0.82)),
+                cornerRadius: 11, borderWidth: 1,
+                borderColor: StyleColor(red: 1, green: 1, blue: 1, alpha: 0.16), shadow: true,
+                horizontalInset: 6, verticalInset: 3)
+        case .frostedPills:
+            MenuBarStyle(
+                fill: .glass(.clear, tint: nil), cornerRadius: 8, borderWidth: 0.5,
+                borderColor: StyleColor(red: 1, green: 1, blue: 1, alpha: 0.25))
+        case .notchStealth:
+            MenuBarStyle(blackoutNotch: true)
+        case .warmSunset:
+            MenuBarStyle(
+                fill: .gradient(
+                    StyleColor(red: 0.55, green: 0.18, blue: 0.32, alpha: 0.72),
+                    StyleColor(red: 0.18, green: 0.22, blue: 0.48, alpha: 0.72)),
+                cornerRadius: 10, borderWidth: 0.5,
+                borderColor: StyleColor(red: 1, green: 0.85, blue: 0.75, alpha: 0.25), shadow: true,
+                horizontalInset: 4, verticalInset: 2)
+        }
+    }
+
+    public var layoutMode: StyleLayoutMode {
+        switch self {
+        case .obsidianSplit: .splitBar
+        case .frostedPills: .pills
+        case .macOSLook, .liquidIndigo, .notchStealth, .warmSunset: .fullBar
+        }
+    }
+}
+
 /// One display's menu bar style (STYLE-02 to STYLE-04, R3 of slice 11).
 public struct MenuBarStyle: Hashable, Sendable {
     public static let radii = 0.0...20.0
     public static let borderWidths = 0.0...3.0
+    public static let horizontalInsets = 0.0...16.0
+    public static let verticalInsets = 0.0...6.0
 
     public var fill: StyleFill
     /// Points, within `radii`.
@@ -225,24 +289,42 @@ public struct MenuBarStyle: Hashable, Sendable {
     }
     public var borderColor: StyleColor
     public var shadow: Bool
+    /// Points, within `horizontalInsets`.
+    public var horizontalInset: Double {
+        didSet { horizontalInset = Self.clamped(horizontalInset, to: Self.horizontalInsets) }
+    }
+    /// Points, within `verticalInsets`.
+    public var verticalInset: Double {
+        didSet { verticalInset = Self.clamped(verticalInset, to: Self.verticalInsets) }
+    }
+    public var blackoutNotch: Bool
 
     public init(
         fill: StyleFill = .none, cornerRadius: Double = 0, borderWidth: Double = 0,
-        borderColor: StyleColor = StyleColor(red: 1, green: 1, blue: 1, alpha: 0.25), shadow: Bool = false
+        borderColor: StyleColor = StyleColor(red: 1, green: 1, blue: 1, alpha: 0.25), shadow: Bool = false,
+        horizontalInset: Double = 0, verticalInset: Double = 0, blackoutNotch: Bool = false
     ) {
         self.fill = fill
         self.cornerRadius = Self.clamped(cornerRadius, to: Self.radii)
         self.borderWidth = Self.clamped(borderWidth, to: Self.borderWidths)
         self.borderColor = borderColor
         self.shadow = shadow
+        self.horizontalInset = Self.clamped(horizontalInset, to: Self.horizontalInsets)
+        self.verticalInset = Self.clamped(verticalInset, to: Self.verticalInsets)
+        self.blackoutNotch = blackoutNotch
     }
 
     /// Apple's look: no fill, no border, no shadow (STYLE-08).
     public static let macOSLook = MenuBarStyle()
 
-    /// Whether the style paints anything: a fill, a border or a shadow. The corner radius alone paints nothing.
+    /// Whether the style paints anything without a notch: a fill, a border or a shadow.
     public var isActive: Bool {
         fill != .none || borderWidth > 0 || shadow
+    }
+
+    /// Whether the style paints on a display with or without a notch (`SPEC-FURL-2026-11-18-002` R1).
+    public func paints(hasNotch: Bool) -> Bool {
+        isActive || (blackoutNotch && hasNotch)
     }
 
     /// The radius drawn on a bar `height` points tall: never more than half of it (STYLE-03).
@@ -259,7 +341,7 @@ public struct MenuBarStyle: Hashable, Sendable {
 
 extension MenuBarStyle: Codable {
     private enum CodingKeys: String, CodingKey {
-        case fill, cornerRadius, borderWidth, borderColor, shadow
+        case fill, cornerRadius, borderWidth, borderColor, shadow, horizontalInset, verticalInset, blackoutNotch
     }
 
     /// A missing or unreadable value reads as its default, and the numbers are clamped (R3.e).
@@ -276,7 +358,11 @@ extension MenuBarStyle: Codable {
             borderWidth: number(.borderWidth, defaults.borderWidth),
             borderColor: ((try? container.decodeIfPresent(StyleColor.self, forKey: .borderColor)) ?? nil)
                 ?? defaults.borderColor,
-            shadow: ((try? container.decodeIfPresent(Bool.self, forKey: .shadow)) ?? nil) ?? defaults.shadow)
+            shadow: ((try? container.decodeIfPresent(Bool.self, forKey: .shadow)) ?? nil) ?? defaults.shadow,
+            horizontalInset: number(.horizontalInset, defaults.horizontalInset),
+            verticalInset: number(.verticalInset, defaults.verticalInset),
+            blackoutNotch: ((try? container.decodeIfPresent(Bool.self, forKey: .blackoutNotch)) ?? nil)
+                ?? defaults.blackoutNotch)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -286,5 +372,14 @@ extension MenuBarStyle: Codable {
         try container.encode(borderWidth, forKey: .borderWidth)
         try container.encode(borderColor, forKey: .borderColor)
         try container.encode(shadow, forKey: .shadow)
+        if horizontalInset != 0 {
+            try container.encode(horizontalInset, forKey: .horizontalInset)
+        }
+        if verticalInset != 0 {
+            try container.encode(verticalInset, forKey: .verticalInset)
+        }
+        if blackoutNotch {
+            try container.encode(blackoutNotch, forKey: .blackoutNotch)
+        }
     }
 }

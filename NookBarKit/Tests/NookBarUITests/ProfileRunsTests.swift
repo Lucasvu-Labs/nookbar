@@ -303,6 +303,24 @@ struct ProfileLockTests {
         #expect(rig.controller.notices.contains(.movedBack("Everyday")))
     }
 
+    @Test(
+        "an item ⌘-dragged away from a locked profile moves back even while .unsettled (<25 s), not while collapsed (review F6)"
+    )
+    func movedBackWhileUnsettled() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, everydayLocked: true))
+        rig.note(.hold([.unsettled]))
+        rig.bar.slots.swapAt(7, 8)
+        rig.note(.hold([.zonesCollapsed, .unsettled]))
+        #expect(await rig.settle())
+        #expect(rig.controller.lastArrangement == nil)
+
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .moveBack, result: .done(drags: 1)))
+        #expect(Array(rig.bar.slots[7...8]) == [.item("a"), .item("b")])
+        #expect(rig.store.saves == 0)
+    }
+
     @Test("a move back that is refused is not tried again for the same arrangement (R5.c)", .tags(.negative))
     func noSecondTry() async {
         let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout, everydayLocked: true))
@@ -357,6 +375,16 @@ struct ProfileLockTests {
         #expect(await rig.settle { rig.controller.lastArrangement != nil })
         #expect(rig.store.profiles?.activeProfile == ProfileSample.workID)
         #expect(rig.store.profiles?.profile(LayoutRig.everydayID)?.arrangement == LayoutRig.standardLayout)
+    }
+
+    @Test("onProfilesChanged reports lock and profile changes immediately for drag monitoring (SPEC-5 R5)")
+    func lockNotifiesMonitor() {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout))
+        var lockedStates: [Bool] = []
+        rig.controller.onProfilesChanged = { lockedStates.append($0?.active?.locked == true) }
+        rig.controller.updateProfiles { $0 = $0.updating(LayoutRig.everydayID) { $0.locked = true } }
+        rig.controller.updateProfiles { $0 = $0.updating(LayoutRig.everydayID) { $0.locked = false } }
+        #expect(lockedStates == [true, false])
     }
 }
 

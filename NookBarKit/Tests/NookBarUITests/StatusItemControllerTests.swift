@@ -71,6 +71,10 @@ struct StatusItemControllerTests {
         #expect(chevron.hitTest(NSPoint(x: 5, y: 5)) == nil)
         #expect(StatusItemController.apply(.sparkles, to: button, logo: logo) == nil)
         #expect(chevron.superview == nil)
+        for style in IconStyle.allCases where style.symbolName != nil && !style.turns {
+            #expect(StatusItemController.apply(style, to: button, logo: logo) == nil)
+            #expect(button.image?.isTemplate == true)
+        }
     }
 
     @Test("the chevron turns half a turn on a spring as Hidden opens, and back as it closes")
@@ -102,6 +106,55 @@ struct StatusItemControllerTests {
         chevron.turn(expanded: true, reduceMotion: true)
         #expect(chevron.symbol.animation(forKey: "turn") == nil)
         #expect(chevron.symbol.value(forKeyPath: "transform.rotation.z") as? Double == .pi)
+    }
+
+    @Test("R3.b: makeMenu adds QuickActions and shows Restore Layout only while isUnsettled == true")
+    @MainActor
+    func quickActionsMenu() throws {
+        var events: [String] = []
+        let unsettledActions = StatusItemController.QuickActions(
+            hiddenShown: true,
+            alwaysHiddenShown: false,
+            isUnsettled: true,
+            canRestore: false,
+            toggleHidden: { events.append("hidden") },
+            toggleAlwaysHidden: { events.append("always") },
+            openSecondaryBar: { events.append("bar") },
+            openQuickSearch: { events.append("search") },
+            restoreLayout: { events.append("restore") })
+
+        let unsettledMenu = StatusItemController.makeMenu(
+            quickActions: unsettledActions, openSettings: {}, quit: {})
+        let titles = unsettledMenu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        #expect(titles.contains("Hide Hidden Items"))
+        #expect(titles.contains("Show Always Hidden Items"))
+        #expect(titles.contains("Secondary Bar"))
+        #expect(titles.contains("Quick Search…"))
+        #expect(titles.contains("Restore Layout"))
+        let restoreDisabled = try #require(unsettledMenu.items.first { $0.title == "Restore Layout" })
+        #expect(!restoreDisabled.isEnabled)
+
+        let settledActions = StatusItemController.QuickActions(
+            hiddenShown: false,
+            alwaysHiddenShown: true,
+            isUnsettled: false,
+            canRestore: true,
+            toggleHidden: { events.append("hidden") },
+            toggleAlwaysHidden: { events.append("always") },
+            openSecondaryBar: { events.append("bar") },
+            openQuickSearch: { events.append("search") })
+        let settledMenu = StatusItemController.makeMenu(
+            quickActions: settledActions, openSettings: {}, quit: {})
+        let settledTitles = settledMenu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        #expect(settledTitles.contains("Show Hidden Items"))
+        #expect(settledTitles.contains("Hide Always Hidden Items"))
+        #expect(!settledTitles.contains("Restore Layout"))
+
+        let hiddenItem = try #require(settledMenu.items.first { $0.title == "Show Hidden Items" })
+        _ = hiddenItem.target?.perform(hiddenItem.action, with: hiddenItem)
+        let searchItem = try #require(settledMenu.items.first { $0.title == "Quick Search…" })
+        _ = searchItem.target?.perform(searchItem.action, with: searchItem)
+        #expect(events == ["hidden", "search"])
     }
 }
 

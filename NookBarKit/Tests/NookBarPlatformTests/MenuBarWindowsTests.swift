@@ -45,7 +45,7 @@ struct MenuBarWindowsTests {
     @Test("another app's window across the top, or a short window, is not the menu bar", .tags(.negative))
     func notTheMenuBar() {
         let others = [
-            WindowFacts(owner: "Bartender 7", layer: 24, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
+            WindowFacts(owner: "Another App", layer: 24, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
             WindowFacts(owner: "Window Server", layer: 24, bounds: ScreenRect(x: 0, y: 0, width: 300, height: 30)),
             WindowFacts(owner: "Window Server", layer: 25, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
         ]
@@ -69,7 +69,7 @@ struct MenuBarWindowsTests {
             window("Window Server", pid: 400, number: 10, layer: 24, x: 0, height: 30),
             window("NookBar", pid: 777, number: 41, layer: 24, x: 0, height: 34),
             window("NookBar", pid: 778, number: 52, layer: 24, x: 0, height: 30),
-            window("Bartender 7", pid: 900, number: 60, layer: 24, x: 0, height: 30),
+            window("Another App", pid: 900, number: 60, layer: 24, x: 0, height: 30),
             window("Window Server", pid: 400, number: 11, layer: 0, x: 0, height: 1440),
         ]
         let bar = ScreenRect(x: 0, y: 0, width: 2560, height: 30)
@@ -98,5 +98,34 @@ struct MenuBarWindowsTests {
         // This Mac's window list can be read with no permission and holds each display's menu bar.
         let windows = MenuBarWindows().menuLevelWindows()
         #expect(windows != nil)
+    }
+
+    @Test(
+        "a third-party popover attached under the menu bar counts as an open menu while NookBar's own panel does not (SPEC-005 R7)"
+    )
+    func popoverDetection() {
+        let displays = [
+            DisplayMetrics(
+                frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+                visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+        ]
+        let ownPanel = WindowFacts(
+            owner: "NookBar", ownerPID: 777, layer: 25, alpha: 1,
+            bounds: ScreenRect(x: 1900, y: 36, width: 280, height: 48))
+        let normalWindow = WindowFacts(
+            owner: "TextEdit", ownerPID: 500, layer: 0, alpha: 1,
+            bounds: ScreenRect(x: 200, y: 30, width: 600, height: 500))
+        #expect(
+            !MenuBarWindows.menuOpen(
+                in: thisMac + [ownPanel, normalWindow], ownPID: 777, displays: displays, normalLevel: 0, popUpLevel: 101
+            ))
+
+        let popover = WindowFacts(
+            owner: "Control Center", ownerPID: 400, layer: 25, alpha: 1,
+            bounds: ScreenRect(x: 2200, y: 30, width: 320, height: 360))
+        #expect(
+            MenuBarWindows.menuOpen(
+                in: thisMac + [ownPanel, normalWindow, popover], ownPID: 777, displays: displays, normalLevel: 0,
+                popUpLevel: 101))
     }
 }

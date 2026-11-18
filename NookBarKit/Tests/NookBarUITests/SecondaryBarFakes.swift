@@ -170,6 +170,7 @@ final class FakeClickScanner: ScannerConnecting, @unchecked Sendable {
 /// collapse ends every lease.
 final class FakeLeases: LeaseHolding {
     var canArrange = true
+    var isOutOfOrder = false
     var settleChecks = 0
     /// The user collapses the zones as soon as a lease begins.
     var dropsLeases = false
@@ -252,6 +253,9 @@ final class FakeBarPresenter: BarPresenting {
     var onClick: ((ItemKey, ClickButton) -> Void)?
     var onOpenSettings: (() -> Void)?
     var onDismissRequest: ((SecondaryBarController.CloseReason) -> Void)?
+    var onPointerHoverChanged: ((Bool) -> Void)?
+    var onToggleAlwaysHidden: (() -> Void)?
+    var onSelectGroupFilter: ((UUID?) -> Void)?
     private(set) var presented: [(content: BarContent, anchor: BarAnchor)] = []
     private(set) var dismissals = 0
     var log: [String]?
@@ -284,17 +288,46 @@ final class FakeZoneClicker: ZoneClicking {
 /// Picture captures, recorded; each item gets a 2× picture.
 final class FakePictures: ItemPictureCapturing, @unchecked Sendable {
     private(set) var captures: [(frames: [ItemKey: ScreenRect], menuBar: ScreenRect)] = []
+    private(set) var captureRequests: [PictureCaptureRequest] = []
     var fails = false
     /// Runs during each capture, as the zones collapsing meanwhile would.
     var during: (() -> Void)?
+    /// Optional async delay so tests can observe in-flight launch captures.
+    var delay: Duration?
 
     func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture] {
         captures.append((frames, menuBar))
         during?()
+        if let delay {
+            try? await Task.sleep(for: delay)
+        }
         guard !fails else { return [:] }
         return frames.mapValues { frame in
-            ItemPicture(png: Data([0x89]), pixelWidth: Int(frame.width * 2), pixelHeight: Int(frame.height * 2))
+            ItemPicture(
+                png: Data([0x89]), pixelWidth: Int(frame.width * 2), pixelHeight: Int(frame.height * 2),
+                pointWidth: frame.width)
         }
+    }
+
+    func capture(_ request: PictureCaptureRequest) async -> PictureCaptureResult {
+        captureRequests.append(request)
+        captures.append((request.items, request.menuBar))
+        during?()
+        if let delay {
+            try? await Task.sleep(for: delay)
+        }
+        guard !fails else { return PictureCaptureResult() }
+        let items = request.items.mapValues { frame in
+            ItemPicture(
+                png: Data([0x89]), pixelWidth: Int(frame.width * 2), pixelHeight: Int(frame.height * 2),
+                pointWidth: frame.width)
+        }
+        let system = request.system.mapValues { frame in
+            ItemPicture(
+                png: Data([0x89]), pixelWidth: Int(frame.width * 2), pixelHeight: Int(frame.height * 2),
+                pointWidth: frame.width)
+        }
+        return PictureCaptureResult(items: items, system: system)
     }
 }
 
@@ -317,8 +350,10 @@ final class FakeOwnItem: OwnStatusItemHosting {
     let kind: OwnItemKind
     let id: UUID
     var onClick: (() -> Void)?
+    var onHoverChanged: ((Bool) -> Void)?
     var anchor: BarAnchor? = BarFixture.anchor
     private(set) var length: Double?
+    private(set) var spacerStyle: SpacerStyle = .blank
     private(set) var symbol: String?
     private(set) var title = ""
     private(set) var label = ""
@@ -330,8 +365,9 @@ final class FakeOwnItem: OwnStatusItemHosting {
         self.id = id
     }
 
-    func show(length: Double?, symbol: String?, title: String, label: String) {
+    func show(length: Double?, style: SpacerStyle, symbol: String?, title: String, label: String) {
         self.length = length
+        self.spacerStyle = style
         self.symbol = symbol
         self.title = title
         self.label = label
@@ -350,6 +386,7 @@ final class FakeMover: ItemMoving {
     var accessibilityAllowed = true
     var recordsDrags = false
     var editBlock: ArrangeReason?
+    var isArranging = false
     private(set) var moves: [(key: ItemKey, zone: Zone)] = []
 
     func move(_ key: ItemKey, to zone: Zone) {

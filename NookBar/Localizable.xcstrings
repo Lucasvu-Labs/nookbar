@@ -11,6 +11,16 @@
         }
       }
     },
+    "All" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tất cả"
+          }
+        }
+      }
+    },
     "Arranges the menu bar as one of NookBar's profiles." : {
       "localizations" : {
         "vi" : {
@@ -47,6 +57,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện trong vài giây mọi mục trên thanh menu mà NookBar ẩn, rồi ẩn lại."
+          }
+        }
+      }
+    },
+    "Group" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhóm"
           }
         }
       }
@@ -217,6 +237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện hoặc ẩn các mục trên thanh menu trong vùng Ẩn của NookBar."
+          }
+        }
+      }
+    },
+    "Spacer" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng trống"
           }
         }
       }

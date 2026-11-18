@@ -135,4 +135,114 @@ struct StyleGeometryTests {
             scan: MenuBarScan(trusted: true, apps: [], items: items), readAt: .now, readDate: Date())
         #expect(StyleGeometry.pillFrames(in: reading).map(\.minX) == [1700, 1850, 1880, 1910, 1940])
     }
+
+    @Test(
+        "SPEC-002 R2.a, R2.b: floatingBar insets fullBar, splitCapsules splits around menus/items, clamps notch, and merges when gap < 12 pt"
+    )
+    func floatingAndSplitCapsules() {
+        let overlay = ScreenRect(x: 0, y: 1410, width: 2560, height: 30)
+        #expect(StyleGeometry.floatingBar(overlay: overlay, barHeight: 30, horizontalInset: 0, verticalInset: 0) == nil)
+        #expect(
+            StyleGeometry.floatingBar(overlay: overlay, barHeight: 30, horizontalInset: 6, verticalInset: 2)
+                == [ScreenRect(x: 6, y: 2, width: 2548, height: 26)])
+
+        let items = [
+            ScreenRect(x: 1980, y: 0, width: 24, height: 30),
+            ScreenRect(x: 2020, y: 0, width: 30, height: 30),
+        ]
+        #expect(
+            StyleGeometry.splitCapsules(
+                frames: items, menusEnd: 420, overlay: overlay, barHeight: 30, display: external, main: external,
+                horizontalInset: 6, verticalInset: 2)
+                == [
+                    ScreenRect(x: 6, y: 2, width: 422, height: 26),
+                    ScreenRect(x: 1972, y: 2, width: 582, height: 26),
+                ])
+
+        // Secondary notched display at x = 2560: notch is 3223.5...3408.5 (local 663.5...848.5).
+        let builtInOverlay = ScreenRect(x: 2560, y: 1044, width: 1512, height: 33)
+        let builtInItem = ScreenRect(x: 3410, y: 363, width: 28, height: 33)
+        let notchedCapsules = StyleGeometry.splitCapsules(
+            frames: [builtInItem], menusEnd: 700, overlay: builtInOverlay, barHeight: 33,
+            display: builtIn, main: external, horizontalInset: 4, verticalInset: 2)
+        // Left end clamped to 663.5 - 4 = 659.5 -> width = 655.5; right start clamped to 848.5 + 4 = 852.5 -> width = 1508 - 852.5 = 655.5.
+        #expect(
+            notchedCapsules == [
+                ScreenRect(x: 4, y: 2, width: 655.5, height: 29),
+                ScreenRect(x: 852.5, y: 2, width: 655.5, height: 29),
+            ])
+
+        // R2.b: when leftEnd (1208) and rightStart (1202) have gap < 12 pt on a non-notched display, merge into 1 capsule.
+        let crowdedItem = ScreenRect(x: 1210, y: 0, width: 24, height: 30)
+        #expect(
+            StyleGeometry.splitCapsules(
+                frames: [crowdedItem], menusEnd: 1200, overlay: overlay, barHeight: 30, display: external,
+                main: external, horizontalInset: 6, verticalInset: 3)
+                == [ScreenRect(x: 6, y: 3, width: 2548, height: 24)])
+
+        // Non-main display menusEnd (right of main at x=2560, and left of main at x=-1512) resolves local menu width cleanly.
+        let rightDisplay = DisplayMetrics(
+            frame: ScreenRect(x: 2560, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 2560, y: 0, width: 1512, height: 952))
+        let leftDisplay = DisplayMetrics(
+            frame: ScreenRect(x: -1512, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: -1512, y: 0, width: 1512, height: 952))
+        let allDisplays = [external, rightDisplay, leftDisplay]
+        let mainItem = ScreenRect(x: 1980, y: 0, width: 24, height: 30)
+        // Focus on rightDisplay (menusEnd = 2900 -> 340 local + 8 = 348): main left capsule width is 342 (6...348), NOT stretched!
+        #expect(
+            StyleGeometry.splitCapsules(
+                frames: [mainItem], menusEnd: 2900, overlay: overlay, barHeight: 30, display: external,
+                main: external, displays: allDisplays, horizontalInset: 6, verticalInset: 2)
+                == [ScreenRect(x: 6, y: 2, width: 342, height: 26), ScreenRect(x: 1972, y: 2, width: 582, height: 26)])
+        // Focus on leftDisplay (menusEnd = -1150 -> 362 local + 8 = 370): width is 364 (6...370), NOT ignored!
+        #expect(
+            StyleGeometry.splitCapsules(
+                frames: [mainItem], menusEnd: -1150, overlay: overlay, barHeight: 30, display: external,
+                main: external, displays: allDisplays, horizontalInset: 6, verticalInset: 2)
+                == [ScreenRect(x: 6, y: 2, width: 364, height: 26), ScreenRect(x: 1972, y: 2, width: 582, height: 26)])
+    }
+
+    @Test(
+        "Split Bar & Pills on notched secondary display project main items and compensate notched left menu width"
+    )
+    func secondaryNotchedSplitAndPills() {
+        let builtInOverlay = ScreenRect(x: 2560, y: 1044, width: 1512, height: 33)
+        let displays = [external, builtIn]
+        // Items exist only on main (LG): 2200 is 360 pt from main right edge -> projects to 2560 + 1512 - 360 = 3712
+        // (local 1152), plus an item at 1800 -> projects inside notch (3312 in 3223.5...3408.5), and off-screen -600.
+        let mainItems = [
+            ScreenRect(x: -600, y: 0, width: 24, height: 30),
+            ScreenRect(x: 1800, y: 0, width: 24, height: 30),
+            ScreenRect(x: 2200, y: 0, width: 24, height: 30),
+            ScreenRect(x: 2490, y: 0, width: 50, height: 30),
+        ]
+        let split = StyleGeometry.splitCapsules(
+            frames: mainItems, menusEnd: 337, overlay: builtInOverlay, barHeight: 33,
+            display: builtIn, main: external, displays: displays, horizontalInset: 6, verticalInset: 3)
+        // Left capsule expands past Help (~387 pt) on notched MacBook, and right capsule draws around projected items!
+        #expect(split.count == 2)
+        if split.count == 2 {
+            #expect(split[0].minX == 6)
+            #expect(split[0].maxX >= 390)
+            #expect(split[0].maxX <= 659.5)
+            // Projected 1800 -> local 752 (inside notch) clamps right capsule cleanly after notch (852.5...1506).
+            #expect(split[1] == ScreenRect(x: 852.5, y: 3, width: 653.5, height: 27))
+        }
+        // Negative: hidden off-screen item (-600) alone never conjures a fake right capsule on MacBook.
+        let hiddenOnly = StyleGeometry.splitCapsules(
+            frames: [ScreenRect(x: -600, y: 0, width: 24, height: 30)], menusEnd: 337, overlay: builtInOverlay,
+            barHeight: 33, display: builtIn, main: external, displays: displays, horizontalInset: 6, verticalInset: 3)
+        #expect(hiddenOnly.count == 1)
+
+        // Frosted Pills on MacBook project visible main items right of notch, skipping notch/off-screen items.
+        let pills = StyleGeometry.pills(
+            frames: mainItems, overlay: builtInOverlay, barHeight: 33, main: external,
+            display: builtIn, displays: displays)
+        #expect(
+            pills == [
+                ScreenRect(x: 1150, y: 2, width: 28, height: 29),
+                ScreenRect(x: 1440, y: 2, width: 54, height: 29),
+            ])
+    }
 }

@@ -16,24 +16,27 @@ public struct ControlState: Equatable, Sendable {
     }
 }
 
-/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31): a shown zone's divider is
+/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-17-007): a shown zone's divider is
 /// `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for Always hidden when that zone
-/// has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap (owner, 2026-11-08); a
-/// collapsed zone's divider and extension are both `collapsedLength` long.
+/// has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap; a collapsed zone's divider
+/// and extension are both `collapsedLength` long unless Always hidden is confirmed empty (`alwaysHiddenEmpty`).
 public enum ZoneLayout {
     public static func states(
-        visibility: ZoneVisibility, collapsedLength: Double, lines: Bool, alwaysHiddenHasItems: Bool
+        visibility: ZoneVisibility, collapsedLength: Double, lines: Bool, alwaysHiddenHasItems: Bool,
+        alwaysHiddenEmpty: Bool = false
     ) -> [ControlItem: ControlState] {
         var states: [ControlItem: ControlState] = [:]
         for zone in [Zone.alwaysHidden, .hidden] {
             guard let divider = ControlItem.divider(of: zone), let extensionItem = ControlItem.extensionItem(of: zone)
             else { continue }
-            if visibility.isShown(zone) {
+            let shown = visibility.isShown(zone)
+            if shown || (zone == .alwaysHidden && alwaysHiddenEmpty) {
                 let line: ControlState.Line? =
-                    switch (lines, zone) {
-                    case (false, _): nil
-                    case (true, .hidden): .solid
-                    case (true, _): alwaysHiddenHasItems ? .dashed : nil
+                    switch (lines, zone, shown) {
+                    case (_, _, false), (false, _, _): nil
+                    case (true, .hidden, true): .solid
+                    case (true, .alwaysHidden, true): alwaysHiddenHasItems ? .dashed : nil
+                    default: nil
                     }
                 states[divider] = ControlState(
                     length: line == nil ? DividerLength.shown : DividerLength.lined, line: line)

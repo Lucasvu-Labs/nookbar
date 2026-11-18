@@ -1,15 +1,20 @@
+import AppKit
 import CoreGraphics
 import NookBarCore
 
 /// One window of the on-screen window list, as far as the main menu bar's check needs it.
 public struct WindowFacts: Sendable {
     public var owner: String
+    public var ownerPID: Int32
     public var layer: Int
+    public var alpha: Double
     public var bounds: ScreenRect
 
-    public init(owner: String, layer: Int, bounds: ScreenRect) {
+    public init(owner: String, ownerPID: Int32 = 0, layer: Int, alpha: Double = 1, bounds: ScreenRect) {
         self.owner = owner
+        self.ownerPID = ownerPID
         self.layer = layer
+        self.alpha = alpha
         self.bounds = bounds
     }
 }
@@ -20,16 +25,28 @@ public struct WindowFacts: Sendable {
 public struct MenuBarWindows: MenuBarWindowChecking {
     public init() {}
 
-    public var isMenuOpen: Bool {
-        Self.menuOpen(in: Self.onScreen(), popUpLevel: Int(CGWindowLevelForKey(.popUpMenuWindow)))
+    @MainActor public var isMenuOpen: Bool {
+        Self.menuOpen(
+            in: Self.onScreen(), ownPID: getpid(), displays: Self.currentDisplays(),
+            normalLevel: Int(CGWindowLevelForKey(.normalWindow)),
+            popUpLevel: Int(CGWindowLevelForKey(.popUpMenuWindow)))
     }
 
     /// Whether a window with some area is at `popUpLevel`.
     nonisolated public static func menuOpen(in windows: [WindowFacts], popUpLevel: Int) -> Bool {
-        windows.contains { $0.layer == popUpLevel && $0.bounds.width > 0 && $0.bounds.height > 0 }
+        menuOpen(in: windows, ownPID: -1, displays: [], normalLevel: 0, popUpLevel: popUpLevel)
     }
 
-    /// The on-screen window list as owners, levels and bounds.
+    /// Whether an external menu or popover attached below a display's menu bar is open (SPEC-005 R7).
+    nonisolated public static func menuOpen(
+        in windows: [WindowFacts], ownPID: Int32, displays: [DisplayMetrics], normalLevel: Int, popUpLevel: Int
+    ) -> Bool {
+        MenuBarWindowsFilter.isOpenMenu(
+            windows.map { WindowSnapshot(ownerPID: $0.ownerPID, layer: $0.layer, alpha: $0.alpha, bounds: $0.bounds) },
+            ownPID: ownPID, displays: displays, normalLevel: normalLevel, popUpLevel: popUpLevel)
+    }
+
+    /// The on-screen window list as owners, process IDs, levels, alphas and bounds.
     private static func onScreen() -> [WindowFacts] {
         let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
         return list.compactMap { window -> WindowFacts? in
@@ -37,11 +54,28 @@ public struct MenuBarWindows: MenuBarWindowChecking {
                 let layer = window[kCGWindowLayer as String] as? Int,
                 let bounds = window[kCGWindowBounds as String] as? [String: Double]
             else { return nil }
+            let ownerPID = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+            let alpha = (window[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
             return WindowFacts(
-                owner: owner, layer: layer,
+                owner: owner, ownerPID: ownerPID, layer: layer, alpha: alpha,
                 bounds: ScreenRect(
                     x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0
                 ))
+        }
+    }
+
+    @MainActor
+    private static func currentDisplays() -> [DisplayMetrics] {
+        func rect(_ r: NSRect) -> ScreenRect {
+            ScreenRect(x: Double(r.minX), y: Double(r.minY), width: Double(r.width), height: Double(r.height))
+        }
+        return NSScreen.screens.map { screen in
+            DisplayMetrics(
+                frame: rect(screen.frame), visibleFrame: rect(screen.visibleFrame),
+                safeAreaTop: Double(screen.safeAreaInsets.top),
+                auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea.map(rect),
+                auxiliaryTopRightArea: screen.auxiliaryTopRightArea.map(rect),
+                name: screen.localizedName)
         }
     }
 

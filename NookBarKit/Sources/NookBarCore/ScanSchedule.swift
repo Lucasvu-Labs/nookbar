@@ -16,11 +16,13 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
     case zonesShown = "zones-shown"
     /// The last reading of a run of NookBar's arranging, which NookBar took itself (R1).
     case arranged
+    /// The user finished dragging an item in the menu bar.
+    case userDrag = "user-drag"
 
     /// Whether the scan follows something that changes the menu bar, so that a settle scan follows it.
     var followsChange: Bool {
         switch self {
-        case .launch, .appsLaunched, .appsQuit, .displaysChanged, .accessibilityGranted: true
+        case .launch, .appsLaunched, .appsQuit, .displaysChanged, .accessibilityGranted, .userDrag: true
         case .readAgain, .settle, .retry, .zonesShown, .arranged: false
         }
     }
@@ -31,6 +33,8 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
 public struct ScanSchedule: Sendable {
     /// App launches and quits within this window, counted from the first, make one scan.
     public static let appsWindow: Duration = .milliseconds(500)
+    /// Delay after an immediate user-drag scan for one follow-up read once Accessibility finishes settling (S0 G2).
+    public static let userDragSettleDelay: Duration = .milliseconds(350)
     /// How long after a reading the settle scan runs.
     public static let settleDelay: Duration = LayoutSaveGate.settleTime
     /// The most settle scans that follow one another without an event between them.
@@ -48,6 +52,10 @@ public struct ScanSchedule: Sendable {
         case accessibilityGranted
         /// Every zone finished showing at the user's request (R10).
         case zonesShown
+        /// User finished dragging an item in the menu bar: immediate read plus one settled follow-up.
+        case userDrag
+        /// User finished dragging an item after NookBar already waited for zones and bar to settle: single read.
+        case userDragSettled
     }
 
     /// How a scan ended.
@@ -87,6 +95,8 @@ public struct ScanSchedule: Sendable {
     /// The end of the open app window, and whether an app opened in it.
     private var appsDue: ContinuousClock.Instant?
     private var appsLaunched = false
+    private var dragSettleDue: ContinuousClock.Instant?
+    private var awaitingDragFollowUp = false
     private var settleDue: ContinuousClock.Instant?
     private var settleScans = 0
     private var lastSignature: ItemSetSignature?
@@ -95,7 +105,7 @@ public struct ScanSchedule: Sendable {
 
     /// When NookBar should next call `due(at:)`, if anything waits.
     public var nextWake: ContinuousClock.Instant? {
-        [appsDue, settleDue].compactMap(\.self).min()
+        [appsDue, dragSettleDue, settleDue].compactMap(\.self).min()
     }
 
     /// Takes an event, and returns the scan to start now, if any.
@@ -110,20 +120,36 @@ public struct ScanSchedule: Sendable {
                 isPaused = false
             }
             appsLaunched = appsLaunched || launched
+            dragSettleDue = nil
+            awaitingDragFollowUp = false
             if appsDue == nil {
                 appsDue = now.advanced(by: Self.appsWindow)
             }
             return nil
         case .displaysChanged:
             isPaused = false
+            dragSettleDue = nil
+            awaitingDragFollowUp = false
             return start(.displaysChanged)
         case .readAgain:
             isPaused = false
+            dragSettleDue = nil
+            awaitingDragFollowUp = false
             return start(.readAgain)
         case .accessibilityGranted:
             return isPaused ? nil : start(.accessibilityGranted)
         case .zonesShown:
             return isPaused ? nil : start(.zonesShown)
+        case .userDrag:
+            guard !isPaused else { return nil }
+            dragSettleDue = nil
+            awaitingDragFollowUp = true
+            return start(.userDrag)
+        case .userDragSettled:
+            guard !isPaused else { return nil }
+            dragSettleDue = nil
+            awaitingDragFollowUp = false
+            return start(.userDrag)
         }
     }
 
@@ -131,9 +157,15 @@ public struct ScanSchedule: Sendable {
     public mutating func due(at now: ContinuousClock.Instant) -> ScanTrigger? {
         if let appsDue, appsDue <= now {
             self.appsDue = nil
+            dragSettleDue = nil
+            awaitingDragFollowUp = false
             let trigger: ScanTrigger = appsLaunched ? .appsLaunched : .appsQuit
             appsLaunched = false
             return isPaused ? nil : start(trigger)
+        }
+        if let dragSettleDue, dragSettleDue <= now {
+            self.dragSettleDue = nil
+            return isPaused ? nil : start(.userDrag)
         }
         if let settleDue, settleDue <= now {
             self.settleDue = nil
@@ -157,6 +189,8 @@ public struct ScanSchedule: Sendable {
             if failureStreak >= Self.failuresBeforePause {
                 let began = !isPaused
                 isPaused = true
+                dragSettleDue = nil
+                awaitingDragFollowUp = false
                 settleDue = nil
                 appsDue = nil
                 appsLaunched = false
@@ -172,6 +206,7 @@ public struct ScanSchedule: Sendable {
             if repeated == nil {
                 return Finish(next: startRetry(of: origin), beganPause: false)
             }
+            awaitingDragFollowUp = false
             return Finish(next: startQueued(), beganPause: false)
         case .reply(let reading):
             failureStreak = 0
@@ -188,18 +223,29 @@ public struct ScanSchedule: Sendable {
             // A settle scan that came due during this scan and waits gives way when this reading sets the settle
             // scan anew or rules it out.
             if !reading.scan.trusted {
+                dragSettleDue = nil
+                awaitingDragFollowUp = false
                 settleDue = nil
                 settleScans = 0
                 dropWaitingSettle()
-            } else if origin == .settle {
-                settleScans += 1
-                settleDue =
-                    changed && settleScans < Self.settleScansInARow
-                    ? reading.readAt.advanced(by: Self.settleDelay) : nil
-            } else if origin.followsChange || changed {
-                settleScans = 0
-                settleDue = reading.readAt.advanced(by: Self.settleDelay)
-                dropWaitingSettle()
+            } else {
+                if origin == .userDrag {
+                    let needsFollowUp = awaitingDragFollowUp && reading.zonesShown && queued == nil
+                    awaitingDragFollowUp = false
+                    if needsFollowUp {
+                        dragSettleDue = reading.readAt.advanced(by: Self.userDragSettleDelay)
+                    }
+                }
+                if origin == .settle {
+                    settleScans += 1
+                    settleDue =
+                        changed && settleScans < Self.settleScansInARow
+                        ? reading.readAt.advanced(by: Self.settleDelay) : nil
+                } else if origin.followsChange || changed {
+                    settleScans = 0
+                    settleDue = reading.readAt.advanced(by: Self.settleDelay)
+                    dropWaitingSettle()
+                }
             }
             return Finish(next: startQueued(), beganPause: false)
         }

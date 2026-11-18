@@ -25,6 +25,11 @@ public enum ZoneEvent: Equatable, Sendable {
     case keptShownAfterUncleanSession
     case restored(ZoneVisibility)
 
+    /// Whether this event reflects a zone visibility change that should settle `StyleController` (SPEC-005 R9).
+    public var shouldSettleStyle: Bool {
+        if case .changed = self { true } else { false }
+    }
+
     /// The event for the log (DIAG-03): case names and numbers only, never a name, a title or a bundle.
     public var logLine: String {
         func zones(_ visibility: ZoneVisibility) -> String {
@@ -265,6 +270,9 @@ public final class ZonesController {
     /// Reads the settings again, as after Reset All Settings, and draws them.
     public func reloadSettings() {
         displayRecords = store.settings.menuBar.displays
+        let icon = iconDisplay()
+        let reloadedChosen = displayRecords.record(for: icon)?.zones ?? store.settings.menuBar.zonesAtQuit
+        chosen = reloadedChosen
         withMutation(keyPath: \.moveFromNotch) {}
         withMutation(keyPath: \.iconStyle) {}
         withMutation(keyPath: \.dividerLines) {}
@@ -272,6 +280,9 @@ public final class ZonesController {
         withMutation(keyPath: \.autoCollapseDelay) {}
         onIconStyleChange?(iconStyle)
         settingsChanged()
+        if isPlaced, restoreDone, !uncleanStart, problem == nil, visibility != withLeases(reloadedChosen) {
+            change(to: reloadedChosen, cause: .settings, display: nil)
+        }
     }
 
     private func updateSettings(_ change: (inout NookBarSettings) -> Void) {
@@ -288,6 +299,8 @@ public final class ZonesController {
     @ObservationIgnored public var onEvent: ((ZoneEvent) -> Void)?
     /// Called whenever `visibility` changes, so that the icon can turn (HIDE-28).
     @ObservationIgnored public var onVisibilityChange: ((ZoneVisibility) -> Void)?
+    /// Called when a user-triggered collapse clears active rule leases (`F2`/`A2`).
+    @ObservationIgnored public var onRuleLeasesCleared: (() -> Void)?
     /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
     /// every item in it (R10); never for a show NookBar makes itself.
     @ObservationIgnored public var onEveryZoneShown: (() -> Void)?
@@ -315,7 +328,15 @@ public final class ZonesController {
     @ObservationIgnored private var chosen: ZoneVisibility
     @ObservationIgnored private var launchScanEnded = false
     @ObservationIgnored private var restoreDone = false
-    @ObservationIgnored private var alwaysHiddenHasItems = false
+    @ObservationIgnored private var alwaysHiddenOccupants: Bool?
+    private var alwaysHiddenHasItems: Bool { alwaysHiddenOccupants == true }
+    private var alwaysHiddenEmpty: Bool { alwaysHiddenOccupants == false }
+    public var alwaysHiddenIsEmpty: Bool { alwaysHiddenEmpty }
+    @ObservationIgnored private var pendingAlwaysHiddenRefresh = false
+    @ObservationIgnored private var placingRetry: Task<Void, Never>?
+    @ObservationIgnored private var placingRetries = 0
+    private static let placingRetryLimit = 3
+    private static let placingRetryDelay: Duration = .milliseconds(50)
     /// A zone the user opened (a click or Settings) shows, so that auto-collapse runs (HIDE-04, R6).
     @ObservationIgnored private var userOpened = false
     /// True from a change until its outcome is checked, so that the windows moving meanwhile are not taken for the
@@ -474,14 +495,21 @@ public final class ZonesController {
         restoreIfReady()
     }
 
-    /// A reading taken with every zone shown says whether Always hidden has items, for its dashed line (R4).
-    public func noteReading(_ reading: MenuBarReading) {
-        guard let counts = reading.zoneCounts else { return }
-        let hasItems = counts.alwaysHidden > 0
-        guard hasItems != alwaysHiddenHasItems else { return }
-        alwaysHiddenHasItems = hasItems
-        if isPlaced, !isChanging, visibility.isShown(.alwaysHidden) {
-            apply(visibility, animated: false)
+    /// A reading taken with every zone shown says whether Always hidden has items or is empty (R4, SPEC-FURL-2026-11-16-002).
+    public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool = true) {
+        guard reading.isComplete, mainMenuBarOnScreen, let occupants = reading.hasAlwaysHiddenOccupants else { return }
+        let beforeStates = layoutStates(for: visibility)
+        alwaysHiddenOccupants = occupants
+        let afterStates = layoutStates(for: visibility)
+        guard afterStates != beforeStates, isPlaced else { return }
+        if isChanging {
+            pendingAlwaysHiddenRefresh = true
+            return
+        }
+        pendingAlwaysHiddenRefresh = false
+        beginChange()
+        apply(visibility, animated: false) { [weak self] in
+            self?.settle()
         }
     }
 
@@ -730,6 +758,10 @@ public final class ZonesController {
         isPlaced && problem == nil
     }
 
+    public var isOutOfOrder: Bool {
+        problem == .outOfOrder
+    }
+
     /// Each of NookBar's items as AppKit reports it, its frame, whether it is drawn and its `isVisible`: the empty stretch
     /// of HIDE-03 (slice 7, R10).
     public var ownFrames: [ControlItem: ControlFrame] {
@@ -762,7 +794,7 @@ public final class ZonesController {
         guard arrangingHolds == 1 else { return }
         collapser.cancel()
         if isPlaced, visibility != .allShown {
-            move(to: .allShown, cause: .arranging)
+            move(to: .allShown, cause: .arranging, animated: true)
         }
     }
 
@@ -774,7 +806,9 @@ public final class ZonesController {
         restoreIfReady()
         let held = heldChange
         heldChange = nil
-        change(to: held?.target ?? chosen, cause: held?.cause ?? .arranging, display: held?.display)
+        change(
+            to: held?.target ?? chosen, cause: held?.cause ?? .arranging, animated: held == nil,
+            display: held?.display)
         // A zone the user opened before the run collapses on its own again after the delay (R6).
         if held == nil, userOpened, autoCollapses(for: triggerDisplay), visibility != .collapsed {
             collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
@@ -783,7 +817,11 @@ public final class ZonesController {
 
     /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
     public func removeAll() {
+        animation.cancel()
         collapser.cancel()
+        placingRetry?.cancel()
+        placingRetry = nil
+        placingRetries = 0
         autoCollapseCheck?.cancel()
         // Quitting applies no display's record any more (review F1).
         displayCheck?.cancel()
@@ -834,7 +872,7 @@ public final class ZonesController {
 
     /// Moves to `target`, unless it would collapse a zone while NookBar's items are not placed and in order, or the
     /// lengths on this display have run out (R3, R9).
-    private func change(to target: ZoneVisibility, cause: Cause, display: DisplayKey? = nil) {
+    private func change(to target: ZoneVisibility, cause: Cause, animated: Bool = false, display: DisplayKey? = nil) {
         guard isPlaced else { return }
         // While a run holds every zone shown, the change waits for its end (D9).
         if arrangingHolds > 0 {
@@ -851,8 +889,12 @@ public final class ZonesController {
             wideHold = false
             // A collapse the user asks for ends every lease (R4.d).
             if Self.collapses(from: old, to: target) {
+                let hadRuleLeases = !ruleLeases.isEmpty
                 leases.removeAll()
                 ruleLeases.removeAll()
+                if hadRuleLeases {
+                    onRuleLeasesCleared?()
+                }
             }
         }
         // Zones a delegated click holds stay shown whatever else asks (R4.e).
@@ -900,7 +942,7 @@ public final class ZonesController {
             return
         }
         guard shown != old else { return }
-        move(to: shown, cause: cause, display: display)
+        move(to: shown, cause: cause, animated: animated, display: display)
     }
 
     /// Whether going from `old` to `new` collapses a zone.
@@ -944,7 +986,7 @@ public final class ZonesController {
         returnToChosen(cause: cause)
     }
 
-    private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = true, display: DisplayKey? = nil) {
+    private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = false, display: DisplayKey? = nil) {
         announceShown = target == .allShown && (cause == .click || cause == .settings)
         visibility = target
         onVisibilityChange?(target)
@@ -963,6 +1005,8 @@ public final class ZonesController {
     /// its own check once the bar has settled (finding 31).
     private func beginChange() {
         isChanging = true
+        placingRetry?.cancel()
+        placingRetry = nil
         settling?.cancel()
         settling = nil
         orderCheck?.cancel()
@@ -993,15 +1037,23 @@ public final class ZonesController {
         }
     }
 
+    private func layoutStates(for target: ZoneVisibility) -> [ControlItem: ControlState] {
+        ZoneLayout.states(
+            visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
+            alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty)
+    }
+
     /// Sets each divider and extension to its length for `target` (R3, R11), takes off at once the lines `target` does
     /// not draw, and draws the others (R4): at once when nothing will settle, as for a setting, a reading or the launch;
     /// else once the check after the change has run on a still bar, since macOS may still be sliding a divider's window
     /// into place when the lengths are set (finding 31). It never turns an item off or on: an extension waits at 0 pt
     /// while its zone shows (Q6), and an item the user turned off stays off.
     private func apply(_ target: ZoneVisibility, animated: Bool, completion: (() -> Void)? = nil) {
-        let states = ZoneLayout.states(
-            visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
-            alwaysHiddenHasItems: alwaysHiddenHasItems)
+        let states = layoutStates(for: target)
+        pendingAlwaysHiddenRefresh = false
+        placingRetry?.cancel()
+        placingRetry = nil
+        placingRetries = 0
         pendingLines = nil
         var changes: [(item: any StatusItemHosting, length: Double)] = []
         for control in ControlItem.allCases {
@@ -1023,6 +1075,7 @@ public final class ZonesController {
         if animated {
             animation.run(changes, completion: finish)
         } else {
+            animation.cancel()
             for change in changes where change.item.length != change.length {
                 change.item.length = change.length
             }
@@ -1051,26 +1104,58 @@ public final class ZonesController {
     /// without room and Hidden items that may still show (R3, R9). The bar has been still since the change, so its lines
     /// are drawn whatever the check finds, unless a flag starts another change; a collapse that waited for this change
     /// is made once the check finds the items in order (finding 31).
+    private func retryPlacingIfNeeded() {
+        guard placingRetries < Self.placingRetryLimit else {
+            placingRetries = 0
+            isChanging = false
+            flag(.notPlaced)
+            if !isChanging {
+                drawPendingLines()
+            }
+            return
+        }
+        placingRetries += 1
+        let target = visibility
+        let sleep = sleep
+        placingRetry = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: Self.placingRetryDelay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled, self.isChanging, self.visibility == target else { return }
+            self.afterChange()
+        }
+    }
+
     private func afterChange() {
-        isChanging = false
+        placingRetry?.cancel()
+        placingRetry = nil
         let report = check()
+        if report.placement != .placing {
+            placingRetries = 0
+        }
         switch report.placement {
         case .placing:
+            retryPlacingIfNeeded()
             return
         case .missing(let control):
+            isChanging = false
             flag(.missing(control))
             if !isChanging {
                 drawPendingLines()
             }
             return
         case .outOfOrder:
+            isChanging = false
             flag(.outOfOrder)
             if !isChanging {
                 drawPendingLines()
             }
             return
         case .inOrder:
-            break
+            isChanging = false
+            clearOrderProblem()
         }
         if let dropped = report.dropped {
             if lengths.noteDropped(forWidth: mainDisplayWidth) {
@@ -1088,6 +1173,22 @@ public final class ZonesController {
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
         updateNarrowerDisplay()
+        if pendingAlwaysHiddenRefresh {
+            pendingAlwaysHiddenRefresh = false
+            let refreshed = layoutStates(for: visibility)
+            if refreshed.contains(where: { control, state in
+                guard let item = items[control] else { return false }
+                return item.length != state.length
+            }) {
+                pendingLines = nil
+                beginChange()
+                apply(visibility, animated: false) { [weak self] in
+                    self?.settle()
+                }
+                return
+            }
+            pendingLines = refreshed
+        }
         drawPendingLines()
         if announceShown, visibility == .allShown {
             announceShown = false
@@ -1147,8 +1248,13 @@ public final class ZonesController {
             guard let self, !Task.isCancelled else { return }
             self.orderCheck = nil
             guard self.isPlaced, !self.isChanging, !self.animation.isRunning else { return }
-            if self.check().placement == .outOfOrder {
+            switch self.check().placement {
+            case .outOfOrder:
                 self.flag(.outOfOrder)
+            case .inOrder:
+                self.clearOrderProblem()
+            case .missing, .placing:
+                break
             }
         }
     }

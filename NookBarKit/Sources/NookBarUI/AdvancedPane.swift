@@ -1,6 +1,9 @@
+import AppKit
+import Foundation
 import NookBarCore
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the pane says after Apply Spacing or Restore Apple's Spacing.
 public enum SpacingMessage: Equatable, Sendable {
@@ -22,6 +25,140 @@ public enum SpacingMessage: Equatable, Sendable {
             String(
                 format: String(localized: "NookBar could not change the spacing (%@).", bundle: .module),
                 error.reference)
+        }
+    }
+}
+
+/// What Settings › Advanced says after Export Backup… or Import Backup… (`SPEC-FURL-2026-11-18-003` R5).
+public enum BackupMessage: Equatable, Sendable {
+    case exported
+    case imported
+    case importFailed(BackupImportError)
+    case fileFailed
+
+    var text: String {
+        switch self {
+        case .exported:
+            String(
+                localized:
+                    "Backup exported. Shell and AppleScript rules require re-approval on the Mac that imports it.",
+                bundle: .module)
+        case .imported:
+            String(
+                localized:
+                    "Backup imported. Approve any shell or AppleScript rules in Settings › Rules before they run.",
+                bundle: .module)
+        case .importFailed(.tooLarge):
+            String(localized: "The backup file is larger than 2 MB, so NookBar did not read it.", bundle: .module)
+        case .importFailed(.unreadable):
+            String(localized: "The file is not a valid NookBar backup.", bundle: .module)
+        case .importFailed(.unsupportedVersion(let version)):
+            String(
+                localized: "This backup comes from a newer NookBar (version \(version)). Update NookBar to import it.",
+                bundle: .module)
+        case .importFailed(.tooManyProfiles(let count)):
+            String(localized: "This backup contains \(count) profiles; NookBar keeps at most 50.", bundle: .module)
+        case .importFailed(.invalidProfile):
+            String(
+                localized: "One of the profiles in the backup has invalid names, symbols or duplicate items.",
+                bundle: .module)
+        case .importFailed(.tooManyRules(let count)):
+            String(localized: "This backup contains \(count) rules; NookBar keeps at most 200.", bundle: .module)
+        case .fileFailed:
+            String(localized: "NookBar could not read or write that backup file.", bundle: .module)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .exported, .imported: "checkmark.circle"
+        default: "exclamationmark.triangle"
+        }
+    }
+}
+
+/// Settings › Advanced's backup model (`SPEC-FURL-2026-11-18-003` R5): exports and imports `NookBarBackup` through
+/// `ProfileFileAccessing`, preserving the target Mac's `welcome`, `permissions`, `layoutUnsettled` and `ProfileState`.
+@Observable
+public final class BackupModel {
+    public private(set) var message: BackupMessage?
+
+    @ObservationIgnored private let files: any ProfileFileAccessing
+    @ObservationIgnored private let settingsStore: any SettingsStoring
+    @ObservationIgnored private let ownItems: OwnItemsController
+    @ObservationIgnored private let layout: LayoutController
+    @ObservationIgnored private let rules: RulesController
+    @ObservationIgnored private let reloadSettings: @MainActor () -> Void
+    @ObservationIgnored private let onPruneShortcuts: @MainActor (Set<UUID>) -> Void
+
+    public init(
+        files: any ProfileFileAccessing, settingsStore: any SettingsStoring, ownItems: OwnItemsController,
+        layout: LayoutController, rules: RulesController,
+        reloadSettings: @escaping @MainActor () -> Void = {},
+        onPruneShortcuts: @escaping @MainActor (Set<UUID>) -> Void = { _ in }
+    ) {
+        self.files = files
+        self.settingsStore = settingsStore
+        self.ownItems = ownItems
+        self.layout = layout
+        self.rules = rules
+        self.reloadSettings = reloadSettings
+        self.onPruneShortcuts = onPruneShortcuts
+    }
+
+    public func exportBackup(to url: URL) {
+        let snapshot = BackupSnapshot(
+            settings: settingsStore.settings,
+            profiles: layout.profiles ?? ProfileSet(profiles: []),
+            ownItems: ownItems.items,
+            rules: RuleSet(rules: rules.rules))
+        do {
+            let data = try NookBarBackup.export(snapshot)
+            try files.write(data, to: url)
+            message = .exported
+        } catch {
+            message = .fileFailed
+        }
+    }
+
+    public func importBackup(from url: URL) async {
+        let data: Data
+        do {
+            data = try files.read(url, limit: NookBarBackup.largestFile)
+        } catch ProfileImportError.tooLarge {
+            message = .importFailed(.tooLarge)
+            return
+        } catch let error as BackupImportError {
+            message = .importFailed(error)
+            return
+        } catch {
+            message = .fileFailed
+            return
+        }
+
+        switch NookBarBackup.read(data) {
+        case .failure(let error):
+            message = .importFailed(error)
+        case .success(let snapshot):
+            let current = settingsStore.settings
+            var merged = snapshot.settings
+            merged.welcome = current.welcome
+            merged.permissions = current.permissions
+            merged.profiles = current.profiles
+            merged.layoutUnsettled = current.layoutUnsettled
+            settingsStore.update(merged)
+
+            ownItems.replaceAll(snapshot.ownItems)
+            layout.replaceProfiles(snapshot.profiles)
+            if settingsStore.settings.appearance != snapshot.settings.appearance {
+                var pinned = settingsStore.settings
+                pinned.appearance = snapshot.settings.appearance
+                settingsStore.update(pinned)
+            }
+            onPruneShortcuts(Set(snapshot.profiles.profiles.map(\.id)))
+            reloadSettings()
+            await rules.replaceRuleSet(snapshot.rules)
+            message = .imported
         }
     }
 }
@@ -86,9 +223,10 @@ public final class SpacingModel {
     }
 }
 
-/// Settings › Advanced (R4 of slice 13).
+/// Settings › Advanced (R4 of slice 13, SPEC-FURL-2026-11-18-003 R5).
 struct AdvancedPane: View {
     @Bindable var spacing: SpacingModel
+    var backup: BackupModel?
 
     var body: some View {
         Form {
@@ -125,6 +263,9 @@ struct AdvancedPane: View {
                 )
                 .foregroundStyle(.secondary)
             }
+            if let backup {
+                BackupSection(backup: backup)
+            }
         }
         .formStyle(.grouped)
         .onAppear { spacing.reload() }
@@ -143,5 +284,51 @@ struct AdvancedPane: View {
             } ?? fallback
         return String(
             format: String(localized: "Spacing %@, padding %@", bundle: .module), spacing, padding)
+    }
+}
+
+private struct BackupSection: View {
+    @Bindable var backup: BackupModel
+
+    var body: some View {
+        Section(String(localized: "Configuration Backup", bundle: .module)) {
+            Text(
+                "Back up or restore all settings, profiles, spacers, groups, widgets and rules in one file. Shell and AppleScript approvals stay on this Mac only.",
+                bundle: .module
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(String(localized: "Export Backup…", bundle: .module)) { exportBackup() }
+                Button(String(localized: "Import Backup…", bundle: .module)) { importBackup() }
+                Spacer()
+            }
+            if let message = backup.message {
+                Label(message.text, systemImage: message.symbol)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = NookBarBackup.fileName
+        panel.allowedContentTypes = [.json]
+        if panel.runModal() == .OK, let url = panel.url {
+            backup.exportBackup(to: url)
+        }
+    }
+
+    private func importBackup() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            Task { @MainActor in
+                await backup.importBackup(from: url)
+            }
+        }
     }
 }

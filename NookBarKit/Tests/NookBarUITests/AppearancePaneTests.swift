@@ -255,6 +255,34 @@ struct AppearancePaneTests {
         await rig.controller.pendingCheck?.value
         #expect(rows(rig).contains(.covered([2])))
     }
+
+    @Test(
+        "SPEC-002 R3.c: AppearanceRow includes presets, layoutMode, insets, blackoutNotch, and splitNote when Split Bar lacks Accessibility",
+        .tags(.negative))
+    func presetsLayoutInsetsAndSplitNote() {
+        let rig = StyleRig()
+        rig.controller.start()
+        let initial = rows(rig)
+        #expect(initial.contains(.presets))
+        #expect(initial.contains(.layoutMode))
+        #expect(initial.contains(.horizontalInset))
+        #expect(initial.contains(.verticalInset))
+        #expect(initial.contains(.blackoutNotch))
+        #expect(!initial.contains(.splitNote))
+
+        rig.controller.setLayoutMode(.splitBar)
+        rig.controller.itemsRead(BarFixture.reading([]), trusted: false)
+        #expect(rows(rig).contains(.splitNote))
+        rig.controller.itemsRead(BarFixture.reading(), trusted: true)
+        #expect(!rows(rig).contains(.splitNote))
+
+        // R1.b: macOS Look (Fill: None, Border: 0 pt) includes surfaceHint; adding a surface clears it.
+        let bare = StyleRig(.defaults)
+        bare.controller.start()
+        #expect(rows(bare).contains(.surfaceHint))
+        bare.controller.selectLayoutMode(.splitBar)
+        #expect(!rows(bare).contains(.surfaceHint))
+    }
 }
 
 extension StyleColor {

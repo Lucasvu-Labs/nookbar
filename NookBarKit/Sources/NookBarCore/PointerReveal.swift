@@ -23,22 +23,33 @@ public enum PointerReveal {
 
     /// The empty stretch of each collapsed zone, in the coordinates of AppKit's screens: the frames of the zone's
     /// divider and extension that AppKit draws on the main display, joined; a zone that shows has none.
+    public enum RevealKind: Equatable, Sendable {
+        case reveal(Zone)
+        case collapse(clickRect: ScreenRect?)
+    }
+
+    public struct Stretch: Equatable, Sendable {
+        public var kind: RevealKind
+        public var rect: ScreenRect
+
+        public init(kind: RevealKind, rect: ScreenRect) {
+            self.kind = kind
+            self.rect = rect
+        }
+    }
+
     public static func stretches(
-        frames: [ControlItem: ControlFrame], visibility: ZoneVisibility, display: DisplayMetrics
+        frames: [ControlItem: ControlFrame], visibility: ZoneVisibility, display: DisplayMetrics,
+        menusEnd: Double? = nil, alwaysHiddenEmpty: Bool = false, mainDisplay: DisplayMetrics? = nil
     ) -> [Zone: ScreenRect] {
         var found: [Zone: ScreenRect] = [:]
-        for zone in [Zone.hidden, .alwaysHidden] where !visibility.isShown(zone) {
-            let inView = [ControlItem.divider(of: zone), ControlItem.extensionItem(of: zone)]
-                .compactMap { $0.flatMap { frames[$0] } }
-                .filter { frame in
-                    frame.drawn && frame.visible && frame.frame.width > 0 && frame.frame.minX >= display.frame.minX
-                        && frame.frame.maxX <= display.frame.maxX
-                }
-                .map(\.frame)
-            guard let first = inView.first else { continue }
-            let minX = inView.map(\.minX).min() ?? first.minX
-            let maxX = inView.map(\.maxX).max() ?? first.maxX
-            found[zone] = ScreenRect(x: minX, y: first.y, width: maxX - minX, height: first.height)
+        for stretch in targets(
+            frames: frames, visibility: visibility, display: display, menusEnd: menusEnd,
+            alwaysHiddenEmpty: alwaysHiddenEmpty, mainDisplay: mainDisplay)
+        {
+            if case .reveal(let zone) = stretch.kind {
+                found[zone] = stretch.rect
+            }
         }
         return found
     }
@@ -53,6 +64,141 @@ public enum PointerReveal {
         return stretches.first { _, rect in x >= rect.minX && x < rect.maxX }?.key
     }
 
+    /// Empty reveal and collapse stretches in AppKit screen coordinates on `display` (R2).
+    public static func targets(
+        frames: [ControlItem: ControlFrame], visibility: ZoneVisibility, display: DisplayMetrics,
+        menusEnd: Double? = nil, alwaysHiddenEmpty: Bool = false, mainDisplay: DisplayMetrics? = nil
+    ) -> [Stretch] {
+        let barArea = MenuBarGeometry.menuBar(on: display)
+        let barHeight = max(barArea.rect.height, MenuBarGeometry.leastBarHeight)
+        let barY = display.frame.maxY - barHeight
+        let notchRight = barArea.notch?.upperBound
+        let drawnOnDisplay = frames.compactMap { control, frame -> (ControlItem, ScreenRect)? in
+            guard frame.drawn, frame.visible, frame.frame.width > 0,
+                frame.frame.maxX > display.frame.minX, frame.frame.minX < display.frame.maxX,
+                frame.frame.maxY > barY, frame.frame.minY < display.frame.maxY
+            else { return nil }
+            return (control, frame.frame)
+        }
+        let hasLocalFrames = !drawnOnDisplay.isEmpty
+        let validMenusEnd = menusEnd.flatMap { ($0 >= display.frame.minX && $0 <= display.frame.maxX) ? $0 : nil }
+        let leftEdge: Double
+        if let validMenusEnd {
+            leftEdge = max(validMenusEnd + 4.0, notchRight ?? display.frame.minX)
+        } else if hasLocalFrames {
+            let fallbackFrames =
+                visibility.isShown(.hidden)
+                ? drawnOnDisplay.map(\.1.minX)
+                : drawnOnDisplay.filter { $0.0 == .hiddenDivider || $0.0 == .hiddenExtension }.map(\.1.minX)
+            guard let firstLeft = fallbackFrames.min() ?? drawnOnDisplay.map(\.1.minX).min() else { return [] }
+            leftEdge = max(firstLeft, notchRight ?? display.frame.minX)
+        } else {
+            leftEdge = notchRight ?? (display.frame.minX + display.frame.width * 0.35)
+        }
+
+        let rightEdge: Double
+        if hasLocalFrames {
+            if let icon = drawnOnDisplay.first(where: { $0.0 == .icon })?.1 {
+                rightEdge = icon.minX
+            } else if let maxFrame = drawnOnDisplay.map(\.1.maxX).max() {
+                rightEdge = maxFrame
+            } else {
+                return []
+            }
+        } else {
+            let validAnchorMinX: (ControlItem) -> Double? = { control in
+                guard let frame = frames[control], frame.drawn, frame.visible, frame.frame.width > 0 else {
+                    return nil
+                }
+                return frame.frame.minX
+            }
+            let mainAnchor = validAnchorMinX(.icon) ?? validAnchorMinX(.hiddenExtension)
+            let reserved: Double
+            if let main = mainDisplay ?? (frames.isEmpty ? nil : display), let bound = mainAnchor,
+                bound >= main.frame.minX, bound <= main.frame.maxX
+            {
+                reserved = max(180.0, main.frame.maxX - bound)
+            } else {
+                reserved = 240.0
+            }
+            rightEdge = display.frame.maxX - reserved
+        }
+        guard rightEdge > leftEdge else { return [] }
+
+        if !visibility.isShown(.hidden) {
+            return [
+                Stretch(
+                    kind: .reveal(.hidden),
+                    rect: ScreenRect(x: leftEdge, y: barY, width: rightEdge - leftEdge, height: barHeight))
+            ]
+        }
+
+        let allowsClickCollapse = !visibility.isShown(.alwaysHidden) || alwaysHiddenEmpty
+        let clickBound: Double?
+        if allowsClickCollapse {
+            if hasLocalFrames {
+                let firstControl = drawnOnDisplay.map(\.1.minX).min() ?? rightEdge
+                clickBound = firstControl > leftEdge ? min(firstControl, rightEdge) : nil
+            } else {
+                clickBound = rightEdge
+            }
+        } else {
+            clickBound = nil
+        }
+
+        var result: [Stretch] = []
+        if let clickBound, clickBound > leftEdge {
+            let rect = ScreenRect(x: leftEdge, y: barY, width: clickBound - leftEdge, height: barHeight)
+            result.append(Stretch(kind: .collapse(clickRect: rect), rect: rect))
+            if rightEdge > clickBound {
+                let tail = ScreenRect(x: clickBound, y: barY, width: rightEdge - clickBound, height: barHeight)
+                result.append(Stretch(kind: .collapse(clickRect: nil), rect: tail))
+            }
+        } else {
+            let rect = ScreenRect(x: leftEdge, y: barY, width: rightEdge - leftEdge, height: barHeight)
+            result.append(Stretch(kind: .collapse(clickRect: nil), rect: rect))
+        }
+        return result
+    }
+
+    public static func target(atX x: Double, y: Double, in targets: [Stretch], display: DisplayMetrics) -> Stretch? {
+        let barBottom = display.frame.maxY - max(MenuBarGeometry.barHeight(of: display), MenuBarGeometry.leastBarHeight)
+        guard y >= barBottom, y <= display.frame.maxY else { return nil }
+        return targets.first { stretch in x >= stretch.rect.minX && x < stretch.rect.maxX }
+    }
+
+    private static func scrollDirection(deltaX: Double, deltaY: Double) -> Action? {
+        if abs(deltaX) > abs(deltaY) {
+            if deltaX <= -2.0 { return .show }
+            if deltaX >= 2.0 { return .hide }
+            return nil
+        }
+        if deltaY > 0 { return .show }
+        if deltaY < 0 { return .hide }
+        return nil
+    }
+
+    public static func action(
+        for gesture: Gesture, hitting target: Stretch, visibility: ZoneVisibility, settings: MenuBarSettings
+    ) -> Action? {
+        switch (gesture, target.kind) {
+        case (.hover, .reveal(let zone)):
+            settings.revealOnHover && !visibility.isShown(zone) ? .show : nil
+        case (.click, .reveal(let zone)):
+            settings.revealOnClick && !visibility.isShown(zone) ? .show : nil
+        case (.scroll(let deltaX, let deltaY), .reveal(let zone)):
+            settings.revealOnScroll && scrollDirection(deltaX: deltaX, deltaY: deltaY) == .show
+                && !visibility.isShown(zone) ? .show : nil
+        case (.scroll(let deltaX, let deltaY), .collapse):
+            settings.revealOnScroll && scrollDirection(deltaX: deltaX, deltaY: deltaY) == .hide
+                && visibility.isShown(.hidden) ? .hide : nil
+        case (.click, .collapse(let clickRect)):
+            settings.revealOnClick && clickRect != nil && visibility.isShown(.hidden) ? .hide : nil
+        default:
+            nil
+        }
+    }
+
     /// What a hover that lasted the delay, a left click, or a scroll asks for in `zone`'s stretch: Hidden's stretch shows
     /// Hidden, and a scroll down in any stretch while Hidden shows hides it.
     public static func action(
@@ -60,25 +206,25 @@ public enum PointerReveal {
     ) -> Action? {
         switch gesture {
         case .hover:
-            settings.revealOnHover && zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
+            return settings.revealOnHover && zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
         case .click:
-            settings.revealOnClick && zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
-        case .scroll(let deltaY):
-            if !settings.revealOnScroll || deltaY == 0 {
-                nil
-            } else if deltaY > 0 {
-                zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
-            } else {
-                visibility.isShown(.hidden) ? .hide : nil
+            return settings.revealOnClick && zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
+        case .scroll(let deltaX, let deltaY):
+            guard settings.revealOnScroll, let direction = scrollDirection(deltaX: deltaX, deltaY: deltaY) else {
+                return nil
             }
+            if direction == .show {
+                return zone == .hidden && !visibility.isShown(.hidden) ? .show : nil
+            }
+            return visibility.isShown(.hidden) ? .hide : nil
         }
     }
 
     public enum Gesture: Equatable, Sendable {
         case hover
         case click
-        /// `scrollingDeltaY` as macOS gives it, after the user's choice of natural scrolling.
-        case scroll(deltaY: Double)
+        /// `scrollingDeltaX` and `scrollingDeltaY` as macOS gives them, after the user's choice of natural scrolling.
+        case scroll(deltaX: Double = 0, deltaY: Double)
     }
 }
 

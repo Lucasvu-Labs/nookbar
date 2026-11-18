@@ -21,19 +21,21 @@ struct OwnItemsTests {
             OwnItemKind.widget.identifier(id) == "com.lucasvu-labs.nookbar.widget.6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")
     }
 
-    @Test("a stored spacer width becomes the nearest preset, the smaller on a tie (R5.b)", .tags(.negative))
+    @Test("spacer widths round to whole points in 8...80 pt and non-finite values default to 16 (SPEC-001 R2.a)")
     func spacerWidths() {
-        #expect(SpacerWidth.nearest(20) == 16)
-        #expect(SpacerWidth.nearest(21) == 24)
-        #expect(SpacerWidth.nearest(3) == 8)
-        #expect(SpacerWidth.nearest(500) == 32)
-        #expect(SpacerWidth.nearest(24) == 24)
+        #expect(SpacerWidth.clamped(44.6) == 45)
+        #expect(SpacerWidth.clamped(21.2) == 21)
+        #expect(SpacerWidth.clamped(3) == 8)
+        #expect(SpacerWidth.clamped(200) == 80)
+        #expect(SpacerWidth.clamped(24) == 24)
+        #expect(Spacer(id: id, width: 44.6, style: .line).width == 45)
+        #expect(Spacer(id: id, width: 44.6, style: .line).style == .line)
     }
 
     @Test("a spacer width that is not a number is 16 (R5.b)", .tags(.negative))
     func spacerWidthNotANumber() {
-        #expect(SpacerWidth.nearest(.nan) == 16)
-        #expect(SpacerWidth.nearest(.infinity) == 16)
+        #expect(SpacerWidth.clamped(.nan) == 16)
+        #expect(SpacerWidth.clamped(.infinity) == 16)
         #expect(Spacer(id: id, width: .nan).width == 16)
     }
 
@@ -128,7 +130,7 @@ struct OwnItemsTests {
              "widgets": [{"id": "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172"}]}
             """
         let items = try JSONDecoder().decode(OwnItems.self, from: Data(json.utf8))
-        #expect(items.spacers.map(\.width) == [16, 16])
+        #expect(items.spacers.map(\.width) == [20, 16])
         #expect(items.groups.first?.members.map(\.key) == [key("com.example.b")])
         #expect(items.groups.first?.members.first?.previousZone == .visible)
         #expect(items.widgets.first == Widget(id: id, symbol: "star", badge: "", action: .settings))
@@ -137,5 +139,52 @@ struct OwnItemsTests {
     @Test("an empty layout.json reads as no items")
     func empty() throws {
         #expect(try JSONDecoder().decode(OwnItems.self, from: Data("{}".utf8)) == OwnItems())
+    }
+
+    @Test(
+        "OwnItemKind.parse, ItemKey.ownItem, ItemIdentity.arrangementKey, custom ItemGroup, SpacerStyle, and Widget.isEnabled round-trip (SPEC-001 R1, R2, INV2)"
+    )
+    func ownItemKeysAndCustomizations() throws {
+        let parsed = try #require(OwnItemKind.parse(identifier: OwnItemKind.group.identifier(id)))
+        #expect(parsed.kind == .group)
+        #expect(parsed.id == id)
+        #expect(OwnItemKind.parse(identifier: ControlItem.icon.identifier) == nil)
+
+        let groupKey = ItemKey.ownItem(.group, id: id)
+        #expect(groupKey.isOwnItem)
+        #expect(groupKey.ownItem?.kind == .group)
+        #expect(groupKey.ownItem?.id == id)
+        #expect(!key("com.example.a").isOwnItem)
+
+        let ownIdentity = ItemIdentity.own(OwnItemKind.spacer.identifier(id))
+        #expect(ownIdentity.stableKey == nil)
+        #expect(ownIdentity.arrangementKey == ItemKey.ownItem(.spacer, id: id))
+        #expect(ItemIdentity.own(ControlItem.hiddenDivider.identifier).arrangementKey == nil)
+
+        var group = ItemGroup(
+            id: id, name: "Work", symbol: "folder", showsName: true, showsBadge: true, opensOnHover: true,
+            members: [
+                GroupMember(key: key("com.example.a"), previousZone: .visible),
+                GroupMember(key: key("com.example.b"), previousZone: .visible),
+            ])
+        #expect(group.symbol == "folder")
+        #expect(group.buttonTitle(present: 2) == "Work 2")
+        #expect(group.buttonTitle(present: 0) == "Work")
+        group.showsBadge = false
+        #expect(group.buttonTitle(present: 2) == "Work")
+        group.moveMember(from: 1, to: 0)
+        #expect(group.members.map(\.key) == [key("com.example.b"), key("com.example.a")])
+        #expect(ItemGroup(name: "Bad", symbol: "not.a.symbol").symbol == ItemGroup.standardSymbol)
+
+        let spacer = Spacer(id: id, width: 48, style: .dot)
+        let disabledWidget = Widget(
+            id: id, symbol: "magnifyingglass", badge: "Search", action: .quickSearch, isEnabled: false)
+        #expect(!disabledWidget.isEnabled)
+        #expect(WidgetTemplate.quickSearch.makeWidget(id: id).action == .quickSearch)
+
+        let bundle = OwnItems(spacers: [spacer], groups: [group], widgets: [disabledWidget])
+        let data = try JSONEncoder().encode(bundle)
+        let decoded = try JSONDecoder().decode(OwnItems.self, from: data)
+        #expect(decoded == bundle)
     }
 }

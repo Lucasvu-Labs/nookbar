@@ -10,11 +10,17 @@ public protocol ZoneHolding: AnyObject {
     var everyZoneShown: Bool { get }
     /// Every item placed and no problem flagged.
     var canArrange: Bool { get }
+    /// Whether NookBar's controls are specifically flagged `.outOfOrder` (auto-repairable via tagged drags).
+    var isOutOfOrder: Bool { get }
     /// Each of NookBar's items from its window's left edge to its right edge, as AppKit reports them (finding 18).
     var ownSpans: [ControlItem: ClosedRange<Double>] { get }
     /// Shows every zone until `endArranging()`, keeping what the user asks meanwhile for after.
     func beginArranging()
     func endArranging()
+}
+
+extension ZoneHolding {
+    public var isOutOfOrder: Bool { false }
 }
 
 /// Who asked for a profile (PROF-02, R2 of slice 8), as the log names it.
@@ -178,8 +184,10 @@ public final class LayoutController {
         case running(ArrangeJob.Kind, moved: Int, of: Int)
     }
 
-    /// How long Settings' edits wait for another before they run (R9).
-    public static let editQuiet: Duration = .milliseconds(500)
+    /// How long Settings' edits wait for another before they run (`SPEC-FURL-2026-11-17-002` R2).
+    public static let editQuiet: Duration = .milliseconds(900)
+    /// How long zones remain open after an arranging batch ends before collapsing smoothly.
+    public static let arrangeCloseDelay: Duration = .milliseconds(450)
     /// How long a run waits for every zone to show.
     public static let showWait: Duration = .seconds(2)
     /// Two readings this far apart must agree on the frames, within `frameTolerance`, at most `settleTries` times.
@@ -189,6 +197,7 @@ public final class LayoutController {
     /// After a drag, a reading every `landingGap` until the item landed, for `landingLimit` at most: Accessibility
     /// showed a dragged item's new place 0.07 to 2.2 s after the release (S0, G2).
     public static let landingGap: Duration = .milliseconds(150)
+    public static let firstPassLandingLimit: Duration = .milliseconds(900)
     public static let landingLimit: Duration = .milliseconds(2500)
     /// How often a run asks again while a menu is open or the mouse is in use (R5).
     public static let safetyGap: Duration = .milliseconds(100)
@@ -209,6 +218,9 @@ public final class LayoutController {
     @ObservationIgnored public var onEvent: ((LayoutEvent) -> Void)?
     /// Called with the last reading of each run, so that Settings › Menu Bar and the log show it (`arranged`).
     @ObservationIgnored public var onArranged: ((MenuBarReading) -> Void)?
+    @ObservationIgnored public var onProfilesChanged: ((ProfileSet?) -> Void)?
+    @ObservationIgnored public var ownItemSpans: () -> [ItemKey: ClosedRange<Double>] = { [:] }
+    @ObservationIgnored public var ownItemInfo: (ItemKey) -> (appName: String, itemName: String?)? = { _ in nil }
 
     @ObservationIgnored private let store: any LayoutStoring
     @ObservationIgnored private let settings: any SettingsStoring
@@ -253,6 +265,8 @@ public final class LayoutController {
     @ObservationIgnored private var switchStarted: ContinuousClock.Instant?
     /// Set by `stop()`: NookBar quits, so no reading, edit or run starts anything any more (HIDE-34).
     @ObservationIgnored private var stopped = false
+    /// Avoids retrying automatic control-order repair repeatedly while macOS keeps controls out of order.
+    @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
     /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10).
     @ObservationIgnored private var notchAttempted: Set<ItemKey> = []
     /// What the last notch check logged, so that it logs again only when the counts change (R7 of slice 10).
@@ -262,6 +276,12 @@ public final class LayoutController {
     @ObservationIgnored private var notchNoIconLogged = false
     /// The runner holds every zone shown, from a run that will show them until the queue is empty (D9).
     @ObservationIgnored private var holdsZones = false
+    /// Cancellable close delay so consecutive drops reuse the open zones (`SPEC-FURL-2026-11-17-002` R3).
+    @ObservationIgnored private var zoneRelease: Task<Void, Never>?
+    /// Waiters awaiting serialized `.repairControls` completion (e.g. `ClickDelegator`).
+    @ObservationIgnored private var repairWaiters: [CheckedContinuation<Bool, Never>] = []
+    /// Captures whether the last job ended by cancellation before `perform(_:)` resets `cancelRequested`.
+    @ObservationIgnored private var lastRunCancelled = false
 
     public init(
         store: any LayoutStoring,
@@ -312,7 +332,7 @@ public final class LayoutController {
             case .focusMode: return .focusMode
             case .cleanSetup: return .cleanSetup
             case .restore, .switchTo, .capture: return nil
-            case .apply, .keep, .place, .moveBack, .notch: continue
+            case .apply, .keep, .place, .moveBack, .notch, .repairControls: continue
             }
         }
         return mode
@@ -323,12 +343,18 @@ public final class LayoutController {
         profiles?.active?.locked == true
     }
 
+    /// Whether NookBar's control items are placed without zone problems (`ZonesController.canArrange`).
+    public var zonesCanArrange: Bool { zones.canArrange }
+
+    /// Whether NookBar's controls are specifically flagged `.outOfOrder` (`ZonesController.isOutOfOrder`).
+    public var zonesOutOfOrder: Bool { zones.isOutOfOrder }
+
     /// Why a switch, Focus Mode or Clean Setup is refused now (PROF-09), or nil: no leave to drag, an item known only by
     /// its place in the last reading, or NookBar's own items not ready.
     public var switchBlock: ArrangeReason? {
         if !canDrag { return .noAccessibility }
         if readingHasTemporaryItems { return .temporaryItems }
-        if !zones.canArrange { return .zonesProblem }
+        if !zones.canArrange, !(zones.isOutOfOrder && canDrag) { return .zonesProblem }
         return nil
     }
 
@@ -377,13 +403,22 @@ public final class LayoutController {
     public func cancel() {
         editWait?.cancel()
         editWait = nil
+        cancelZoneRelease()
         pendingEdits = []
         queue = []
+        flushRepairWaiters(false)
         requestedProfile = nil
         if runner != nil {
             cancelRequested = true
-        } else if activity == .waiting {
-            activity = .idle
+        } else {
+            cancelRequested = false
+            if holdsZones {
+                holdsZones = false
+                zones.endArranging()
+            }
+            if activity == .waiting {
+                activity = .idle
+            }
         }
     }
 
@@ -464,7 +499,29 @@ public final class LayoutController {
         guard next != profiles else { return }
         profiles = next
         store.save(next)
+        onProfilesChanged?(next)
         moveBackFrom = nil
+    }
+
+    /// Replaces the entire `ProfileSet` synchronously, as on backup import (`SPEC-003` R5).
+    public func replaceProfiles(_ next: ProfileSet) {
+        guard !stopped else { return }
+        cancel()
+        attempted = []
+        notchAttempted = []
+        profiles = next
+        store.save(next)
+        onProfilesChanged?(next)
+        moveBackFrom = nil
+        guard next.active != nil else { return }
+        if lastFullReading.map(matchesSaved) == true {
+            return
+        }
+        if switchBlock == nil, refusalBeforeShowing(.restore) == nil {
+            enqueue(.restore)
+        } else {
+            markUnsettled()
+        }
     }
 
     /// The mode of a job that turns one on.
@@ -572,13 +629,23 @@ public final class LayoutController {
         return observed.applying(runningEdits + queuedEdits + pendingEdits)
     }
 
-    /// The rows of `zone`: the keys of the last full reading, in the editor's order, with their apps' names. A saved key
-    /// whose app does not run has no row and keeps its zone (R9).
+    /// The rows of `zone`: the keys of the last full reading (plus newly created own items in `editorArrangement`),
+    /// in the editor's order, with their apps' names. A saved key whose app does not run has no row and keeps its zone (R9).
     public func rows(in zone: Zone) -> [ArrangementRow] {
         guard let reading = lastFullReading, let arrangement = editorArrangement else { return [] }
         return arrangement.keys(in: zone).compactMap { key in
-            guard let index = reading.identities.firstIndex(of: .stable(key)) else { return nil }
-            return ArrangementRow(key: key, appName: reading.items[index].appName, itemName: key.name)
+            if let index = reading.identities.firstIndex(where: { $0.arrangementKey == key }) {
+                if key.isOwnItem {
+                    let info = ownItemInfo(key)
+                    return ArrangementRow(key: key, appName: info?.appName ?? "NookBar", itemName: info?.itemName)
+                }
+                return ArrangementRow(key: key, appName: reading.items[index].appName, itemName: key.name)
+            }
+            if key.isOwnItem {
+                let info = ownItemInfo(key)
+                return ArrangementRow(key: key, appName: info?.appName ?? "NookBar", itemName: info?.itemName)
+            }
+            return nil
         }
     }
 
@@ -592,6 +659,54 @@ public final class LayoutController {
 
     public func moveRight(_ key: ItemKey) {
         edit(.right(key))
+    }
+
+    /// Prunes a deleted own-item key from pending edits and every profile in `profiles.json` (`SPEC-001` R1.c).
+    public func removeOwnItemKey(_ key: ItemKey) {
+        guard key.isOwnItem else { return }
+        pendingEdits.removeAll { $0.key == key }
+        guard profiles != nil else { return }
+        updateProfiles { set in
+            for index in set.profiles.indices {
+                set.profiles[index].arrangement = set.profiles[index].arrangement.removing([key])
+                set.profiles[index].unplaced.removeAll { $0 == key }
+                set.profiles[index].focusAllowlist.removeAll { $0 == key }
+            }
+        }
+    }
+
+    /// Repairs out-of-order dividers and extensions using tagged ⌘-drags.
+    public func repairControls() {
+        guard !stopped else { return }
+        guard canDrag else {
+            finish(.repair, .refused(.noAccessibility))
+            return
+        }
+        enqueue(.repairControls)
+    }
+
+    public func repairControlsAndWait() async -> Bool {
+        guard !stopped else { return false }
+        if zones.canArrange { return true }
+        guard canDrag, !recordsDrags else {
+            finish(.repair, .refused(.noAccessibility))
+            return false
+        }
+        return await withCheckedContinuation { continuation in
+            repairWaiters.append(continuation)
+            if runningJob != .repairControls, !queue.contains(.repairControls) {
+                enqueue(.repairControls)
+            }
+        }
+    }
+
+    private func flushRepairWaiters(_ success: Bool) {
+        guard !repairWaiters.isEmpty else { return }
+        let waiters = repairWaiters
+        repairWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(returning: success)
+        }
     }
 
     /// Restore (HIDE-22): moves the bar back to the saved layout.
@@ -633,6 +748,15 @@ public final class LayoutController {
         }
         logFramesOnce(reading)
         checkNotch(reading, mainMenuBarOnScreen: mainMenuBarOnScreen)
+        if zones.canArrange {
+            autoRepairAttemptedForOutOfOrder = false
+        } else if reading.zonesShown, reading.isComplete, reading.ownItemsFound, mainMenuBarOnScreen,
+            zones.isOutOfOrder, activity == .idle, runner == nil, canDrag, !recordsDrags,
+            !autoRepairAttemptedForOutOfOrder
+        {
+            autoRepairAttemptedForOutOfOrder = true
+            enqueue(.repairControls)
+        }
         guard reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
         var holds: Set<LayoutSaveGate.HoldReason> =
@@ -645,8 +769,8 @@ public final class LayoutController {
             resume(profiles?.active == nil ? .noLayout : .matched)
             holds.remove(.recordingPaused)
         }
-        // A mode saves nothing, also when a hand-edited settings.json lost its flag (R10 of slice 8).
-        guard !isUnsettled, mode == nil else { return }
+        // Never record, move back, or place new items while NookBar's dividers/zones have an active problem (`!zones.canArrange`).
+        guard !isUnsettled, mode == nil, zones.canArrange else { return }
         // A locked profile takes nothing from the bar: new items are placed but not recorded (PROF-05, PROF-06).
         let locked = activeIsLocked
         let candidates = placementCandidates(in: reading)
@@ -660,12 +784,12 @@ public final class LayoutController {
             enqueue(.place(candidates))
             return
         }
-        guard holds.isEmpty else { return }
-        if locked {
+        if locked, holds.isSubset(of: [.unsettled]) {
             moveBackIfMoved(reading)
-        } else {
-            record(reading, unplaced: newKeys(in: reading))
+            return
         }
+        guard holds.isEmpty else { return }
+        record(reading, unplaced: newKeys(in: reading))
     }
 
     // MARK: - The notch (HIDE-08, slice 10)
@@ -722,12 +846,23 @@ public final class LayoutController {
         requestedProfile = nil
         editWait?.cancel()
         editWait = nil
+        cancelZoneRelease()
+        cancelRequested = false
+        pendingEdits = []
         queue = []
+        flushRepairWaiters(false)
         runner?.cancel()
         dragger.releaseHeld()
         // A run that already moved an item may not come back before NookBar quits, so the flag is written now (R4).
         if isArranging, dragsThisSession > dragsBeforeRun {
             markUnsettled()
+        }
+        if runner == nil, holdsZones {
+            holdsZones = false
+            zones.endArranging()
+        }
+        if activity == .waiting {
+            activity = .idle
         }
     }
 
@@ -745,17 +880,19 @@ public final class LayoutController {
             .isEmpty ?? false
     }
 
-    /// The reading's keys the saved layout has never held; none while nothing is saved.
+    /// The reading's keys the saved layout has never held; none while nothing is saved. Own items are excluded so
+    /// user-created spacers, groups and widgets are never auto-moved to `newItemZone`.
     private func newKeys(in reading: MenuBarReading) -> [ItemKey] {
         guard let saved = profiles?.active, let present = observed(reading) else { return [] }
-        return present.allKeys.filter { !saved.arrangement.contains($0) }
+        return present.allKeys.filter { !$0.isOwnItem && !saved.arrangement.contains($0) }
     }
 
     /// New keys and unplaced keys of the reading that NookBar has not tried to place this session.
     private func placementCandidates(in reading: MenuBarReading) -> [ItemKey] {
         guard let saved = profiles?.active, let present = observed(reading) else { return [] }
         return present.allKeys.filter { key in
-            (!saved.arrangement.contains(key) || saved.unplaced.contains(key)) && !attempted.contains(key)
+            !key.isOwnItem && (!saved.arrangement.contains(key) || saved.unplaced.contains(key))
+                && !attempted.contains(key)
         }
     }
 
@@ -777,6 +914,7 @@ public final class LayoutController {
         let created = profiles?.active == nil
         profiles = next
         store.save(next)
+        onProfilesChanged?(next)
         if let active = next.active {
             onEvent?(.saved(LayoutCounts(active), created: created))
         }
@@ -844,6 +982,7 @@ public final class LayoutController {
             finish(.settings, .refused(.noAccessibility))
             return
         }
+        cancelZoneRelease()
         pendingEdits.append(edit)
         if activity == .idle {
             activity = .waiting
@@ -863,6 +1002,7 @@ public final class LayoutController {
 
     private func handOverEdits() {
         editWait = nil
+        cancelZoneRelease()
         guard !pendingEdits.isEmpty else { return }
         let edits = pendingEdits
         pendingEdits = []
@@ -878,6 +1018,7 @@ public final class LayoutController {
 
     private func enqueue(_ job: ArrangeJob) {
         guard !stopped else { return }
+        cancelZoneRelease()
         if case .place(let keys) = job {
             attempted.formUnion(keys)
         }
@@ -902,13 +1043,41 @@ public final class LayoutController {
         }
     }
 
+    private func cancelZoneRelease() {
+        zoneRelease?.cancel()
+        zoneRelease = nil
+    }
+
     private func runnerEnded() {
         runner = nil
+        cancelRequested = false
         if !queue.isEmpty {
             startRunner()
         }
-        // The zones go back once the queue is empty, never between two runs.
+        // The zones wait briefly after the queue empties so consecutive UI edits do not bounce the menu bar.
         if runner == nil {
+            if holdsZones, pendingEdits.isEmpty, !stopped, !lastRunCancelled {
+                activity = .waiting
+                let sleep = sleep
+                zoneRelease = Task { @MainActor [weak self] in
+                    do {
+                        try await pause(sleep, for: Self.arrangeCloseDelay)
+                    } catch {
+                        return
+                    }
+                    guard !Task.isCancelled, let self, !self.stopped else { return }
+                    self.zoneRelease = nil
+                    guard self.pendingEdits.isEmpty, self.queue.isEmpty, self.runner == nil, self.holdsZones else {
+                        return
+                    }
+                    self.holdsZones = false
+                    self.zones.endArranging()
+                    if self.pendingEdits.isEmpty {
+                        self.activity = .idle
+                    }
+                }
+                return
+            }
             if holdsZones {
                 holdsZones = false
                 zones.endArranging()
@@ -924,6 +1093,7 @@ public final class LayoutController {
     }
 
     private func perform(_ job: ArrangeJob) async {
+        lastRunCancelled = false
         runningJob = job
         if case .apply(let edits) = job {
             runningEdits = edits
@@ -947,6 +1117,7 @@ public final class LayoutController {
             }
             switchStarted = nil
         }
+        lastRunCancelled = cancelRequested || result == .refused(.cancelled)
         cancelRequested = false
         if let reading {
             onArranged?(reading)
@@ -956,6 +1127,15 @@ public final class LayoutController {
     private func finish(_ kind: ArrangeJob.Kind, _ result: ArrangeResult) {
         lastArrangement = LastArrangement(kind: kind, result: result)
         onEvent?(.finished(kind, result))
+        if kind == .repair, !repairWaiters.isEmpty {
+            let ok =
+                if case .done = result {
+                    zones.canArrange
+                } else {
+                    false
+                }
+            flushRepairWaiters(ok)
+        }
     }
 
     /// After a run: what it saves, and the unsettled flag (R1, R2, R4).
@@ -1012,6 +1192,8 @@ public final class LayoutController {
             if let mode = mode(of: job) {
                 enterMode(mode)
             }
+        case (.repairControls, .failed):
+            break
         case (.capture(let draft), .done):
             guard let arrangement = observed(reading) else { break }
             var next = profiles ?? ProfileSet(profiles: [])
@@ -1060,6 +1242,121 @@ public final class LayoutController {
         resume(.switched)
     }
 
+    private enum DragPreparation {
+        case skip
+        case ready(DragPoints)
+        case stop(ArrangeReason)
+    }
+
+    private func executeDrag(
+        pace: DragPace,
+        waited: inout Duration,
+        drags: inout Int,
+        prepare: () -> DragPreparation,
+        beforeDrag: () -> Void = {}
+    ) async -> (ran: Bool, failure: ArrangeResult?, errorReading: MenuBarReading?) {
+        while true {
+            switch prepare() {
+            case .skip:
+                return (false, nil, nil)
+            case .stop(let reason):
+                return (false, outcome(reason, drags), nil)
+            case .ready:
+                break
+            }
+            if let block = await safety(waited: &waited) {
+                return (false, outcome(.blocked(block), drags), nil)
+            }
+            let points: DragPoints
+            switch prepare() {
+            case .skip:
+                return (false, nil, nil)
+            case .stop(let reason):
+                return (false, outcome(reason, drags), nil)
+            case .ready(let prepared):
+                points = prepared
+            }
+            beforeDrag()
+            do {
+                try await performDrag(dragger, points, pace: pace)
+                drags += 1
+                dragsThisSession += 1
+                return (true, nil, nil)
+            } catch DragError.mouseInUse {
+                guard await waitAfterMouseInUse(waited: &waited) else {
+                    return (false, outcome(.blocked(.mouseInUse), drags), nil)
+                }
+            } catch {
+                drags += 1
+                dragsThisSession += 1
+                return (false, .failed(.interrupted, drags: drags), await read())
+            }
+        }
+    }
+
+    private func repairControlOrder(
+        from initial: MenuBarReading, drags: inout Int
+    ) async -> (reading: MenuBarReading, failure: ArrangeResult?) {
+        var reading = initial
+        var lastAttempted: (control: ControlItem, anchor: ControlItem, beforeAnchor: Bool)?
+        for _ in 0..<8 {
+            guard
+                var trackedMove = ControlRepair.nextMove(
+                    in: reading, ownSpans: zones.ownSpans, anchorHiddenPairToIcon: true)
+            else { break }
+            let stepKey = (
+                control: trackedMove.control, anchor: trackedMove.anchor, beforeAnchor: trackedMove.beforeAnchor
+            )
+            let pace: DragPace =
+                if let previous = lastAttempted, previous == stepKey {
+                    .held
+                } else {
+                    .snappy
+                }
+            activity = .running(.repair, moved: drags, of: drags + 1)
+            var waited = Duration.zero
+            let step = await executeDrag(
+                pace: pace,
+                waited: &waited,
+                drags: &drags,
+                prepare: {
+                    guard !Task.isCancelled else { return .stop(.interrupted) }
+                    if self.cancelRequested { return .stop(.cancelled) }
+                    guard
+                        let currentMove = ControlRepair.nextMove(
+                            in: reading, ownSpans: self.zones.ownSpans, anchorHiddenPairToIcon: true)
+                    else { return .skip }
+                    guard MenuBarGeometry.menuBarContains(quartz: currentMove.points.start, displays: self.displays()),
+                        MenuBarGeometry.menuBarContains(quartz: currentMove.points.end, displays: self.displays())
+                    else { return .stop(.notFound) }
+                    trackedMove = currentMove
+                    return .ready(currentMove.points)
+                })
+            if let failure = step.failure {
+                return (step.errorReading ?? reading, failure)
+            }
+            guard step.ran else { break }
+            lastAttempted = (
+                control: trackedMove.control, anchor: trackedMove.anchor, beforeAnchor: trackedMove.beforeAnchor
+            )
+            let limit = pace == .snappy ? Self.firstPassLandingLimit : Self.landingLimit
+            let (after, _) = await awaitLanding(limit: limit) { ControlRepair.landed(trackedMove, in: $0) }
+            if let after {
+                reading = after
+            }
+        }
+        if !zones.canArrange {
+            _ = await waitForCanArrange()
+        }
+        guard zones.canArrange else {
+            let result: ArrangeResult =
+                drags == 0 ? .refused(.zonesProblem) : .failed(.controlsOutOfOrder, drags: drags)
+            return (reading, result)
+        }
+        autoRepairAttemptedForOutOfOrder = false
+        return (reading, nil)
+    }
+
     /// One run: refusals that post nothing first, then every zone shown, a settled full reading, the plan, and up to
     /// two passes of drags (D3). Returns the result and the last reading, if it took one.
     private func run(_ job: ArrangeJob) async -> (ArrangeResult, MenuBarReading?) {
@@ -1074,10 +1371,37 @@ public final class LayoutController {
         defer { isArranging = false }
         guard await waitForZones() else { return (.refused(.zonesProblem), nil) }
         guard var reading = await settledReading() else { return (.refused(.menuBarMoving), nil) }
-        if let refusal = refusal(reading) {
-            return (.refused(refusal), reading)
+        var drags = 0
+        if reading.zonesShown, reading.isComplete, reading.ownItemsFound,
+            (zones.isOutOfOrder || job == .repairControls)
+        {
+            guard canDrag else { return (.refused(.noAccessibility), reading) }
+            let (repairedReading, failure) = await repairControlOrder(from: reading, drags: &drags)
+            reading = repairedReading
+            if let failure {
+                return (failure, reading)
+            }
+            if case .repairControls = job {
+                if let fresh = await settledReading() {
+                    reading = fresh
+                }
+                return (.done(drags: drags), reading)
+            }
+            guard let fresh = await settledReading() else {
+                return (.failed(.menuBarMoving, drags: drags), reading)
+            }
+            reading = fresh
+        } else if case .repairControls = job {
+            guard reading.zonesShown else { return (.refused(.zonesProblem), reading) }
+            guard reading.isComplete else { return (.refused(.incompleteReading), reading) }
+            guard reading.ownItemsFound else { return (.refused(.controlsMissing), reading) }
+            guard zones.canArrange else { return (.refused(.zonesProblem), reading) }
+            return (.done(drags: 0), reading)
         }
-        guard let observed = observed(reading) else { return (.refused(.controlsMissing), reading) }
+        if let refusal = refusal(reading) {
+            return (outcome(refusal, drags), reading)
+        }
+        guard let observed = observed(reading) else { return (outcome(.controlsMissing, drags), reading) }
         let target: Arrangement
         switch job {
         case .keep:
@@ -1089,22 +1413,23 @@ public final class LayoutController {
         case .place(let keys):
             target = observed.removing(Set(keys)).target(present: keys, newItemZone: newItemZone)
         case .switchTo(let id):
-            guard let profile = profiles?.profile(id) else { return (.refused(.noLayout), reading) }
-            target = ProfileTargets.switching(to: profile, present: observed.allKeys, newItemZone: newItemZone)
+            guard let profile = profiles?.profile(id) else { return (outcome(.noLayout, drags), reading) }
+            target = ProfileTargets.switching(
+                to: profile, present: observed.allKeys, observed: observed, newItemZone: newItemZone)
         case .focusMode:
-            guard let active = profiles?.active else { return (.refused(.noLayout), reading) }
-            target = ProfileTargets.focusMode(active, present: observed.allKeys, newItemZone: newItemZone)
+            guard let active = profiles?.active else { return (outcome(.noLayout, drags), reading) }
+            target = ProfileTargets.focusMode(
+                active, present: observed.allKeys, observed: observed, newItemZone: newItemZone)
         case .cleanSetup:
-            target = ProfileTargets.cleanSetup(present: observed.allKeys)
+            target = ProfileTargets.cleanSetup(present: observed.allKeys, observed: observed)
         case .moveBack:
             target = profiles?.active?.arrangement ?? observed
         case .notch(let keys):
             target = observed.applying(keys.map { ArrangementEdit.move($0, to: .hidden) })
-        case .capture:
-            return (.done(drags: 0), reading)
+        case .capture, .repairControls:
+            return (.done(drags: drags), reading)
         }
         runTarget = target
-        var drags = 0
         var dragged: Set<ItemKey> = []
         // The target reached, unless the last reading misses an item the run dragged because its app did not answer:
         // that reading cannot show where the item went (R12).
@@ -1115,6 +1440,7 @@ public final class LayoutController {
             return .done(drags: drags)
         }
         for pass in 1...2 {
+            let pace: DragPace = pass == 1 ? .snappy : .held
             let plan: [ItemMove]
             switch ArrangementPlanner.moves(from: reading.identities, to: target, zonesShown: reading.zonesShown) {
             case .success(let moves): plan = moves
@@ -1122,53 +1448,42 @@ public final class LayoutController {
             }
             onEvent?(.planned(job.kind, moves: plan.count, pass: pass))
             guard !plan.isEmpty else { return (reached(reading), reading) }
-            moves: for (index, move) in plan.enumerated() {
+            for (index, move) in plan.enumerated() {
                 // R5: every wait for a menu or the mouse before this drag, and after the dragger's own check, comes out
                 // of one `DragSafety.waitLimit` (R1 of SPEC-FURL-2026-11-13-003).
                 var waited = Duration.zero
-                tries: while true {
-                    // `stop()` cancelled the run, as when NookBar quits: no further drag (HIDE-34).
-                    guard !Task.isCancelled else { return (outcome(.interrupted, drags), reading) }
-                    // Stop (PROF-07): no further drag.
-                    if cancelRequested {
-                        return (outcome(.cancelled, drags), reading)
-                    }
-                    activity = .running(job.kind, moved: index, of: plan.count)
-                    guard zones.canArrange else { return (outcome(.zonesProblem, drags), reading) }
-                    if ItemDrag.landed(move, in: reading) {
-                        continue moves
-                    }
-                    if let block = await safety(waited: &waited) {
-                        return (outcome(.blocked(block), drags), reading)
-                    }
-                    guard let points = ItemDrag.points(for: move, in: reading, ownSpans: zones.ownSpans),
-                        MenuBarGeometry.menuBarContains(quartz: points.start, displays: displays()),
-                        MenuBarGeometry.menuBarContains(quartz: points.end, displays: displays())
-                    else { return (outcome(.notFound, drags), reading) }
-                    // Focus Mode and Clean Setup pause saving before their first drag, so that a crash keeps it (R10).
-                    if let mode = mode(of: job) {
-                        enterMode(mode)
-                    }
-                    do {
-                        try await performDrag(dragger, points, pace: pass == 1 ? .quick : .held)
-                        break tries
-                    } catch DragError.mouseInUse {
-                        // The dragger's own check before the press found the pointer moved or a button down, and
-                        // pressed nothing: the mouse counts as in use for `DragSafety.mouseStill`, then the drag is
-                        // tried again from the top, unless that wait would run past the drag's budget.
-                        guard await waitAfterMouseInUse(waited: &waited) else {
-                            return (outcome(.blocked(.mouseInUse), drags), reading)
+                activity = .running(job.kind, moved: index, of: plan.count)
+                let step = await executeDrag(
+                    pace: pace,
+                    waited: &waited,
+                    drags: &drags,
+                    prepare: {
+                        guard !Task.isCancelled else { return .stop(.interrupted) }
+                        if self.cancelRequested { return .stop(.cancelled) }
+                        guard self.zones.canArrange else { return .stop(.zonesProblem) }
+                        if ItemDrag.landed(move, in: reading) { return .skip }
+                        guard
+                            let points = ItemDrag.points(
+                                for: move, in: reading, ownSpans: self.zones.ownSpans,
+                                ownItemSpans: self.ownItemSpans()),
+                            MenuBarGeometry.menuBarContains(quartz: points.start, displays: self.displays()),
+                            MenuBarGeometry.menuBarContains(quartz: points.end, displays: self.displays())
+                        else { return .stop(.notFound) }
+                        return .ready(points)
+                    },
+                    beforeDrag: {
+                        // Focus Mode and Clean Setup pause saving before their first drag, so that a crash keeps it (R10).
+                        if let mode = self.mode(of: job) {
+                            self.enterMode(mode)
                         }
-                    } catch {
-                        drags += 1
-                        dragsThisSession += 1
-                        return (.failed(.interrupted, drags: drags), await read() ?? reading)
-                    }
+                    })
+                if let failure = step.failure {
+                    return (failure, step.errorReading ?? reading)
                 }
-                drags += 1
-                dragsThisSession += 1
+                guard step.ran else { continue }
                 dragged.insert(move.item)
-                let (after, landed) = await landing(move)
+                let limit = pace == .snappy ? Self.firstPassLandingLimit : Self.landingLimit
+                let (after, landed) = await awaitLanding(limit: limit) { ItemDrag.landed(move, in: $0) }
                 if let after {
                     reading = after
                 }
@@ -1196,12 +1511,12 @@ public final class LayoutController {
             if profiles?.active == nil { return .noLayout }
         case .capture:
             if !accessibilityAllowed { return .noAccessibility }
-        case .place, .restore:
+        case .place, .restore, .repairControls:
             break
         }
         if job.drags, !canDrag { return .noAccessibility }
         if job == .restore, profiles?.active == nil { return .noLayout }
-        guard zones.canArrange else { return .zonesProblem }
+        guard zones.canArrange || (zones.isOutOfOrder && job.drags && canDrag) else { return .zonesProblem }
         if job.drags, let block = DragSafety.block(conditions.conditions()), !block.passes {
             return .blocked(block)
         }
@@ -1227,6 +1542,16 @@ public final class LayoutController {
     private func waitForZones() async -> Bool {
         var waited = Duration.zero
         while !zones.everyZoneShown {
+            guard waited < Self.showWait else { return false }
+            try? await pause(sleep, for: .milliseconds(50))
+            waited += .milliseconds(50)
+        }
+        return true
+    }
+
+    private func waitForCanArrange() async -> Bool {
+        var waited = Duration.zero
+        while !zones.canArrange {
             guard waited < Self.showWait else { return false }
             try? await pause(sleep, for: .milliseconds(50))
             waited += .milliseconds(50)
@@ -1264,16 +1589,18 @@ public final class LayoutController {
             }
     }
 
-    /// Readings every `landingGap` after a drag until `move` landed, for `landingLimit` at most.
-    private func landing(_ move: ItemMove) async -> (MenuBarReading?, Bool) {
+    /// Readings every `landingGap` after a drag until `isLanded` holds, for `limit` at most.
+    private func awaitLanding(
+        limit: Duration = LayoutController.landingLimit, until isLanded: (MenuBarReading) -> Bool
+    ) async -> (MenuBarReading?, Bool) {
         var waited = Duration.zero
         var last: MenuBarReading?
-        while waited < Self.landingLimit, !Task.isCancelled {
+        while waited < limit, !Task.isCancelled {
             try? await pause(sleep, for: Self.landingGap)
             waited += Self.landingGap
             guard let reading = await read() else { continue }
             last = reading
-            if ItemDrag.landed(move, in: reading) {
+            if isLanded(reading) {
                 return (reading, true)
             }
         }

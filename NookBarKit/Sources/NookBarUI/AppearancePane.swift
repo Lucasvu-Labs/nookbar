@@ -7,20 +7,27 @@ import SwiftUI
 enum AppearanceRow: Equatable {
     case perDisplay
     case displayPicker
+    case presets
+    case layoutMode
+    case splitNote
     case fill
     /// A colour well of the fill: a solid's one, or a gradient's left (0) and right (1).
     case color(Int)
     case material
     case glass
     case tint
+    case surfaceHint
     /// The contrast warning, with its ratio to one decimal (R5).
     case contrastWarning(Double)
     /// macOS draws a material or Liquid Glass opaque (R10, R12.b).
     case opaqueNote
     case radius
+    case horizontalInset
+    case verticalInset
     case borderWidth
     case borderColor
     case shadow
+    case blackoutNotch
     /// STYLE-09's pills, for every display (R4 of slice 14), and why they draw nothing without Accessibility.
     case pills
     case pillsNote
@@ -38,6 +45,10 @@ enum AppearanceRow: Equatable {
         if style.settings.perDisplay {
             rows.append(.displayPicker)
         }
+        rows += [.presets, .layoutMode]
+        if style.notes.contains(.splitNeedsAccessibility) {
+            rows.append(.splitNote)
+        }
         rows.append(.fill)
         let edited = style.editedStyle
         switch edited.fill {
@@ -53,11 +64,15 @@ enum AppearanceRow: Equatable {
         if style.notes.contains(.opaqueMaterials) {
             rows.append(.opaqueNote)
         }
-        rows += [.radius, .borderWidth]
+        if !style.hasVisibleSurface {
+            rows.append(.surfaceHint)
+        }
+        rows += [.radius, .horizontalInset, .verticalInset, .borderWidth]
         if edited.borderWidth > 0 {
             rows.append(.borderColor)
         }
         rows.append(.shadow)
+        rows.append(.blackoutNotch)
         rows.append(.pills)
         if style.notes.contains(.pillsNeedAccessibility) {
             rows.append(.pillsNote)
@@ -80,8 +95,15 @@ enum AppearanceRow: Equatable {
 struct AppearancePane: View {
     @Bindable var style: StyleController
 
+    private func isPresetSelected(_ preset: StylePreset) -> Bool {
+        let matchesLayout = style.target != .shared || style.settings.layoutMode == preset.layoutMode
+        return style.editedStyle == preset.style && matchesLayout
+    }
+
     var body: some View {
         let rows = AppearanceRow.rows(for: style)
+        let hasSurface = style.hasVisibleSurface
+        let insetsDisabled = !hasSurface || (style.target == .shared && style.settings.layoutMode == .pills)
         Form {
             Section {
                 Toggle(
@@ -100,7 +122,43 @@ struct AppearancePane: View {
                     }
                 }
             }
-            Section(String(localized: "Fill", bundle: .module)) {
+            Section(String(localized: "Presets", bundle: .module)) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                    ForEach(StylePreset.allCases, id: \.self) { preset in
+                        PresetCard(
+                            preset: preset,
+                            title: Self.name(of: preset),
+                            selected: isPresetSelected(preset),
+                            select: { style.applyPreset(preset) }
+                        )
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section(String(localized: "Bar Style", bundle: .module)) {
+                Picker(
+                    String(localized: "Bar Layout", bundle: .module),
+                    selection: Binding<StyleLayoutMode>(
+                        get: { style.settings.layoutMode },
+                        set: { mode in style.selectLayoutMode(mode) })
+                ) {
+                    ForEach(StyleLayoutMode.allCases, id: \.self) { mode in
+                        Text(Self.name(of: mode)).tag(mode)
+                    }
+                }
+                if rows.contains(.splitNote) {
+                    Text(
+                        "Split Bar needs Accessibility to find where app menus end and status items begin.",
+                        bundle: .module
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
+                if rows.contains(.pillsNote) {
+                    Text("Pills need Accessibility, which shows NookBar where the items are.", bundle: .module)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Picker(
                     String(localized: "Fill", bundle: .module),
                     selection: Binding<StyleFill.Kind>(
@@ -114,6 +172,17 @@ struct AppearancePane: View {
                 ForEach(rows.indices, id: \.self) { index in
                     fillRow(rows[index])
                 }
+                if rows.contains(.surfaceHint) {
+                    Label(
+                        String(
+                            localized:
+                                "Choose a Fill or add a Border to make corners, insets and shadows visible on the menu bar.",
+                            bundle: .module),
+                        systemImage: "info.circle"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
             }
             Section(String(localized: "Shape", bundle: .module)) {
                 LabeledContent(String(localized: "Corner Radius", bundle: .module)) {
@@ -122,11 +191,42 @@ struct AppearancePane: View {
                             value: Binding(
                                 get: { style.editedStyle.cornerRadius },
                                 set: { value in style.edit { $0.cornerRadius = value } }
-                            ), in: MenuBarStyle.radii, step: 1)
+                            ), in: MenuBarStyle.radii, step: 1
+                        )
+                        .disabled(!hasSurface)
                         Text(Self.points(style.editedStyle.cornerRadius)).monospacedDigit().frame(
                             width: 44, alignment: .trailing)
                     }
                 }
+                .opacity(hasSurface ? 1 : 0.55)
+                LabeledContent(String(localized: "Horizontal Inset", bundle: .module)) {
+                    HStack {
+                        Slider(
+                            value: Binding(
+                                get: { style.editedStyle.horizontalInset },
+                                set: { value in style.edit { $0.horizontalInset = value } }
+                            ), in: MenuBarStyle.horizontalInsets, step: 1
+                        )
+                        .disabled(insetsDisabled)
+                        Text(Self.points(style.editedStyle.horizontalInset)).monospacedDigit().frame(
+                            width: 44, alignment: .trailing)
+                    }
+                }
+                .opacity(insetsDisabled ? 0.55 : 1)
+                LabeledContent(String(localized: "Vertical Inset", bundle: .module)) {
+                    HStack {
+                        Slider(
+                            value: Binding(
+                                get: { style.editedStyle.verticalInset },
+                                set: { value in style.edit { $0.verticalInset = value } }
+                            ), in: MenuBarStyle.verticalInsets, step: 0.5
+                        )
+                        .disabled(insetsDisabled)
+                        Text(Self.points(style.editedStyle.verticalInset)).monospacedDigit().frame(
+                            width: 44, alignment: .trailing)
+                    }
+                }
+                .opacity(insetsDisabled ? 0.55 : 1)
                 LabeledContent(String(localized: "Border", bundle: .module)) {
                     HStack {
                         Slider(
@@ -146,12 +246,20 @@ struct AppearancePane: View {
                 }
                 Toggle(
                     String(localized: "Shadow", bundle: .module),
-                    isOn: Binding(get: { style.editedStyle.shadow }, set: { on in style.edit { $0.shadow = on } }))
+                    isOn: Binding(get: { style.editedStyle.shadow }, set: { on in style.edit { $0.shadow = on } })
+                )
+                .disabled(!hasSurface && !style.editedStyle.shadow)
+                .opacity(!hasSurface && !style.editedStyle.shadow ? 0.55 : 1)
                 Toggle(
-                    String(localized: "Pills Behind Items", bundle: .module),
-                    isOn: Binding(get: { style.settings.pills }, set: { on in style.setPills(on) }))
-                if rows.contains(.pillsNote) {
-                    Text("Pills need Accessibility, which shows NookBar where the items are.", bundle: .module)
+                    String(localized: "Black Out Notch", bundle: .module),
+                    isOn: Binding(
+                        get: { style.editedStyle.blackoutNotch },
+                        set: { on in style.edit { $0.blackoutNotch = on } })
+                )
+                .disabled(!style.hasNotchedDisplay && !style.editedStyle.blackoutNotch)
+                if !style.hasNotchedDisplay {
+                    Text("Applies only on displays with a camera notch.", bundle: .module)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Toggle(
@@ -336,6 +444,25 @@ struct AppearancePane: View {
             format: String(localized: "%@ pt", bundle: .module),
             value.formatted(.number.precision(.fractionLength(0...1))))
     }
+
+    static func name(of mode: StyleLayoutMode) -> String {
+        switch mode {
+        case .fullBar: String(localized: "Full Bar", bundle: .module)
+        case .splitBar: String(localized: "Split Bar", bundle: .module)
+        case .pills: String(localized: "Pills Behind Items", bundle: .module)
+        }
+    }
+
+    static func name(of preset: StylePreset) -> String {
+        switch preset {
+        case .macOSLook: String(localized: "macOS Look", bundle: .module)
+        case .liquidIndigo: String(localized: "Liquid Indigo", bundle: .module)
+        case .obsidianSplit: String(localized: "Obsidian Split", bundle: .module)
+        case .frostedPills: String(localized: "Frosted Pills", bundle: .module)
+        case .notchStealth: String(localized: "Notch Stealth", bundle: .module)
+        case .warmSunset: String(localized: "Warm Sunset", bundle: .module)
+        }
+    }
 }
 
 extension StyleFill {
@@ -346,6 +473,168 @@ extension StyleFill {
         case .gradient(let left, let right): return index == 0 ? .gradient(color, right) : .gradient(left, color)
         case .glass(let glass, _): return .glass(glass, tint: color)
         default: return self
+        }
+    }
+}
+
+/// A uniform 3×2 preset tile with a miniature bar silhouette and selection state (`R1.c`).
+private struct PresetCard: View {
+    let preset: StylePreset
+    let title: String
+    let selected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            VStack(spacing: 6) {
+                preview
+                    .frame(height: 24)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                    )
+                HStack(spacing: 4) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    Text(title)
+                        .font(.callout.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        selected ? Color.accentColor : Color.primary.opacity(0.10),
+                        lineWidth: selected ? 1.5 : 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.25, green: 0.40, blue: 0.64),
+                    Color(red: 0.72, green: 0.58, blue: 0.44),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing)
+            switch preset {
+            case .macOSLook:
+                barDots(leading: 2, trailing: 3)
+                    .padding(.horizontal, 8)
+            case .liquidIndigo:
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color(red: 0.28, green: 0.30, blue: 0.68).opacity(0.72))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.75)
+                    )
+                    .overlay(barDots(leading: 2, trailing: 3).padding(.horizontal, 5))
+                    .padding(3)
+            case .obsidianSplit:
+                HStack(spacing: 12) {
+                    Capsule()
+                        .fill(Color(red: 0.08, green: 0.08, blue: 0.11).opacity(0.88))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
+                        .frame(width: 36)
+                        .overlay(barDots(leading: 2, trailing: 0).padding(.horizontal, 5))
+                    Spacer(minLength: 8)
+                    Capsule()
+                        .fill(Color(red: 0.08, green: 0.08, blue: 0.11).opacity(0.88))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
+                        .frame(width: 44)
+                        .overlay(barDots(leading: 0, trailing: 3).padding(.horizontal, 5))
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3.5)
+            case .frostedPills:
+                HStack(spacing: 3) {
+                    barDots(leading: 2, trailing: 0)
+                    Spacer(minLength: 4)
+                    ForEach(0..<4, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                            .fill(Color.white.opacity(0.42))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5)
+                            )
+                            .frame(width: 11, height: 14)
+                    }
+                }
+                .padding(.horizontal, 6)
+            case .notchStealth:
+                ZStack {
+                    Color.black
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(Color.white.opacity(0.16))
+                        .frame(width: 24, height: 10)
+                    barDots(leading: 2, trailing: 3)
+                        .padding(.horizontal, 8)
+                }
+            case .warmSunset:
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.62, green: 0.22, blue: 0.36).opacity(0.86),
+                                Color(red: 0.22, green: 0.26, blue: 0.54).opacity(0.86),
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color(red: 1, green: 0.85, blue: 0.75).opacity(0.32), lineWidth: 0.75)
+                    )
+                    .overlay(barDots(leading: 2, trailing: 3).padding(.horizontal, 5))
+                    .padding(3)
+            }
+        }
+    }
+
+    private func barDots(leading: Int, trailing: Int) -> some View {
+        HStack(spacing: 3) {
+            if leading > 0 {
+                HStack(spacing: 3) {
+                    ForEach(0..<leading, id: \.self) { index in
+                        Capsule()
+                            .fill(Color.white.opacity(0.88))
+                            .frame(width: index == 0 ? 10 : 14, height: 3)
+                    }
+                }
+            }
+            if leading > 0 && trailing > 0 {
+                Spacer(minLength: 4)
+            }
+            if trailing > 0 {
+                HStack(spacing: 3) {
+                    ForEach(0..<trailing, id: \.self) { _ in
+                        Circle()
+                            .fill(Color.white.opacity(0.92))
+                            .frame(width: 4, height: 4)
+                    }
+                }
+            }
         }
     }
 }

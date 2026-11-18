@@ -34,32 +34,54 @@ public protocol RuleLeaseHolding: AnyObject {
     func holdsLease(_ id: UUID) -> Bool
 }
 
-/// The profiles a rule can switch to (R6 of slice 9).
+/// The profiles a rule can switch to (R6 of slice 9, SPEC-FURL-2026-11-18-003 R2).
 @MainActor
 public protocol RuleProfileSwitching: AnyObject {
     /// The profiles in their order, with their names, for the editor and the rows.
     var ruleProfiles: [(id: UUID, name: String)] { get }
+    /// Currently active profile ID, used to store return target for `revertsWhenEnded` (`SPEC-003` R2).
+    var activeRuleProfileID: UUID? { get }
     /// Requests the profile as Settings does, from the source `rule`: a refusal opens no window.
     func requestForRule(_ id: UUID) -> ProfileRequestResult
 }
 
-/// The sources that feed the rules (D6 of slice 9).
+extension RuleProfileSwitching {
+    public var activeRuleProfileID: UUID? { nil }
+}
+
+private final class InertDisplaySource: DisplayWatching {
+    func start(_ handler: @escaping @MainActor (Set<DisplayKey>) -> Void) -> Set<DisplayKey> { [] }
+    func stop() {}
+}
+
+private final class InertAppearanceSource: AppearanceWatching {
+    func start(_ handler: @escaping @MainActor (Bool) -> Void) -> Bool { false }
+    func stop() {}
+}
+
+/// The sources that feed the rules (D6 of slice 9, SPEC-FURL-2026-11-18-003 R1).
 public struct RuleSourceSet {
     public var apps: any AppEventsWatching
     public var power: any PowerSourceWatching
     public var wifi: any WiFiWatching
     public var bluetooth: any BluetoothWatching
     public var clock: any ClockChangeWatching
+    public var displays: any DisplayWatching
+    public var appearance: any AppearanceWatching
 
+    @MainActor
     public init(
         apps: any AppEventsWatching, power: any PowerSourceWatching, wifi: any WiFiWatching,
-        bluetooth: any BluetoothWatching, clock: any ClockChangeWatching
+        bluetooth: any BluetoothWatching, clock: any ClockChangeWatching,
+        displays: (any DisplayWatching)? = nil, appearance: (any AppearanceWatching)? = nil
     ) {
         self.apps = apps
         self.power = power
         self.wifi = wifi
         self.bluetooth = bluetooth
         self.clock = clock
+        self.displays = displays ?? InertDisplaySource()
+        self.appearance = appearance ?? InertAppearanceSource()
     }
 }
 
@@ -117,11 +139,8 @@ public enum RulesMessage: Equatable, Sendable {
     case automationUnavailable(Int32)
 }
 
-/// The rules (slice 9): the user's rules from `rules.json`, the sources they need, the engine that decides what fires,
-/// the actions, the leases that show zones for them, the approvals of shell commands and AppleScripts, and the rule log.
-/// It runs a source only while an enabled rule needs it and its permission holds (R9), a shell check only for an
-/// approved enabled rule (R4), an AppleScript only for an approved enabled rule whose app allows Automation (RULE-14,
-/// ADR-FURL-2026-11-10-004), and ends every hold, check and source when NookBar quits (R5.e, R6.e).
+/// The rules (slice 9, SPEC-FURL-2026-11-18-003): the user's rules from `rules.json`, the sources they need, the
+/// stateful engine (`step`), per-rule holds & profile revert, overflow routing to Secondary Bar, approvals, and log.
 @Observable
 public final class RulesController {
     public private(set) var rules: [Rule]
@@ -147,8 +166,7 @@ public final class RulesController {
     public var editor: RuleEditor?
     /// The rule whose command Approve… shows.
     public var approving: Rule?
-    /// What macOS last answered for each AppleScript rule's target app while NookBar runs: allowed, not asked or
-    /// denied; an app that is not running, or another answer, leaves it as it was (R3 of SPEC-FURL-2026-11-10-006).
+    /// What macOS last answered for each AppleScript rule's target app while NookBar runs.
     public private(set) var automationStates: [String: AutomationState] = [:]
 
     /// The permissions the rules need, rules being edited included (PERM-05), whenever they change.
@@ -158,9 +176,20 @@ public final class RulesController {
     @ObservationIgnored public var onRunCommand: ((Command) -> Void)?
     /// Opens Settings at Permissions, the rule's link (SETT-02).
     @ObservationIgnored public var onOpenPermissions: (() -> Void)?
-    /// The running apps the editor offers for an app rule, by name and bundle identifier; the composition root lists
-    /// them.
+    /// The running apps the editor offers for an app rule, by name and bundle identifier.
     @ObservationIgnored public var appChoices: () -> [(name: String, bundle: String)] = { [] }
+    /// Current Wi-Fi SSID reader; consulted only when Location is granted (`SPEC-003` R3).
+    @ObservationIgnored public var currentWiFi: () -> String? = { nil }
+    /// Connected displays for the editor's Display picker (`SPEC-003` R3).
+    @ObservationIgnored public var displayChoices: () -> [(key: DisplayKey, name: String)] = { [] }
+    /// Opens an application picker and returns `(name, bundle)` without system calls inside `NookBarUI` (`SPEC-003` R3).
+    @ObservationIgnored public var chooseApp: (@MainActor () -> (name: String, bundle: String)?)?
+    /// Resolves a bundle identifier's localized app name when installed (`SPEC-003` R3).
+    @ObservationIgnored public var appName: (String) -> String? = { _ in nil }
+    /// Overflow hook to `SecondaryBarController.openForRuleOverflow` (`SPEC-003` R2, `HIDE-06`).
+    @ObservationIgnored public var revealOverflow: ((Zone) async -> Bool)?
+    /// Overflow close hook to `SecondaryBarController.closeRuleOverflow` (`SPEC-003` R2).
+    @ObservationIgnored public var endOverflow: ((Zone) -> Void)?
 
     @ObservationIgnored private let store: any RulesStoring
     @ObservationIgnored private let logStore: any RuleLogStoring
@@ -178,18 +207,25 @@ public final class RulesController {
     @ObservationIgnored private var engine: RuleEngine
     @ObservationIgnored private var leases = RevealLeases()
     @ObservationIgnored private var holds: [RevealLeases.Target: UUID] = [:]
+    @ObservationIgnored private var overflowLeases = RevealLeases()
+    private struct PendingReveal {
+        var rule: UUID?
+        var zone: Zone
+        var task: Task<Void, Never>
+    }
+
+    @ObservationIgnored private var activeRevealRules: Set<UUID> = []
+    @ObservationIgnored private var pendingReveals: [UUID: PendingReveal] = [:]
+    @ObservationIgnored private var revealGeneration: UInt64 = 0
+    @ObservationIgnored private var profileHoldStack: [(ruleID: UUID, profileID: UUID)] = []
+    @ObservationIgnored private var returnProfileID: UUID?
     @ObservationIgnored private var running: Set<RuleSource> = []
     @ObservationIgnored private var shellChecks: [UUID: Task<Void, Never>] = [:]
-    /// The check each loop runs, so that a changed command or interval restarts its loop.
     @ObservationIgnored private var checking: [UUID: ShellCheck] = [:]
-    /// One loop per approved enabled AppleScript rule, and the check it runs (RULE-14).
     @ObservationIgnored private var scriptChecks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var scriptWatching: [UUID: AppleScriptCheck] = [:]
-    /// The target apps whose Automation request waits for the user's answer.
     @ObservationIgnored private var asking: Set<String> = []
-    /// What the icon rules need (RULE-08, slice 14); none until the composition root gives it.
     @ObservationIgnored public var iconSource: IconCheckSource?
-    /// Settings › Rules' Check Icon Changes, kept in `settings.json` through `onCheckIconChanges`.
     public var checkIconChanges = false {
         didSet {
             guard checkIconChanges != oldValue else { return }
@@ -202,13 +238,12 @@ public final class RulesController {
     @ObservationIgnored private var iconWatching: [UUID: IconWatch] = [:]
     @ObservationIgnored private var iconHashes: [UUID: IconHash] = [:]
     @ObservationIgnored private var windowTimer: Task<Void, Never>?
+    @ObservationIgnored private var wifiTimer: Task<Void, Never>?
     @ObservationIgnored private var leaseTimer: Task<Void, Never>?
     @ObservationIgnored private var copyTimer: Task<Void, Never>?
     @ObservationIgnored private var started = false
-    /// Set once the approvals are checked: until then no source starts and nothing is logged as not approved.
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var stopped = false
-    /// The skips logged once per launch for each rule (R4, R8).
     @ObservationIgnored private var loggedOnce: Set<String> = []
     @ObservationIgnored private var lastNeeds: Set<Permission>?
 
@@ -238,10 +273,14 @@ public final class RulesController {
         engine = RuleEngine(rules: store.rules.rules)
     }
 
+    /// Current Wi-Fi SSID when Location is granted; nil otherwise (`SPEC-003` R3, `ADR-FURL-2026-11-07-001`).
+    public var currentWiFiName: String? {
+        guard granted.contains(.location) else { return nil }
+        return currentWiFi()
+    }
+
     // MARK: - Lifecycle
 
-    /// Starts the rules once NookBar has launched: checks every shell rule's approval, then starts the sources the
-    /// enabled rules need with the permissions `granted` holds.
     public func start(granted: Set<Permission>) async {
         guard !started else { return }
         started = true
@@ -257,7 +296,6 @@ public final class RulesController {
         refresh()
     }
 
-    /// Ends everything as NookBar quits: no source, timer or check is left, every hold ends, and the log is written.
     public func stop() {
         stopped = true
         for source in running {
@@ -272,19 +310,35 @@ public final class RulesController {
             task.cancel()
         }
         scriptChecks = [:]
+        for task in iconChecks.values {
+            task.cancel()
+        }
+        iconChecks = [:]
         windowTimer?.cancel()
+        wifiTimer?.cancel()
         leaseTimer?.cancel()
         copyTimer?.cancel()
+        revealGeneration &+= 1
+        for pending in pendingReveals.values {
+            pending.task.cancel()
+        }
+        pendingReveals = [:]
+        activeRevealRules = []
         runner.stopAll()
         for target in leases.leases.keys {
             endHold(target, reason: "quit")
         }
         _ = leases.removeAll()
+        let overflowZones = Set(overflowLeases.leases.values.map(\.zone))
+        _ = overflowLeases.removeAll()
+        for zone in overflowZones {
+            endOverflow?(zone)
+        }
+        profileHoldStack = []
+        returnProfileID = nil
         logStore.flush()
     }
 
-    /// Takes the permissions macOS grants now: a source whose permission turned granted starts (R7.b), one whose
-    /// permission went stops.
     public func permissionsChanged(granted: Set<Permission>) {
         guard granted != self.granted else { return }
         self.granted = granted
@@ -293,12 +347,9 @@ public final class RulesController {
         }
     }
 
-    /// Takes a reading of the menu bar: the last one that places every zone names the items Show item rules show
-    /// (R7), and a hold whose item that reading does not find ends (R6.d).
     public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
         guard reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
-        // Only an item the reading does not find ends its hold; one that may be known only by position keeps it.
         let gone = leases.leases.keys.filter { target in
             guard case .item(let key) = target else { return false }
             return ItemPlacement.of(key, in: reading) == .missing
@@ -307,7 +358,18 @@ public final class RulesController {
             endHold(target, reason: "item gone")
             leases.remove(target)
         }
-        if !gone.isEmpty {
+        let goneOverflow = overflowLeases.leases.keys.filter { target in
+            guard case .item(let key) = target else { return false }
+            return ItemPlacement.of(key, in: reading) == .missing
+        }
+        for target in goneOverflow {
+            let zone = overflowLeases.leases[target]?.zone
+            overflowLeases.remove(target)
+            if let zone, !overflowLeases.leases.values.contains(where: { $0.zone == zone }) {
+                endOverflow?(zone)
+            }
+        }
+        if !gone.isEmpty || !goneOverflow.isEmpty {
             armLeaseTimer()
         }
     }
@@ -322,8 +384,6 @@ public final class RulesController {
             automation: { [automationStates] target in automationStates[target] })
     }
 
-    /// The permissions the rules need: a Wi-Fi or Bluetooth rule that exists, enabled or not, or the one in the editor
-    /// (PERM-05).
     public var neededPermissions: Set<Permission> {
         var needs = RuleSet(rules: rules).neededPermissions
         if let editorNeeds {
@@ -332,12 +392,10 @@ public final class RulesController {
         return needs
     }
 
-    /// The profiles a Switch profile rule may name, for the editor and the rows.
     public var profileChoices: [(id: UUID, name: String)] {
         profiles?.ruleProfiles ?? []
     }
 
-    /// The items a Show item rule may name: those with a stable key in the last reading that places every zone.
     public var itemChoices: [BarMember] {
         guard let lastFullReading else { return [] }
         let bundles = Set(lastFullReading.items.compactMap(\.reading.bundleIdentifier))
@@ -348,19 +406,37 @@ public final class RulesController {
         rules.count < RuleLimits.rules
     }
 
-    /// Copy Diagnostics' line (R8.f).
     public var diagnostics: RuleDiagnostics {
         let enabled = rules.filter(\.isEnabled)
         let notApproved = rules.filter { rule in rule.trigger.needsApproval && approved[rule.id] != true }
+        pruneCollapsedHolds()
         return RuleDiagnostics(
             rules: rules.count, enabled: enabled.count, notApproved: notApproved.count,
             waiting: enabled.filter { status(of: $0).isWaiting }.count,
-            leases: holds.values.filter { holder.holdsLease($0) }.count)
+            leases: holds.values.filter { holder.holdsLease($0) }.count + overflowLeases.count)
     }
 
-    // MARK: - Editing (R1, R4)
+    /// Clears stale zone holds after the user manually collapses zones (`F2`/`A2`).
+    public func noteUserCollapsedZones() {
+        pruneCollapsedHolds()
+        armLeaseTimer()
+    }
 
-    /// Add Rule… or Edit…: the editor opens on `rule`, or on a new rule.
+    /// Clears stale overflow holds after the user dismisses an overflow Secondary Bar (`F2`/`A2`).
+    public func noteOverflowDismissed() {
+        _ = overflowLeases.removeAll()
+        armLeaseTimer()
+    }
+
+    private func pruneCollapsedHolds() {
+        for (target, id) in holds where !holder.holdsLease(id) {
+            holds[target] = nil
+            leases.remove(target)
+        }
+    }
+
+    // MARK: - Editing (R1, R3, R4)
+
     public func openEditor(_ rule: Rule?) {
         let opened = RuleEditor(rule: rule)
         message = nil
@@ -368,23 +444,16 @@ public final class RulesController {
         editor = opened
     }
 
-    /// The editor closed, saved or not.
     public func closeEditor() {
         editor = nil
         editing(nil)
     }
 
-    /// The editor opened or changed its trigger: a Wi-Fi rule needs Location and a Bluetooth one Bluetooth while it is
-    /// edited (PERM-05); nil when the editor closes.
     public func editing(_ trigger: RuleTrigger?) {
         editorNeeds = trigger?.neededPermission
         reportNeeds()
     }
 
-    /// Save of the editor: checks the rule, approves a shell command or an AppleScript only when the user typed it there,
-    /// or keeps the valid approval the rule had for that same text (ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-10-004),
-    /// and saves. An AppleScript whose target alone changed stays not approved until Approve… shows it (R1.e of
-    /// SPEC-FURL-2026-11-10-006). A rule deleted while the keychain is asked is not saved back.
     @discardableResult
     public func save(_ edited: Rule, typedCommand: Bool) async -> RuleEditError? {
         let isNew = !rules.contains { $0.id == edited.id }
@@ -418,8 +487,6 @@ public final class RulesController {
                     onEvent?(text.isScript ? .scriptApprovalFailed(code) : .approvalFailed(code))
                 }
             } else {
-                // Text another program wrote, or an AppleScript with a new target, stays as it was, not approved,
-                // until Approve… shows it (R4.d of slice 9).
                 rule.trigger = rule.trigger.holding(unchanged ? before?.trigger.approval : nil)
                 verified = false
             }
@@ -428,6 +495,10 @@ public final class RulesController {
             }
         }
         if let index = rules.firstIndex(where: { $0.id == rule.id }) {
+            let old = rules[index]
+            if !rule.isEnabled || !rule.revertsWhenEnded || rule.trigger != old.trigger || rule.action != old.action {
+                releaseRuleHold(rule.id, at: clock.now(), reason: "rule-changed", allowProfileRevert: false)
+            }
             rules[index] = rule
         } else {
             rules.append(rule)
@@ -442,25 +513,67 @@ public final class RulesController {
         return nil
     }
 
-    /// The on and off switch: it never approves anything (R4.d).
     public func setEnabled(_ id: UUID, _ enabled: Bool) {
         guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].isEnabled != enabled else { return }
+        if !enabled {
+            releaseRuleHold(id, at: clock.now(), reason: "rule-disabled", allowProfileRevert: true)
+        }
         rules[index].isEnabled = enabled
         commit()
     }
 
-    /// Delete…, once the user confirmed. Leases it asked for run to their end (Q15).
     public func delete(_ id: UUID) {
         guard rules.contains(where: { $0.id == id }) else { return }
+        if let existing = rules.first(where: { $0.id == id }), existing.revertsWhenEnded {
+            releaseRuleHold(id, at: clock.now(), reason: "rule-deleted", allowProfileRevert: true)
+        }
         rules.removeAll { $0.id == id }
         approved[id] = nil
         commit()
     }
 
-    /// Approve… of a rule whose command or script another program wrote, or whose AppleScript target changed, once the
-    /// user has read `shown` whole (R4.c of slice 9, R1.e of SPEC-FURL-2026-11-10-006): refused when the rule no longer
-    /// holds that text, as when it changed while the sheet showed it (review F1), and for an AppleScript target that is
-    /// not a bundle identifier.
+    /// Runs `rule.action` immediately with a finite duration (`seconds ?? 10 s`), never executing any shell or
+    /// AppleScript trigger check and never holding `.distantFuture` (`SPEC-003` R3).
+    public func testRule(_ id: UUID) {
+        guard !stopped, let rule = rules.first(where: { $0.id == id }) else { return }
+        perform(rule, at: clock.now(), fromTest: true)
+    }
+
+    /// Clears all entries in `rule-log.json` (`SPEC-003` R3.b).
+    public func clearLog() {
+        log = RuleLog()
+        logStore.update(log)
+    }
+
+    /// Replaces the entire `RuleSet` atomically, as on backup import (`SPEC-003` R5).
+    public func replaceRuleSet(_ next: RuleSet) async {
+        revealGeneration &+= 1
+        for pending in pendingReveals.values {
+            pending.task.cancel()
+        }
+        pendingReveals = [:]
+        activeRevealRules = []
+        let now = clock.now()
+        for existing in rules {
+            releaseRuleHold(existing.id, at: now, reason: "backup-import", allowProfileRevert: false)
+        }
+        profileHoldStack = []
+        returnProfileID = nil
+        approved = [:]
+        rules = next.rules
+        notLoaded = next.notLoaded
+        store.save(next)
+        for rule in rules {
+            guard let text = rule.trigger.approvedText else { continue }
+            approved[rule.id] = await verifyApproval(approvals, text, rule.trigger.approval)
+        }
+        _ = engine.replaceRules(rules)
+        reportNeeds()
+        if ready, !stopped {
+            refresh()
+        }
+    }
+
     @discardableResult
     public func approve(_ id: UUID, shown: ApprovedText) async -> Bool {
         guard let rule = rules.first(where: { $0.id == id }), let text = rule.trigger.approvedText else { return false }
@@ -485,7 +598,6 @@ public final class RulesController {
             onEvent?(shown.isScript ? .scriptApprovalFailed(code) : .approvalFailed(code))
             return false
         }
-        // The rule may have changed or gone while the keychain was asked.
         guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].trigger.approvedText == shown else {
             return false
         }
@@ -497,17 +609,11 @@ public final class RulesController {
         return true
     }
 
-    /// Approve… of a shell rule's command, as `approve(_:shown:)` does.
     @discardableResult
     public func approve(_ id: UUID, command shown: String) async -> Bool {
         await approve(id, shown: .shell(shown))
     }
 
-    /// Allow… on an approved AppleScript rule that needs Automation (R4 of SPEC-FURL-2026-11-10-006,
-    /// ADR-FURL-2026-11-07-001): it reads macOS's answer without a prompt, then asks macOS once when it has not asked
-    /// yet, opens System Settings at Automation when it answered denied, or says to open the app first when it is not
-    /// running. While one request for that app waits, another press does nothing; a request that macOS answers with
-    /// neither allowed nor denied says so (review F1).
     public func allowAutomation(_ id: UUID) async {
         guard let rule = rules.first(where: { $0.id == id }), approved[id] == true,
             case .appleScript(let check) = rule.trigger, !asking.contains(check.target)
@@ -541,9 +647,6 @@ public final class RulesController {
         }
     }
 
-    /// Reads Automation again for the target of every approved enabled AppleScript rule, as when NookBar comes forward
-    /// after System Settings, and checks at once each rule whose target is allowed now and was not (R4, Q8 of
-    /// SPEC-FURL-2026-11-10-006).
     public func refreshAutomation() async {
         guard ready, !stopped else { return }
         let targets = Set(
@@ -559,8 +662,6 @@ public final class RulesController {
         }
     }
 
-    /// Remembers macOS's answer for `target` while NookBar runs; an app that is not running, or another answer, leaves
-    /// the last one (R3 of SPEC-FURL-2026-11-10-006). With `checkNow`, an allowed target's rules check at once.
     private func note(_ answer: AutomationState, for target: String, checkNow: Bool) {
         switch answer {
         case .granted, .denied, .notAsked:
@@ -583,7 +684,11 @@ public final class RulesController {
 
     private func commit() {
         store.save(RuleSet(rules: rules, keptAsWritten: store.rules.keptAsWritten))
-        engine.replaceRules(rules)
+        let ended = engine.replaceRules(rules)
+        let now = clock.now()
+        for rule in ended {
+            releaseRuleHold(rule.id, at: now, reason: "rule-changed", allowProfileRevert: true)
+        }
         reportNeeds()
         if ready, !stopped {
             refresh()
@@ -623,11 +728,9 @@ public final class RulesController {
         onRunCommand?(command)
     }
 
-    /// Shows `zone` for `seconds` through the rules' leases, as `nookbar://show` does (AUTO-04, R10): it merges with the
-    /// rules' holds of the same zone and logs nothing in the rule log, since no rule asked.
     public func show(_ zone: Zone, seconds: Int) {
         guard !stopped else { return }
-        hold(.zone(zone), zone: zone, until: clock.now().addingTimeInterval(TimeInterval(seconds)))
+        requestReveal(.zone(zone), zone: zone, until: clock.now().addingTimeInterval(TimeInterval(seconds)), rule: nil)
     }
 
     public func openFocusSettings() {
@@ -642,8 +745,6 @@ public final class RulesController {
 
     // MARK: - Sources (R9)
 
-    /// Starts the sources the enabled rules need and their permissions allow, stops the others, keeps a shell check for
-    /// each approved enabled rule, logs once what keeps a rule waiting, and reads the windows.
     private func refresh() {
         let needed = RuleSet(rules: rules).neededSources
         var wanted = needed
@@ -653,14 +754,17 @@ public final class RulesController {
         if !granted.contains(.bluetooth) {
             wanted.remove(.bluetooth)
         }
-        // RULE-08: icon checks run only while Check Icon Changes is on and Screen Recording is granted.
         if !(iconSource?.isOn() ?? false) || !(iconSource?.granted() ?? false) {
             wanted.remove(.icon)
         }
         for source in running.subtracting(wanted) {
             stopSource(source)
             running.remove(source)
-            _ = engine.receive(.stopped(source), at: clock.now(), calendar: calendar())
+            let stoppedTransition = engine.step(.stopped(source), at: clock.now(), calendar: calendar())
+            for endedRule in stoppedTransition.ended {
+                releaseRuleHold(
+                    endedRule.id, at: clock.now(), reason: "disabled", allowProfileRevert: true, endedRule: endedRule)
+            }
         }
         for source in wanted.subtracting(running).sorted(by: { $0.rawValue < $1.rawValue }) {
             running.insert(source)
@@ -676,6 +780,7 @@ public final class RulesController {
             windowTimer?.cancel()
             windowTimer = nil
         }
+        armWifiTimer()
         logWaiting()
         onEvent?(.sources(running.sorted { $0.rawValue < $1.rawValue }))
     }
@@ -698,6 +803,12 @@ public final class RulesController {
         case .bluetooth:
             let connected = sources.bluetooth.start { [weak self] event in self?.receive(.bluetooth(event)) }
             receive(.bluetooth(.baseline(connected)))
+        case .displays:
+            let initial = sources.displays.start { [weak self] current in self?.receive(.displays(current)) }
+            receive(.displays(initial))
+        case .appearance:
+            let dark = sources.appearance.start { [weak self] dark in self?.receive(.appearance(dark: dark)) }
+            receive(.appearance(dark: dark))
         case .clock:
             sources.clock.start { [weak self] in
                 self?.receive(.clock)
@@ -713,8 +824,13 @@ public final class RulesController {
         switch source {
         case .apps: sources.apps.stopAppEvents()
         case .power: sources.power.stop()
-        case .wifi: sources.wifi.stop()
+        case .wifi:
+            sources.wifi.stop()
+            wifiTimer?.cancel()
+            wifiTimer = nil
         case .bluetooth: sources.bluetooth.stop()
+        case .displays: sources.displays.stop()
+        case .appearance: sources.appearance.stop()
         case .clock: sources.clock.stop()
         case .shell:
             for task in shellChecks.values {
@@ -738,24 +854,21 @@ public final class RulesController {
         }
     }
 
-    /// After Reset All Settings: the switch as settings.json now has it, which stops or starts the icon checks.
     public func reloadSettings() {
         checkIconChanges = iconSource?.isOn() ?? false
+        iconOptionsChanged()
     }
 
-    /// Check Icon Changes or Screen Recording changed: the icon checks start or stop (R2 of slice 14).
     public func iconOptionsChanged() {
         guard ready, !stopped else { return }
         refresh()
     }
 
-    /// What an icon rule's loop watches, so that a changed item or interval restarts it.
     private struct IconWatch: Equatable {
         let key: ItemKey
         let interval: Int
     }
 
-    /// One check loop per enabled icon rule: a check at once, then one each interval after the last ended (R2).
     private func updateIconChecks() {
         var wanted: [UUID: IconWatch] = [:]
         if running.contains(.icon) {
@@ -794,7 +907,6 @@ public final class RulesController {
         }
     }
 
-    /// One check loop per approved enabled shell rule: a check at once, then one each interval after the last ended.
     private func updateShellChecks() {
         var wanted: [UUID: ShellCheck] = [:]
         if running.contains(.shell) {
@@ -816,8 +928,6 @@ public final class RulesController {
                     let outcome = await runCommand(runner, check.command)
                     guard !Task.isCancelled else { return }
                     let next = await MainActor.run { () -> Date? in
-                        // A loop cancelled while its check ran, as when the rule's command changed, reports nothing
-                        // (review F5).
                         guard let self, !Task.isCancelled, self.checking[id] == check else { return nil }
                         self.onEvent?(.checked(outcome))
                         self.receive(.shellChecked(rule: id, succeeded: outcome.isTrue))
@@ -834,9 +944,6 @@ public final class RulesController {
         }
     }
 
-    /// One check loop per approved enabled AppleScript rule (R2, R3 of SPEC-FURL-2026-11-10-006): at once, then each
-    /// interval after the last ended. Each check first reads Automation for the target without a prompt; only an allowed
-    /// target runs the script, and any other answer counts as false and runs nothing.
     private func updateScriptChecks() {
         var wanted: [UUID: AppleScriptCheck] = [:]
         if running.contains(.appleScript) {
@@ -856,8 +963,6 @@ public final class RulesController {
             scriptChecks[id] = Task { [weak self, runner, automation, clock] in
                 while !Task.isCancelled {
                     let answer = await readAutomation(automation, check.target)
-                    // Remembered before the script runs, so that NookBar coming forward meanwhile restarts no check and
-                    // the script runs once per interval (review F2).
                     let current = await MainActor.run { () -> Bool in
                         guard let self, !Task.isCancelled, self.scriptWatching[id] == check else { return false }
                         self.note(answer, for: check.target, checkNow: false)
@@ -869,7 +974,6 @@ public final class RulesController {
                         ? .ran(await runAppleScript(runner, check.script, target: check.target)) : .skipped(answer)
                     guard !Task.isCancelled else { return }
                     let next = await MainActor.run { () -> Date? in
-                        // A loop cancelled while its check ran, as when the rule changed, reports nothing.
                         guard let self, !Task.isCancelled, self.scriptWatching[id] == check else { return nil }
                         self.onEvent?(.appleScriptChecked(outcome))
                         if answer == .denied || answer == .notAsked, let rule = self.rules.first(where: { $0.id == id })
@@ -890,7 +994,6 @@ public final class RulesController {
         }
     }
 
-    /// Logs once per launch what keeps an enabled rule from acting: no approval, or a permission (R4, R8).
     private func logWaiting() {
         for rule in rules where rule.isEnabled {
             let skip: RuleSkip? =
@@ -907,7 +1010,6 @@ public final class RulesController {
         }
     }
 
-    /// Logs `skip` for `rule` once per launch (R4, R8 of slice 9; R3 of SPEC-FURL-2026-11-10-006).
     private func skipOnce(_ rule: Rule, _ skip: RuleSkip) {
         guard loggedOnce.insert("\(rule.id.uuidString) \(skip.rawValue)").inserted else { return }
         record(rule, .skipped(skip))
@@ -920,21 +1022,29 @@ public final class RulesController {
         onNeedsChange?(needs)
     }
 
-    // MARK: - Events and actions (R2 to R7)
+    // MARK: - Events, holds and actions (R2, R3)
 
     private func receive(_ event: RuleEvent) {
         guard !stopped else { return }
         let now = clock.now()
-        for rule in engine.receive(event, at: now, calendar: calendar()) {
-            perform(rule, at: now)
+        let transition = engine.step(event, at: now, calendar: calendar())
+        for rule in transition.ended {
+            releaseRuleHold(rule.id, at: now, reason: "condition-ended", allowProfileRevert: true, endedRule: rule)
         }
+        for rule in transition.fired {
+            perform(rule, at: now, fromTest: false)
+        }
+        armWifiTimer()
     }
 
-    private func perform(_ rule: Rule, at now: Date) {
+    private func perform(_ rule: Rule, at now: Date, fromTest: Bool) {
+        let reverts = !fromTest && rule.revertsWhenEnded && rule.trigger.supportsRevert
         switch rule.action {
         case .showZone(let zone, let seconds):
-            hold(.zone(zone), zone: zone, until: end(of: rule, seconds: seconds, at: now))
-            record(rule, .showedZone(zone, seconds: seconds))
+            let effectiveSeconds = fromTest ? (seconds ?? RuleLimits.defaultShowSeconds) : seconds
+            let until = reverts ? .distantFuture : end(of: rule, seconds: effectiveSeconds, at: now)
+            requestReveal(.zone(zone), zone: zone, until: until, rule: reverts ? rule.id : nil)
+            record(rule, reverts ? .heldZone(zone) : .showedZone(zone, seconds: effectiveSeconds))
         case .showItem(let key, let seconds):
             switch ItemPlacement.of(key, in: lastFullReading) {
             case .unstable:
@@ -942,12 +1052,21 @@ public final class RulesController {
             case .missing:
                 record(rule, .failed(.itemNotFound))
             case .placed(.visible):
-                record(rule, .showedItem(seconds: seconds))
+                let effectiveSeconds = fromTest ? (seconds ?? RuleLimits.defaultShowSeconds) : seconds
+                record(rule, reverts ? .heldItem : .showedItem(seconds: effectiveSeconds))
             case .placed(let zone):
-                hold(.item(key), zone: zone, until: end(of: rule, seconds: seconds, at: now))
-                record(rule, .showedItem(seconds: seconds))
+                let effectiveSeconds = fromTest ? (seconds ?? RuleLimits.defaultShowSeconds) : seconds
+                let until = reverts ? .distantFuture : end(of: rule, seconds: effectiveSeconds, at: now)
+                requestReveal(.item(key), zone: zone, until: until, rule: reverts ? rule.id : nil)
+                record(rule, reverts ? .heldItem : .showedItem(seconds: effectiveSeconds))
             }
         case .switchProfile(let id):
+            // If a previous revert rule was overridden manually by the user, drop stale stack entries first.
+            if let top = profileHoldStack.last, profiles?.activeRuleProfileID != top.profileID {
+                profileHoldStack.removeAll()
+                returnProfileID = nil
+            }
+            let previousActive = profiles?.activeRuleProfileID
             let outcome: RuleOutcome =
                 switch profiles?.requestForRule(id) ?? .unknownProfile {
                 case .accepted: .switchedProfile
@@ -956,11 +1075,75 @@ public final class RulesController {
                 case .refused(.temporaryItems): .skipped(.identityUnstable)
                 case .refused: .failed(.profileRefused)
                 }
+            if reverts, outcome == .switchedProfile {
+                if profileHoldStack.isEmpty {
+                    returnProfileID = previousActive
+                }
+                profileHoldStack.removeAll { $0.ruleID == rule.id }
+                profileHoldStack.append((ruleID: rule.id, profileID: id))
+            }
             record(rule, outcome)
         }
     }
 
-    /// When a show ends: after its seconds, or at the end of the time window that fired it (R6.b), or after 10 s.
+    private func releaseRuleHold(
+        _ ruleID: UUID, at now: Date, reason: String, allowProfileRevert: Bool, endedRule: Rule? = nil
+    ) {
+        activeRevealRules.remove(ruleID)
+        for (token, pending) in pendingReveals where pending.rule == ruleID {
+            pending.task.cancel()
+            pendingReveals[token] = nil
+        }
+        pruneCollapsedHolds()
+        let previousZones = leases.leases.mapValues(\.zone)
+        let endedTargets = leases.removeRule(ruleID, at: now)
+        for target in endedTargets {
+            if let holdID = holds.removeValue(forKey: target) {
+                holder.endLease(holdID)
+                let fallbackZone: Zone =
+                    switch target {
+                    case .zone(let z): z
+                    case .item: .hidden
+                    }
+                let zone = previousZones[target] ?? fallbackZone
+                onEvent?(.leaseEnded(zone, reason: reason))
+            }
+        }
+        let endedOverflow = overflowLeases.removeRule(ruleID, at: now)
+        if !endedOverflow.isEmpty {
+            for zone in Zone.allCases where !overflowLeases.leases.values.contains(where: { $0.zone == zone }) {
+                endOverflow?(zone)
+            }
+        }
+        armLeaseTimer()
+
+        guard let stackIndex = profileHoldStack.firstIndex(where: { $0.ruleID == ruleID }) else { return }
+        let wasTop = stackIndex == profileHoldStack.count - 1
+        let heldProfile = profileHoldStack[stackIndex].profileID
+        // If user manually switched away from the top rule's profile while it was held, respect manual choice!
+        let topProfileBeforeRemoval = profileHoldStack.last?.profileID
+        if let topProfileBeforeRemoval, profiles?.activeRuleProfileID != topProfileBeforeRemoval {
+            profileHoldStack.removeAll()
+            returnProfileID = nil
+            return
+        }
+        profileHoldStack.remove(at: stackIndex)
+        guard wasTop else { return }
+        let targetReturn: UUID?
+        if let nextTop = profileHoldStack.last {
+            targetReturn = nextTop.profileID
+        } else {
+            targetReturn = returnProfileID
+            returnProfileID = nil
+        }
+        guard allowProfileRevert, let targetReturn, targetReturn != heldProfile else { return }
+        if profiles?.requestForRule(targetReturn) == .accepted,
+            let rule = endedRule ?? rules.first(where: { $0.id == ruleID })
+        {
+            record(rule, .revertedProfile)
+        }
+    }
+
     private func end(of rule: Rule, seconds: Int?, at now: Date) -> Date {
         if let seconds {
             return now.addingTimeInterval(TimeInterval(seconds))
@@ -981,14 +1164,58 @@ public final class RulesController {
         onEvent?(.outcome(trigger: rule.trigger.logName, outcome))
     }
 
-    // MARK: - Leases (R6)
+    // MARK: - Leases & Overflow (R2, R6)
 
-    private func hold(_ target: RevealLeases.Target, zone: Zone, until end: Date) {
-        switch leases.add(target, zone: zone, until: end) {
+    private func requestReveal(_ target: RevealLeases.Target, zone: Zone, until end: Date, rule: UUID?) {
+        if let rule {
+            activeRevealRules.insert(rule)
+            for (token, pending) in pendingReveals where pending.rule == rule {
+                pending.task.cancel()
+                pendingReveals[token] = nil
+            }
+        }
+        guard let revealOverflow else {
+            hold(target, zone: zone, until: end, rule: rule)
+            return
+        }
+        let generation = revealGeneration
+        let token = UUID()
+        let task = Task { @MainActor [weak self] in
+            guard let self, !self.stopped, self.revealGeneration == generation else { return }
+            let openedOverflow = await revealOverflow(zone)
+            self.pendingReveals[token] = nil
+            let stillValid: Bool = {
+                guard !self.stopped, self.revealGeneration == generation, !Task.isCancelled else { return false }
+                if let rule {
+                    return self.activeRevealRules.contains(rule)
+                }
+                return end > self.clock.now()
+            }()
+            guard stillValid else {
+                if openedOverflow,
+                    !self.overflowLeases.leases.values.contains(where: { $0.zone == zone }),
+                    !self.pendingReveals.values.contains(where: { $0.zone == zone })
+                {
+                    self.endOverflow?(zone)
+                }
+                return
+            }
+            if openedOverflow {
+                _ = self.overflowLeases.add(target, zone: zone, until: end, rule: rule)
+                self.armLeaseTimer()
+            } else {
+                self.hold(target, zone: zone, until: end, rule: rule)
+            }
+        }
+        pendingReveals[token] = PendingReveal(rule: rule, zone: zone, task: task)
+    }
+
+    private func hold(_ target: RevealLeases.Target, zone: Zone, until end: Date, rule: UUID?) {
+        pruneCollapsedHolds()
+        switch leases.add(target, zone: zone, until: end, rule: rule) {
         case .began:
             holds[target] = holder.beginRuleLease(zone)
         case .extended:
-            // A collapse the user asked for ended the hold meanwhile: hold the zone again.
             if let id = holds[target], holder.holdsLease(id) {
                 break
             }
@@ -1011,10 +1238,14 @@ public final class RulesController {
         }
     }
 
+    private var earliestLeaseEnd: Date? {
+        [leases.nextEnd, overflowLeases.nextEnd].compactMap { $0 }.min()
+    }
+
     private func armLeaseTimer() {
         leaseTimer?.cancel()
         leaseTimer = nil
-        guard let next = leases.nextEnd, !stopped else { return }
+        guard let next = earliestLeaseEnd, !stopped else { return }
         leaseTimer = Task { [weak self, clock] in
             do {
                 try await ruleSleep(clock, until: next)
@@ -1035,16 +1266,23 @@ public final class RulesController {
             }
         }
         _ = leases.expire(at: now)
+
+        let overflowBefore = Set(overflowLeases.leases.values.map(\.zone))
+        _ = overflowLeases.expire(at: now)
+        let overflowAfter = Set(overflowLeases.leases.values.map(\.zone))
+        for zone in overflowBefore.subtracting(overflowAfter) {
+            endOverflow?(zone)
+        }
         armLeaseTimer()
     }
 
-    // MARK: - Windows (R9)
+    // MARK: - Window & Wi-Fi timers (R1, R9)
 
     private func armWindowTimer() {
         windowTimer?.cancel()
         windowTimer = nil
         guard running.contains(.clock), !stopped,
-            let next = engine.nextWindowStart(after: clock.now(), calendar: calendar())
+            let next = engine.nextWindowBoundary(after: clock.now(), calendar: calendar())
         else { return }
         windowTimer = Task { [weak self, clock] in
             do {
@@ -1053,15 +1291,32 @@ public final class RulesController {
                 return
             }
             await MainActor.run {
+                self?.windowTimer = nil
                 self?.receive(.clock)
                 self?.armWindowTimer()
             }
         }
     }
+
+    private func armWifiTimer() {
+        wifiTimer?.cancel()
+        wifiTimer = nil
+        guard running.contains(.wifi), !stopped, let deadline = engine.nextWifiDeadline else { return }
+        wifiTimer = Task { [weak self, clock] in
+            do {
+                try await ruleSleep(clock, until: deadline)
+            } catch {
+                return
+            }
+            await MainActor.run {
+                self?.wifiTimer = nil
+                self?.receive(.wifiGraceElapsed)
+            }
+        }
+    }
 }
 
-/// Waits on the rules' clock from the global executor, so the main-actor code after it resumes on the main actor
-/// (`pause`, finding 21).
+/// Waits on the rules' clock from the global executor, so the main-actor code after it resumes on the main actor.
 @concurrent
 nonisolated func ruleSleep(_ clock: any RuleClock, until date: Date) async throws {
     try await clock.sleep(until: date)
@@ -1069,27 +1324,26 @@ nonisolated func ruleSleep(_ clock: any RuleClock, until date: Date) async throw
 
 /// Runs a check away from the main actor.
 @concurrent
-nonisolated func runCommand(_ runner: any ShellCommandRunning, _ command: String) async -> ShellOutcome {
+nonisolated private func runCommand(_ runner: any ShellCommandRunning, _ command: String) async -> ShellOutcome {
     await runner.run(command)
 }
 
 /// Runs an AppleScript rule's check away from the main actor.
 @concurrent
-nonisolated func runAppleScript(_ runner: any ShellCommandRunning, _ script: String, target: String) async
-    -> ShellOutcome
-{
+nonisolated private func runAppleScript(
+    _ runner: any ShellCommandRunning, _ script: String, target: String
+) async -> ShellOutcome {
     await runner.runAppleScript(script, target: target)
 }
 
-/// Reads Automation for `target` away from the main actor, without a prompt.
 @concurrent
-nonisolated func readAutomation(_ automation: any AutomationPermitting, _ target: String) async -> AutomationState {
+nonisolated private func readAutomation(_ automation: any AutomationPermitting, _ target: String) async
+    -> AutomationState
+{
     automation.automation(of: target)
 }
 
-/// Asks macOS for Automation of `target` on a Dispatch thread: the request blocks until the user answers macOS's prompt,
-/// which may take minutes, so it holds no thread of the concurrency pool meanwhile.
-nonisolated func askAutomation(_ automation: any AutomationPermitting, _ target: String) async -> AutomationState {
+private func askAutomation(_ automation: any AutomationPermitting, _ target: String) async -> AutomationState {
     await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
             continuation.resume(returning: automation.requestAutomation(of: target))
@@ -1097,15 +1351,14 @@ nonisolated func askAutomation(_ automation: any AutomationPermitting, _ target:
     }
 }
 
-/// Asks the keychain away from the main actor, which it may block while macOS asks the user.
 @concurrent
-nonisolated func approveCommand(_ approvals: any CommandApproving, _ text: ApprovedText) async throws -> Data {
+nonisolated private func approveCommand(_ approvals: any CommandApproving, _ text: ApprovedText) async throws -> Data {
     try await approvals.approve(text)
 }
 
 @concurrent
-nonisolated func verifyApproval(_ approvals: any CommandApproving, _ text: ApprovedText, _ approval: Data?) async
-    -> Bool
-{
+nonisolated private func verifyApproval(
+    _ approvals: any CommandApproving, _ text: ApprovedText, _ approval: Data?
+) async -> Bool {
     await approvals.verify(text, approval: approval)
 }

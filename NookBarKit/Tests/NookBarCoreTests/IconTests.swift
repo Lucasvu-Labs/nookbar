@@ -23,12 +23,13 @@ struct IconClickTests {
 /// How NookBar draws its icon (HIDE-26, HIDE-28, R10).
 @Suite("Icon style")
 struct IconStyleTests {
-    @Test("NookBar's logo by default, and five SF Symbols, of which only the chevron turns")
+    @Test("NookBar's logo by default, and eleven SF Symbols, of which only the chevron turns")
     func styles() {
         #expect(IconStyle.default == .nookBar)
         #expect(
             IconStyle.allCases.map(\.symbolName) == [
                 nil, "chevron.left", "ellipsis", "line.3.horizontal", "sparkles", "circle.grid.2x1.fill",
+                "bolt.fill", "flame.fill", "star.fill", "moon.stars.fill", "wand.and.sparkles", "cat.fill",
             ])
         #expect(IconStyle.allCases.filter(\.turns) == [.chevron])
     }

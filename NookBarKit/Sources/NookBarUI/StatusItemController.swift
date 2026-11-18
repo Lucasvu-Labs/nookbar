@@ -21,8 +21,43 @@ public final class StatusItemController: NSObject {
     private let logo: NSImage?
     /// What a click asks for, unless it opens the menu; the composition root sets it to the zones' click.
     public var onClick: (IconClick.Action) -> Void
+    public struct QuickActions {
+        public var hiddenShown: Bool
+        public var alwaysHiddenShown: Bool
+        public var isUnsettled: Bool
+        public var canRestore: Bool
+        public var toggleHidden: () -> Void
+        public var toggleAlwaysHidden: () -> Void
+        public var openSecondaryBar: () -> Void
+        public var openQuickSearch: () -> Void
+        public var restoreLayout: () -> Void
+
+        public init(
+            hiddenShown: Bool,
+            alwaysHiddenShown: Bool,
+            isUnsettled: Bool = false,
+            canRestore: Bool = true,
+            toggleHidden: @escaping () -> Void,
+            toggleAlwaysHidden: @escaping () -> Void,
+            openSecondaryBar: @escaping () -> Void,
+            openQuickSearch: @escaping () -> Void,
+            restoreLayout: @escaping () -> Void = {}
+        ) {
+            self.hiddenShown = hiddenShown
+            self.alwaysHiddenShown = alwaysHiddenShown
+            self.isUnsettled = isUnsettled
+            self.canRestore = canRestore
+            self.toggleHidden = toggleHidden
+            self.toggleAlwaysHidden = toggleAlwaysHidden
+            self.openSecondaryBar = openSecondaryBar
+            self.openQuickSearch = openQuickSearch
+            self.restoreLayout = restoreLayout
+        }
+    }
+
     /// The profiles the menu lists, read as it opens (R2.j of slice 8); nil lists none.
     public var profileMenu: () -> ProfileMenu? = { nil }
+    public var quickActions: () -> QuickActions? = { nil }
     private var chevron: ChevronView?
     /// The style the user picked, drawn again when the icon shows after it was hidden.
     private var style: IconStyle
@@ -78,18 +113,54 @@ public final class StatusItemController: NSObject {
         button.setAccessibilityIdentifier(ControlItem.icon.identifier)
     }
 
-    /// Settings… (⌘,) and Quit NookBar (⌘Q), after Allow Accessibility… while Accessibility is missing (PERM-10), and
-    /// after the profiles, the one in use checked, with Focus Mode and Clean Setup (R2.j of slice 8).
+    /// Settings… (⌘,) and Quit NookBar (⌘Q), after Allow Accessibility… while Accessibility is missing (PERM-10),
+    /// quick actions (`SPEC-001` R3), and the profiles, the one in use checked, with Focus Mode and Clean Setup (R2.j of slice 8).
     public static func makeMenu(
-        allowAccessibility: (() -> Void)? = nil, profiles: ProfileMenu? = nil, openSettings: @escaping () -> Void,
-        quit: @escaping () -> Void
+        allowAccessibility: (() -> Void)? = nil, quickActions: QuickActions? = nil, profiles: ProfileMenu? = nil,
+        openSettings: @escaping () -> Void, quit: @escaping () -> Void
     ) -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         if let allowAccessibility {
             menu.addItem(
                 MenuAction.item(
                     title: String(localized: "Allow Accessibility…", bundle: .module), keyEquivalent: "",
                     handler: allowAccessibility))
+            menu.addItem(.separator())
+        }
+        if let quickActions {
+            menu.addItem(
+                MenuAction.item(
+                    title: quickActions.hiddenShown
+                        ? String(localized: "Hide Hidden Items", bundle: .module)
+                        : String(localized: "Show Hidden Items", bundle: .module),
+                    keyEquivalent: "",
+                    handler: quickActions.toggleHidden))
+            menu.addItem(
+                MenuAction.item(
+                    title: quickActions.alwaysHiddenShown
+                        ? String(localized: "Hide Always Hidden Items", bundle: .module)
+                        : String(localized: "Show Always Hidden Items", bundle: .module),
+                    keyEquivalent: "",
+                    handler: quickActions.toggleAlwaysHidden))
+            menu.addItem(
+                MenuAction.item(
+                    title: String(localized: "Secondary Bar", bundle: .module),
+                    keyEquivalent: "",
+                    handler: quickActions.openSecondaryBar))
+            menu.addItem(
+                MenuAction.item(
+                    title: String(localized: "Quick Search…", bundle: .module),
+                    keyEquivalent: "",
+                    handler: quickActions.openQuickSearch))
+            if quickActions.isUnsettled {
+                let restore = MenuAction.item(
+                    title: String(localized: "Restore Layout", bundle: .module),
+                    keyEquivalent: "",
+                    handler: quickActions.restoreLayout)
+                restore.isEnabled = quickActions.canRestore
+                menu.addItem(restore)
+            }
             menu.addItem(.separator())
         }
         if let profiles {
@@ -159,7 +230,9 @@ public final class StatusItemController: NSObject {
         // Made anew and lent to the item for one click, so that AppKit opens it as it opens a status item's menu, with
         // Allow Accessibility… only while Accessibility is missing.
         item.menu = Self.makeMenu(
-            allowAccessibility: accessibilityMissing() ? allowAccessibility : nil, profiles: profileMenu(),
+            allowAccessibility: accessibilityMissing() ? allowAccessibility : nil,
+            quickActions: quickActions(),
+            profiles: profileMenu(),
             openSettings: openSettings, quit: quit)
         item.button?.performClick(nil)
         item.menu = nil
@@ -187,7 +260,7 @@ public final class StatusItemController: NSObject {
                 chevron.turn(expanded: true, reduceMotion: true)
             }
             return chevron
-        case .ellipsis, .lines, .sparkles, .circle:
+        default:
             let image = style.symbolName.flatMap {
                 NSImage(systemSymbolName: $0, accessibilityDescription: "NookBar")
             }
@@ -214,7 +287,7 @@ public final class StatusItemController: NSObject {
     }
 
     /// Hides or shows the icon (HIDE-11, R11 of slice 7). It stays on: NookBar never turns its own items off, so its
-    /// place and the zones' order hold (ADR-FURL-2026-11-08-002).
+    /// place and the zones' order hold (ADR-FURL-2026-11-17-007).
     public func setHidden(_ hidden: Bool) {
         guard hidden != isHidden, let button = item.button else { return }
         isHidden = hidden

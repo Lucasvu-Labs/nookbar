@@ -77,6 +77,21 @@ public struct MenuBarCapture: MenuBarCapturing {
         windows.filter { owner($0) == own }
     }
 
+    /// ScreenCaptureKit's full-scale picture of `rect` on its display, without any window of this process.
+    public static func withoutOwnWindows(_ rect: ScreenRect) async -> CGImage? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        else { return nil }
+        let wanted = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        guard
+            let display = content.displays.first(where: { $0.frame.contains(CGPoint(x: wanted.midX, y: wanted.midY)) })
+        else { return nil }
+        let scale = DisplayScale.scale(for: display)
+        return await capture(
+            wanted: wanted, on: display, windows: content.windows,
+            width: max(1, Int((rect.width * scale).rounded())),
+            height: max(1, Int((rect.height * scale).rounded())))
+    }
+
     /// ScreenCaptureKit's picture of `rect` on the display that holds it, without any window of this process.
     public static func withoutOwnWindows(_ rect: ScreenRect, width: Int, height: Int) async -> CGImage? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -85,13 +100,20 @@ public struct MenuBarCapture: MenuBarCapturing {
         guard
             let display = content.displays.first(where: { $0.frame.contains(CGPoint(x: wanted.midX, y: wanted.midY)) })
         else { return nil }
+        return await capture(wanted: wanted, on: display, windows: content.windows, width: width, height: height)
+    }
+
+    private static func capture(
+        wanted: CGRect, on display: SCDisplay, windows: [SCWindow], width: Int, height: Int
+    ) async -> CGImage? {
         let filter = SCContentFilter(
-            display: display, excludingWindows: ownWindows(content.windows) { $0.owningApplication?.processID })
+            display: display, excludingWindows: ownWindows(windows) { $0.owningApplication?.processID })
         let configuration = SCStreamConfiguration()
         configuration.sourceRect = wanted.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
         configuration.width = width
         configuration.height = height
         configuration.showsCursor = false
+        configuration.capturesAudio = false
         return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }
 }

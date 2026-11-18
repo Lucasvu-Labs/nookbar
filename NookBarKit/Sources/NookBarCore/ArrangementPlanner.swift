@@ -54,7 +54,7 @@ public struct Arrangement: Hashable, Sendable {
         return result
     }
 
-    private mutating func update(_ zone: Zone, _ change: (inout [ItemKey]) -> Void) {
+    mutating func update(_ zone: Zone, _ change: (inout [ItemKey]) -> Void) {
         switch zone {
         case .visible: change(&visible)
         case .hidden: change(&hidden)
@@ -133,9 +133,8 @@ public enum ArrangementPlanner {
     }
 
     /// The moves that turn `current` into `target`. Items on a longest common subsequence stay; every other item is
-    /// dropped right of its new left neighbour, in target order. Order counts only inside Visible: an item entering
-    /// Hidden or Always hidden goes first in it, and items already there keep their order. NookBar's own items and
-    /// system items never move.
+    /// dropped right of its new left neighbour, in target order across Visible, Hidden, and Always hidden. NookBar's
+    /// own items and system items never move.
     public static func moves(
         from current: [ItemIdentity], to target: Arrangement, zonesShown: Bool
     ) -> Result<[ItemMove], PlanRefusal> {
@@ -145,20 +144,15 @@ public enum ArrangementPlanner {
                 guard case .item(let key) = slot else { return true }
                 return target.zone(of: key) != nil
             }
-            let items = slots.compactMap { slot -> ItemKey? in
-                if case .item(let key) = slot { key } else { nil }
+            func zoneSlots(_ zone: Zone) -> [Slot] {
+                target.keys(in: zone).filter { bar.zones[$0] != nil }.map(Slot.item)
             }
-            func hiddenSlots(_ zone: Zone) -> [Slot] {
-                let entering = target.keys(in: zone).filter { bar.zones[$0].map { $0 != zone } ?? false }
-                let staying = items.filter { target.zone(of: $0) == zone && bar.zones[$0] == zone }
-                return (entering + staying).map(Slot.item)
-            }
-            var desired = hiddenSlots(.alwaysHidden) + [.control(.alwaysHiddenDivider)]
-            desired += hiddenSlots(.hidden) + [.control(.hiddenDivider)]
+            var desired = zoneSlots(.alwaysHidden) + [.control(.alwaysHiddenDivider)]
+            desired += zoneSlots(.hidden) + [.control(.hiddenDivider)]
             if bar.hasIcon {
                 desired.append(.control(.icon))
             }
-            desired += target.visible.filter { bar.zones[$0] != nil }.map(Slot.item)
+            desired += zoneSlots(.visible)
 
             let kept = commonSubsequence(slots, desired)
             return desired.enumerated().compactMap { index, slot in
@@ -199,7 +193,11 @@ public enum ArrangementPlanner {
                 if !LockedItems.isLocked(identity) {
                     slots.append(.item(key))
                 }
-            case .own:
+            case .own(let identifier):
+                if let (kind, id) = OwnItemKind.parse(identifier: identifier) {
+                    slots.append(.item(ItemKey.ownItem(kind, id: id)))
+                    continue
+                }
                 // An extension sits against its divider and never moves; the dividers mark the zones.
                 guard let control = ControlItem(identity), !control.isExtension else { continue }
                 slots.append(.control(control))

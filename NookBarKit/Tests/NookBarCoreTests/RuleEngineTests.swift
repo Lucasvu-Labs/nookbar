@@ -299,4 +299,140 @@ struct RuleEngineTests {
         #expect(engine.receive(.iconChanged(rule: watched.id), at: .now, calendar: .current).map(\.id) == [watched.id])
         #expect(engine.receive(.iconChanged(rule: off.id), at: .now, calendar: .current).isEmpty)
     }
+
+    @Test("SPEC-003 R1.a: step returns fired and ended transitions for stateful rules without firing on baseline")
+    func statefulStepTransitions() throws {
+        let studio = try #require(DisplayKey(uuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let builtIn = try #require(DisplayKey(uuid: "11111111-1111-1111-1111-111111111111"))
+        let appRule = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000011")!, name: "Terminal",
+            revertsWhenEnded: true, trigger: .appActivated(bundleIdentifier: "com.apple.Terminal"),
+            action: .showZone(.hidden, seconds: 10))
+        let displayRule = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000012")!, name: "Studio",
+            revertsWhenEnded: true, trigger: .displayConnected(display: studio, name: "Studio"),
+            action: .showZone(.hidden, seconds: 10))
+        let darkRule = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000013")!, name: "Dark",
+            revertsWhenEnded: true, trigger: .systemAppearance(dark: true),
+            action: .showZone(.hidden, seconds: 10))
+        var engine = RuleEngine(rules: [appRule, displayRule, darkRule])
+
+        // Baselines fire nothing even when already matching, and if initially matching can end when leaving.
+        #expect(engine.step(.appsBaseline(frontmost: "com.apple.Safari"), at: now, calendar: calendar) == .none)
+        #expect(engine.step(.displays([builtIn]), at: now, calendar: calendar) == .none)
+        #expect(engine.step(.appearance(dark: false), at: now, calendar: calendar) == .none)
+
+        let appIn = engine.step(.app(.activated("com.apple.Terminal")), at: now, calendar: calendar)
+        #expect(names(appIn.fired) == ["Terminal"] && appIn.ended.isEmpty)
+        let appOut = engine.step(.app(.activated("com.apple.Safari")), at: now, calendar: calendar)
+        #expect(appOut.fired.isEmpty && names(appOut.ended) == ["Terminal"])
+
+        let plugIn = engine.step(.displays([builtIn, studio]), at: now, calendar: calendar)
+        #expect(names(plugIn.fired) == ["Studio"] && plugIn.ended.isEmpty)
+        let unplug = engine.step(.displays([builtIn]), at: now, calendar: calendar)
+        #expect(unplug.fired.isEmpty && names(unplug.ended) == ["Studio"])
+
+        let darkOn = engine.step(.appearance(dark: true), at: now, calendar: calendar)
+        #expect(names(darkOn.fired) == ["Dark"] && darkOn.ended.isEmpty)
+        let darkOff = engine.step(.appearance(dark: false), at: now, calendar: calendar)
+        #expect(darkOff.fired.isEmpty && names(darkOff.ended) == ["Dark"])
+    }
+
+    @Test("SPEC-003 R1.b: Wi-Fi roaming deadline and Bluetooth disconnect with cached name fire and revert accurately")
+    func wifiDeadlineAndBluetoothDisconnect() {
+        let joinedHome = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000021")!, name: "HomeHold",
+            revertsWhenEnded: true, trigger: .wifiJoined(networkName: "Home"),
+            action: .showZone(.hidden, seconds: 10))
+        let notHome = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000022")!, name: "AwayFromHome",
+            revertsWhenEnded: true, trigger: .wifiNotMatching(networkName: "Home"),
+            action: .showZone(.hidden, seconds: 10))
+        let offline = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000023")!, name: "Offline",
+            revertsWhenEnded: true, trigger: .wifiDisconnected,
+            action: .showZone(.hidden, seconds: 10))
+        let btDrop = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000024")!, name: "AirPodsLost",
+            trigger: .bluetoothDisconnected(nameContains: "airpods"),
+            action: .showZone(.hidden, seconds: 10))
+        var engine = RuleEngine(rules: [joinedHome, notHome, offline, btDrop])
+
+        #expect(engine.step(.wifi("Office"), at: now, calendar: calendar) == .none)
+        let joined = engine.step(.wifi("Home"), at: now, calendar: calendar)
+        #expect(names(joined.fired) == ["HomeHold"])
+
+        // Brief drop under 10 s arms deadline, but rejoining Home within 4 s cancels it without firing Away/Offline.
+        #expect(engine.step(.wifi(nil), at: now, calendar: calendar) == .none)
+        #expect(engine.nextWifiDeadline == now.addingTimeInterval(RuleEngine.roamingGrace))
+        #expect(engine.step(.wifi("Home"), at: now.addingTimeInterval(4), calendar: calendar) == .none)
+        #expect(engine.nextWifiDeadline == nil)
+
+        // Real drop reaching nextWifiDeadline fires AwayFromHome + Offline and ends HomeHold!
+        #expect(engine.step(.wifi(nil), at: now.addingTimeInterval(10), calendar: calendar) == .none)
+        let deadline = now.addingTimeInterval(10 + RuleEngine.roamingGrace)
+        #expect(engine.nextWifiDeadline == deadline)
+        let afterGrace = engine.step(.wifiGraceElapsed, at: deadline, calendar: calendar)
+        #expect(names(afterGrace.fired) == ["AwayFromHome", "Offline"])
+        #expect(names(afterGrace.ended) == ["HomeHold"])
+        #expect(engine.nextWifiDeadline == nil)
+
+        // Rejoining Home ends AwayFromHome + Offline and fires HomeHold again!
+        let backHome = engine.step(.wifi("Home"), at: deadline.addingTimeInterval(5), calendar: calendar)
+        #expect(names(backHome.fired) == ["HomeHold"])
+        #expect(names(backHome.ended) == ["AwayFromHome", "Offline"])
+
+        // Device already connected at baseline disconnects with its cached name -> fires AirPodsLost!
+        #expect(engine.step(.bluetooth(.baseline(["aa:bb"])), at: now, calendar: calendar) == .none)
+        let bt = engine.step(
+            .bluetooth(.disconnected(id: "aa:bb", name: "Anh's AirPods Pro")), at: now, calendar: calendar)
+        #expect(names(bt.fired) == ["AirPodsLost"])
+    }
+
+    @Test("SPEC-003 R1: timeWindow with revertsWhenEnded schedules nextWindowBoundary and ends at window end")
+    func timeWindowBoundaryRevert() {
+        let window = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60)
+        let workRule = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000031")!, name: "WorkHours",
+            revertsWhenEnded: true, trigger: .timeWindow(window),
+            action: .showZone(.hidden, seconds: nil))
+        var engine = RuleEngine(rules: [workRule])
+        let start = TimeWindowTests.date(9, 9, 0)
+        let end = TimeWindowTests.date(9, 17, 0)
+        #expect(names(engine.step(.clock, at: start, calendar: calendar).fired) == ["WorkHours"])
+        #expect(engine.nextWindowBoundary(after: start, calendar: calendar) == end)
+        let ended = engine.step(.clock, at: end, calendar: calendar)
+        #expect(ended.fired.isEmpty && names(ended.ended) == ["WorkHours"])
+    }
+
+    @Test("stopping a source ends active reverting rules of that source, and editing action clears activeReverting")
+    func stoppedSourceAndActionEditEndRevertingRules() {
+        let btHold = Rule(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000041")!, name: "HeadphonesHold",
+            revertsWhenEnded: true, trigger: .bluetoothConnected(nameContains: "AirPods"),
+            action: .showZone(.hidden, seconds: 10))
+        var engine = RuleEngine(rules: [btHold])
+        let now = TimeWindowTests.date(9, 10, 0)
+        #expect(engine.step(.bluetooth(.baseline([])), at: now, calendar: calendar) == .none)
+        let connected = engine.step(
+            .bluetooth(.connected(id: "aa:bb", name: "AirPods Pro")), at: now, calendar: calendar)
+        #expect(names(connected.fired) == ["HeadphonesHold"])
+
+        // Stopping .bluetooth (e.g. permission revoked) ends HeadphonesHold cleanly so it can fire again on restart!
+        let stopped = engine.step(.stopped(.bluetooth), at: now, calendar: calendar)
+        #expect(names(stopped.ended) == ["HeadphonesHold"])
+        #expect(engine.step(.bluetooth(.baseline([])), at: now, calendar: calendar) == .none)
+        let reconnected = engine.step(
+            .bluetooth(.connected(id: "aa:bb", name: "AirPods Pro")), at: now, calendar: calendar)
+        #expect(names(reconnected.fired) == ["HeadphonesHold"])
+
+        // Editing only rule.action removes it from activeReverting so it is not stuck on old action state.
+        var edited = btHold
+        edited.action = .showZone(.alwaysHidden, seconds: 10)
+        engine.replaceRules([edited])
+        let disconnected = engine.step(
+            .bluetooth(.disconnected(id: "aa:bb", name: "AirPods Pro")), at: now, calendar: calendar)
+        #expect(disconnected.ended.isEmpty)
+    }
 }

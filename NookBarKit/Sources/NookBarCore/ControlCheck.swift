@@ -13,7 +13,7 @@ public struct ControlFrame: Equatable, Sendable {
 }
 
 /// What NookBar learns about its own items from AppKit, with no permission and nothing read from another app (HIDE-23,
-/// HIDE-31, ADR-FURL-2026-11-08-002).
+/// HIDE-31, ADR-FURL-2026-11-17-007).
 public enum ControlCheck {
     public enum Placement: Equatable, Sendable {
         /// An item is not created yet, or still at AppKit's placeholder: at x 0, or at the x of another item.

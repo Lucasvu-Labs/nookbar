@@ -1,15 +1,16 @@
 import Foundation
 
-/// How the secondary bar lays its members out (BAR-04, R1): each member a cell as wide as its item was in the menu bar,
-/// `spacing` apart, `padding` inside the bar, in rows that wrap so that the bar is never wider than it may be.
+/// How the secondary bar lays its members out (BAR-04, R1, SPEC-FURL-2026-11-17-006): each member a cell sized for
+/// its item (`16` to `220 pt` matching Settings strips, `26 pt` tall), `spacing` apart, `padding` inside the bar, in rows
+/// that wrap so that the bar is never wider than it may be.
 public enum SecondaryBarLayout {
     public static let spacing = 4.0
     public static let padding = 8.0
-    public static let rowHeight = 24.0
+    public static let rowHeight = 26.0
     /// A cell for an item whose width NookBar does not know.
     public static let unknownWidth = 24.0
     public static let narrowest = 16.0
-    public static let widest = 64.0
+    public static let widest = 220.0
 
     /// A member's cell width: its item's last width within `narrowest` to `widest`, or `unknownWidth` when unknown or
     /// not a number.
@@ -76,14 +77,31 @@ public struct BarMember: Equatable, Sendable, Identifiable {
     public var zone: Zone
     /// The item's width in the last full reading, nil when unknown.
     public var width: Double?
+    /// For multi-item tooltips only (`App – Item`), nil when the item has no separate name.
+    public var itemName: String?
 
     public var id: ItemKey { key }
+    public var sfSymbol: String?
+    public var badgeText: String?
 
-    public init(key: ItemKey, appName: String, zone: Zone, width: Double? = nil) {
+    public var displayTitle: String {
+        if let itemName, !itemName.isEmpty, itemName != appName {
+            return "\(appName) – \(itemName)"
+        }
+        return appName
+    }
+
+    public init(
+        key: ItemKey, appName: String, zone: Zone, width: Double? = nil, itemName: String? = nil,
+        sfSymbol: String? = nil, badgeText: String? = nil
+    ) {
         self.key = key
         self.appName = appName
         self.zone = zone
         self.width = width
+        self.itemName = itemName
+        self.sfSymbol = sfSymbol
+        self.badgeText = badgeText
     }
 }
 
@@ -91,22 +109,57 @@ public struct BarMember: Equatable, Sendable, Identifiable {
 /// in, whose app runs, left to right as read. System items and items known only by position are left out (Q4).
 public enum BarMembers {
     /// The members a click or a widget that would show `zones` lists (R8, R10).
-    public static func members(in zones: Set<Zone>, reading: MenuBarReading?, running: Set<String>) -> [BarMember] {
+    public static func members(
+        in zones: Set<Zone>, reading: MenuBarReading?, running: Set<String>, ownItems: OwnItems? = nil
+    ) -> [BarMember] {
         guard let reading else { return [] }
-        return placed(in: reading).compactMap { index, zone in
+        let identities = reading.identities
+        guard let alwaysHidden = identities.firstIndex(of: .own(ControlItem.alwaysHiddenDivider.identifier)),
+            let hidden = identities.firstIndex(of: .own(ControlItem.hiddenDivider.identifier)),
+            alwaysHidden < hidden
+        else { return [] }
+        return identities.indices.compactMap { index in
+            let zone: Zone = index < alwaysHidden ? .alwaysHidden : index < hidden ? .hidden : .visible
             guard zones.contains(zone) else { return nil }
+            if case .own(let identifier) = identities[index] {
+                guard let ownItems, let (kind, id) = OwnItemKind.parse(identifier: identifier) else { return nil }
+                let width = max(reading.items[index].reading.frame.width, 28)
+                switch kind {
+                case .spacer:
+                    return nil
+                case .group:
+                    guard let group = ownItems.groups.first(where: { $0.id == id }) else { return nil }
+                    let presentCount = members(of: group, reading: reading, running: running).count
+                    return BarMember(
+                        key: .ownItem(.group, id: id), appName: group.name.isEmpty ? "Group" : group.name,
+                        zone: zone, width: width, sfSymbol: group.symbol,
+                        badgeText: group.buttonTitle(present: presentCount))
+                case .widget:
+                    guard let widget = ownItems.widgets.first(where: { $0.id == id && $0.isEnabled }) else {
+                        return nil
+                    }
+                    return BarMember(
+                        key: .ownItem(.widget, id: id), appName: "NookBar", zone: zone, width: width,
+                        itemName: widget.badge.isEmpty ? nil : widget.badge, sfSymbol: widget.drawnSymbol,
+                        badgeText: widget.badge)
+                }
+            }
             return member(at: index, zone: zone, in: reading, running: running)
         }
     }
 
-    /// The members of `group` present now (R6): in the last full reading, with their app running.
+    /// The members of `group` present now (R6): in the last full reading, with their app running, preserving manual
+    /// `group.members` order when `group.customOrder` is set.
     public static func members(of group: ItemGroup, reading: MenuBarReading?, running: Set<String>) -> [BarMember] {
         guard let reading else { return [] }
         let keys = Set(group.members.map(\.key))
-        return placed(in: reading).compactMap { index, zone in
+        let found = placed(in: reading).compactMap { index, zone -> BarMember? in
             guard let key = reading.identities[index].stableKey, keys.contains(key) else { return nil }
             return member(at: index, zone: zone, in: reading, running: running)
         }
+        guard group.customOrder else { return found }
+        let byKey = Dictionary(uniqueKeysWithValues: found.map { ($0.key, $0) })
+        return group.members.compactMap { byKey[$0.key] }
     }
 
     /// Each item of `reading` that is not NookBar's, left to right, with the zone its place against NookBar's dividers
@@ -131,7 +184,8 @@ public enum BarMembers {
     {
         guard let key = reading.identities[index].stableKey, running.contains(key.bundleIdentifier) else { return nil }
         let item = reading.items[index]
-        return BarMember(key: key, appName: item.appName, zone: zone, width: item.reading.frame.width)
+        return BarMember(
+            key: key, appName: item.appName, zone: zone, width: item.reading.frame.width, itemName: key.name)
     }
 }
 
@@ -143,13 +197,39 @@ public enum RoomCheck {
     /// The widest main display HIDE-05 leaves alone.
     public static let wideDisplay = 2560.0
 
+    /// The frame of the leftmost item in `zones` as `reading` placed it, system items and items known only by position
+    /// included; nil when those zones hold no item or the reading lacks NookBar's dividers.
+    public static func leftmostFrame(of zones: Set<Zone>, in reading: MenuBarReading) -> ScreenRect? {
+        BarMembers.placed(in: reading)
+            .filter { zones.contains($0.zone) }
+            .map { reading.items[$0.index].reading.frame }
+            .min { $0.minX < $1.minX }
+    }
+
     /// The left edge of the leftmost item in `zones` as `reading` placed it, system items and items known only by
     /// position included; nil when those zones hold no item or the reading lacks NookBar's dividers.
     public static func leftmostX(of zones: Set<Zone>, in reading: MenuBarReading) -> Double? {
-        BarMembers.placed(in: reading)
-            .filter { zones.contains($0.zone) }
-            .map { reading.items[$0.index].reading.frame.minX }
-            .min()
+        leftmostFrame(of: zones, in: reading)?.minX
+    }
+
+    /// Projects `leftmostFrame` onto `target` from the display holding it (right-edge aligned via `NotchCheck.span`),
+    /// projects `menusEnd` relative to its source display's left edge (`minX`), and checks `target`'s own notch.
+    public static func fits(
+        zones: Set<Zone>, in reading: MenuBarReading, menusEnd: Double, on target: DisplayMetrics,
+        displays: [DisplayMetrics]
+    ) -> Bool? {
+        guard let frame = leftmostFrame(of: zones, in: reading) else { return nil }
+        let holder = MenuBarGeometry.display(holding: frame, in: displays) ?? displays.first
+        let projectedLeftmost = holder.map { NotchCheck.span(of: frame, from: $0, on: target).lowerBound } ?? frame.minX
+        let source = displays.first { menusEnd >= $0.frame.minX && menusEnd <= $0.frame.maxX } ?? displays.first
+        let projectedMenusEnd: Double =
+            if let source, source.frame != target.frame {
+                target.frame.minX + (menusEnd - source.frame.minX)
+            } else {
+                menusEnd
+            }
+        return fits(
+            leftmostX: projectedLeftmost, menusEnd: projectedMenusEnd, notch: MenuBarGeometry.notchSpan(of: target))
     }
 
     /// Whether everything from `leftmostX` rightwards fits right of `menusEnd` and of the notch, with `margin`.
@@ -374,5 +454,48 @@ extension MenuBarReading {
     /// stable keys, and a click reads the bar again first.
     public func placesEveryZone(mainMenuBarOnScreen: Bool) -> Bool {
         zonesShown && mainMenuBarOnScreen && !BarMembers.placed(in: self).isEmpty
+    }
+}
+
+/// Minimal snapshot of an on-screen window passed to `MenuBarWindowsFilter` without importing AppKit or CG.
+public struct WindowSnapshot: Equatable, Sendable {
+    public var ownerPID: Int32
+    public var layer: Int
+    public var alpha: Double
+    public var bounds: ScreenRect
+
+    public init(ownerPID: Int32, layer: Int, alpha: Double, bounds: ScreenRect) {
+        self.ownerPID = ownerPID
+        self.layer = layer
+        self.alpha = alpha
+        self.bounds = bounds
+    }
+}
+
+/// Detects open menus and menu-bar-attached third-party popovers while ignoring NookBar's own panels and normal
+/// windows (SPEC-005 R7).
+public enum MenuBarWindowsFilter {
+    public static func isOpenMenu(
+        _ windows: [WindowSnapshot], ownPID: Int32, displays: [DisplayMetrics], normalLevel: Int, popUpLevel: Int
+    ) -> Bool {
+        let mainMaxY = displays.first?.frame.maxY
+        return windows.contains { window in
+            guard window.ownerPID != ownPID, window.alpha > 0, window.bounds.isFinite,
+                window.bounds.width > 0, window.bounds.height > 0
+            else { return false }
+            if window.layer == popUpLevel {
+                return true
+            }
+            guard window.layer > normalLevel, let mainMaxY else { return false }
+            return displays.contains { display in
+                guard window.bounds.maxX > display.frame.minX, window.bounds.minX < display.frame.maxX else {
+                    return false
+                }
+                let barHeight = max(MenuBarGeometry.barHeight(of: display), MenuBarGeometry.leastBarHeight)
+                let barBottom = (mainMaxY - display.frame.maxY) + barHeight
+                return window.bounds.minY >= barBottom - 6 && window.bounds.minY <= barBottom + 24
+                    && window.bounds.height < 0.92 * display.frame.height
+            }
+        }
     }
 }

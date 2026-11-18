@@ -23,6 +23,7 @@ struct EventDraggerTests {
         let posted = Mutex<[Posted]>([])
         let pointer = Mutex(ScreenPoint(x: 500, y: 700))
         let sleeps = Mutex(0)
+        let sleepDurations = Mutex<[Duration]>([])
         var mayPost = true
         var buttonDown = false
         /// Moves the pointer once after the first sleep, as a hand on the mouse would.
@@ -44,7 +45,8 @@ struct EventDraggerTests {
                 },
                 pointer: { self.pointer.withLock { $0 } },
                 buttonDown: { self.buttonDown },
-                sleep: { _ in
+                sleep: { duration in
+                    self.sleepDurations.withLock { $0.append(duration) }
                     let count = self.sleeps.withLock { value -> Int in
                         value += 1
                         return value
@@ -84,12 +86,95 @@ struct EventDraggerTests {
         #expect(fake.sleeps.withLock { $0 } == 21)
     }
 
-    @Test("a held drag waits 300 ms with the button down before it moves")
+    @Test(
+        "a held drag waits 300 ms at start, sweeps 20 × 25 ms, holds 100 ms at end, and settles 30 ms after release (SPEC-007 R1.b)"
+    )
     func heldPace() async throws {
         let fake = Fake()
         try await EventDragger(system: fake.system).drag(from: start, to: end, pace: .held)
         #expect(fake.events.count == 24)
-        #expect(fake.sleeps.withLock { $0 } == 22)
+        #expect(fake.sleeps.withLock { $0 } == 24)
+        #expect(
+            fake.sleepDurations.withLock { $0 }
+                == [.milliseconds(30), .milliseconds(300)] + Array(repeating: .milliseconds(25), count: 20)
+                + [.milliseconds(100), .milliseconds(30)])
+    }
+
+    @Test(
+        "a snappy drag posts 20 tagged events over 470 ms with 180 ms start hold, 16 × 10 ms sweep, 80 ms end hold, and 25 ms post-release settle (SPEC-007 R1.a)"
+    )
+    func snappyPace() async throws {
+        let fake = Fake()
+        try await EventDragger(system: fake.system).drag(from: start, to: end, pace: .snappy)
+        let events = fake.events
+        #expect(events.count == 20)
+        #expect(events.allSatisfy { $0.tag == SyntheticEvent.tag })
+        #expect(events.first == Posted(type: .mouseMoved, point: start, command: false, tag: SyntheticEvent.tag))
+        #expect(
+            events.dropFirst().first
+                == Posted(type: .leftMouseDown, point: start, command: true, tag: SyntheticEvent.tag))
+        #expect(events.dropFirst(2).prefix(16).allSatisfy { $0.type == .leftMouseDragged && $0.command })
+        #expect(events.dropFirst(17).first?.point == end)
+        #expect(
+            events.dropFirst(18).first == Posted(type: .leftMouseUp, point: end, command: true, tag: SyntheticEvent.tag)
+        )
+        #expect(
+            events.last
+                == Posted(
+                    type: .mouseMoved, point: ScreenPoint(x: 500, y: 700), command: false, tag: SyntheticEvent.tag))
+        #expect(
+            fake.sleepDurations.withLock { $0 }
+                == [.milliseconds(25), .milliseconds(180)] + Array(repeating: .milliseconds(10), count: 16)
+                + [.milliseconds(80), .milliseconds(25)])
+    }
+
+    @Test(
+        "releaseHeld mid-snappy drag and during endHold releases at start with ⌘ and puts the pointer back (SPEC-007 R1.c)",
+        .tags(.negative))
+    func snappyInterrupted() async {
+        let fake = Fake()
+        let dragger = EventDragger(system: fake.system)
+        // Sleep 1 = 25 ms settle, sleep 2 = 180 ms hold, sleeps 3..7 = first 5 drag steps.
+        fake.onSleep[7] = { dragger.releaseHeld() }
+        await #expect(throws: DragError.interrupted) { try await dragger.drag(from: start, to: end, pace: .snappy) }
+        let buttons = fake.events.filter { $0.type != .mouseMoved }
+        #expect(buttons.filter { $0.type == .leftMouseDragged }.count == 6)
+        #expect(buttons.last == Posted(type: .leftMouseUp, point: start, command: true, tag: SyntheticEvent.tag))
+        #expect(fake.events.last?.point == ScreenPoint(x: 500, y: 700))
+
+        // Sleep 19 = 80 ms endHold right before leftMouseUp at end: releaseHeld still drags back to start and never releases at end.
+        let endHoldFake = Fake()
+        let endHoldDragger = EventDragger(system: endHoldFake.system)
+        endHoldFake.onSleep[19] = { endHoldDragger.releaseHeld() }
+        await #expect(throws: DragError.interrupted) {
+            try await endHoldDragger.drag(from: start, to: end, pace: .snappy)
+        }
+        let endHoldButtons = endHoldFake.events.filter { $0.type != .mouseMoved }
+        #expect(
+            endHoldButtons.filter { $0.type == .leftMouseUp } == [
+                Posted(type: .leftMouseUp, point: start, command: true, tag: SyntheticEvent.tag)
+            ])
+        #expect(endHoldFake.events.last?.point == ScreenPoint(x: 500, y: 700))
+    }
+
+    @Test(
+        "cancellation during afterUp after leftMouseUp already fired at end does not throw or re-release and still restores origin (SPEC-007 R1.d)",
+        .tags(.negative))
+    func snappyCancelledDuringAfterUp() async throws {
+        let fake = Fake()
+        let dragger = EventDragger(system: fake.system)
+        let task = Task {
+            try await dragger.drag(from: start, to: end, pace: .snappy)
+        }
+        // Sleep 20 = 25 ms afterUp, after leftMouseUp already posted at end.
+        fake.onSleep[20] = { task.cancel() }
+        try await task.value
+        let ups = fake.events.filter { $0.type == .leftMouseUp }
+        #expect(ups == [Posted(type: .leftMouseUp, point: end, command: true, tag: SyntheticEvent.tag)])
+        #expect(
+            fake.events.last
+                == Posted(
+                    type: .mouseMoved, point: ScreenPoint(x: 500, y: 700), command: false, tag: SyntheticEvent.tag))
     }
 
     @Test(

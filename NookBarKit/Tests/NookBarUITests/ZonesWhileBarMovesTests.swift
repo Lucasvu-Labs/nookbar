@@ -32,12 +32,24 @@ struct ZonesWhileBarMovesTests {
         let controller: ZonesController
         private var clock = 100.0
 
-        init(zonesAtQuit: ZoneVisibility) {
+        init(zonesAtQuit: ZoneVisibility, settleTime: Duration = .milliseconds(300), realSleep: Bool = false) {
             let bar = FakeMenuBar()
             let ticker = FakeTicker()
             let events = ZonesControllerTests.EventLog()
-            let (controller, _) = ZonesController.fake(
-                bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: zonesAtQuit)), ticker: ticker)
+            let time = FakeTime()
+            let icon = bar.makeIcon()
+            let controller = ZonesController(
+                icon: icon, makeItem: { bar.make($0) }, store: FakeSettingsStore(.zones(zonesAtQuit: zonesAtQuit)),
+                windows: FakeMenuBarWindows(), pointerInMenuBar: { false }, otherDisplayWidths: { [] },
+                reduceMotion: { false }, ticker: ticker, uncleanStart: false, settleTime: settleTime,
+                sleep: { duration in
+                    if realSleep {
+                        try await Task.sleep(for: duration)
+                    } else {
+                        try await time.sleep(duration)
+                    }
+                    await bar.placePending()
+                })
             controller.onEvent = { events.all.append($0) }
             self.bar = bar
             self.ticker = ticker
@@ -81,21 +93,20 @@ struct ZonesWhileBarMovesTests {
     }
 
     @Test(
-        "a change that starts before the last one was checked drops that check: nothing is judged mid-spring (R1.a)",
+        "a change that starts before the last one was checked drops that check: nothing is judged before settleTime (R1.a)",
         .tags(.negative))
     func newChangeDropsTheOldCheck() async {
-        let rig = Rig(zonesAtQuit: .collapsed)
+        let rig = Rig(zonesAtQuit: .collapsed, settleTime: .milliseconds(120), realSleep: true)
         await rig.start()
         rig.controller.click(.toggleHidden)
-        rig.finishSpring()
-        // Hidden is open and its check waits 300 ms; the user collapses it again before that.
+        try? await Task.sleep(for: .milliseconds(20))
+        // Hidden is open and its check waits settleTime; the user collapses it again before that.
         let before = rig.events.all.count
         rig.controller.click(.toggleHidden)
-        rig.step(2)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(!rig.events(after: before).contains(where: Self.isCollapsed))
         #expect(rig.controller.isChanging)
-        rig.finishSpring()
+        #expect(!rig.ticker.isRunning)
         #expect(await rig.settled())
         #expect(
             rig.events(after: before).filter(Self.isCollapsed) == [
@@ -173,9 +184,9 @@ struct ZonesWhileBarMovesTests {
         let rig = Rig(zonesAtQuit: .collapsed)
         await rig.start()
         rig.controller.click(.toggleHidden)
-        rig.step(6)
-        // Hidden opens along the spring, both items of its pair drawn; macOS has slid the icon and the hidden extension
-        // 10 pt right before the hidden divider.
+        // Hidden opens in one immediate step, both items of its pair drawn; macOS still moves windows during settleTime.
+        #expect(rig.controller.isChanging)
+        #expect(!rig.ticker.isRunning)
         #expect(try #require(rig.bar.item(.hiddenDivider)).drawn)
         let icon = try #require(rig.bar.item(.icon)).frame.minX
         let hiddenExtension = try #require(rig.bar.item(.hiddenExtension)).frame.minX
@@ -204,7 +215,8 @@ struct ZonesWhileBarMovesTests {
         let rig = Rig(zonesAtQuit: .collapsed)
         await rig.start()
         rig.controller.click(.toggleHidden)
-        rig.step(6)
+        #expect(rig.controller.isChanging)
+        #expect(!rig.ticker.isRunning)
         let icon = try #require(rig.bar.item(.icon)).frame.minX
         let hiddenExtension = try #require(rig.bar.item(.hiddenExtension)).frame.minX
         rig.bar.slide(.icon, toX: icon + 10)
@@ -250,14 +262,14 @@ struct ZonesWhileBarMovesTests {
         "a problem found before a change still refuses a collapse asked while that change runs (R3.b)",
         .tags(.negative))
     func knownProblemStillRefuses() async throws {
-        let rig = Rig(zonesAtQuit: Self.hiddenShown)
+        let rig = Rig(zonesAtQuit: Self.hiddenShown, settleTime: .milliseconds(120), realSleep: true)
         await rig.start()
         let alwaysHiddenDivider = try #require(rig.bar.item(.alwaysHiddenDivider))
         rig.bar.move(alwaysHiddenDivider, to: 3)
         #expect(await Self.wait { rig.controller.problem == .outOfOrder })
-        // Every zone now shows through the safety change, whose spring still runs.
-        #expect(rig.ticker.isRunning)
-        rig.step(2)
+        // Every zone now shows through the safety change, whose settle check still runs without starting the ticker.
+        #expect(rig.controller.isChanging)
+        #expect(!rig.ticker.isRunning)
         rig.controller.click(.toggleHidden)
         #expect(rig.controller.visibility == .allShown)
         #expect(rig.controller.problem == .outOfOrder)

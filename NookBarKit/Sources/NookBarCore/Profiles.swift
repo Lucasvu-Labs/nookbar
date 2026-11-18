@@ -1,5 +1,36 @@
 import Foundation
 
+/// An optional menu bar style and layout mode bundled with a profile (`SPEC-FURL-2026-11-18-002` R4).
+public struct ProfileAppearance: Equatable, Sendable {
+    public var style: MenuBarStyle
+    public var layoutMode: StyleLayoutMode
+
+    public init(style: MenuBarStyle, layoutMode: StyleLayoutMode = .fullBar) {
+        self.style = style
+        self.layoutMode = layoutMode
+    }
+}
+
+extension ProfileAppearance: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case style, layoutMode
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            style: ((try? container.decodeIfPresent(MenuBarStyle.self, forKey: .style)) ?? nil) ?? .macOSLook,
+            layoutMode: ((try? container.decodeIfPresent(StyleLayoutMode.self, forKey: .layoutMode)) ?? nil) ?? .fullBar
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(style, forKey: .style)
+        try container.encode(layoutMode, forKey: .layoutMode)
+    }
+}
+
 /// A named arrangement of item keys, never of positions (PROF-01): its name, its SF Symbol, whether it is locked, the
 /// items Focus Mode keeps visible, its zones and the new items it could not place yet.
 public struct Profile: Equatable, Sendable, Identifiable {
@@ -16,12 +47,15 @@ public struct Profile: Equatable, Sendable, Identifiable {
     /// New items NookBar found but could not move, as without Accessibility (HIDE-07): the arrangement records them
     /// where they were, and NookBar places them once it can move items, once per session.
     public var unplaced: [ItemKey]
+    /// An optional menu bar appearance applied when this profile becomes active (`SPEC-FURL-2026-11-18-002` R4).
+    public var appearance: ProfileAppearance?
     /// The fields this build does not know, written back as they were (DATA-02).
     public var otherFields: [String: JSONValue]
 
     public init(
         id: UUID = UUID(), name: String, symbol: String = ProfileSymbol.standard, locked: Bool = false,
         focusAllowlist: [ItemKey] = [], arrangement: Arrangement = Arrangement(), unplaced: [ItemKey] = [],
+        appearance: ProfileAppearance? = nil,
         otherFields: [String: JSONValue] = [:]
     ) {
         self.id = id
@@ -33,6 +67,7 @@ public struct Profile: Equatable, Sendable, Identifiable {
         self.arrangement = arrangement
         var seen: Set<ItemKey> = []
         self.unplaced = unplaced.filter { seen.insert($0).inserted }
+        self.appearance = appearance
         self.otherFields = otherFields
     }
 }
@@ -100,7 +135,7 @@ public struct ProfileSet: Equatable, Sendable {
 
 extension Profile: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, name, symbol, locked, focusAllowlist, arrangement, unplaced
+        case id, name, symbol, locked, focusAllowlist, arrangement, unplaced, appearance
     }
 
     /// A symbol outside the list reads as the standard one, a missing lock as unlocked, and a key of the Focus Mode list
@@ -118,9 +153,12 @@ extension Profile: Codable {
             },
             arrangement: try container.decodeIfPresent(Arrangement.self, forKey: .arrangement) ?? Arrangement(),
             unplaced: try container.decodeIfPresent([ItemKey].self, forKey: .unplaced) ?? [],
+            appearance: (try? container.decodeIfPresent(ProfileAppearance.self, forKey: .appearance)) ?? nil,
             otherFields: JSONValue.otherFields(
                 in: decoder,
-                besides: ["id", "name", "symbol", "locked", "focusAllowlist", "arrangement", "unplaced"]))
+                besides: [
+                    "id", "name", "symbol", "locked", "focusAllowlist", "arrangement", "unplaced", "appearance",
+                ]))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -133,6 +171,7 @@ extension Profile: Codable {
         try container.encode(focusAllowlist, forKey: .focusAllowlist)
         try container.encode(arrangement, forKey: .arrangement)
         try container.encode(unplaced, forKey: .unplaced)
+        try container.encodeIfPresent(appearance, forKey: .appearance)
     }
 }
 

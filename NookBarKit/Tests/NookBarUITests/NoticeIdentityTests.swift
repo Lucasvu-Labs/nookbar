@@ -18,7 +18,7 @@ struct NoticeIdentityTests {
     static let arrangementNotices: [LayoutController.Notice] = [
         .needsAccessibility, .cannotPost, .recordsDrags, .running(.settings, moved: 1, of: 5), .unsettled,
         .result(mouseInUse), .mode(.focusMode), .mode(.cleanSetup), .locked("Work"), .movedBack("Work"),
-        .switching(to: "Work", moved: 1, of: 3),
+        .switching(to: "Work", moved: 1, of: 3), .zonesProblem,
     ]
 
     static let mouseInUse = LastArrangement(kind: .settings, result: .refused(.blocked(.mouseInUse)))
@@ -57,5 +57,17 @@ struct NoticeIdentityTests {
         let failed = LastArrangement(kind: .restore, result: .failed(.notReached, drags: 2))
         #expect(LayoutController.Notice.result(Self.mouseInUse).rowID == LayoutController.Notice.result(failed).rowID)
         #expect(ZonesController.Notice.problem(.outOfOrder).rowID == ZonesController.Notice.problem(.notPlaced).rowID)
+    }
+
+    @Test("ArrangementNotices omits static and transient notices duplicated by ZoneWellsView (SPEC-002 R1.a)")
+    func omitsDuplicatedStaticNotices() {
+        let filtered = ArrangementNotices.visible(
+            in: [
+                .recordsDrags, .locked("Work"), .running(.settings, moved: 1, of: 3),
+                .switching(to: "Work", moved: 1, of: 2), .unsettled,
+            ],
+            showsLock: true,
+            omitting: ArrangementNotices.inlineDuplicates)
+        #expect(filtered == [LayoutController.Notice.unsettled])
     }
 }

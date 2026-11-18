@@ -315,6 +315,83 @@ struct ClickDelegatorTests {
         #expect(rig.clicker.clicks.isEmpty)
     }
 
+    @Test("R5.a: ClickDelegator repairs outOfOrder controls before leasing and completes click (SPEC-006 R5)")
+    func repairsOutOfOrderBeforeLease() async {
+        let time = FakeTime()
+        let leases = FakeLeases()
+        leases.canArrange = false
+        leases.isOutOfOrder = true
+        var repairRanBeforeLease = false
+        let clicker = FakeClicker()
+        let delegator = ClickDelegator(
+            zones: leases, scanner: FakeClickScanner([BarFixture.scan(BarFixture.leasedItems())], menusEnd: 700),
+            apps: FakeRunningApps(BarFixture.targets), clicker: clicker, conditions: FakeDragConditions(),
+            windows: FakeMenuWindows(), displays: { [BarFixture.main] }, accessibilityGranted: { true },
+            menuBarOwner: { 42 }, now: { time.now() }, sleep: { try await time.sleep($0) },
+            repairControls: {
+                repairRanBeforeLease = leases.begun.isEmpty
+                leases.canArrange = true
+                leases.isOutOfOrder = false
+                return true
+            })
+        #expect(delegator.refusal() == nil)
+        let result = await delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(repairRanBeforeLease)
+        #expect(result == .clicked(.noMenu))
+        #expect(leases.begun == [.hidden])
+        #expect(clicker.clicks.count == 1)
+    }
+
+    @Test(
+        "R5.b: ClickDelegator refuses without repair when not outOfOrder or recording, and fails .zonesProblem if repair fails",
+        .tags(.negative))
+    func refusesOrFailsWhenNotOutOfOrderOrRepairFails() async {
+        let time = FakeTime()
+        let notOut = FakeLeases()
+        notOut.canArrange = false
+        notOut.isOutOfOrder = false
+        var repairs = 0
+        let blocked = ClickDelegator(
+            zones: notOut, scanner: FakeClickScanner([], menusEnd: 700),
+            apps: FakeRunningApps(BarFixture.targets), clicker: FakeClicker(), conditions: FakeDragConditions(),
+            windows: FakeMenuWindows(), displays: { [BarFixture.main] }, accessibilityGranted: { true },
+            menuBarOwner: { 42 }, now: { time.now() }, sleep: { try await time.sleep($0) },
+            repairControls: {
+                repairs += 1
+                return true
+            })
+        #expect(blocked.refusal() == .zonesProblem)
+        #expect(await blocked.click(BarFixture.member("h1"), button: .left) == .refused(.zonesProblem))
+        #expect(repairs == 0)
+        #expect(notOut.begun.isEmpty)
+
+        let broken = FakeLeases()
+        broken.canArrange = false
+        broken.isOutOfOrder = true
+        let failRepair = ClickDelegator(
+            zones: broken, scanner: FakeClickScanner([], menusEnd: 700),
+            apps: FakeRunningApps(BarFixture.targets), clicker: FakeClicker(), conditions: FakeDragConditions(),
+            windows: FakeMenuWindows(), displays: { [BarFixture.main] }, accessibilityGranted: { true },
+            menuBarOwner: { 42 }, now: { time.now() }, sleep: { try await time.sleep($0) },
+            repairControls: { false })
+        #expect(failRepair.refusal() == nil)
+        #expect(await failRepair.click(BarFixture.member("h1"), button: .left) == .failed(.zonesProblem))
+        #expect(broken.begun.isEmpty)
+
+        let recording = ClickDelegator(
+            zones: broken, scanner: FakeClickScanner([], menusEnd: 700),
+            apps: FakeRunningApps(BarFixture.targets), clicker: FakeClicker(), conditions: FakeDragConditions(),
+            windows: FakeMenuWindows(), displays: { [BarFixture.main] }, accessibilityGranted: { true },
+            menuBarOwner: { 42 }, recordsClicks: true, now: { time.now() }, sleep: { try await time.sleep($0) },
+            repairControls: {
+                repairs += 1
+                return true
+            })
+        #expect(recording.refusal() == .recording)
+        #expect(await recording.click(BarFixture.member("h1"), button: .left) == .refused(.recording))
+        #expect(repairs == 0)
+    }
+
     /// Yields until `condition` holds, for up to `seconds` of real time.
     private func until(seconds: Double = 2, _ condition: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)

@@ -8,6 +8,8 @@ import Observation
 public protocol LeaseHolding: AnyObject {
     /// Every item placed and no problem flagged.
     var canArrange: Bool { get }
+    /// Whether controls are specifically flagged `.outOfOrder` and repairable before leasing.
+    var isOutOfOrder: Bool { get }
     /// Shows `zone` until `endLease(_:)` (Always hidden shows Hidden with it).
     func beginLease(_ zone: Zone) -> UUID
     func endLease(_ id: UUID)
@@ -15,6 +17,10 @@ public protocol LeaseHolding: AnyObject {
     func holdsLease(_ id: UUID) -> Bool
     /// Whether `zone` shows and no change of the zones is still settling.
     func isSettled(showing zone: Zone) -> Bool
+}
+
+extension LeaseHolding {
+    public var isOutOfOrder: Bool { false }
 }
 
 /// Clicks a hidden item for the user (BAR-03, BAR-13, R3, R4, D9, ADR-FURL-2026-11-09-001): it refuses first what posts
@@ -52,6 +58,7 @@ public final class ClickDelegator {
     @ObservationIgnored private let menuBarOwner: () -> Int32?
     @ObservationIgnored private let isArranging: () -> Bool
     @ObservationIgnored private let recordsClicks: Bool
+    @ObservationIgnored private let repairControls: (@MainActor () async -> Bool)?
     @ObservationIgnored private let now: () -> ContinuousClock.Instant
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var task: Task<ClickResult, Never>?
@@ -72,7 +79,8 @@ public final class ClickDelegator {
         isArranging: @escaping () -> Bool = { false },
         recordsClicks: Bool = false,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        repairControls: (@MainActor () async -> Bool)? = nil
     ) {
         self.zones = zones
         self.scanner = scanner
@@ -87,6 +95,7 @@ public final class ClickDelegator {
         self.recordsClicks = recordsClicks
         self.now = now
         self.sleep = sleep
+        self.repairControls = repairControls
     }
 
     /// Why a click would be refused before any zone shows, or nil (R3): Accessibility, macOS's leave to post, a copy
@@ -95,7 +104,7 @@ public final class ClickDelegator {
         if !accessibilityGranted() { return .noAccessibility }
         if recordsClicks { return .recording }
         if !clicker.canPost { return .cannotPost }
-        if !zones.canArrange { return .zonesProblem }
+        if !zones.canArrange, !(zones.isOutOfOrder && repairControls != nil) { return .zonesProblem }
         if isArranging() { return .arranging }
         if let block = DragSafety.block(conditions.conditions()), !block.passes {
             return .blocked(block)
@@ -136,6 +145,14 @@ public final class ClickDelegator {
     private func run(_ member: BarMember, _ button: ClickButton) async -> ClickResult {
         if let refusal = refusal() {
             return .refused(refusal)
+        }
+        if !zones.canArrange {
+            guard zones.isOutOfOrder, let repairControls else {
+                return .failed(.zonesProblem)
+            }
+            let repaired = await repairControls()
+            guard !stopped, !Task.isCancelled else { return .failed(.interrupted) }
+            guard repaired, zones.canArrange else { return .failed(.zonesProblem) }
         }
         let lease = zones.beginLease(member.zone)
         defer { zones.endLease(lease) }

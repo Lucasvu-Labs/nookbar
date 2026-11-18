@@ -165,6 +165,16 @@ struct ProfilesControllerTests {
         #expect(rig.controller.active?.focusAllowlist == [])
     }
 
+    @Test("SPEC-002 R4.a, R4.b: saveAppearance and clearProfileAppearance update the target profile in profiles.json")
+    func saveAndClearProfileAppearance() {
+        let rig = rig()
+        let appearance = ProfileAppearance(style: StylePreset.obsidianSplit.style, layoutMode: .splitBar)
+        rig.controller.saveAppearance(appearance, to: ProfileSample.workID)
+        #expect(rig.store.profiles?.profile(ProfileSample.workID)?.appearance == appearance)
+        rig.controller.clearProfileAppearance(ProfileSample.workID)
+        #expect(rig.store.profiles?.profile(ProfileSample.workID)?.appearance == nil)
+    }
+
     @Test("Import… adds a file's profiles with new IDs, in use as before, and Export… writes them all (R4.a)")
     func importAndExport() async throws {
         let rig = rig()
@@ -415,5 +425,69 @@ struct ProfilesControllerTests {
         #expect(seen.isEmpty)
         // Before the runtime is built NookBar knows no profile yet, so the value waits.
         #expect(FocusFilterInbox().deliver(ProfileSample.id(99)) == .done)
+    }
+
+    @Test(
+        "SPEC-003 R4.b & R4.c: duplicate creates unlocked Copy preserving appearance/arrangement without switching, and refuses at 50 profiles"
+    )
+    func duplicateProfileAndLimit() throws {
+        let rig = rig()
+        let originalActive = try #require(rig.controller.active?.id)
+        let appearance = ProfileAppearance(
+            style: MenuBarStyle(fill: .solid(.black), cornerRadius: 8), layoutMode: .pills)
+        rig.controller.setLocked(ProfileSample.workID, true)
+        rig.controller.saveAppearance(appearance, to: ProfileSample.workID)
+
+        #expect(rig.controller.duplicate(ProfileSample.workID) == nil)
+        #expect(rig.controller.profiles.count == 3)
+        #expect(rig.controller.active?.id == originalActive)
+        #expect(rig.controller.activeRuleProfileID == originalActive)
+
+        let copy = try #require(rig.controller.profiles.first { $0.name == "Work Copy" })
+        #expect(copy.id != ProfileSample.workID)
+        #expect(!copy.locked)
+        #expect(copy.symbol == "briefcase")
+        #expect(copy.appearance == appearance)
+        #expect(copy.arrangement == rig.controller.profiles.first { $0.id == ProfileSample.workID }?.arrangement)
+
+        // R4.c (neg): At 50 profiles, duplicate refuses with .limitReached.
+        let full = ProfileSet(profiles: (0..<50).map { Profile(id: ProfileSample.id(UInt8($0 + 10)), name: "P\($0)") })
+        let fullRig = Rig(LayoutRig(profiles: full))
+        #expect(fullRig.controller.duplicate(full.profiles[0].id) == .limitReached)
+        #expect(fullRig.controller.profiles.count == 50)
+    }
+
+    @Test("focusRows excludes ownItem keys (spacer, group, widget) and setKept ignores them")
+    func focusRowsExcludesOwnItems() {
+        let spacerKey = ItemKey.ownItem(.spacer, id: UUID())
+        let groupKey = ItemKey.ownItem(.group, id: UUID())
+        let widgetKey = ItemKey.ownItem(.widget, id: UUID())
+        let appKey = BarFixture.key("a")
+        let profile = Profile(
+            id: ProfileSample.id(1), name: "Everyday",
+            arrangement: Arrangement(visible: [spacerKey, appKey, groupKey, widgetKey]))
+        let rig = Rig(LayoutRig(profiles: ProfileSet(profiles: [profile], activeProfile: profile.id)))
+        #expect(rig.controller.focusRows.map { $0.key } == [appKey])
+        rig.controller.setKept(spacerKey, true)
+        #expect(rig.controller.active?.focusAllowlist.isEmpty == true)
+    }
+
+    @Test(
+        "R2-A1: activeRuleProfileID reflects in-flight layout.requestedProfile before physical drags conclude"
+    )
+    func activeRuleProfileTracksInFlightRequestedProfile() {
+        let codingID = ProfileSample.id(33)
+        let profiles = ProfileSample.set(
+            work: ProfileSample.workLayout,
+            more: [Profile(id: codingID, name: "Coding", symbol: "briefcase")])
+        let rig = self.rig(profiles)
+        defer { rig.layout.controller.stop() }
+
+        #expect(rig.controller.requestForRule(ProfileSample.workID) == .accepted)
+        #expect(rig.controller.active?.id == LayoutRig.everydayID)
+        #expect(rig.controller.activeRuleProfileID == ProfileSample.workID)
+
+        #expect(rig.controller.requestForRule(codingID) == .accepted)
+        #expect(rig.controller.activeRuleProfileID == codingID)
     }
 }

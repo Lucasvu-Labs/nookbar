@@ -139,4 +139,15 @@ struct ProfileTests {
             """
         #expect(throws: (any Error).self) { try JSONDecoder().decode(ProfileSet.self, from: Data(json.utf8)) }
     }
+
+    @Test("SPEC-002 R4.a: ProfileAppearance encodes and decodes in profiles.json and defaults to nil when absent")
+    func profileAppearanceRoundTrip() throws {
+        let appearance = ProfileAppearance(
+            style: MenuBarStyle(fill: .solid(.black), cornerRadius: 10, horizontalInset: 6, verticalInset: 2),
+            layoutMode: .splitBar)
+        let work = Profile(id: id, name: "Work", appearance: appearance)
+        let set = ProfileSet(profiles: [work], activeProfile: id)
+        let decoded = try JSONDecoder().decode(ProfileSet.self, from: JSONEncoder().encode(set))
+        #expect(decoded.active?.appearance == appearance)
+    }
 }

@@ -9,15 +9,21 @@ struct RevealSettingsTests {
     }
 
     @Test(
-        "hover, click and scroll are off, the delay 300 ms, the icon shown, Quick Search ⌘⇧Space by default (R10, R11)")
+        "hover, click and scroll are on by default, the delay 300 ms, the icon shown, Quick Search ⌘⇧Space by default (SPEC-5 R2.a)"
+    )
     func defaults() throws {
         let settings = try decode(#"{"menuBar": {}}"#)
-        #expect(!settings.menuBar.revealOnHover)
-        #expect(!settings.menuBar.revealOnClick)
-        #expect(!settings.menuBar.revealOnScroll)
+        #expect(settings.menuBar.revealOnHover)
+        #expect(settings.menuBar.revealOnClick)
+        #expect(settings.menuBar.revealOnScroll)
         #expect(settings.menuBar.hoverDelay == 300)
         #expect(!settings.menuBar.iconHidden)
         #expect(settings.shortcuts.combo(for: .quickSearch) == .quickSearchDefault)
+        let explicitOff = try decode(
+            #"{"menuBar": {"revealOnHover": false, "revealOnClick": false, "revealOnScroll": false}}"#)
+        #expect(!explicitOff.menuBar.revealOnHover)
+        #expect(!explicitOff.menuBar.revealOnClick)
+        #expect(!explicitOff.menuBar.revealOnScroll)
     }
 
     @Test("the new settings come back as written")

@@ -167,26 +167,40 @@ public struct MenuBarReading: Equatable, Sendable {
     /// How many items are in each zone, by their place against NookBar's two dividers: every item that is not
     /// NookBar's, system items and items known only by position included. Nil when the reading lacks a divider or was
     /// taken while a zone was collapsed (R12).
-    public var zoneCounts: ZoneCounts? {
+    private static let controlIdentities: Set<ItemIdentity> = Set(ControlItem.allCases.map { .own($0.identifier) })
+
+    private var dividerIndices: (alwaysHidden: Int, hidden: Int)? {
         guard !zonesCollapsed,
             let alwaysHidden = identities.firstIndex(of: .own(ControlItem.alwaysHiddenDivider.identifier)),
             let hidden = identities.firstIndex(of: .own(ControlItem.hiddenDivider.identifier)),
             alwaysHidden < hidden
         else { return nil }
+        return (alwaysHidden, hidden)
+    }
+
+    public var zoneCounts: ZoneCounts? {
+        guard let indices = dividerIndices else { return nil }
         var counts = ZoneCounts(alwaysHidden: 0, hidden: 0, visible: 0)
         for (index, identity) in identities.enumerated() {
             if case .own = identity {
                 continue
             }
-            if index < alwaysHidden {
+            if index < indices.alwaysHidden {
                 counts.alwaysHidden += 1
-            } else if index < hidden {
+            } else if index < indices.hidden {
                 counts.hidden += 1
             } else {
                 counts.visible += 1
             }
         }
         return counts
+    }
+
+    /// Whether any item other than NookBar's five controls sits left of the always-hidden divider when every zone is
+    /// shown and both dividers sit in order; nil when collapsed or incomplete.
+    public var hasAlwaysHiddenOccupants: Bool? {
+        guard let indices = dividerIndices else { return nil }
+        return identities[..<indices.alwaysHidden].contains { !Self.controlIdentities.contains($0) }
     }
 
     public var signature: ItemSetSignature {

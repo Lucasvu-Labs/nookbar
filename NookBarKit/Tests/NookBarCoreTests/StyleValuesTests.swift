@@ -97,4 +97,37 @@ struct StyleValuesTests {
         #expect(abs(StyleColor(red: 0.5, green: 0.5, blue: 0.5).luminance - 0.214) < 0.001)
         #expect(abs(StyleColor.gray(luminance: 0.8).luminance - 0.8) < 0.000_1)
     }
+
+    @Test(
+        "SPEC-002 R1.a, R1.c: insets clamp into 0...16 and 0...6 (NaN/Inf -> 0), blackoutNotch paints only on a notched display, and presets expose distinct looks",
+        .tags(.negative))
+    func insetsBlackoutAndPresets() throws {
+        var style = MenuBarStyle(horizontalInset: 24, verticalInset: -3, blackoutNotch: true)
+        #expect(style.horizontalInset == 16)
+        #expect(style.verticalInset == 0)
+        #expect(style.blackoutNotch)
+        #expect(!style.isActive)
+        #expect(!style.paints(hasNotch: false))
+        #expect(style.paints(hasNotch: true))
+        style.horizontalInset = .nan
+        style.verticalInset = .infinity
+        #expect(style.horizontalInset == 0)
+        #expect(style.verticalInset == 0)
+        style.horizontalInset = 8
+        style.verticalInset = 4
+        let roundTripped = try JSONDecoder().decode(MenuBarStyle.self, from: JSONEncoder().encode(style))
+        #expect(roundTripped == style)
+        let bad = try decode(
+            MenuBarStyle.self,
+            #"{"horizontalInset": 99, "verticalInset": "NaN", "blackoutNotch": true}"#)
+        #expect(bad.horizontalInset == 16)
+        #expect(bad.verticalInset == 0)
+        #expect(bad.blackoutNotch)
+        #expect(StylePreset.macOSLook.style == .macOSLook)
+        #expect(StylePreset.obsidianSplit.layoutMode == .splitBar)
+        #expect(StylePreset.frostedPills.layoutMode == .pills)
+        #expect(StylePreset.notchStealth.style.blackoutNotch)
+        #expect(StylePreset.liquidIndigo.style.isActive)
+        #expect(StylePreset.warmSunset.style.fill.kind == .gradient)
+    }
 }

@@ -74,26 +74,77 @@ public struct BarContent: Equatable {
         public var key: ItemKey
         /// For the cell's help text only: never logged or copied.
         public var appName: String
-        /// The cell's width (`SecondaryBarLayout.cellWidth`).
+        /// Optional separate item name when an app shows several menu bar items.
+        public var itemName: String?
+        /// The cell's width (`SecondaryBarLayout.cellWidth` or `WellChipLayout`).
         public var width: Double
         public var picture: ItemPicture?
+        public var sfSymbol: String?
+        public var badgeText: String?
 
         public var id: ItemKey { key }
 
-        public init(key: ItemKey, appName: String, width: Double, picture: ItemPicture? = nil) {
+        /// Tooltip and VoiceOver title (`"App – Item"` when `itemName` adds detail, else `"App"`).
+        public var tooltipText: String {
+            if let itemName, !itemName.isEmpty, itemName != appName {
+                return "\(appName) – \(itemName)"
+            }
+            return appName
+        }
+
+        public init(
+            key: ItemKey, appName: String, width: Double, picture: ItemPicture? = nil, itemName: String? = nil,
+            sfSymbol: String? = nil, badgeText: String? = nil
+        ) {
             self.key = key
             self.appName = appName
+            self.itemName = itemName
             self.width = width
             self.picture = picture
+            self.sfSymbol = sfSymbol
+            self.badgeText = badgeText
+        }
+    }
+
+    public struct AlwaysHiddenToggle: Equatable, Sendable {
+        public var isExpanded: Bool
+        public var count: Int
+
+        public init(isExpanded: Bool, count: Int) {
+            self.isExpanded = isExpanded
+            self.count = count
+        }
+    }
+
+    public struct GroupFilterPill: Equatable, Sendable, Identifiable {
+        public var id: UUID?
+        public var title: String
+        public var symbol: String?
+        public var selected: Bool
+
+        public init(id: UUID?, title: String, symbol: String? = nil, selected: Bool) {
+            self.id = id
+            self.title = title
+            self.symbol = symbol
+            self.selected = selected
         }
     }
 
     public var cells: [Cell]
     public var notice: ClickReason?
+    public var alwaysHiddenToggle: AlwaysHiddenToggle?
+    public var groupPills: [GroupFilterPill]
+    public var styleLook: MenuBarStyle?
 
-    public init(cells: [Cell], notice: ClickReason? = nil) {
+    public init(
+        cells: [Cell], notice: ClickReason? = nil, alwaysHiddenToggle: AlwaysHiddenToggle? = nil,
+        groupPills: [GroupFilterPill] = [], styleLook: MenuBarStyle? = nil
+    ) {
         self.cells = cells
         self.notice = notice
+        self.alwaysHiddenToggle = alwaysHiddenToggle
+        self.groupPills = groupPills
+        self.styleLook = styleLook
     }
 }
 
@@ -109,6 +160,29 @@ public protocol BarPresenting: AnyObject {
     var onOpenSettings: (() -> Void)? { get set }
     /// A click outside the bar, or Escape while NookBar is active.
     var onDismissRequest: ((SecondaryBarController.CloseReason) -> Void)? { get set }
+    /// Whether the pointer is currently inside the bar's window, used for hover-dismiss coordination.
+    var onPointerHoverChanged: ((Bool) -> Void)? { get set }
+    /// Toggles inline Always Hidden expansion when opened for Hidden.
+    var onToggleAlwaysHidden: (() -> Void)? { get set }
+    /// Switches between All (`nil`) and a specific group (`UUID`) inline.
+    var onSelectGroupFilter: ((UUID?) -> Void)? { get set }
+}
+
+extension BarPresenting {
+    public var onPointerHoverChanged: ((Bool) -> Void)? {
+        get { nil }
+        set {}
+    }
+
+    public var onToggleAlwaysHidden: (() -> Void)? {
+        get { nil }
+        set {}
+    }
+
+    public var onSelectGroupFilter: ((UUID?) -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// What the secondary bar needs of the zones for a click on NookBar's icon (R8), with the display the click came from
@@ -186,6 +260,10 @@ public final class SecondaryBarController {
         case quit
         /// Quick Search opened: opening either closes the other (slice 7, R1).
         case quickSearch = "quick-search"
+        /// Opened by pointer hover, then closed 350 ms after the pointer left menu bar and panel (SPEC-006 R3).
+        case hoverExited = "hover-exit"
+        /// Opened for a rule overflow and closed once the rule's hold ended (`SPEC-003` R2).
+        case ruleEnded = "rule-ended"
     }
 
     /// Whether a bar is open on some display; `opening`, `members` and `notice` are those of the bar opened or shown
@@ -196,20 +274,42 @@ public final class SecondaryBarController {
     public private(set) var notice: ClickReason?
     /// Pictures of items, in memory only (INV3).
     public private(set) var pictures: [ItemKey: ItemPicture] = [:]
+    /// Pictures of positional macOS system items from the latest full reading (in memory only, Settings › Menu Bar).
+    public private(set) var systemPictures: [Int: ItemPicture] = [:]
     /// The last full reading, which places members in their zones.
     public private(set) var lastFullReading: MenuBarReading?
 
-    /// Whether the bar shows pictures of items (R2), in `settings.json`; off clears them.
+    /// Whether clicking NookBar's icon or hovering always opens Secondary Bar instead of expanding menu bar zones.
+    public var alwaysShow: Bool {
+        get {
+            access(keyPath: \.alwaysShow)
+            return settings.settings.secondaryBar.alwaysShow
+        }
+        set {
+            guard newValue != settings.settings.secondaryBar.alwaysShow else { return }
+            withMutation(keyPath: \.alwaysShow) {
+                var changed = settings.settings
+                changed.secondaryBar.alwaysShow = newValue
+                settings.update(changed)
+            }
+        }
+    }
+
+    public static let hoverDismissDelay: Duration = .milliseconds(350)
+
+    /// Whether the bar shows pictures of items (R2), in `settings.json`; off clears them and remembers the choice.
     public var itemPictures: Bool {
         get {
             access(keyPath: \.itemPictures)
             return settings.settings.secondaryBar.itemPictures
         }
         set {
-            guard newValue != settings.settings.secondaryBar.itemPictures else { return }
+            let needsChoice = settings.settings.secondaryBar.itemPicturesChosen != true
+            guard newValue != settings.settings.secondaryBar.itemPictures || needsChoice else { return }
             withMutation(keyPath: \.itemPictures) {
                 var changed = settings.settings
                 changed.secondaryBar.itemPictures = newValue
+                changed.secondaryBar.itemPicturesChosen = true
                 settings.update(changed)
             }
             if !newValue {
@@ -217,16 +317,38 @@ public final class SecondaryBarController {
                 capture?.cancel()
                 capture = nil
                 pictures = [:]
+                systemPictures = [:]
                 presentAll()
             }
         }
     }
 
-    /// Reads the setting again, as after Reset All Settings.
+    /// Auto-enables `itemPictures` once Screen Recording is granted when the user has never set the toggle.
+    private func ensurePicturesEnabledIfGranted() {
+        guard !settings.settings.secondaryBar.itemPictures,
+            settings.settings.secondaryBar.itemPicturesChosen != true,
+            screenRecordingGranted()
+        else { return }
+        withMutation(keyPath: \.itemPictures) {
+            var changed = settings.settings
+            changed.secondaryBar.itemPictures = true
+            settings.update(changed)
+        }
+    }
+
+    /// Reads the setting again, as after Reset All Settings or a permission change.
     public func reloadSettings() {
+        ensurePicturesEnabledIfGranted()
+        withMutation(keyPath: \.alwaysShow) {}
         withMutation(keyPath: \.itemPictures) {}
         if !itemPictures {
+            capture?.cancel()
+            capture = nil
             pictures = [:]
+            systemPictures = [:]
+            presentAll()
+        } else if let lastFullReading {
+            takePictures(from: lastFullReading)
         }
     }
 
@@ -236,6 +358,12 @@ public final class SecondaryBarController {
     /// Opens Settings at a section, or at the one shown last: Permissions from the bar's Accessibility notice, the last
     /// one from a widget.
     @ObservationIgnored public var onOpenSettings: ((SettingsSection?) -> Void)?
+    @ObservationIgnored public var iconAnchor: () -> BarAnchor? = { nil }
+    /// Notifies `RulesController` when a rule-overflow Secondary Bar is dismissed by user/system interaction (`F2`/`A2`).
+    @ObservationIgnored public var onRuleOverflowDismissed: (() -> Void)?
+    @ObservationIgnored private var ruleOverflowZones: Set<Zone> = []
+    @ObservationIgnored private var ruleOverflowSlot: Slot?
+    @ObservationIgnored private var manualOverflowFloor: Set<Zone>?
 
     @ObservationIgnored private let settings: any SettingsStoring
     @ObservationIgnored private let zones: any ZoneClicking
@@ -250,17 +378,21 @@ public final class SecondaryBarController {
     @ObservationIgnored private let displays: () -> [DisplayMetrics]
     @ObservationIgnored private let ownItems: () -> OwnItems
     @ObservationIgnored private let makePresenter: () -> any BarPresenting
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     /// The display a bar is on, by its key; a display NookBar has no key for is one slot of its own.
     private struct Slot: Hashable {
         var display: DisplayKey?
     }
 
-    /// One display's bar while it is open (R5 of slice 10).
+    /// One display's bar while it is open (R5 of slice 10, `SPEC-001` R4).
     private struct OpenBar {
         var opening: Opening
         var anchor: BarAnchor
         var notice: ClickReason?
         var members: [BarMember] = []
+        /// Root zones when opened as `.zones(...)`, allowing inline `Always Hidden` toggle and `All`/group filter switches.
+        var zonesRoot: Set<Zone>?
+        var alwaysHiddenExpanded = false
     }
 
     /// Each display's window, made when its bar first shows.
@@ -270,6 +402,12 @@ public final class SecondaryBarController {
     /// The bar opened or shown last, which `opening`, `members` and `notice` follow.
     @ObservationIgnored private var front: Slot?
     @ObservationIgnored private var capture: Task<Void, Never>?
+    @ObservationIgnored private var captureID: UInt64 = 0
+    @ObservationIgnored private var pointerInMenuBar = false
+    @ObservationIgnored private var panelHoveredSlots: Set<Slot> = []
+    @ObservationIgnored private var panelEnteredSlots: Set<Slot> = []
+    @ObservationIgnored private var hoverOpenedSlots: Set<Slot> = []
+    @ObservationIgnored private var hoverDismissTasks: [Slot: Task<Void, Never>] = [:]
     /// The most pictures NookBar keeps; past it, pictures of items the newest reading lacks go first.
     public static let picturesKept = 200
 
@@ -286,7 +424,8 @@ public final class SecondaryBarController {
         menuBarOwner: @escaping () -> Int32?,
         displays: @escaping () -> [DisplayMetrics],
         ownItems: @escaping () -> OwnItems,
-        presenter: @escaping () -> any BarPresenting
+        presenter: @escaping () -> any BarPresenting,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.settings = settings
         self.zones = zones
@@ -301,6 +440,7 @@ public final class SecondaryBarController {
         self.displays = displays
         self.ownItems = ownItems
         self.makePresenter = presenter
+        self.sleep = sleep
         delegator.onFinished = { [weak self] result, readings in
             self?.onEvent?(.clicked(result, readings: readings))
         }
@@ -311,17 +451,48 @@ public final class SecondaryBarController {
     public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
         guard reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
+        ensurePicturesEnabledIfGranted()
         presentAll()
         takePictures(from: reading)
     }
 
+    /// Waits briefly for an in-flight capture started from a full reading so launch collapse does not discard its
+    /// pictures prematurely (SPEC-005 R6).
+    public func finishPendingCapture(timeout: Duration = .milliseconds(500)) async {
+        guard let task = capture else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                _ = await task.value
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
     /// Opens the bar with `opening`'s members under `anchor`, or under the main display's right end without one;
     /// again while open, it shows the new opening.
-    public func open(_ opening: Opening, anchor: BarAnchor?, notice: ClickReason? = nil) {
+    public func open(_ opening: Opening, anchor: BarAnchor?, notice: ClickReason? = nil, openedByHover: Bool = false) {
         guard let anchor = anchor ?? defaultAnchor() else { return }
         onOpen?()
         let slot = slot(of: anchor)
-        bars[slot] = OpenBar(opening: opening, anchor: anchor, notice: notice)
+        hoverDismissTasks.removeValue(forKey: slot)?.cancel()
+        panelHoveredSlots.remove(slot)
+        panelEnteredSlots.remove(slot)
+        if openedByHover {
+            hoverOpenedSlots.insert(slot)
+        } else {
+            hoverOpenedSlots.remove(slot)
+        }
+        let zonesRoot: Set<Zone>? =
+            if case .zones(let zones) = opening {
+                zones
+            } else {
+                nil
+            }
+        bars[slot] = OpenBar(opening: opening, anchor: anchor, notice: notice, zonesRoot: zonesRoot)
         front = slot
         present(slot)
         sync()
@@ -330,6 +501,7 @@ public final class SecondaryBarController {
             .opened(
                 opening, members: shown.count, pictures: shown.count { pictures[$0.key] != nil },
                 display: DisplayPosition.of(slot.display, in: displays())))
+        scheduleHoverDismissIfNeeded(for: slot)
     }
 
     /// Whether the bar of `display` is open (R5 of slice 10).
@@ -344,6 +516,20 @@ public final class SecondaryBarController {
 
     /// Closes every bar (R5 of slice 10): a Space or display change, another app, Escape, Quick Search, quitting.
     public func close(_ reason: CloseReason) {
+        for task in hoverDismissTasks.values {
+            task.cancel()
+        }
+        hoverDismissTasks.removeAll()
+        hoverOpenedSlots.removeAll()
+        panelHoveredSlots.removeAll()
+        panelEnteredSlots.removeAll()
+        let hadRuleOverflow = !ruleOverflowZones.isEmpty
+        ruleOverflowZones.removeAll()
+        ruleOverflowSlot = nil
+        manualOverflowFloor = nil
+        if hadRuleOverflow, reason != .ruleEnded {
+            onRuleOverflowDismissed?()
+        }
         guard !bars.isEmpty else { return }
         for slot in bars.keys {
             presenters[slot]?.dismiss()
@@ -355,6 +541,19 @@ public final class SecondaryBarController {
     }
 
     private func close(_ reason: CloseReason, in slot: Slot) {
+        hoverDismissTasks.removeValue(forKey: slot)?.cancel()
+        hoverOpenedSlots.remove(slot)
+        panelHoveredSlots.remove(slot)
+        panelEnteredSlots.remove(slot)
+        let hadRuleOverflow = ruleOverflowSlot == slot && !ruleOverflowZones.isEmpty
+        if ruleOverflowSlot == slot {
+            ruleOverflowZones.removeAll()
+            ruleOverflowSlot = nil
+            manualOverflowFloor = nil
+        }
+        if hadRuleOverflow, reason != .ruleEnded {
+            onRuleOverflowDismissed?()
+        }
         guard bars.removeValue(forKey: slot) != nil else { return }
         presenters[slot]?.dismiss()
         if front == slot {
@@ -364,32 +563,49 @@ public final class SecondaryBarController {
         onEvent?(.closed(reason))
     }
 
-    /// A click on NookBar's icon or the Show/Hide widget (HIDE-06, R8): the zones open as before unless their items do
-    /// not fit, when the bar opens instead; with the bar open, the click closes it.
-    public func iconClicked(_ action: IconClick.Action, anchor: BarAnchor?) async {
+    /// A click on NookBar's icon, the Show/Hide widget, or a pointer-reveal gesture (HIDE-06, R8, SPEC-006 R3/R4):
+    /// with the bar open, closes it; while a zone would collapse, collapses it normally; with `alwaysShow`, opens
+    /// Secondary Bar directly; otherwise projects the item frame & menusEnd onto `anchor`'s display before checking its
+    /// own notch.
+    public func iconClicked(_ action: IconClick.Action, anchor: BarAnchor?, fromHover: Bool = false) async {
         // HIDE-09 (R4, R5 of slice 10): the click came from the display it anchors on, whose bar it closes when open.
         let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
         if bars[slot] != nil, action != .openMenu {
             close(.iconClicked, in: slot)
             return
         }
-        guard let shown = Self.zones(shownBy: action, visibility: zones.visibility), accessibilityGranted(),
-            let reading = lastFullReading, let leftmost = RoomCheck.leftmostX(of: shown, in: reading),
-            let owner = menuBarOwner()
+        guard let shown = Self.zones(shownBy: action, visibility: zones.visibility) else {
+            zones.click(action, from: slot.display)
+            return
+        }
+        if alwaysShow {
+            open(.zones(shown), anchor: anchor, openedByHover: fromHover)
+            return
+        }
+        let allDisplays = displays()
+        let targetDisplay =
+            anchor.flatMap { anchor in
+                allDisplays.first {
+                    ($0.key != nil && $0.key == anchor.display.key) || $0.frame == anchor.display.frame
+                } ?? anchor.display
+            } ?? allDisplays.first
+        guard accessibilityGranted(),
+            let reading = lastFullReading,
+            let targetDisplay,
+            RoomCheck.leftmostFrame(of: shown, in: reading) != nil,
+            let owner = menuBarOwner(),
+            let end = (try? await performMenusEnd(scanner, owner)) ?? nil,
+            let fits = RoomCheck.fits(
+                zones: shown, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays)
         else {
             zones.click(action, from: slot.display)
             return
         }
-        guard let end = (try? await performMenusEnd(scanner, owner)) ?? nil else {
-            zones.click(action, from: slot.display)
-            return
-        }
-        let notch = displays().first.flatMap { MenuBarGeometry.notchSpan(of: $0) }
-        if RoomCheck.fits(leftmostX: leftmost, menusEnd: end, notch: notch) {
+        if fits {
             zones.click(action, from: slot.display)
         } else {
             onEvent?(.openedForRoom)
-            open(.zones(shown), anchor: anchor)
+            open(.zones(shown), anchor: anchor, openedByHover: fromHover)
         }
     }
 
@@ -407,6 +623,90 @@ public final class SecondaryBarController {
         }
     }
 
+    /// Opens Secondary Bar instead of expanding menu bar dividers when `alwaysShow` is on or `zone` would not fit
+    /// beside the frontmost app's menus on the main display (`SPEC-003` R2, `HIDE-06`).
+    public func openForRuleOverflow(_ zone: Zone) async -> Bool {
+        let requested: Set<Zone> = zone == .alwaysHidden ? [.alwaysHidden, .hidden] : [.hidden]
+        let anchor = iconAnchor()
+        var overflows = alwaysShow
+        if !overflows {
+            let allDisplays = displays()
+            let targetDisplay =
+                anchor.flatMap { anchor in
+                    allDisplays.first {
+                        ($0.key != nil && $0.key == anchor.display.key) || $0.frame == anchor.display.frame
+                    } ?? anchor.display
+                } ?? allDisplays.first
+            if accessibilityGranted(),
+                let reading = lastFullReading,
+                let targetDisplay,
+                RoomCheck.leftmostFrame(of: requested, in: reading) != nil,
+                let owner = menuBarOwner(),
+                let end = (try? await performMenusEnd(scanner, owner)) ?? nil,
+                let fits = RoomCheck.fits(
+                    zones: requested, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays),
+                !fits
+            {
+                onEvent?(.openedForRoom)
+                overflows = true
+            }
+        }
+        guard overflows else { return false }
+        let resolvedSlot = (anchor ?? defaultAnchor()).map(slot(of:)) ?? Slot(display: nil)
+        if ruleOverflowSlot == nil, let existing = bars[resolvedSlot], case .zones(let existingZones) = existing.opening
+        {
+            manualOverflowFloor = existingZones
+        }
+        ruleOverflowZones.insert(zone)
+        ruleOverflowSlot = resolvedSlot
+        hoverDismissTasks.removeValue(forKey: resolvedSlot)?.cancel()
+        // Preserve an already-open group view or broader zone set while tracking ruleOverflowZones (`A10`/`U7`/`F2`).
+        if let existing = bars[resolvedSlot] {
+            switch existing.opening {
+            case .group:
+                return true
+            case .zones(let existingZones) where requested.isSubset(of: existingZones):
+                return true
+            case .zones:
+                break
+            }
+        }
+        let base: Set<Zone> =
+            ruleOverflowZones.contains(.alwaysHidden) ? [.alwaysHidden, .hidden] : [.hidden]
+        let shown = base.union(manualOverflowFloor ?? [])
+        open(.zones(shown), anchor: anchor, openedByHover: false)
+        ruleOverflowSlot = resolvedSlot
+        return true
+    }
+
+    /// Closes a rule-overflow Secondary Bar once `zone`'s hold ends, unless the user switched to viewing a group (`SPEC-003` R2.b).
+    public func closeRuleOverflow(_ zone: Zone) {
+        guard ruleOverflowZones.remove(zone) != nil else { return }
+        guard let slot = ruleOverflowSlot, let bar = bars[slot], case .zones = bar.opening else {
+            if ruleOverflowZones.isEmpty {
+                ruleOverflowSlot = nil
+                manualOverflowFloor = nil
+            }
+            return
+        }
+        if ruleOverflowZones.isEmpty {
+            let floor = manualOverflowFloor
+            ruleOverflowSlot = nil
+            manualOverflowFloor = nil
+            if let floor, !floor.isEmpty {
+                open(.zones(floor), anchor: bar.anchor, openedByHover: false)
+            } else {
+                close(.ruleEnded, in: slot)
+            }
+        } else {
+            let base: Set<Zone> =
+                ruleOverflowZones.contains(.alwaysHidden) ? [.alwaysHidden, .hidden] : [.hidden]
+            let remaining = base.union(manualOverflowFloor ?? [])
+            open(.zones(remaining), anchor: bar.anchor, openedByHover: false)
+            ruleOverflowSlot = slot
+        }
+    }
+
     /// A click on a member (R3): refused at once, the bar stays with the reason; otherwise the bar closes and the click
     /// is delegated, and a click that could not be made opens the bar again with the reason.
     public func memberClicked(_ key: ItemKey, button: ClickButton) async {
@@ -414,13 +714,40 @@ public final class SecondaryBarController {
         await memberClicked(key, button: button, in: slot)
     }
 
-    /// A click on a member of `slot`'s bar.
+    /// A click on a member of `slot`'s bar. Own items (`ItemGroup`, `Widget`) run internally without synthetic events (`INV1`).
     private func memberClicked(_ key: ItemKey, button: ClickButton, in slot: Slot) async {
         guard let bar = bars[slot], let member = bar.members.first(where: { $0.key == key }) else { return }
+        if let (ownKind, ownID) = key.ownItem {
+            switch ownKind {
+            case .spacer:
+                return
+            case .group:
+                var updated = bar
+                if updated.zonesRoot == nil, case .zones(let zones) = updated.opening {
+                    updated.zonesRoot = zones
+                }
+                updated.opening = .group(ownID)
+                updated.notice = nil
+                bars[slot] = updated
+                front = slot
+                present(slot)
+                sync()
+                return
+            case .widget:
+                guard let widget = ownItems().widgets.first(where: { $0.id == ownID }) else { return }
+                let anchor = bar.anchor
+                close(.memberClicked, in: slot)
+                if widget.action.effective != .secondaryBar {
+                    await perform(widget.action.effective, anchor: anchor)
+                }
+                return
+            }
+        }
         if let reason = delegator.refusal() {
             // Refused at once: the bar stays open with the reason, and the delegator, which would check again, does
             // not run, so that a click is never made with the bar still open.
             delegator.refuse(reason)
+            hoverDismissTasks.removeValue(forKey: slot)?.cancel()
             bars[slot]?.notice = reason
             front = slot
             present(slot)
@@ -466,14 +793,60 @@ public final class SecondaryBarController {
         }
     }
 
-    /// A group button's click: its members, or closing the bar it opened.
-    public func openGroup(_ id: UUID, anchor: BarAnchor?) {
+    public func toggleAlwaysHidden() {
+        guard let slot = front ?? bars.keys.first else { return }
+        toggleAlwaysHidden(in: slot)
+    }
+
+    private func toggleAlwaysHidden(in slot: Slot) {
+        guard var bar = bars[slot], bar.zonesRoot == [.hidden] else { return }
+        bar.alwaysHiddenExpanded.toggle()
+        bar.opening = bar.alwaysHiddenExpanded ? .zones([.alwaysHidden, .hidden]) : .zones([.hidden])
+        bar.notice = nil
+        bars[slot] = bar
+        front = slot
+        present(slot)
+        sync()
+    }
+
+    public func selectGroupFilter(_ groupID: UUID?) {
+        guard let slot = front ?? bars.keys.first else { return }
+        selectGroupFilter(groupID, in: slot)
+    }
+
+    private func selectGroupFilter(_ groupID: UUID?, in slot: Slot) {
+        guard var bar = bars[slot] else { return }
+        if let groupID {
+            if bar.zonesRoot == nil, case .zones(let zones) = bar.opening {
+                bar.zonesRoot = zones
+            }
+            bar.opening = .group(groupID)
+        } else {
+            let zones: Set<Zone> =
+                bar.alwaysHiddenExpanded
+                ? [.alwaysHidden, .hidden]
+                : (bar.zonesRoot ?? [.hidden])
+            bar.opening = .zones(zones)
+        }
+        bar.notice = nil
+        bars[slot] = bar
+        front = slot
+        present(slot)
+        sync()
+    }
+
+    public func refreshAppearance() {
+        presentAll()
+    }
+
+    /// A group button's click or hover: its members, or closing the bar it opened.
+    public func openGroup(_ id: UUID, anchor: BarAnchor?, fromHover: Bool = false) {
         // R5 of slice 10: on the display it was clicked on, the same group's button closes the bar, another's switches it.
         let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
-        if bars[slot]?.opening == .group(id) {
+        if !fromHover, bars[slot]?.opening == .group(id) {
             close(.iconClicked, in: slot)
         } else {
-            open(.group(id), anchor: anchor)
+            open(.group(id), anchor: anchor, openedByHover: fromHover)
         }
     }
 
@@ -509,25 +882,145 @@ public final class SecondaryBarController {
         Set(apps.scanTargets().compactMap(\.bundleIdentifier))
     }
 
-    /// Hands the window the members of the opening now, with their pictures and the notice.
+    static func cellWidth(for member: BarMember, picture: ItemPicture?) -> Double {
+        if member.sfSymbol != nil {
+            let badgeExtra = Double((member.badgeText ?? "").count) * 7.0
+            let natural = max(member.width ?? 28, 28 + badgeExtra)
+            return SecondaryBarLayout.cellWidth(natural)
+        }
+        guard let picture, picture.pixelHeight > 0 else {
+            return SecondaryBarLayout.cellWidth(member.width)
+        }
+        let fitted = WellChipLayout.size(
+            for: picture, chipWidth: member.width, trackContentHeight: SecondaryBarLayout.rowHeight)
+        return SecondaryBarLayout.cellWidth(Double(fitted.width) + 4.0)
+    }
+
+    /// Tracks pointer entry/exit in the macOS menu bar for hover auto-dismiss (SPEC-006 R3, SPEC-001 R4).
+    public func notePointerInMenuBar(_ inside: Bool) {
+        pointerInMenuBar = inside
+        if inside {
+            for slot in bars.keys {
+                hoverDismissTasks.removeValue(forKey: slot)?.cancel()
+            }
+        } else {
+            for slot in bars.keys {
+                scheduleHoverDismissIfNeeded(for: slot)
+            }
+        }
+    }
+
+    private func notePointerInPanel(_ inside: Bool, in slot: Slot) {
+        if inside {
+            pointerInMenuBar = false
+            panelHoveredSlots.insert(slot)
+            panelEnteredSlots.insert(slot)
+            hoverDismissTasks.removeValue(forKey: slot)?.cancel()
+        } else {
+            panelHoveredSlots.remove(slot)
+            scheduleHoverDismissIfNeeded(for: slot)
+        }
+    }
+
+    private func isAutoDismissEligible(for slot: Slot) -> Bool {
+        guard let bar = bars[slot], bar.notice == nil, !delegator.isClicking else { return false }
+        if ruleOverflowSlot == slot, !ruleOverflowZones.isEmpty {
+            return false
+        }
+        if hoverOpenedSlots.contains(slot) {
+            return true
+        }
+        return settings.settings.menuBar.autoCollapse && panelEnteredSlots.contains(slot)
+    }
+
+    private func scheduleHoverDismissIfNeeded(for slot: Slot) {
+        guard isAutoDismissEligible(for: slot),
+            !pointerInMenuBar, !panelHoveredSlots.contains(slot),
+            hoverDismissTasks[slot] == nil
+        else { return }
+        let sleep = sleep
+        hoverDismissTasks[slot] = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: Self.hoverDismissDelay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.hoverDismissTasks[slot] = nil
+            guard self.isAutoDismissEligible(for: slot),
+                !self.pointerInMenuBar, !self.panelHoveredSlots.contains(slot)
+            else { return }
+            self.close(.hoverExited, in: slot)
+        }
+    }
+
+    /// Hands the window the members of the opening now, with their pictures, inline controls, styleLook, and notice.
     private func present(_ slot: Slot) {
         guard var bar = bars[slot] else { return }
+        let currentOwn = ownItems()
+        let activeRunning = running
         bar.members =
             switch bar.opening {
             case .zones(let zones):
-                BarMembers.members(in: zones, reading: lastFullReading, running: running)
+                BarMembers.members(in: zones, reading: lastFullReading, running: activeRunning, ownItems: currentOwn)
             case .group(let id):
-                ownItems().groups.first { $0.id == id }.map {
-                    BarMembers.members(of: $0, reading: lastFullReading, running: running)
+                currentOwn.groups.first { $0.id == id }.map {
+                    BarMembers.members(of: $0, reading: lastFullReading, running: activeRunning)
                 } ?? []
             }
         bars[slot] = bar
         let cells = bar.members.map { member in
-            BarContent.Cell(
-                key: member.key, appName: member.appName, width: SecondaryBarLayout.cellWidth(member.width),
-                picture: pictures[member.key])
+            let picture = pictures[member.key]
+            var localizedItemName = member.itemName
+            if let (kind, id) = member.key.ownItem {
+                switch kind {
+                case .group:
+                    let group = currentOwn.groups.first { $0.id == id }
+                    let trimmed = group?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    localizedItemName = trimmed.isEmpty ? String(localized: "Group", bundle: .module) : trimmed
+                case .widget:
+                    if let widget = currentOwn.widgets.first(where: { $0.id == id }) {
+                        localizedItemName = widget.badge.isEmpty ? widget.action.effective.title : widget.badge
+                    }
+                case .spacer:
+                    break
+                }
+            }
+            return BarContent.Cell(
+                key: member.key, appName: member.appName, width: Self.cellWidth(for: member, picture: picture),
+                picture: picture, itemName: localizedItemName, sfSymbol: member.sfSymbol, badgeText: member.badgeText)
         }
-        window(for: slot).present(BarContent(cells: cells, notice: bar.notice), anchor: bar.anchor)
+        let alwaysHiddenToggle: BarContent.AlwaysHiddenToggle? = {
+            guard bar.zonesRoot == [.hidden], case .zones = bar.opening else { return nil }
+            let ahCount = BarMembers.members(
+                in: [.alwaysHidden], reading: lastFullReading, running: activeRunning, ownItems: currentOwn
+            ).count
+            guard ahCount > 0 else { return nil }
+            return BarContent.AlwaysHiddenToggle(isExpanded: bar.alwaysHiddenExpanded, count: ahCount)
+        }()
+        let groupPills: [BarContent.GroupFilterPill] = {
+            guard bar.zonesRoot != nil, !currentOwn.groups.isEmpty else { return [] }
+            let isZonesOpening: Bool =
+                if case .zones = bar.opening { true } else { false }
+            var pills = [
+                BarContent.GroupFilterPill(
+                    id: nil, title: String(localized: "All", bundle: .module), symbol: nil, selected: isZonesOpening)
+            ]
+            for group in currentOwn.groups {
+                let title = group.name.isEmpty ? String(localized: "Group", bundle: .module) : group.name
+                pills.append(
+                    BarContent.GroupFilterPill(
+                        id: group.id, title: title, symbol: group.symbol, selected: bar.opening == .group(group.id)))
+            }
+            return pills
+        }()
+        let resolvedStyle = settings.settings.appearance.style(for: slot.display)
+        let styleLook: MenuBarStyle? = resolvedStyle.fill != .none ? resolvedStyle : nil
+        window(for: slot).present(
+            BarContent(
+                cells: cells, notice: bar.notice, alwaysHiddenToggle: alwaysHiddenToggle, groupPills: groupPills,
+                styleLook: styleLook),
+            anchor: bar.anchor)
     }
 
     /// Hands every open bar its members now, as after a reading or new pictures.
@@ -572,6 +1065,15 @@ public final class SecondaryBarController {
                 self?.close(reason)
             }
         }
+        made.onPointerHoverChanged = { [weak self] inside in
+            self?.notePointerInPanel(inside, in: slot)
+        }
+        made.onToggleAlwaysHidden = { [weak self] in
+            self?.toggleAlwaysHidden(in: slot)
+        }
+        made.onSelectGroupFilter = { [weak self] groupID in
+            self?.selectGroupFilter(groupID, in: slot)
+        }
         presenters[slot] = made
         return made
     }
@@ -581,33 +1083,48 @@ public final class SecondaryBarController {
         displays().first.map(BarAnchor.rightEnd(of:))
     }
 
-    /// Pictures of the reading's named items, with pictures on and Screen Recording granted (R2).
+    /// Pictures of the reading's named items and positional system items, with pictures on and Screen Recording granted.
     private func takePictures(from reading: MenuBarReading) {
         // A reading with every zone shown is often followed at once by a collapse (the launch's restore, the end of a
         // run): a capture made while the zones move would show the wrong bar, so it is made only while every zone
         // still shows, and dropped when they stopped showing meanwhile (R2).
         guard itemPictures, screenRecordingGranted(), zonesShown(), let main = displays().first else { return }
         var frames: [ItemKey: ScreenRect] = [:]
+        var systemFrames: [Int: ScreenRect] = [:]
         for (index, identity) in reading.identities.enumerated() {
-            if let key = identity.stableKey {
+            switch identity {
+            case .stable(let key):
                 frames[key] = reading.items[index].reading.frame
+            case .system(let position):
+                systemFrames[position] = reading.items[index].reading.frame
+            case .temporary, .own:
+                break
             }
         }
-        guard !frames.isEmpty else { return }
+        guard !frames.isEmpty || !systemFrames.isEmpty else { return }
         let menuBar = ScreenRect(
             x: main.frame.minX, y: 0, width: main.frame.width,
             height: max(MenuBarGeometry.barHeight(of: main), MenuBarGeometry.leastBarHeight))
         let capturer = capturer
+        let request = PictureCaptureRequest(items: frames, system: systemFrames, menuBar: menuBar)
         let keys = Set(frames.keys)
         capture?.cancel()
+        captureID &+= 1
+        let token = captureID
         capture = Task { @MainActor [weak self] in
-            let taken = await performCapture(capturer, frames, menuBar)
+            let taken = await performCapture(capturer, request)
+            defer {
+                if self?.captureID == token {
+                    self?.capture = nil
+                }
+            }
             guard let self, !Task.isCancelled, self.itemPictures, self.zonesShown() else { return }
-            self.pictures.merge(taken) { _, new in new }
+            self.pictures.merge(taken.items) { _, new in new }
+            self.systemPictures = taken.system
             if self.pictures.count > Self.picturesKept {
                 self.pictures = self.pictures.filter { keys.contains($0.key) }
             }
-            self.onEvent?(.pictures(taken.count))
+            self.onEvent?(.pictures(taken.items.count))
             self.presentAll()
         }
     }
@@ -615,8 +1132,8 @@ public final class SecondaryBarController {
 
 /// A picture capture off the main actor, so that the caller comes back to it after the `await` (as `pause` does).
 @concurrent
-nonisolated func performCapture(
-    _ capturer: any ItemPictureCapturing, _ frames: [ItemKey: ScreenRect], _ menuBar: ScreenRect
-) async -> [ItemKey: ItemPicture] {
-    await capturer.capture(frames, menuBar: menuBar)
+nonisolated func performCapture(_ capturer: any ItemPictureCapturing, _ request: PictureCaptureRequest) async
+    -> PictureCaptureResult
+{
+    await capturer.capture(request)
 }

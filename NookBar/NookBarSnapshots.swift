@@ -209,6 +209,13 @@
                 ScreenRect(x: x - margin, y: margin, width: width + 2 * margin, height: 30 - 2 * margin)
             }
             write(await Snapshots.styleOverlays(looks, pills: pills, appearance: .aqua), as: "style-overlays-pills")
+            let splitCapsules = [
+                ScreenRect(x: 6, y: 2, width: 220, height: 26),
+                ScreenRect(x: 410, y: 2, width: 198, height: 26),
+            ]
+            write(
+                await Snapshots.styleOverlays(looks, pills: splitCapsules, appearance: .aqua),
+                as: "style-overlays-split")
             // Slice 6: Settings › Secondary Bar and Widgets, and the secondary bar's states (R1, R3, R7).
             for (name, appearance) in [
                 ("settings-secondary-bar", NSAppearance.Name.aqua), ("settings-secondary-bar-dark", .darkAqua),
@@ -226,7 +233,7 @@
                 as: "settings-secondary-bar-no-access")
             let widgets = await secondaryBarSettings(language: language, scenario: .plain)
             write(
-                await Snapshots.settingsWindow(model: widgets, section: .widgets, appearance: .aqua),
+                await Snapshots.settingsWindow(model: widgets, section: .widgets, appearance: .aqua, height: 760),
                 as: "settings-widgets")
             for (name, content, width) in SecondaryBarSample.pictures {
                 write(
@@ -308,6 +315,18 @@
                         StatusItemController.makeMenu(profiles: ProfileSample.menu, openSettings: {}, quit: {})
                     ).utf8),
                 as: "status-menu-profiles.txt")
+            write(
+                Data(
+                    Snapshots.describe(
+                        StatusItemController.makeMenu(
+                            quickActions: StatusItemController.QuickActions(
+                                hiddenShown: false, alwaysHiddenShown: false, isUnsettled: true, canRestore: true,
+                                toggleHidden: {}, toggleAlwaysHidden: {}, openSecondaryBar: {}, openQuickSearch: {},
+                                restoreLayout: {}),
+                            profiles: ProfileSample.menu,
+                            openSettings: {}, quit: {})
+                    ).utf8),
+                as: "status-menu-quick-actions.txt")
             write(Data(Snapshots.describe(MainMenu.make(openSettings: {})).utf8), as: "main-menu.txt")
             if !failed.isEmpty {
                 print("snapshots failed: \(failed.joined(separator: ", "))")
@@ -407,9 +426,12 @@
     private func arrangementSettings(language: LanguageModel, scenario: ArrangementScenario) async -> SettingsModel {
         var settings = NookBarSettings.defaults
         settings.layoutUnsettled = scenario == .unsettled
+        let withPictures = scenario != .arrangeNoAccess && scenario != .notices
+        settings.secondaryBar.itemPictures = withPictures
         let store = MemorySettingsStore(settings)
         let zones = await zones(store: store, scenario: scenario == .notices ? .notices : .plain)
-        let access = permissions(store: store, granted: [.accessibility])
+        let granted: Set<Permission> = withPictures ? [.accessibility, .screenRecording] : [.accessibility]
+        let access = permissions(store: store, granted: granted)
         access.refresh()
         let menuBar = menuBar(permissions: access, replies: [MenuBarSample.arrangeable])
         var answered = false
@@ -427,25 +449,42 @@
         if scenario == .locked {
             profiles = profiles.updatingActive { $0.locked = true }
         }
+        let main = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
         let layout = LayoutController(
             store: MemoryLayoutStore(profiles), settings: store,
             scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(), zones: zones,
             dragger: MemoryDragger(
                 canPost: scenario != .arrangeNoAccess && scenario != .arrangeRecorded, waits: scenario == .arranging),
             conditions: MemoryConditions(),
-            displays: {
-                [
-                    DisplayMetrics(
-                        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
-                        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
-                ]
-            },
+            displays: { [main] },
             accessibilityGranted: { true }, sleep: { _ in await Task.yield() },
             recordsDrags: scenario == .arrangeRecorded)
         if let reading = menuBar.reading {
             layout.noteReading(
                 reading, mainMenuBarOnScreen: true,
                 decision: scenario == .unsettled ? .hold([.recordingPaused]) : .hold([.unsettled]))
+        }
+        var secondaryBar: SecondaryBarController?
+        if withPictures {
+            let delegator = ClickDelegator(
+                zones: MemoryLeases(), scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
+                clicker: MemoryClicker(), conditions: MemoryConditions(), windows: MemoryWindows(),
+                displays: { [main] },
+                accessibilityGranted: { true }, menuBarOwner: { nil })
+            let bar = SecondaryBarController(
+                settings: store, zones: zones, delegator: delegator,
+                scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
+                pictures: SampleArrangementPictures(),
+                screenRecordingGranted: { true }, accessibilityGranted: { true },
+                zonesShown: { true }, menuBarOwner: { nil }, displays: { [main] }, ownItems: { OwnItems() },
+                presenter: { MemoryPresenter() })
+            if let reading = menuBar.reading {
+                bar.noteReading(reading, mainMenuBarOnScreen: true)
+                await bar.finishPendingCapture(timeout: .milliseconds(500))
+            }
+            secondaryBar = bar
         }
         switch scenario {
         case .arrangement, .unsettled, .arrangeNoAccess, .arrangeRecorded, .locked:
@@ -461,7 +500,8 @@
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones, layout: layout,
-            pointerReveal: pointerReveal(store: store), appIcon: { SecondaryBarSample.icon($0) })
+            secondaryBar: secondaryBar, pointerReveal: pointerReveal(store: store),
+            appIcon: { SecondaryBarSample.icon($0) })
     }
 
     /// What Settings › Profiles shows in a picture (R1 to R7 of SPEC-FURL-2026-11-09-010), by its picture's name.
@@ -671,9 +711,28 @@
             spacing.apply()
         }
         let access = permissions(store: store)
+        let ownItems = OwnItemsController(
+            store: MemoryOwnItemsStore(OwnItems()), makeItem: { _, _ in MemoryOwnItem() },
+            mover: MemoryMover(allowed: false), showEveryZone: {})
+        let zones = await zones(store: store, scenario: .plain)
+        let layout = LayoutController(
+            store: MemoryLayoutStore(nil), settings: store, scanner: MemoryScanner(replies: []), apps: MemoryApps(),
+            zones: zones, dragger: MemoryDragger(canPost: false, waits: false), conditions: MemoryConditions(),
+            displays: { [] }, accessibilityGranted: { false })
+        let rules = RulesController(
+            store: MemoryRulesStore(rules: [], kept: [], setAsideName: nil), logStore: MemoryRuleLog(RuleLog()),
+            sources: RuleSourceSet(
+                apps: QuietSource(), power: QuietSource(), wifi: QuietSource(), bluetooth: QuietSource(),
+                clock: QuietSource()),
+            runner: NoShellRunner(), approvals: NoApprovals(), automation: NoAutomation(), holder: NoRuleHolder(),
+            profiles: nil, clock: StillRuleClock(fixed: RuleSample.now), copier: NoCopy(),
+            systemSettings: NoSystemSettings())
+        let backup = BackupModel(
+            files: MemoryProfileFiles(), settingsStore: store, ownItems: ownItems, layout: layout, rules: rules)
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
-            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), spacing: spacing)
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), spacing: spacing,
+            backup: backup)
     }
 
     /// The spacing keys in memory, for the pictures.
@@ -806,8 +865,9 @@
             3, "Work hours", .timeWindow(TimeWindow(startMinute: 540, endMinute: 1020, weekdays: [2, 3, 4, 5, 6])),
             .showZone(.hidden, seconds: nil))
         static let battery = rule(4, "Low battery", .batteryBelow(percent: 20), .showZone(.hidden, seconds: 10))
-        static let presenting = rule(
-            5, "Presenting", .appActivated(bundleIdentifier: "com.apple.iWork.Keynote"), .switchProfile(work))
+        static let presenting = Rule(
+            id: uuid("00000000-0000-4000-8000-000000000005"), name: "Presenting", revertsWhenEnded: true,
+            trigger: .appActivated(bundleIdentifier: "com.apple.iWork.Keynote"), action: .switchProfile(work))
         static let all = [office, slack, workHours, battery, presenting]
         static let badge = rule(
             6, "Weather alert", .iconChanged(item: MenuBarSample.key("com.example.weather"), intervalSeconds: 60),
@@ -880,6 +940,13 @@
             holder: NoRuleHolder(), profiles: SampleRuleProfiles(), clock: StillRuleClock(fixed: RuleSample.now),
             copier: NoCopy(), systemSettings: NoSystemSettings())
         rules.onNeedsChange = { access.setNeeded($0) }
+        rules.appChoices = {
+            [(name: "Music", bundle: "com.apple.Music"), (name: "Finder", bundle: "com.apple.finder")]
+        }
+        rules.appName = { bundle in
+            bundle == "com.apple.Music" ? "Music" : bundle == "com.apple.finder" ? "Finder" : nil
+        }
+        rules.chooseApp = { nil }
         switch scenario {
         case .editor:
             rules.openEditor(RuleSample.office)
@@ -912,7 +979,11 @@
         access.refresh()
         return SettingsModel(
             store: store, language: language, about: about(), permissions: access,
-            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), rules: rules)
+            loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar(permissions: access), rules: rules,
+            appIcon: { bundle in
+                bundle == "com.apple.Music"
+                    ? NSImage(systemSymbolName: "music.note", accessibilityDescription: nil) : nil
+            })
     }
 
     /// Settings › Permissions while a Wi-Fi and a Bluetooth rule need Location, not asked yet, and Bluetooth, which a
@@ -1086,16 +1157,19 @@
             zones: MemoryLeases(), scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
             clicker: MemoryClicker(), conditions: MemoryConditions(), windows: MemoryWindows(), displays: { [main] },
             accessibilityGranted: { scenario == .plain }, menuBarOwner: { nil })
+        let pictures: any ItemPictureCapturing =
+            scenario == .plain ? SampleArrangementPictures() : MemoryPictures()
         let bar = SecondaryBarController(
             settings: store, zones: zones, delegator: delegator,
             scanner: MemoryScanner(replies: [MenuBarSample.arrangeable]), apps: MemoryApps(),
-            pictures: MemoryPictures(),
+            pictures: pictures,
             screenRecordingGranted: { scenario == .plain }, accessibilityGranted: { scenario == .plain },
             zonesShown: { true }, menuBarOwner: { nil }, displays: { [main] }, ownItems: { ownItems.items },
             presenter: { MemoryPresenter() })
         let reading = MenuBarReading(
             scan: MenuBarSample.arrangeable, readAt: .now, readDate: Date().addingTimeInterval(-3))
         bar.noteReading(reading, mainMenuBarOnScreen: true)
+        await bar.finishPendingCapture()
         if scenario == .noAccess, let group = ownItems.items.groups.first {
             ownItems.addMember(
                 MenuBarSample.key("com.example.notes"), toGroup: group.id, reading: bar.lastFullReading,
@@ -1119,7 +1193,7 @@
             store: store, language: language, about: about(), permissions: access,
             loginItem: LoginItemModel(item: MemoryLoginItem()), menuBar: menuBar, zones: zones,
             secondaryBar: bar, ownItems: ownItems, shortcuts: shortcuts, pointerReveal: pointerReveal(store: store),
-            profiles: profiles)
+            profiles: profiles, appIcon: { SecondaryBarSample.icon($0) })
     }
 
     /// What Settings › Shortcuts shows in a picture (R5, R6, R8, R11 of slice 7).
@@ -1177,7 +1251,7 @@
     @MainActor
     private func pointerReveal(store: any SettingsStoring) -> PointerRevealController {
         PointerRevealController(
-            settings: store, frames: { [:] }, visibility: { .collapsed }, display: { nil },
+            settings: store, frames: { [:] }, visibility: { .collapsed }, displays: { [] },
             monitor: MemoryPointerMonitor())
     }
 
@@ -1213,11 +1287,14 @@
     @MainActor
     private enum SecondaryBarSample {
         static let items = OwnItems(
-            spacers: [Spacer(width: 16), Spacer(width: 24)],
+            spacers: [Spacer(width: 16), Spacer(width: 32, style: .line)],
             groups: [
                 ItemGroup(
-                    name: "Work",
-                    members: [GroupMember(key: MenuBarSample.key("com.example.weather"), previousZone: .visible)])
+                    name: "Work", symbol: "folder", showsName: true, showsBadge: true, opensOnHover: true,
+                    members: [
+                        GroupMember(key: MenuBarSample.key("com.example.weather"), previousZone: .visible),
+                        GroupMember(key: MenuBarSample.key("com.example.tools"), previousZone: .visible),
+                    ])
             ],
             widgets: [
                 Widget(symbol: "bolt", badge: "Hide", action: .toggleHidden),
@@ -1226,10 +1303,13 @@
                 Widget(symbol: "tag", badge: "", action: .quickSearch),
             ])
 
-        static func cell(_ bundle: String, _ name: String, width: Double = 24, picture: ItemPicture? = nil)
+        static func cell(
+            _ bundle: String, _ name: String, width: Double = 24, picture: ItemPicture? = nil, itemName: String? = nil
+        )
             -> BarContent.Cell
         {
-            BarContent.Cell(key: MenuBarSample.key(bundle), appName: name, width: width, picture: picture)
+            BarContent.Cell(
+                key: MenuBarSample.key(bundle), appName: name, width: width, picture: picture, itemName: itemName)
         }
 
         /// A picture of an item as the capture gives it: a 2× bitmap of a symbol.
@@ -1244,19 +1324,65 @@
             symbol.draw(in: NSRect(x: 8, y: 10, width: 28, height: 28))
             NSGraphicsContext.restoreGraphicsState()
             guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
-            return ItemPicture(png: png, pixelWidth: 44, pixelHeight: 48)
+            return ItemPicture(
+                png: png, pixelWidth: 44, pixelHeight: 48, pointWidth: 22, pointScale: 2,
+                hasTransparentBackground: true, glyphsAreLight: false)
+        }()
+
+        /// Wide 2× Retina sample picture for the Secondary Bar snapshot (`> 64 pt`, white telemetry glyph).
+        static let statsPicture: ItemPicture? = {
+            let pxW = 176
+            let pxH = 48
+            guard
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: pxW, pixelsHigh: pxH, bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return nil }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            NSColor.clear.setFill()
+            NSRect(x: 0, y: 0, width: pxW, height: pxH).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: 24, weight: .regular)
+                .applying(.init(paletteColors: [.white]))
+            if let icon = NSImage(systemSymbolName: "thermometer.medium", accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+            {
+                icon.draw(in: NSRect(x: 6, y: 9, width: 30, height: 30))
+            }
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 21, weight: .medium),
+                .foregroundColor: NSColor.white,
+            ]
+            ("52°C / 48°C" as NSString).draw(at: NSPoint(x: 40, y: 12), withAttributes: attrs)
+            NSGraphicsContext.restoreGraphicsState()
+            guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+            return ItemPicture(
+                png: png, pixelWidth: pxW, pixelHeight: pxH, pointWidth: 88, pointScale: 2,
+                hasTransparentBackground: true, glyphsAreLight: true)
         }()
 
         static let members = [
             cell("com.example.tools", "Example Tools"), cell("com.example.weather", "Example Weather"),
-            cell("com.example.music", "Example Music", width: 22, picture: picture),
-            cell("com.example.stats/CPU", "Example Stats", width: 30),
+            cell("com.example.music", "Example Music", width: 26, picture: picture),
+            cell("com.example.stats/CPU", "Example Stats", width: 92, picture: statsPicture, itemName: "CPU"),
         ]
 
         /// Each picture's name, contents and the width of its display less its margins.
         static var pictures: [(String, BarContent, Double)] {
             [
-                ("secondary-bar", BarContent(cells: members), 2544),
+                (
+                    "secondary-bar",
+                    BarContent(
+                        cells: members,
+                        alwaysHiddenToggle: BarContent.AlwaysHiddenToggle(isExpanded: false, count: 1),
+                        groupPills: [
+                            BarContent.GroupFilterPill(id: nil, title: String(localized: "All"), selected: true),
+                            BarContent.GroupFilterPill(
+                                id: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
+                                title: "Work", symbol: "folder", selected: false),
+                        ]),
+                    2544
+                ),
                 (
                     "secondary-bar-rows",
                     BarContent(
@@ -1319,8 +1445,9 @@
     /// A status item of the user's that is never made.
     private final class MemoryOwnItem: OwnStatusItemHosting {
         var onClick: (() -> Void)?
+        var onHoverChanged: ((Bool) -> Void)?
         var anchor: BarAnchor? { nil }
-        func show(length: Double?, symbol: String?, title: String, label: String) {}
+        func show(length: Double?, style: SpacerStyle, symbol: String?, title: String, label: String) {}
         func remove(clearingPosition: Bool) {}
     }
 
@@ -1357,6 +1484,83 @@
     /// Pictures that are never taken.
     nonisolated private final class MemoryPictures: ItemPictureCapturing {
         func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture] { [:] }
+    }
+
+    /// Crisp transparent menu-bar sample captures (wide telemetry + system clock) for Menu Bar arrangement snapshots.
+    nonisolated private final class SampleArrangementPictures: ItemPictureCapturing {
+        func capture(_ frames: [ItemKey: ScreenRect], menuBar: ScreenRect) async -> [ItemKey: ItemPicture] {
+            [:]
+        }
+
+        func capture(_ request: PictureCaptureRequest) async -> PictureCaptureResult {
+            var items: [ItemKey: ItemPicture] = [:]
+            for (key, frame) in request.items {
+                let text: String? =
+                    switch key.text {
+                    case "com.example.stats/CPU": "52°C / 48°C"
+                    default: nil
+                    }
+                let symbol =
+                    switch key.text {
+                    case "com.example.stats/CPU": "thermometer.medium"
+                    case "com.example.stats/Memory": "memorychip"
+                    case "com.example.notes": "note.text"
+                    case "com.example.weather": "cloud.sun"
+                    case "com.example.tools": "wrench.and.screwdriver"
+                    default: "menubar.rectangle"
+                    }
+                if let pic = Self.render(symbol: symbol, text: text, pointWidth: frame.width) {
+                    items[key] = pic
+                }
+            }
+            var system: [Int: ItemPicture] = [:]
+            let sortedPositions = request.system.keys.sorted()
+            for (offset, position) in sortedPositions.enumerated() {
+                guard let frame = request.system[position] else { continue }
+                let isClock = offset == sortedPositions.count - 1
+                let symbol = isClock ? "clock" : "switch.2"
+                let label: String? = isClock ? "Tue 09:43" : nil
+                if let pic = Self.render(symbol: symbol, text: label, pointWidth: frame.width) {
+                    system[position] = pic
+                }
+            }
+            return PictureCaptureResult(items: items, system: system)
+        }
+
+        private static func render(symbol: String, text: String?, pointWidth: Double) -> ItemPicture? {
+            let widthPoints = Int(max(pointWidth, text == nil ? 24 : 84).rounded())
+            let pxW = widthPoints * 2
+            let pxH = 48
+            guard
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: pxW, pixelsHigh: pxH, bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return nil }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            NSColor.clear.setFill()
+            NSRect(x: 0, y: 0, width: pxW, height: pxH).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: 24, weight: .regular)
+                .applying(.init(paletteColors: [.white]))
+            if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+            {
+                let iconX: CGFloat = text == nil ? CGFloat(pxW - 30) / 2 : 6
+                icon.draw(in: NSRect(x: iconX, y: 9, width: 30, height: 30))
+            }
+            if let text {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 21, weight: .medium),
+                    .foregroundColor: NSColor.white,
+                ]
+                (text as NSString).draw(at: NSPoint(x: 40, y: 12), withAttributes: attrs)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+            return ItemPicture(
+                png: png, pixelWidth: pxW, pixelHeight: pxH, pointWidth: Double(widthPoints), pointScale: 2,
+                hasTransparentBackground: true, glyphsAreLight: true)
+        }
     }
 
     /// A secondary bar that is never shown.
@@ -1506,11 +1710,13 @@
             ScanTarget(processIdentifier: 8, bundleIdentifier: "com.apple.controlcenter", name: "Control Center"),
         ]
 
-        static func item(_ target: Int, x: Double, identifier: String? = nil, title: String? = nil) -> ScannedItem {
+        static func item(
+            _ target: Int, x: Double, width: Double = 24, identifier: String? = nil, title: String? = nil
+        ) -> ScannedItem {
             ScannedItem(
                 reading: ItemReading(
                     bundleIdentifier: targets[target].bundleIdentifier, identifier: identifier, title: title,
-                    frame: ScreenRect(x: x, y: 3.5, width: 24, height: 24)),
+                    frame: ScreenRect(x: x, y: 3.5, width: width, height: 24)),
                 appName: targets[target].name)
         }
 
@@ -1546,8 +1752,8 @@
                 item(0, x: 1867, identifier: ControlItem.hiddenDivider.identifier),
                 item(0, x: 1884, identifier: ControlItem.hiddenExtension.identifier),
                 item(0, x: 1900, identifier: ControlItem.icon.identifier),
-                item(1, x: 1930), item(3, x: 1960, title: "CPU"), item(3, x: 1990, title: "Memory"),
-                item(7, x: 2460, identifier: "com.apple.menuextra.clock"),
+                item(1, x: 1930), item(3, x: 1960, width: 88, title: "CPU"), item(3, x: 2054, title: "Memory"),
+                item(5, x: 2406, width: 26), item(5, x: 2440, width: 76),
             ],
             duration: .milliseconds(36))
 

@@ -147,6 +147,16 @@
         }
       }
     },
+    "A Bluetooth device disconnects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiết bị Bluetooth ngắt kết nối"
+          }
+        }
+      }
+    },
     "A Focus asked for a profile that no longer exists, so nothing changed." : {
       "localizations" : {
         "vi" : {
@@ -177,12 +187,22 @@
         }
       }
     },
-    "A file of profiles holds their names, symbols, locks, Focus Mode lists and arrangements, never your settings or rules." : {
+    "A display connects" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tệp hồ sơ chứa tên, biểu tượng, trạng thái khoá, danh sách của Chế độ tập trung và cách sắp xếp của các hồ sơ, không bao giờ chứa cài đặt hay quy tắc của bạn."
+            "value" : "Màn hình kết nối"
+          }
+        }
+      }
+    },
+    "A file of profiles holds their names, symbols, locks, Focus Mode lists, appearances and arrangements, never your settings or rules." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp hồ sơ chứa tên, biểu tượng, trạng thái khoá, danh sách của Chế độ tập trung, giao diện và cách sắp xếp của các hồ sơ, không bao giờ chứa cài đặt hay quy tắc của bạn."
           }
         }
       }
@@ -203,16 +223,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Một phím tắt đang bật của macOS dùng cùng tổ hợp phím và có thể được ưu tiên hơn."
-          }
-        }
-      }
-    },
-    "A new item appears at the left end of the menu bar, so every zone shows: ⌘-drag it where you want it." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mục mới hiện ở đầu trái thanh menu, nên mọi vùng sẽ hiện ra: hãy ⌘-kéo nó tới chỗ muốn đặt."
           }
         }
       }
@@ -283,16 +293,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Một lệnh shell chạy thành công"
-          }
-        }
-      }
-    },
-    "A spacer. ⌘-drag it in the menu bar to move it." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Một khoảng trống. ⌘-kéo nó trên thanh menu để dời đi."
           }
         }
       }
@@ -417,6 +417,16 @@
         }
       }
     },
+    "Add Preset" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm mẫu có sẵn"
+          }
+        }
+      }
+    },
     "Add Rule…" : {
       "localizations" : {
         "vi" : {
@@ -467,6 +477,16 @@
         }
       }
     },
+    "All" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tất cả"
+          }
+        }
+      }
+    },
     "Allow Accessibility…" : {
       "localizations" : {
         "vi" : {
@@ -503,6 +523,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Luôn ẩn"
+          }
+        }
+      }
+    },
+    "Always Hidden (+%lld)" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luôn ẩn (+%lld)"
+          }
+        }
+      }
+    },
+    "Always open Secondary Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luôn mở thanh phụ"
           }
         }
       }
@@ -597,16 +637,6 @@
         }
       }
     },
-    "App's bundle identifier" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bundle identifier của ứng dụng"
-          }
-        }
-      }
-    },
     "App: %@" : {
       "localizations" : {
         "vi" : {
@@ -627,12 +657,52 @@
         }
       }
     },
+    "Appearance changes" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giao diện sáng/tối thay đổi"
+          }
+        }
+      }
+    },
+    "Appearance saved" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã lưu giao diện"
+          }
+        }
+      }
+    },
+    "Application" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng"
+          }
+        }
+      }
+    },
     "Applied. Other apps take the new spacing when they restart, or after you log out and in." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã áp dụng. Các ứng dụng khác nhận khoảng cách mới khi chúng khởi động lại, hoặc sau khi bạn đăng xuất rồi đăng nhập lại."
+          }
+        }
+      }
+    },
+    "Applies only on displays with a camera notch." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ áp dụng trên màn hình có tai thỏ camera."
           }
         }
       }
@@ -697,6 +767,16 @@
         }
       }
     },
+    "Auto-revert" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự hoàn nguyên"
+          }
+        }
+      }
+    },
     "Automation" : {
       "localizations" : {
         "vi" : {
@@ -717,12 +797,82 @@
         }
       }
     },
+    "Back up or restore all settings, profiles, spacers, groups, widgets and rules in one file. Shell and AppleScript approvals stay on this Mac only." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sao lưu hoặc khôi phục toàn bộ cài đặt, hồ sơ, khoảng trống, nhóm, widget và quy tắc trong một tệp duy nhất. Phê duyệt lệnh shell và AppleScript chỉ có hiệu lực trên máy Mac này."
+          }
+        }
+      }
+    },
+    "Backup exported. Shell and AppleScript rules require re-approval on the Mac that imports it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã xuất bản sao lưu. Các quy tắc shell và AppleScript cần được phê duyệt lại trên máy Mac nhập tệp."
+          }
+        }
+      }
+    },
+    "Backup imported. Approve any shell or AppleScript rules in Settings › Rules before they run." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã nhập bản sao lưu. Hãy phê duyệt các quy tắc shell hoặc AppleScript trong Cài đặt › Quy tắc trước khi chạy."
+          }
+        }
+      }
+    },
+    "Bar Layout" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bố cục thanh"
+          }
+        }
+      }
+    },
+    "Bar Style" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểu thanh"
+          }
+        }
+      }
+    },
     "Below %lld %%" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dưới %lld %%"
+          }
+        }
+      }
+    },
+    "Black Out Notch" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phủ đen tai thỏ"
+          }
+        }
+      }
+    },
+    "Blank" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trống"
           }
         }
       }
@@ -747,6 +897,16 @@
         }
       }
     },
+    "Bolt" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tia sét"
+          }
+        }
+      }
+    },
     "Border" : {
       "localizations" : {
         "vi" : {
@@ -767,12 +927,32 @@
         }
       }
     },
+    "Bundle ID" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bundle ID"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Huỷ"
+          }
+        }
+      }
+    },
+    "Cat" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mèo"
           }
         }
       }
@@ -803,6 +983,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mũi tên"
+          }
+        }
+      }
+    },
+    "Choose App…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn ứng dụng…"
+          }
+        }
+      }
+    },
+    "Choose a Fill or add a Border to make corners, insets and shadows visible on the menu bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn Nền hoặc thêm Viền để hiện bo góc, lề và bóng đổ trên thanh menu."
+          }
+        }
+      }
+    },
+    "Choose a display" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn một màn hình"
+          }
+        }
+      }
+    },
+    "Choose a display." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy chọn một màn hình."
           }
         }
       }
@@ -897,12 +1117,42 @@
         }
       }
     },
+    "Clear Log" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá nhật ký"
+          }
+        }
+      }
+    },
+    "Clear Saved Appearance" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá giao diện đã lưu"
+          }
+        }
+      }
+    },
     "Click NookBar's icon to show or hide the items left of it; Option-click for Always Hidden too." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bấm biểu tượng của NookBar để hiện hay ẩn các mục bên trái nó; Option-click để hiện cả vùng Luôn ẩn."
+          }
+        }
+      }
+    },
+    "Click in Menu Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm trên thanh menu"
           }
         }
       }
@@ -953,6 +1203,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lệnh"
+          }
+        }
+      }
+    },
+    "Configuration Backup" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sao lưu cấu hình"
+          }
+        }
+      }
+    },
+    "Configure Group…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuỳ chỉnh nhóm…"
+          }
+        }
+      }
+    },
+    "Configure Widgets…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuỳ chỉnh widget…"
           }
         }
       }
@@ -1053,6 +1333,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tuỳ chỉnh"
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cắt"
+          }
+        }
+      }
+    },
+    "Dark Mode" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ Tối"
           }
         }
       }
@@ -1187,12 +1487,62 @@
         }
       }
     },
+    "Dot" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chấm tròn"
+          }
+        }
+      }
+    },
+    "Drag a group into a zone to add one." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo một nhóm vào vùng để thêm."
+          }
+        }
+      }
+    },
+    "Drag a spacer in Settings › Menu Bar, or add one here and place it per profile." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo khoảng trống trong Cài đặt › Thanh menu, hoặc thêm ở đây rồi đặt theo từng hồ sơ."
+          }
+        }
+      }
+    },
     "Drag a spacer into a zone to add one." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kéo khoảng trống vào một vùng để thêm."
+          }
+        }
+      }
+    },
+    "Drag a widget into a zone to add one." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo một widget vào vùng để thêm."
+          }
+        }
+      }
+    },
+    "Drag into a zone to add at that spot." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo vào một vùng để thêm ngay tại chỗ đó."
           }
         }
       }
@@ -1213,6 +1563,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kéo mục vào đây"
+          }
+        }
+      }
+    },
+    "Duplicate" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhân bản"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sửa"
           }
         }
       }
@@ -1243,6 +1613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ba chấm"
+          }
+        }
+      }
+    },
+    "Enabled" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật"
           }
         }
       }
@@ -1319,6 +1699,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mỗi ngày áp dụng, từ %1$@ đến %2$@"
+          }
+        }
+      }
+    },
+    "Export Backup…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xuất bản sao lưu…"
           }
         }
       }
@@ -1411,6 +1801,26 @@
         }
       }
     },
+    "Fix Order" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sửa thứ tự"
+          }
+        }
+      }
+    },
+    "Flame" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngọn lửa"
+          }
+        }
+      }
+    },
     "Focus Mode" : {
       "localizations" : {
         "vi" : {
@@ -1447,6 +1857,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trong %lld giây"
+          }
+        }
+      }
+    },
+    "Frosted Pills" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viên nang mờ"
+          }
+        }
+      }
+    },
+    "Full Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh liền"
           }
         }
       }
@@ -1621,12 +2051,62 @@
         }
       }
     },
+    "Held %@ while condition held" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã giữ %@ trong lúc điều kiện thoả mãn"
+          }
+        }
+      }
+    },
+    "Held an item while condition held" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã giữ một mục trong lúc điều kiện thoả mãn"
+          }
+        }
+      }
+    },
     "Hidden" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ẩn"
+          }
+        }
+      }
+    },
+    "Hide Always Hidden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn Luôn ẩn"
+          }
+        }
+      }
+    },
+    "Hide Always Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn các mục luôn ẩn"
+          }
+        }
+      }
+    },
+    "Hide Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn các mục bị ẩn"
           }
         }
       }
@@ -1661,6 +2141,36 @@
         }
       }
     },
+    "Hold %@ shown while condition holds" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ mở %@ trong lúc điều kiện thoả mãn"
+          }
+        }
+      }
+    },
+    "Hold %@'s zone shown while condition holds" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ mở vùng của %@ trong lúc điều kiện thoả mãn"
+          }
+        }
+      }
+    },
+    "Horizontal Inset" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lề ngang"
+          }
+        }
+      }
+    },
     "Hover delay" : {
       "localizations" : {
         "vi" : {
@@ -1677,6 +2187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Biểu tượng"
+          }
+        }
+      }
+    },
+    "Import Backup…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhập bản sao lưu…"
           }
         }
       }
@@ -1761,6 +2281,16 @@
         }
       }
     },
+    "Keep Visible in Focus Mode" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ hiển thị trong Chế độ tập trung"
+          }
+        }
+      }
+    },
     "Keep shown" : {
       "localizations" : {
         "vi" : {
@@ -1841,6 +2371,26 @@
         }
       }
     },
+    "Light Mode" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ Sáng"
+          }
+        }
+      }
+    },
+    "Line" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vạch dọc"
+          }
+        }
+      }
+    },
     "Lines" : {
       "localizations" : {
         "vi" : {
@@ -1857,6 +2407,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liquid Glass"
+          }
+        }
+      }
+    },
+    "Liquid Indigo" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chàm trong suốt"
           }
         }
       }
@@ -1897,6 +2457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bị khoá"
+          }
+        }
+      }
+    },
+    "Magic Wand" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đũa phép"
           }
         }
       }
@@ -1971,6 +2541,26 @@
         }
       }
     },
+    "Moon & Stars" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trăng sao"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển xuống"
+          }
+        }
+      }
+    },
     "Move Left" : {
       "localizations" : {
         "vi" : {
@@ -1987,6 +2577,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang phải"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển lên"
           }
         }
       }
@@ -2227,12 +2827,32 @@
         }
       }
     },
+    "No running apps found" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không tìm thấy ứng dụng nào đang chạy"
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không có"
+          }
+        }
+      }
+    },
+    "None selected" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa chọn"
           }
         }
       }
@@ -2373,6 +2993,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NookBar không đạt được cách sắp xếp: macOS không nhận vài cú kéo của nó."
+          }
+        }
+      }
+    },
+    "NookBar could not read or write that backup file." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NookBar không thể đọc hoặc ghi tệp sao lưu đó."
           }
         }
       }
@@ -2937,12 +3567,32 @@
         }
       }
     },
+    "Notch Stealth" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn tai thỏ"
+          }
+        }
+      }
+    },
     "Nothing yet. What each rule does shows here." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa có gì. Việc mỗi quy tắc làm sẽ hiện ở đây."
+          }
+        }
+      }
+    },
+    "Obsidian Split" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đen đá tách đôi"
           }
         }
       }
@@ -2993,6 +3643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Một mục của NookBar đang bị tắt, nên mọi vùng đang hiện. Hãy bật NookBar trong Cài đặt hệ thống › Thanh menu."
+          }
+        }
+      }
+    },
+    "One of the profiles in the backup has invalid names, symbols or duplicate items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một hồ sơ trong bản sao lưu có tên, biểu tượng không hợp lệ hoặc mục bị lặp."
           }
         }
       }
@@ -3117,6 +3777,16 @@
         }
       }
     },
+    "Open on hover" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở khi rê chuột"
+          }
+        }
+      }
+    },
     "Open the secondary bar" : {
       "localizations" : {
         "vi" : {
@@ -3127,12 +3797,32 @@
         }
       }
     },
+    "Optional" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuỳ chọn"
+          }
+        }
+      }
+    },
     "Optional. Lets NookBar show pictures of menu bar items. macOS applies it the next time NookBar starts." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không bắt buộc. Để NookBar hiện hình các mục trên thanh menu. macOS áp dụng quyền này vào lần mở NookBar tiếp theo."
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dán"
           }
         }
       }
@@ -3183,6 +3873,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bộ sạc"
+          }
+        }
+      }
+    },
+    "Presets" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mẫu có sẵn"
           }
         }
       }
@@ -3317,6 +4017,16 @@
         }
       }
     },
+    "Quick Search…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm nhanh…"
+          }
+        }
+      }
+    },
     "Quit NookBar" : {
       "localizations" : {
         "vi" : {
@@ -3393,6 +4103,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Việc ghi bố cục đang tạm dừng."
+          }
+        }
+      }
+    },
+    "Redo" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Làm lại"
           }
         }
       }
@@ -3507,6 +4227,16 @@
         }
       }
     },
+    "Restore Layout" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khôi phục bố cục"
+          }
+        }
+      }
+    },
     "Restored. Other apps take Apple's spacing when they restart, or after you log out and in." : {
       "localizations" : {
         "vi" : {
@@ -3547,12 +4277,42 @@
         }
       }
     },
+    "Revert when condition ends" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự hoàn nguyên khi điều kiện kết thúc"
+          }
+        }
+      }
+    },
+    "Reverted to previous profile" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã quay lại hồ sơ trước đó"
+          }
+        }
+      }
+    },
     "Right Colour" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Màu bên phải"
+          }
+        }
+      }
+    },
+    "Right-Click in Menu Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm chuột phải trên thanh menu"
           }
         }
       }
@@ -3603,6 +4363,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chạy"
+          }
+        }
+      }
+    },
+    "Run Widget" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy widget"
           }
         }
       }
@@ -3667,6 +4437,16 @@
         }
       }
     },
+    "Save Current Appearance" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu giao diện hiện tại"
+          }
+        }
+      }
+    },
     "Save Current Layout" : {
       "localizations" : {
         "vi" : {
@@ -3717,12 +4497,12 @@
         }
       }
     },
-    "Scroll to show and hide" : {
+    "Scroll or swipe to show and hide" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuộn để hiện và ẩn"
+            "value" : "Cuộn hoặc vuốt để hiện và ẩn"
           }
         }
       }
@@ -3743,6 +4523,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh phụ"
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn tất cả"
           }
         }
       }
@@ -3803,6 +4593,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Phím tắt"
+          }
+        }
+      }
+    },
+    "Shortcut…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt…"
           }
         }
       }
@@ -3869,6 +4669,16 @@
         }
       }
     },
+    "Show Always Hidden Items" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện các mục luôn ẩn"
+          }
+        }
+      }
+    },
     "Show Hidden" : {
       "localizations" : {
         "vi" : {
@@ -3929,6 +4739,16 @@
         }
       }
     },
+    "Show count" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện số lượng"
+          }
+        }
+      }
+    },
     "Show divider lines" : {
       "localizations" : {
         "vi" : {
@@ -3965,6 +4785,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện hình của các mục"
+          }
+        }
+      }
+    },
+    "Show name" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện tên"
           }
         }
       }
@@ -4215,6 +5045,16 @@
         }
       }
     },
+    "Spacer — drag between zones or right-click to style." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng trống — kéo giữa các vùng hoặc bấm chuột phải để đổi kiểu."
+          }
+        }
+      }
+    },
     "Spacers" : {
       "localizations" : {
         "vi" : {
@@ -4251,6 +5091,36 @@
         }
       }
     },
+    "Split Bar" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tách đôi thanh"
+          }
+        }
+      }
+    },
+    "Split Bar needs Accessibility to find where app menus end and status items begin." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ Tách đôi thanh cần quyền Trợ năng để đo vị trí menu ứng dụng và các biểu tượng."
+          }
+        }
+      }
+    },
+    "Star" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngôi sao"
+          }
+        }
+      }
+    },
     "Start Clean Setup" : {
       "localizations" : {
         "vi" : {
@@ -4267,6 +5137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bắt đầu"
+          }
+        }
+      }
+    },
+    "Stays shown while the condition holds, then closes automatically." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ hiển thị trong suốt thời gian điều kiện thoả mãn, sau đó tự đóng lại."
           }
         }
       }
@@ -4297,6 +5177,16 @@
         }
       }
     },
+    "Style" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểu dáng"
+          }
+        }
+      }
+    },
     "Switch" : {
       "localizations" : {
         "vi" : {
@@ -4313,6 +5203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang %@"
+          }
+        }
+      }
+    },
+    "Switch to %@ and revert when condition ends" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang %@ và tự hoàn nguyên khi kết thúc"
           }
         }
       }
@@ -4443,6 +5343,16 @@
         }
       }
     },
+    "Test Rule" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy thử"
+          }
+        }
+      }
+    },
     "Text" : {
       "localizations" : {
         "vi" : {
@@ -4459,6 +5369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mục đó đã ở trong một nhóm."
+          }
+        }
+      }
+    },
+    "The backup file is larger than 2 MB, so NookBar did not read it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp sao lưu lớn hơn 2 MB nên NookBar không đọc."
           }
         }
       }
@@ -4549,6 +5469,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tệp này không phải tệp hồ sơ của NookBar."
+          }
+        }
+      }
+    },
+    "The file is not a valid NookBar backup." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp này không phải là bản sao lưu NookBar hợp lệ."
           }
         }
       }
@@ -4803,6 +5733,36 @@
         }
       }
     },
+    "This backup comes from a newer NookBar (version %lld). Update NookBar to import it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản sao lưu này được tạo từ NookBar mới hơn (phiên bản %lld). Hãy cập nhật NookBar để nhập."
+          }
+        }
+      }
+    },
+    "This backup contains %lld profiles; NookBar keeps at most 50." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản sao lưu này có %lld hồ sơ; NookBar lưu tối đa 50 hồ sơ."
+          }
+        }
+      }
+    },
+    "This backup contains %lld rules; NookBar keeps at most 200." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản sao lưu này có %lld quy tắc; NookBar lưu tối đa 200 quy tắc."
+          }
+        }
+      }
+    },
     "This copy of NookBar records its clicks and posts none." : {
       "localizations" : {
         "vi" : {
@@ -4943,6 +5903,16 @@
         }
       }
     },
+    "Undo" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoàn tác"
+          }
+        }
+      }
+    },
     "Unlock" : {
       "localizations" : {
         "vi" : {
@@ -4959,6 +5929,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tới hết khung giờ"
+          }
+        }
+      }
+    },
+    "Use Current Wi-Fi" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng Wi-Fi hiện tại"
           }
         }
       }
@@ -5003,6 +5983,16 @@
         }
       }
     },
+    "Vertical Inset" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lề dọc"
+          }
+        }
+      }
+    },
     "Visible" : {
       "localizations" : {
         "vi" : {
@@ -5019,6 +6009,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đang chờ tên mục ổn định"
+          }
+        }
+      }
+    },
+    "Warm Sunset" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoàng hôn ấm"
           }
         }
       }
@@ -5073,12 +6073,62 @@
         }
       }
     },
+    "When Dark Mode is on" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi bật Chế độ Tối"
+          }
+        }
+      }
+    },
+    "When Light Mode is on" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi bật Chế độ Sáng"
+          }
+        }
+      }
+    },
+    "When Wi-Fi disconnects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi Wi-Fi ngắt kết nối"
+          }
+        }
+      }
+    },
+    "When Wi-Fi is not “%@”" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi Wi-Fi không phải “%@”"
+          }
+        }
+      }
+    },
     "When a device named like “%@” connects" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khi một thiết bị có tên chứa “%@” kết nối"
+          }
+        }
+      }
+    },
+    "When a device named like “%@” disconnects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi thiết bị có tên chứa “%@” ngắt kết nối"
           }
         }
       }
@@ -5099,6 +6149,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khi bất kỳ thiết bị Bluetooth nào kết nối"
+          }
+        }
+      }
+    },
+    "When any Bluetooth device disconnects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi bất kỳ thiết bị Bluetooth nào ngắt kết nối"
+          }
+        }
+      }
+    },
+    "When display %@ connects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi màn hình %@ kết nối"
+          }
+        }
+      }
+    },
+    "When on, clicking NookBar's icon, Show/Hide widgets, or pointer reveal opens the Secondary Bar directly instead of expanding menu bar items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi bật, bấm biểu tượng NookBar, widget Hiện/Ẩn hoặc cử chỉ con trỏ sẽ mở thẳng thanh phụ thay vì bung các mục trên thanh menu."
           }
         }
       }
@@ -5185,6 +6265,36 @@
         }
       }
     },
+    "Wi-Fi disconnects" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi ngắt kết nối"
+          }
+        }
+      }
+    },
+    "Wi-Fi is not a network" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi không phải một mạng"
+          }
+        }
+      }
+    },
+    "Widget" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget"
+          }
+        }
+      }
+    },
     "Widgets" : {
       "localizations" : {
         "vi" : {
@@ -5221,6 +6331,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "một hồ sơ đã xoá"
+          }
+        }
+      }
+    },
+    "macOS Look" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giao diện macOS"
           }
         }
       }
@@ -5341,6 +6461,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” và lần duyệt của nó sẽ mất. Nhật ký của nó vẫn còn."
+          }
+        }
+      }
+    },
+    "↑↓ Select" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↑↓ Chọn"
+          }
+        }
+      }
+    },
+    "↑↓←→ Navigate" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↑↓←→ Điều hướng"
+          }
+        }
+      }
+    },
+    "↩ Open   ⌥↩ Right-click" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ Mở   ⌥↩ Nhấp chuột phải"
           }
         }
       }

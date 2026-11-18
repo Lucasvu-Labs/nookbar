@@ -225,4 +225,58 @@ struct StyleOverlayTests {
         #expect(drawn.pillBorder?.path?.isEmpty == true)
         #expect(drawn.shadowLayer?.shadowPath?.isEmpty == true)
     }
+
+    @Test(
+        "SPEC-002 R1.b, R2.b: notchBlackoutLayer spans full bar behind capsules, and evenOdd shadowCutoutMask preserves shadow below inset capsule"
+    )
+    func notchBlackoutAndEvenOddShadow() throws {
+        let panel = panel()
+        panel.place(ScreenRect(x: 2560, y: 1040, width: 1512, height: 37))
+        let capsule = ScreenRect(x: 6, y: 3, width: 1500, height: 27)
+        let style = MenuBarStyle(
+            fill: .solid(StyleColor(red: 0.2, green: 0.2, blue: 0.3, alpha: 0.8)),
+            cornerRadius: 10, borderWidth: 1, shadow: true, horizontalInset: 6, verticalInset: 3, blackoutNotch: true)
+        panel.apply(
+            OverlayLook(style: style, barHeight: 33, darkBar: true, pills: [capsule], blackoutNotch: true),
+            animated: false)
+        let drawn = try #require(panel.drawn)
+        let blackout = try #require(drawn.notchBlackoutLayer)
+        #expect(blackout.frame == CGRect(x: 0, y: 4, width: 1512, height: 33))
+        #expect(srgb(blackout.backgroundColor) == [0, 0, 0, 1])
+
+        let cutout = try #require(drawn.shadowCutoutMask)
+        #expect(cutout.fillRule == .evenOdd)
+        let maskPath = try #require(cutout.path)
+        // Inside the capsule (x: 100, y: 20 in bounds) is cut out; right below the inset capsule (x: 100, y: 5 in bounds, inside the 3 pt bottom inset!) is visible!
+        #expect(!maskPath.contains(CGPoint(x: 100, y: 20), using: .evenOdd))
+        #expect(maskPath.contains(CGPoint(x: 100, y: 5), using: .evenOdd))
+    }
+
+    @Test(
+        "R2.b: Liquid Glass and Material split/inset capsules frame each capsule separately instead of spanning full bar"
+    )
+    func glassAndMaterialCapsulesFollowInsetsAndSplitBar() throws {
+        let panel = panel()
+        panel.place(ScreenRect(x: 0, y: 1410, width: 1512, height: 32))
+        let left = ScreenRect(x: 12, y: 4, width: 280, height: 24)
+        let right = ScreenRect(x: 1120, y: 4, width: 380, height: 24)
+        let glassStyle = MenuBarStyle(
+            fill: .glass(.regular, tint: StyleColor(red: 0.2, green: 0.3, blue: 0.8, alpha: 0.5)),
+            cornerRadius: 10, borderWidth: 1, horizontalInset: 12, verticalInset: 4)
+        panel.apply(
+            OverlayLook(style: glassStyle, barHeight: 32, darkBar: true, pills: [left, right]), animated: false)
+        let glassDrawn = try #require(panel.drawn)
+        try #require(glassDrawn.capsuleGlassViews.count == 2)
+        #expect(glassDrawn.capsuleGlassViews[0].frame == NSRect(x: 12, y: 4, width: 280, height: 24))
+        #expect(glassDrawn.capsuleGlassViews[1].frame == NSRect(x: 1120, y: 4, width: 380, height: 24))
+        #expect(glassDrawn.capsuleGlassViews[0].cornerRadius == 10)
+
+        let materialStyle = MenuBarStyle(
+            fill: .material(.hud), cornerRadius: 10, horizontalInset: 12, verticalInset: 4)
+        panel.apply(OverlayLook(style: materialStyle, barHeight: 32, darkBar: true, pills: [left]), animated: false)
+        let materialDrawn = try #require(panel.drawn)
+        try #require(materialDrawn.capsuleEffectViews.count == 1)
+        #expect(materialDrawn.capsuleEffectViews[0].frame == NSRect(x: 12, y: 4, width: 280, height: 24))
+        #expect(materialDrawn.capsuleEffectViews[0].layer?.cornerRadius == 10)
+    }
 }

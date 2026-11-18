@@ -302,4 +302,44 @@ struct ScanScheduleTests {
         #expect(finish.next == nil)
         #expect(schedule.nextWake == nil)
     }
+
+    @Test("userDrag triggers an immediate scan unless paused (SPEC-5 R5)")
+    func userDragScans() {
+        #expect(ScanTrigger.userDrag.rawValue == "user-drag")
+        var schedule = ScanSchedule()
+        #expect(schedule.note(.userDrag, at: t) == .userDrag)
+        _ = schedule.finished(reading(at: t), at: t)
+
+        // While paused, userDrag does not fire until pause clears.
+        _ = schedule.note(.appsChanged(launched: false), at: at(seconds: 1))
+        _ = schedule.due(at: at(seconds: 1.5))
+        _ = schedule.finished(.noReply, at: at(seconds: 2))
+        _ = schedule.note(.appsChanged(launched: false), at: at(seconds: 3))
+        _ = schedule.due(at: at(seconds: 3.5))
+        _ = schedule.finished(.noReply, at: at(seconds: 4))
+        _ = schedule.note(.appsChanged(launched: false), at: at(seconds: 5))
+        _ = schedule.due(at: at(seconds: 5.5))
+        _ = schedule.finished(.noReply, at: at(seconds: 6))
+        #expect(schedule.isPaused)
+        #expect(schedule.note(.userDrag, at: at(seconds: 7)) == nil)
+    }
+
+    @Test("userDrag schedules one 350 ms settle follow-up scan without looping; userDragSettled skips follow-up")
+    func userDragFollowUpAndSettled() {
+        var schedule = ScanSchedule()
+        #expect(schedule.note(.userDrag, at: t) == .userDrag)
+        _ = schedule.finished(reading(at: t), at: t)
+        #expect(schedule.nextWake == at(milliseconds: 350))
+        #expect(schedule.due(at: at(milliseconds: 349)) == nil)
+        #expect(schedule.due(at: at(milliseconds: 350)) == .userDrag)
+        _ = schedule.finished(reading(at: at(milliseconds: 350)), at: at(milliseconds: 350))
+        // Follow-up does not schedule another 350 ms scan; only 25 s settle remains.
+        #expect(schedule.nextWake == at(seconds: 25.35))
+
+        // userDragSettled emits one immediate .userDrag and schedules no extra 350 ms follow-up.
+        var settledSchedule = ScanSchedule()
+        #expect(settledSchedule.note(.userDragSettled, at: t) == .userDrag)
+        _ = settledSchedule.finished(reading(at: t), at: t)
+        #expect(settledSchedule.nextWake == at(seconds: 25))
+    }
 }

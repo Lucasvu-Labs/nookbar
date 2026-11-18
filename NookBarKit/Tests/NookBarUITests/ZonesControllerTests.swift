@@ -694,6 +694,31 @@ enum ZoneReadings {
             ])
         return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
     }()
+
+    static let withoutAlwaysHiddenItem: MenuBarReading = {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        func item(_ bundle: String, x: Double, identifier: String? = nil) -> ScannedItem {
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: bundle, identifier: identifier,
+                    frame: ScreenRect(x: x, y: 3, width: 24, height: 24)),
+                appName: bundle)
+        }
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(
+                    target: ScanTarget(processIdentifier: 1, bundleIdentifier: nookBar, name: "NookBar"), outcome: .read
+                )
+            ],
+            items: [
+                item(nookBar, x: 200, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item("com.example.h", x: 250),
+                item(nookBar, x: 300, identifier: ControlItem.hiddenDivider.identifier),
+                item(nookBar, x: 400, identifier: ControlItem.icon.identifier),
+            ])
+        return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+    }()
 }
 
 extension ZonesControllerTests {
@@ -825,5 +850,314 @@ extension ZonesControllerTests {
         controller.keepsHiddenOnAutoCollapse = { false }
         controller.click(.toggleAlwaysHidden)
         #expect(await wait(seconds: 3) { controller.visibility == .collapsed })
+    }
+
+    @Test("zone toggles change lengths in one immediate step without starting the spring ticker (SPEC-2 R1)")
+    func instantOpenAndClose() async {
+        let bar = FakeMenuBar()
+        let ticker = FakeTicker()
+        let (controller, _) = ZonesController.fake(
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), ticker: ticker)
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        let framesBeforeOpen = controller.lengthFrames
+        controller.click(.toggleHidden)
+        #expect(controller.visibility == hiddenShown)
+        #expect(controller.lengthFrames == framesBeforeOpen + 1)
+        #expect(!ticker.isRunning)
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenExtension)?.length == 0)
+        #expect(await wait { bar.item(.hiddenDivider)?.line == .solid && !controller.isChanging })
+
+        let framesBeforeClose = controller.lengthFrames
+        controller.click(.toggleHidden)
+        #expect(controller.visibility == .collapsed)
+        #expect(controller.lengthFrames == framesBeforeClose + 1)
+        #expect(!ticker.isRunning)
+        #expect(bar.item(.hiddenDivider)?.line == nil)
+        #expect(bar.item(.hiddenDivider)?.length == 1080)
+        #expect(bar.item(.hiddenExtension)?.length == 1080)
+        #expect(await wait { !controller.isChanging })
+    }
+
+    @Test(
+        "Always hidden confirmed empty by a full reading stays 1 pt and 0 pt even when collapsed, and updates if populated later or while changing (SPEC-2 R2)"
+    )
+    func alwaysHiddenEmptyAndTransition() async {
+        let bar = FakeMenuBar()
+        let (controller, _) = ZonesController.fake(
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
+
+        controller.noteReading(ZoneReadings.withoutAlwaysHiddenItem)
+        controller.click(.toggleHidden)
+        #expect(controller.visibility == .collapsed)
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 0)
+        #expect(bar.item(.hiddenDivider)?.length == 1080)
+        #expect(bar.item(.hiddenExtension)?.length == 1080)
+        #expect(await wait { !controller.isChanging })
+
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 0)
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+
+        // A full reading reporting an item in Always hidden while a transition is still settling refreshes lengths afterwards.
+        controller.click(.toggleHidden)
+        #expect(controller.isChanging)
+        controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+        #expect(await wait { !controller.isChanging && bar.item(.alwaysHiddenDivider)?.length == 1080 })
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 1080)
+
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { bar.item(.alwaysHiddenDivider)?.line == .dashed && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 9)
+    }
+
+    @Test(
+        "incomplete or off-screen menu bar readings do not overwrite Always hidden emptiness (SPEC-5 R1.a)",
+        .tags(.negative))
+    func incompleteOrHiddenBarIgnored() async {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.noteReading(ZoneReadings.withoutAlwaysHiddenItem, mainMenuBarOnScreen: true)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+
+        // Incomplete reading reporting an item in Always hidden must be ignored.
+        var incomplete = ZoneReadings.withAlwaysHiddenItem.scan
+        incomplete.apps[0].outcome = .timedOut
+        let incompleteReading = MenuBarReading(
+            scan: incomplete, readAt: .now, readDate: Date(), zonesShown: true)
+        controller.noteReading(incompleteReading, mainMenuBarOnScreen: true)
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+
+        // Complete reading while main display menu bar is hidden must also be ignored.
+        controller.noteReading(ZoneReadings.withAlwaysHiddenItem, mainMenuBarOnScreen: false)
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+    }
+
+    @Test("a user spacer left of always-hidden-divider collapses Always hidden and draws its dashed line (SPEC-5 R1.b)")
+    func userSpacerInAlwaysHidden() async {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(
+                    target: ScanTarget(processIdentifier: 1, bundleIdentifier: nookBar, name: "NookBar"), outcome: .read
+                )
+            ],
+            items: [
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: ItemIdentity.ownIdentifierPrefix + "spacer.1",
+                        frame: ScreenRect(x: 100, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: "\(nookBar).always-hidden-divider",
+                        frame: ScreenRect(x: 200, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: "\(nookBar).always-hidden-extension",
+                        frame: ScreenRect(x: 224, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: "\(nookBar).hidden-divider",
+                        frame: ScreenRect(x: 300, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: "\(nookBar).hidden-extension",
+                        frame: ScreenRect(x: 324, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+                ScannedItem(
+                    reading: ItemReading(
+                        bundleIdentifier: nookBar, identifier: "\(nookBar).icon",
+                        frame: ScreenRect(x: 350, y: 3.5, width: 24, height: 24)),
+                    appName: "NookBar"),
+            ])
+        let reading = MenuBarReading(scan: scan, readAt: .now, readDate: Date(), zonesShown: true)
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.noteReading(reading, mainMenuBarOnScreen: true)
+        #expect(await wait { bar.item(.alwaysHiddenDivider)?.line == .dashed && !controller.isChanging })
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 1080)
+    }
+
+    @Test(
+        "afterChange retries .placing up to 3 times and flags .notPlaced if still unplaced (SPEC-5 R1.c)",
+        .tags(.negative))
+    func placingRetriesAndFlagsNotPlaced() async throws {
+        let bar = FakeMenuBar()
+        let time = FakeTime()
+        let (controller, _, events) = await ready(
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), time: time)
+        let hiddenDivider = try #require(bar.item(.hiddenDivider))
+        bar.holds.insert(.hiddenDivider)
+        hiddenDivider.placed = false
+        bar.layout()
+        controller.click(.toggleHidden)
+        // Stuck at x = 0 through settle + 3 x 50 ms retries -> flags .notPlaced and forces .allShown.
+        #expect(
+            await wait(seconds: 0.5) {
+                events.contains(.problem(.notPlaced)) && controller.visibility == .allShown && !controller.isChanging
+            })
+    }
+
+    @Test("afterChange resolves cleanly when .placing clears within 3 retries (SPEC-5 R1.c)")
+    func placingRetryResolves() async throws {
+        let bar = FakeMenuBar()
+        let icon = bar.makeIcon()
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed))
+        let time = FakeTime()
+        var controller: ZonesController?
+        var changingDuringRetry = false
+        var settledDuringRetry = true
+        let created = ZonesController(
+            icon: icon, makeItem: { bar.make($0) }, store: store, windows: FakeMenuBarWindows(),
+            pointerInMenuBar: { false }, otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(),
+            uncleanStart: false,
+            sleep: { duration in
+                try await time.sleep(duration)
+                await MainActor.run {
+                    if time.sleeps.count(where: { $0 == .milliseconds(50) }) == 1, let controller {
+                        changingDuringRetry = controller.isChanging
+                        settledDuringRetry = controller.isSettled(showing: .hidden)
+                    }
+                    if time.sleeps.count(where: { $0 == .milliseconds(50) }) == 2 {
+                        _ = bar.holds.remove(.hiddenDivider)
+                    }
+                    bar.placePending()
+                }
+            })
+        controller = created
+        var events: [ZoneEvent] = []
+        created.onEvent = { events.append($0) }
+        await created.start()
+        created.noteLaunchScanEnded()
+        #expect(await wait { created.visibility == .collapsed && !created.isChanging })
+
+        let hiddenDivider = try #require(bar.item(.hiddenDivider))
+        bar.holds.insert(.hiddenDivider)
+        hiddenDivider.placed = false
+        bar.layout()
+        created.click(.toggleHidden)
+        #expect(await wait { hiddenDivider.line == .solid && !created.isChanging })
+        #expect(changingDuringRetry)
+        #expect(!settledDuringRetry)
+        #expect(time.sleeps.count(where: { $0 == .milliseconds(50) }) == 2)
+        #expect(!events.contains(.problem(.notPlaced)))
+        #expect(created.visibility == hiddenShown)
+    }
+
+    @Test(
+        "afterChange draws pending divider lines when .placing retries exhaust while already .allShown (review F1)",
+        .tags(.negative))
+    func placingExhaustedWhileAllShownDrawsLines() async throws {
+        let bar = FakeMenuBar()
+        let time = FakeTime()
+        let (controller, _, events) = await ready(
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), time: time)
+        #expect(controller.visibility == .collapsed)
+
+        let hiddenDivider = try #require(bar.item(.hiddenDivider))
+        #expect(hiddenDivider.line == nil)
+        bar.holds.insert(.hiddenDivider)
+        hiddenDivider.placed = false
+        bar.layout()
+        controller.showEveryZone()
+        #expect(
+            await wait(seconds: 0.5) {
+                events.contains(.problem(.notPlaced)) && controller.visibility == .allShown && !controller.isChanging
+            })
+        #expect(hiddenDivider.line == .solid)
+    }
+
+    @Test(
+        "arranging opens and closes via SpringCurve.dividers while interrupting with click snaps in 1 frame (SPEC-002 R3.a, U1)"
+    )
+    func arrangingAnimatesAndClickInterruptsInOneFrame() async {
+        let bar = FakeMenuBar()
+        let ticker = FakeTicker()
+        let (controller, _) = ZonesController.fake(
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), ticker: ticker)
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+
+        // beginArranging animates smoothly across multiple spring frames.
+        let framesBeforeBegin = controller.lengthFrames
+        controller.beginArranging()
+        #expect(ticker.isRunning)
+        var t = 10.0
+        for _ in 0..<25 where ticker.isRunning {
+            t += 1.0 / 60
+            ticker.tick(t)
+        }
+        #expect(!ticker.isRunning)
+        #expect(await wait { controller.everyZoneShown && !controller.isChanging })
+        #expect(controller.lengthFrames > framesBeforeBegin + 1)
+
+        // endArranging collapses smoothly across multiple frames, and an interrupting .click snaps in 1 frame.
+        let framesBeforeEnd = controller.lengthFrames
+        controller.endArranging()
+        #expect(ticker.isRunning)
+        t += 1.0 / 60
+        ticker.tick(t)
+        t += 1.0 / 60
+        ticker.tick(t)
+        #expect(controller.isChanging)
+        #expect(controller.lengthFrames > framesBeforeEnd + 1)
+
+        let framesBeforeClick = controller.lengthFrames
+        controller.click(.toggleHidden)
+        #expect(!ticker.isRunning)
+        #expect(controller.visibility == hiddenShown)
+        #expect(controller.lengthFrames == framesBeforeClick + 1)
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+        t += 1.0 / 60
+        ticker.tick(t)
+        #expect(bar.item(.hiddenDivider)?.length == 9)
+    }
+
+    @Test("ZonesController exposes isOutOfOrder and clears stale problem when lookAgainAtOrder sees inOrder")
+    func isOutOfOrderProperty() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        #expect(!controller.isOutOfOrder)
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 3)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.problem == .outOfOrder })
+        #expect(controller.isOutOfOrder)
+        bar.move(alwaysHidden, to: 0)
+        #expect(await wait { controller.problem == nil && !controller.isOutOfOrder })
+    }
+
+    @Test("afterChange settling inOrder clears .outOfOrder even when windows aligned while isChanging")
+    func afterChangeInOrderClearsOutOfOrder() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.click(.toggleAlwaysHidden)
+        #expect(await wait { !controller.isChanging && controller.visibility != .allShown })
+
+        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
+        bar.move(alwaysHidden, to: 3)
+        controller.click(.toggleHidden)
+        #expect(controller.problem == .outOfOrder)
+        #expect(controller.isChanging)
+
+        bar.move(alwaysHidden, to: 0)
+        #expect(await wait { !controller.isChanging })
+        #expect(controller.problem == nil)
+        #expect(!controller.isOutOfOrder)
     }
 }

@@ -126,6 +126,48 @@ final class FakeClockChanges: ClockChangeWatching {
     var isRunning: Bool { handler != nil }
 }
 
+final class FakeDisplaysSource: DisplayWatching {
+    var connected: Set<DisplayKey> = []
+    var handler: (@MainActor (Set<DisplayKey>) -> Void)?
+
+    func start(_ handler: @escaping @MainActor (Set<DisplayKey>) -> Void) -> Set<DisplayKey> {
+        self.handler = handler
+        return connected
+    }
+
+    func stop() {
+        handler = nil
+    }
+
+    func report(_ next: Set<DisplayKey>) {
+        connected = next
+        handler?(next)
+    }
+
+    var isRunning: Bool { handler != nil }
+}
+
+final class FakeAppearanceSource: AppearanceWatching {
+    var dark = false
+    var handler: (@MainActor (Bool) -> Void)?
+
+    func start(_ handler: @escaping @MainActor (Bool) -> Void) -> Bool {
+        self.handler = handler
+        return dark
+    }
+
+    func stop() {
+        handler = nil
+    }
+
+    func report(dark: Bool) {
+        self.dark = dark
+        handler?(dark)
+    }
+
+    var isRunning: Bool { handler != nil }
+}
+
 /// A clock the test moves by hand: a sleep waits until `advance` reaches its time.
 final class ManualClock: RuleClock {
     private struct State {
@@ -372,11 +414,15 @@ final class FakeRuleHolder: RuleLeaseHolding {
 
 final class FakeRuleProfiles: RuleProfileSwitching {
     var ruleProfiles: [(id: UUID, name: String)] = []
+    var activeRuleProfileID: UUID?
     var result: ProfileRequestResult = .accepted
     var requests: [UUID] = []
 
     func requestForRule(_ id: UUID) -> ProfileRequestResult {
         requests.append(id)
+        if result == .accepted {
+            activeRuleProfileID = id
+        }
         return result
     }
 }
@@ -410,6 +456,8 @@ struct RulesRig {
     let power = FakePowerSource()
     let wifi = FakeWiFi()
     let bluetooth = FakeBluetooth()
+    let displays = FakeDisplaysSource()
+    let appearance = FakeAppearanceSource()
     let clockChanges = FakeClockChanges()
     let runner = FakeShellRunner()
     let approvals = FakeApprovals()
@@ -426,7 +474,9 @@ struct RulesRig {
         clock = ManualClock(now)
         controller = RulesController(
             store: store, logStore: logStore,
-            sources: RuleSourceSet(apps: apps, power: power, wifi: wifi, bluetooth: bluetooth, clock: clockChanges),
+            sources: RuleSourceSet(
+                apps: apps, power: power, wifi: wifi, bluetooth: bluetooth, clock: clockChanges,
+                displays: displays, appearance: appearance),
             runner: runner, approvals: approvals, automation: automation, holder: holder, profiles: profiles,
             clock: clock,
             calendar: { RulesRig.calendar }, copier: copier, systemSettings: systemSettings)

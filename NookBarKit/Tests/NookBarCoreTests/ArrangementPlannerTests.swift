@@ -56,9 +56,19 @@ struct ArrangementPlannerTests {
 
     @Test("a bar that matches its target, Hidden's order aside, needs no move")
     func matchingBar() {
-        let current = [item("x"), ah, item("h2"), item("h1"), hd, icon, item("v1")]
+        let exact = [item("x"), ah, item("h1"), item("h2"), hd, icon, item("v1")]
         let target = Arrangement(visible: [key("v1")], hidden: [key("h1"), key("h2")], alwaysHidden: [key("x")])
-        #expect(moves(current, target) == [])
+        #expect(moves(exact, target) == [])
+    }
+
+    @Test("reorders inside Hidden and Always hidden produce moves to match target order (SPEC-5 R3)")
+    func reordersInAllZones() throws {
+        let current = [item("x2"), item("x1"), ah, item("h2"), item("h1"), hd, icon, item("v1")]
+        let target = Arrangement(
+            visible: [key("v1")], hidden: [key("h1"), key("h2")], alwaysHidden: [key("x1"), key("x2")])
+        let planned = try #require(moves(current, target))
+        #expect(!planned.isEmpty)
+        #expect(try ArrangementPlanner.read(applying(planned, to: current), zonesShown: true).get() == target)
     }
 
     @Test("an item the saved arrangement lacks goes first in the new-item zone")
@@ -175,5 +185,23 @@ struct ArrangementPlannerTests {
         let data = try JSONEncoder().encode(arrangement)
         #expect(try JSONDecoder().decode(Arrangement.self, from: data) == arrangement)
         #expect(String(decoding: data, as: UTF8.self).contains("com.example.b"))
+    }
+
+    @Test("valid UUID own items (spacer, group, widget) are read and moved across zones per Profile (SPEC-001 R1.b)")
+    func ownItemsPlannedPerProfile() throws {
+        let groupID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let spacerID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let groupIdentity = ItemIdentity.own(OwnItemKind.group.identifier(groupID))
+        let spacerIdentity = ItemIdentity.own(OwnItemKind.spacer.identifier(spacerID))
+        let groupKey = ItemKey.ownItem(.group, id: groupID)
+        let spacerKey = ItemKey.ownItem(.spacer, id: spacerID)
+
+        let current = [ah, hd, icon, groupIdentity, item("a"), spacerIdentity, item("b")]
+        let readResult = try ArrangementPlanner.read(current, zonesShown: true).get()
+        #expect(readResult == Arrangement(visible: [groupKey, key("a"), spacerKey, key("b")]))
+
+        let target = Arrangement(visible: [key("a"), spacerKey, key("b")], hidden: [groupKey])
+        let planned = try #require(moves(current, target))
+        #expect(planned == [ItemMove(item: groupKey, after: .control(.alwaysHiddenDivider))])
     }
 }

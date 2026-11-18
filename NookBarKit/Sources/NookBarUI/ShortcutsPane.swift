@@ -165,6 +165,7 @@ struct ShortcutsPane: View {
     @Bindable var shortcuts: ShortcutsController
     var secondaryBar: SecondaryBarController?
     var profiles: ProfilesController?
+    var appIcon: (String) -> NSImage? = { _ in nil }
     @State private var monitor = RecorderMonitor()
 
     var body: some View {
@@ -227,7 +228,8 @@ struct ShortcutsPane: View {
                 }
                 ForEach(rows, id: \.key) { row in
                     ShortcutRow(
-                        title: row.name, subtitle: row.appName, action: .item(row.key), unavailable: row.unavailable,
+                        title: row.name, subtitle: row.appName, icon: appIcon(row.key.bundleIdentifier),
+                        action: .item(row.key), unavailable: row.unavailable,
                         itemName: name(of:), profileName: profileName(of:), shortcuts: shortcuts, monitor: monitor)
                 }
             }
@@ -273,6 +275,8 @@ struct ShortcutRow: View {
     var subtitle: String?
     /// A profile's SF Symbol, shown before its name.
     var symbol: String?
+    /// An item's application icon, shown before its name (`SPEC-003` R4).
+    var icon: NSImage?
     let action: ShortcutAction
     var unavailable = false
     var itemName: (ItemKey) -> String = ShortcutAction.keyName
@@ -287,7 +291,12 @@ struct ShortcutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if let symbol {
+                if let icon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.bottom] - 3 }
+                } else if let symbol {
                     Image(systemName: symbol)
                         .foregroundStyle(.secondary)
                         .frame(width: 18)

@@ -29,20 +29,25 @@ public enum ItemDrag {
     /// lacks counts with its Accessibility frame. Nil when the item or the anchor is not in the reading, the item has no
     /// width, or it already sits right after its anchor.
     public static func points(
-        for move: ItemMove, in reading: MenuBarReading, ownSpans: [ControlItem: ClosedRange<Double>] = [:]
+        for move: ItemMove, in reading: MenuBarReading, ownSpans: [ControlItem: ClosedRange<Double>] = [:],
+        ownItemSpans: [ItemKey: ClosedRange<Double>] = [:]
     ) -> DragPoints? {
         let identities = reading.identities
-        guard let from = identities.firstIndex(of: .stable(move.item)) else { return nil }
+        guard let from = identities.firstIndex(where: { $0.arrangementKey == move.item }) else { return nil }
         let item = reading.items[from].reading.frame
-        guard item.width > 0, !landed(move, in: reading) else { return nil }
-        let start = ScreenPoint(x: item.midX, y: item.midY)
         func span(_ index: Int) -> ClosedRange<Double> {
             if let control = ControlItem(identities[index]), let span = ownSpans[control] {
+                return span
+            }
+            if let key = identities[index].arrangementKey, let span = ownItemSpans[key] {
                 return span
             }
             let frame = reading.items[index].reading.frame
             return frame.minX...frame.maxX
         }
+        let fromSpan = span(from)
+        guard fromSpan.upperBound > fromSpan.lowerBound, !landed(move, in: reading) else { return nil }
+        let start = ScreenPoint(x: (fromSpan.lowerBound + fromSpan.upperBound) / 2, y: item.midY)
         func across(_ index: Int, _ share: Double) -> DragPoints {
             let extent = span(index)
             return DragPoints(
@@ -52,6 +57,15 @@ public enum ItemDrag {
         switch move.after {
         case .item, .control(.icon):
             guard let anchor = anchorIndex(move.after, in: identities) else { return nil }
+            // ADR-FURL-2026-11-17-007: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
+            if from < anchor, anchor + 1 < identities.count,
+                ControlItem(identities[anchor + 1])?.zone == nil
+            {
+                let nextExtent = span(anchor + 1)
+                if nextExtent.upperBound - nextExtent.lowerBound >= 8 {
+                    return across(anchor + 1, nearShare)
+                }
+            }
             return across(anchor, farShare)
         case nil:
             // The item is not first, or it would have landed: the leftmost item is another.
@@ -65,12 +79,40 @@ public enum ItemDrag {
         }
     }
 
-    /// Whether `move`'s item sits right after its anchor in `reading`, or first when the move has none.
+    /// Whether `move`'s item sits in its target planner slot after `anchor` in `reading` (or before all planner items
+    /// when `move.after` is nil), allowing intervening non-planner items (`.system`, `LockedItems`, non-control `.own`)
+    /// only while every present divider+extension pair still touches (`INV2`).
     public static func landed(_ move: ItemMove, in reading: MenuBarReading) -> Bool {
-        guard let index = reading.identities.firstIndex(of: .stable(move.item)) else { return false }
-        guard move.after != nil else { return index == 0 }
-        guard let anchor = anchorIndex(move.after, in: reading.identities) else { return false }
-        return index == anchor + 1
+        let identities = reading.identities
+        guard let index = identities.firstIndex(where: { $0.arrangementKey == move.item }) else { return false }
+        let pairsIntact = [Zone.alwaysHidden, .hidden].allSatisfy { zone in
+            guard let divider = ControlItem.divider(of: zone),
+                let extensionItem = ControlItem.extensionItem(of: zone),
+                let dividerIndex = identities.firstIndex(of: .own(divider.identifier)),
+                let extensionIndex = identities.firstIndex(of: .own(extensionItem.identifier))
+            else { return true }
+            return abs(dividerIndex - extensionIndex) == 1
+        }
+        guard pairsIntact else { return false }
+        let startScan: Int
+        if let after = move.after {
+            guard let anchor = anchorIndex(after, in: identities), index > anchor else { return false }
+            startScan = anchor + 1
+        } else {
+            startScan = 0
+        }
+        return identities[startScan..<index].allSatisfy { identity in
+            switch identity {
+            case .system:
+                true
+            case .stable:
+                LockedItems.isLocked(identity)
+            case .own:
+                ControlItem(identity) == nil && identity.arrangementKey == nil
+            case .temporary:
+                false
+            }
+        }
     }
 
     /// Where `anchor` sits: the item, the icon, or the right item of the pair that closes a zone.
@@ -79,7 +121,7 @@ public enum ItemDrag {
         case nil:
             return nil
         case .item(let key):
-            return identities.firstIndex(of: .stable(key))
+            return identities.firstIndex { $0.arrangementKey == key }
         case .control(let control):
             guard let zone = control.zone else { return identities.firstIndex(of: .own(control.identifier)) }
             let pair = [ControlItem.divider(of: zone), ControlItem.extensionItem(of: zone)].compactMap { $0 }
