@@ -53,8 +53,9 @@ macOS ties the Accessibility, Screen Recording and Automation permissions to the
 | `make snapshots` | Draws the Settings and welcome windows (PNG with its text) and lists the menus, in English and Vietnamese, into `build/snapshots/` |
 | `make measure` | Builds a Release build for this Mac with a test data folder and measures memory, idle CPU and wakeups, and launch time against `scripts/measure-budgets.txt`, and checks that it reads the menu bar only on events (`build/measure/summary.txt`); it posts no event; not in CI |
 | `make test` | Runs the NookBarKit tests through the NookBar scheme, as CI does |
-| `make package-test` | Runs the same tests with SwiftPM alone, one at a time as the scheme does |
-| `make test-one FILTER=x` | Runs only the tests whose name matches `x` |
+| `make package-test` | Runs the same tests with SwiftPM alone, one at a time as the scheme does; fails when a test run ends without its summary, as when a test process quits early |
+| `make test-one FILTER=x` | Runs only the tests whose name matches `x`; fails when none matches or a test run ends without its summary |
+| `make test-log-check` | Checks on saved SwiftPM logs, with a stand-in for `swift test`, that `make test-one` and `make package-test` fail a test run cut off before its summary or a filter that matches nothing, and pass a full run; nothing builds; run it when their recipes change (not in `make check` or CI) |
 | `make coverage` | Runs the tests with a coverage report per file |
 | `make lint` | `swift-format lint --strict` across `NookBar/`, `NookBarScanner/` and `NookBarKit/` |
 | `make format` | Formats the same sources in place |

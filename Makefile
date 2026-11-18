@@ -33,7 +33,7 @@ LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
 
 .PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
-	test-one \
+	test-one test-log-check \
 	coverage lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
@@ -45,6 +45,7 @@ help:
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
 	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
+	@echo "  make test-log-check     Check on saved logs that test-one and package-test fail a test run cut off early"
 	@echo "  make coverage           NookBarKit tests with a coverage report per file"
 	@echo "  make lint | format      swift-format: strict lint, or format in place"
 	@echo "  make strings            Add the interface strings of the last build to the String Catalogs"
@@ -88,16 +89,25 @@ release:
 test:
 	$(XCODEBUILD) -destination '$(DESTINATION)' test
 
+# SwiftPM exits 0 when FILTER matches no test, so a typo would pass, and when a test process ends early with exit 0,
+# so the tests after it would pass without running. scripts/check_test_log.py reads the log: test-one fails on
+# SwiftPM's warning, and both fail on a test run without its "Test run with" summary, naming the test that started
+# last (SPEC-FURL-2026-11-16-004). xcodebuild, and so make test, fails such a run by itself. The log loses its name as
+# soon as it is open for writing (7) and reading (8), so macOS frees it however the recipe ends, Ctrl-C and kill -9
+# included; an EXIT trap would not do, since bash 3.2 often skips it on SIGTERM. Run make test-log-check after changing
+# either recipe or the script.
 package-test:
-	$(SWIFT_TEST)
+	@log="$$(mktemp)"; exec 7>"$$log" 8<"$$log"; rm -f "$$log"; \
+		$(SWIFT_TEST) 2>&1 | tee /dev/fd/7; status=$${PIPESTATUS[0]}; \
+		python3 -I scripts/check_test_log.py package-test "$$status" /dev/fd/8 || status=1; \
+		exit $$status
 
-# SwiftPM exits 0 when FILTER matches no test, so a typo would pass: the target fails on SwiftPM's warning.
 test-one:
 	@test -n "$(FILTER)" || { echo "usage: make test-one FILTER=CopyElection"; exit 2; }
-	@log="$$(mktemp)"; $(SWIFT_TEST) --filter "$(FILTER)" 2>&1 | tee "$$log"; \
-		status=$${PIPESTATUS[0]}; \
-		if grep -q 'No matching test cases were run' "$$log"; then status=1; echo "test-one: no test matches $(FILTER)" >&2; fi; \
-		rm -f "$$log"; exit $$status
+	@log="$$(mktemp)"; exec 7>"$$log" 8<"$$log"; rm -f "$$log"; \
+		$(SWIFT_TEST) --filter "$(FILTER)" 2>&1 | tee /dev/fd/7; status=$${PIPESTATUS[0]}; \
+		python3 -I scripts/check_test_log.py test-one "$$status" /dev/fd/8 "$(FILTER)" || status=1; \
+		exit $$status
 
 # SwiftPM builds one test bundle per test target; the report merges them.
 coverage:
@@ -203,6 +213,13 @@ probe-grants: build
 # that nothing opens on the menu bar; run it when a script changes. Not in make check or CI.
 lock-check:
 	scripts/check-run-lock.sh
+
+# SPEC-FURL-2026-11-16-004: test-one and package-test on saved SwiftPM logs, through a stand-in for swift test, so that
+# nothing builds: a test run cut off before its "Test run with" summary, or a filter that matches no test, must fail
+# them, and a full run must pass. Run it when those recipes or scripts/check_test_log.py change. Not in make check
+# or CI (ADR-FURL-2026-11-13-002).
+test-log-check:
+	scripts/test-log-check.sh
 
 logs:
 	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'
