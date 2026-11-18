@@ -427,7 +427,7 @@ Three zones, read right to left from NookBar's icon: Visible, Hidden and Always 
   - Given Mission Control opens right after a drag and closes 3 s later, Then the run reads the bar again and ends done; Given it stays open, Then the run ends blocked (Mission Control) after 10 s of waiting
   - Given the dragger's own check finds the pointer moved once, Then the drag is tried again 0.3 s later; Given it finds it moved at every try, Then blocked (mouse in use) after 2 s of waiting in all
   - (neg) Given none, Then the drag proceeds
-  - Draft: implemented (heuristic). Check: unit (`DragSafetyTests`, `DragGuardTests`, `LayoutControllerTests`); Mission Control measured on 2026-11-13 (finding 24), Siri AI's Spotlight field and readings under Mission Control on 2026-11-16 (findings 34 and 35); owner for a Spotlight refusal and a run that waits for Mission Control.
+  - Draft: implemented (heuristic). Check: unit (`DragSafetyTests`, `DragGuardTests`, `LayoutControllerTests`); Mission Control measured on 2026-11-13 (finding 24), Siri AI's Spotlight field and readings under Mission Control on 2026-11-16 (findings 35 and 36); owner for a Spotlight refusal and a run that waits for Mission Control.
 - **HIDE-25** [MUST] WHEN a Space change, an error, or quit interrupts a drag, NookBar posts the mouse-up at the start point, restores the pointer, and reports the move failed. Slice 5: it drags back to the start first, releases there with ⌘, once.
   - Given a Space switch at step 7 of 20, Then mouse-up is posted at the start and the pointer is restored
   - Given quit during a drag, Then releaseDrag posts the mouse-up once
