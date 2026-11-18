@@ -8,7 +8,7 @@ public enum DragBlock: String, CaseIterable, Sendable {
     /// Mission Control covers a display: a window of WindowManager at its level, or of the Dock above its own, over it
     /// (ADR-FURL-2026-11-13-001).
     case missionControl = "mission-control"
-    /// Spotlight shows a window.
+    /// Spotlight shows a window: Spotlight's own on macOS 26, or the field Siri AI draws on macOS 27.2 (finding 35).
     case spotlight
     /// The active Space changed less than `DragSafety.spaceSettle` ago.
     case spaceChanging = "space-changing"
@@ -84,6 +84,10 @@ public enum DragSafety {
     public static let dockBundle = "com.apple.dock"
     public static let windowManagerBundle = "com.apple.WindowManager"
     public static let spotlightBundle = "com.apple.Spotlight"
+    /// Siri AI.app, which draws the ⌘-Space field on macOS 27.2, where no Spotlight process runs (finding 35).
+    public static let siriBundle = "com.apple.campo"
+    /// The layer of Siri AI's window that is the Spotlight field on macOS 27.2: its other window sits at layer 0.
+    public static let spotlightLevel = 23
 
     public static func block(_ conditions: DragConditions) -> DragBlock? {
         if conditions.zoomOn {
@@ -125,9 +129,15 @@ public enum DragSafety {
         }
     }
 
-    /// Whether Spotlight shows a window with some area.
+    /// Whether Spotlight shows a window with some area: any window of Spotlight, as on macOS 26, or Siri AI's window at
+    /// `spotlightLevel`, the field it draws on macOS 27.2 at 2500 × 1410 first and then 640 × 57 (finding 35).
     public static func spotlightOpen(windows: [OwnedWindow]) -> Bool {
-        windows.contains { $0.bundleIdentifier == spotlightBundle && $0.bounds.width > 0 && $0.bounds.height > 0 }
+        windows.contains { window in
+            let drawsSpotlight =
+                window.bundleIdentifier == spotlightBundle
+                || (window.bundleIdentifier == siriBundle && window.layer == spotlightLevel)
+            return drawsSpotlight && window.bounds.width > 0 && window.bounds.height > 0
+        }
     }
 
     private static func overlap(_ first: ScreenRect, _ second: ScreenRect) -> Double {

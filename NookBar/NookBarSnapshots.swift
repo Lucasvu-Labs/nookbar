@@ -1860,6 +1860,7 @@
     /// Nothing in the way of a drag.
     private final class MemoryConditions: DragConditionsReading {
         var onSpaceChange: (() -> Void)?
+        var missionControlOpen: Bool { false }
 
         func conditions() -> DragConditions { DragConditions() }
     }

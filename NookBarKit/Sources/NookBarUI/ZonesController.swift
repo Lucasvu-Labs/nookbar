@@ -316,6 +316,9 @@ public final class ZonesController {
     @ObservationIgnored private let displays: () -> [DisplayMetrics]
     /// The key of the display that shows NookBar's icon now, nil when unknown (HIDE-09).
     @ObservationIgnored private let iconDisplay: () -> DisplayKey?
+    /// Whether Mission Control covers a display now, which hides NookBar's icon while the main menu bar stays on screen
+    /// (finding 34, T4 of SPEC-FURL-2026-11-13-002).
+    @ObservationIgnored private let missionControlOpen: () -> Bool
     @ObservationIgnored private let windows: any MenuBarWindowChecking
     @ObservationIgnored private let animation: LengthAnimation
     @ObservationIgnored private let collapser: AutoCollapser
@@ -403,7 +406,8 @@ public final class ZonesController {
         settleTime: Duration = .milliseconds(300),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         displays: @escaping () -> [DisplayMetrics] = { [] },
-        iconDisplay: @escaping () -> DisplayKey? = { nil }
+        iconDisplay: @escaping () -> DisplayKey? = { nil },
+        missionControlOpen: @escaping () -> Bool = { false }
     ) {
         self.icon = icon
         self.makeItem = makeItem
@@ -411,6 +415,7 @@ public final class ZonesController {
         self.otherDisplayWidths = otherDisplayWidths
         self.displays = displays
         self.iconDisplay = iconDisplay
+        self.missionControlOpen = missionControlOpen
         displayRecords = store.settings.menuBar.displays
         self.windows = windows
         self.uncleanStart = uncleanStart
@@ -1291,7 +1296,10 @@ public final class ZonesController {
 
     /// An icon that is on but not drawn has no room only while the main display's menu bar is on screen: a full-screen
     /// app or a hidden menu bar covers it too (finding 10). Room comes back at once; no room only once a second look,
-    /// `iconRoomDelay` later, finds the same (finding 28).
+    /// `iconRoomDelay` later, finds the same (finding 28). Mission Control covers the icon while the menu bar stays on
+    /// screen, so no look counts while it is open, and the second look starts again once it has closed: WindowManager's
+    /// windows go up to 0.5 s after Mission Control, and the icon is drawn again only then. What the icon showed before
+    /// Mission Control opened stays meanwhile (finding 34, T4 of SPEC-FURL-2026-11-13-002).
     private func noteIconRoom(_ notDrawn: Bool) {
         guard notDrawn, windows.mainMenuBarOnScreen else {
             iconRoomCheck?.cancel()
@@ -1302,12 +1310,19 @@ public final class ZonesController {
         guard !iconWithoutRoom, iconRoomCheck == nil else { return }
         let sleep = sleep
         iconRoomCheck = Task { @MainActor [weak self] in
-            do {
-                try await pause(sleep, for: Self.iconRoomDelay)
-            } catch {
-                return
+            // The looks still to come before NookBar decides: one, finding 28's second look, or two again after any
+            // look that finds Mission Control open.
+            var looksToGo = 1
+            while looksToGo > 0 {
+                do {
+                    try await pause(sleep, for: Self.iconRoomDelay)
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                looksToGo = self.missionControlOpen() ? 2 : looksToGo - 1
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
             self.iconRoomCheck = nil
             let report = self.check()
             self.setIconWithoutRoom(

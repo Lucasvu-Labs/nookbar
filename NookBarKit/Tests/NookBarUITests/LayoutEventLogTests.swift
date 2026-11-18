@@ -7,6 +7,13 @@ import Testing
 /// What the layout tells the log (DIAG-03, R9): counts, numbers and case names, never a key, a name or a bundle.
 @Suite("Layout event log")
 struct LayoutEventLogTests {
+    @Test("a wait for Mission Control reads as whole milliseconds (R3.a of SPEC-FURL-2026-11-18-006)")
+    func missionControlWait() {
+        #expect(
+            LayoutEvent.waitedForMissionControl(milliseconds: 2300).logLine
+                == "Waited 2300 ms for Mission Control to close before reading the menu bar")
+    }
+
     @Test("each event reads as counts and case names")
     func lines() {
         #expect(

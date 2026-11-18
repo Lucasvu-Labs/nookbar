@@ -194,6 +194,10 @@ final class NookBarRuntime {
         let runningApps = RunningApps()
         self.runningApps = runningApps
         let windows = MenuBarWindows()
+        // What keeps NookBar from dragging (HIDE-24); the zones read its Mission Control too, which covers NookBar's icon
+        // while the menu bar stays on screen (T4 of SPEC-FURL-2026-11-13-002).
+        let dragGuard = DragGuard(menuBar: windows)
+        self.dragGuard = dragGuard
         // The zones and the layout are made further down; until then every zone shows, as every launch starts
         // (HIDE-17), and nothing arranges.
         var zonesForReadings: ZonesController?
@@ -245,7 +249,8 @@ final class NookBarRuntime {
             uncleanStart: previousSession == .endedAbnormally,
             collapseAfterLaunch: Self.collapseAfterLaunch,
             displays: { Self.displayMetrics() },
-            iconDisplay: { Self.key(of: statusItem.host.anchor) })
+            iconDisplay: { Self.key(of: statusItem.host.anchor) },
+            missionControlOpen: { dragGuard.missionControlOpen })
         self.zones = zones
         zonesForReadings = zones
         zones.onIconStyleChange = { style in statusItem.setStyle(style) }
@@ -267,8 +272,6 @@ final class NookBarRuntime {
         if profilesFile.setAside != nil {
             NookBarLog.layout.notice("profiles.json could not be read and was set aside; no layout is saved")
         }
-        let dragGuard = DragGuard(menuBar: windows)
-        self.dragGuard = dragGuard
         // EventDragger posts both the drags and the delegated clicks (ADR-FURL-2026-11-09-001); a recording copy posts
         // neither.
         let dragger: any ItemDragging & ItemClicking

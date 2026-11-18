@@ -242,6 +242,9 @@ public protocol ItemDragging: Sendable {
 @MainActor
 public protocol DragConditionsReading: AnyObject {
     func conditions() -> DragConditions
+    /// Whether Mission Control covers a display now, as `DragSafety.missionControlOpen` reads the window list: a reading
+    /// of the menu bar taken meanwhile holds none of NookBar's items (SPEC-FURL-2026-11-18-006).
+    var missionControlOpen: Bool { get }
     /// Called when the active Space changes, as during a drag.
     var onSpaceChange: (() -> Void)? { get set }
 }

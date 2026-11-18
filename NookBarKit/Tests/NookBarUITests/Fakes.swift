@@ -238,6 +238,14 @@ class FakeRunningApps: RunningAppsListing {
 final class FakeMenuBarWindows: MenuBarWindowChecking {
     var mainMenuBarOnScreen = true
     var isMenuOpen = false
+    /// What `ZonesController` reads for Mission Control (`DragGuard.missionControlOpen` in the app).
+    var missionControlOpen = false
+    /// Answers given one per read before `missionControlOpen`, so that a test knows which look saw what.
+    var missionControlAnswers: [Bool] = []
+
+    func readMissionControl() -> Bool {
+        missionControlAnswers.isEmpty ? missionControlOpen : missionControlAnswers.removeFirst()
+    }
 }
 
 /// A clock that each sleep moves forward, so that a 25 s settle scan comes at once.
