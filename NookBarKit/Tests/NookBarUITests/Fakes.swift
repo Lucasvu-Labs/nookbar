@@ -189,10 +189,12 @@ extension PermissionsModel {
         checker: FakePermissionChecker = FakePermissionChecker(),
         requester: FakePermissionRequester = FakePermissionRequester(),
         systemSettings: FakeSystemSettings = FakeSystemSettings(),
-        restarter: FakeRestarter? = nil
+        restarter: FakeRestarter? = nil,
+        accessibilityRestarter: FakeRestarter? = nil
     ) -> PermissionsModel {
         PermissionsModel(
-            checker: checker, requester: requester, systemSettings: systemSettings, store: store, restarter: restarter)
+            checker: checker, requester: requester, systemSettings: systemSettings, store: store, restarter: restarter,
+            accessibilityRestarter: accessibilityRestarter)
     }
 }
 
