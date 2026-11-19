@@ -24,7 +24,8 @@ struct ClickDelegatorTests {
 
         init(
             replies: [MenuBarScan] = [BarFixture.scan(BarFixture.leasedItems())], menusEnd: Double? = 700,
-            accessibility: Bool = true, records: Bool = false, targets: [ScanTarget] = BarFixture.targets
+            accessibility: Bool = true, records: Bool = false, targets: [ScanTarget] = BarFixture.targets,
+            displays: [DisplayMetrics] = [BarFixture.main], iconDisplay: DisplayKey? = nil
         ) {
             scanner = FakeClickScanner(replies, menusEnd: menusEnd)
             scanner.time = time
@@ -32,10 +33,10 @@ struct ClickDelegatorTests {
             let arranging = arranging
             delegator = ClickDelegator(
                 zones: leases, scanner: scanner, apps: FakeRunningApps(targets), clicker: clicker,
-                conditions: conditions, windows: windows, displays: { [BarFixture.main] },
+                conditions: conditions, windows: windows, displays: { displays },
                 accessibilityGranted: { accessibility }, menuBarOwner: { 42 }, isArranging: { arranging.value },
                 recordsClicks: records,
-                now: { time.now() }, sleep: { try await time.sleep($0) })
+                now: { time.now() }, sleep: { try await time.sleep($0) }, iconDisplay: { iconDisplay })
         }
     }
 
@@ -128,7 +129,10 @@ struct ClickDelegatorTests {
     func windowFromSettling() async {
         let rig = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
         rig.scanner.menusDelay = .milliseconds(600)
-        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        // R2 of SPEC-FURL-2026-11-19-004: no reading holds h1, so it is not shown.
+        #expect(
+            await rig.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: false)))
         #expect(rig.scanner.scans == 2)
     }
 
@@ -136,7 +140,10 @@ struct ClickDelegatorTests {
         "an item that never comes into view: at least two readings, no event, the lease ends (R3.c)", .tags(.negative))
     func noRoom() async {
         let rig = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
-        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        // R2 of SPEC-FURL-2026-11-19-004: an item no reading holds is not shown.
+        #expect(
+            await rig.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: false)))
         #expect(rig.scanner.scans >= 2)
         #expect(rig.clicker.clicks.isEmpty)
         #expect(rig.leases.ended == 1)
@@ -185,7 +192,10 @@ struct ClickDelegatorTests {
         .tags(.negative))
     func noPress() async {
         let notRead = Rig(replies: [BarFixture.scan(BarFixture.collapsedItems())])
-        #expect(await notRead.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        // R2 of SPEC-FURL-2026-11-19-004: an item no reading found is not shown, with no press.
+        #expect(
+            await notRead.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: false)))
         #expect(notRead.scanner.presses.isEmpty)
         let right = Rig(replies: [Self.offBar()])
         right.scanner.pressOutcome = .pressed
@@ -311,7 +321,10 @@ struct ClickDelegatorTests {
         ])
         // The refusal check reads first, then the drag check finds a menu open once.
         rig.conditions.queue = [DragConditions(), DragConditions(menuOpen: true)]
-        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        // R2 of SPEC-FURL-2026-11-19-004: the reading after the wait lacks h1, so it is not shown.
+        #expect(
+            await rig.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: false)))
         #expect(rig.clicker.clicks.isEmpty)
     }
 
@@ -400,5 +413,104 @@ struct ClickDelegatorTests {
             await Task.yield()
         }
         return condition()
+    }
+
+    // MARK: - SPEC-FURL-2026-11-19-004: the display that holds the item
+
+    /// The bar once Hidden shows on the built-in display B: h1 right of its notch, on B's bar at Quartz y 363 to 395.
+    private static var onB: MenuBarScan {
+        BarFixture.scan([
+            ScannedItem(
+                reading: ItemReading(
+                    bundleIdentifier: "com.example.h1", frame: ScreenRect(x: 3500, y: 366, width: 24, height: 24)),
+                appName: "H1")
+        ])
+    }
+
+    private static var withoutH1: MenuBarScan {
+        BarFixture.scan(BarFixture.leasedItems().filter { $0.reading.bundleIdentifier != "com.example.h1" })
+    }
+
+    @Test("R1: a member on the built-in display's bar, NookBar's icon there, is clicked at its centre")
+    func clicksOnTheSecondDisplay() async {
+        let rig = Rig(
+            replies: [Self.onB], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyB)
+        _ = await rig.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(rig.clicker.clicks == [FakeClicker.Click(point: ScreenPoint(x: 3512, y: 378), button: .left)])
+        #expect(rig.scanner.presses.isEmpty)
+    }
+
+    @Test(
+        "R1.e: NookBar's icon on the LG while the reading puts the member on the built-in display: no click, no press",
+        .tags(.negative))
+    func iconOnAnotherDisplay() async {
+        let rig = Rig(
+            replies: [Self.onB], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyA)
+        rig.scanner.pressOutcome = .pressed
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.clicker.clicks.isEmpty)
+        #expect(rig.scanner.presses.isEmpty)
+    }
+
+    @Test(
+        "R1.e2: with the icon's display unknown, a member on the built-in display gets nothing; one on the LG is clicked",
+        .tags(.negative))
+    func iconDisplayUnknown() async {
+        let second = Rig(replies: [Self.onB], displays: [BarFixture.mainA, BarFixture.builtInB])
+        second.scanner.pressOutcome = .pressed
+        #expect(await second.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(second.clicker.clicks.isEmpty)
+        #expect(second.scanner.presses.isEmpty)
+        let first = Rig(displays: [BarFixture.mainA, BarFixture.builtInB])
+        _ = await first.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(first.clicker.clicks.map(\.point) == [ScreenPoint(x: 1512, y: 15)])
+    }
+
+    @Test("R1.e3: with one display and the icon's display unknown, a member is clicked as before", .tags(.negative))
+    func oneDisplayIconUnknown() async {
+        let rig = Rig()
+        _ = await rig.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(rig.clicker.clicks.map(\.point) == [ScreenPoint(x: 1512, y: 15)])
+    }
+
+    @Test(
+        "R2.a: a member the last reading lacks ends not shown, with no press, and names the other display when there is one"
+    )
+    func notShownWithoutAPress() async {
+        let one = Rig(replies: [Self.withoutH1])
+        one.scanner.pressOutcome = .pressed
+        #expect(
+            await one.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.notShown(otherDisplay: false))
+        )
+        #expect(one.scanner.presses.isEmpty)
+        let two = Rig(
+            replies: [Self.withoutH1], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyA)
+        #expect(
+            await two.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.notShown(otherDisplay: true)))
+    }
+
+    @Test("R2.e: every scan failing ends no room, as before", .tags(.negative))
+    func everyScanFails() async {
+        let rig = Rig(replies: [])
+        rig.scanner.pressOutcome = .pressed
+        #expect(await rig.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.noRoom))
+        #expect(rig.scanner.presses.isEmpty)
+    }
+
+    @Test("R3.a, R3.b: each reading's outcome is noted, with the display's place and x when the item was read")
+    func readingNotes() async {
+        let rig = Rig(
+            replies: [Self.onB], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyB)
+        var notes: [DelegatedClick.ReadingNote] = []
+        rig.delegator.onReading = { notes.append($0) }
+        _ = await rig.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(
+            notes.first
+                == DelegatedClick.ReadingNote(outcome: "placed", display: DisplayPosition(index: 2, count: 2), x: 3500))
+        let missing = Rig(replies: [Self.withoutH1])
+        var missingNotes: [DelegatedClick.ReadingNote] = []
+        missing.delegator.onReading = { missingNotes.append($0) }
+        _ = await missing.delegator.click(BarFixture.member("h1"), button: .left)
+        #expect(missingNotes.first == DelegatedClick.ReadingNote(outcome: "not-in-reading"))
     }
 }

@@ -5623,6 +5623,16 @@
         }
       }
     },
+    "The menu bar has no room to show that item. Move it to Visible in Settings › Menu Bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu không còn chỗ để hiện mục đó. Hãy chuyển nó sang vùng Hiện trong Cài đặt › Thanh menu."
+          }
+        }
+      }
+    },
     "The menu bar is not as NookBar saved it, so NookBar saves no layout for now. Restore moves the items back; Keep This Layout saves the menu bar as it is." : {
       "localizations" : {
         "vi" : {
@@ -5869,6 +5879,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bản NookBar này chỉ ghi lại các cú kéo, nên không thể chuyển mục vào nhóm."
+          }
+        }
+      }
+    },
+    "This display's menu bar has no room for that item. Click it from the other display's menu bar, or move it to Visible in Settings › Menu Bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanh menu của màn hình này không còn chỗ cho mục đó. Hãy bấm nó từ thanh menu của màn hình kia, hoặc chuyển nó sang vùng Hiện trong Cài đặt › Thanh menu."
           }
         }
       }

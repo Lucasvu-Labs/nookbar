@@ -362,7 +362,13 @@ final class NookBarRuntime {
             displays: { Self.displayMetrics() },
             accessibilityGranted: { permissions.state(of: .accessibility) == .granted }, menuBarOwner: menuBarOwner,
             isArranging: { layout.isArranging }, recordsClicks: Self.recordDrags,
-            repairControls: { [weak layout] in await layout?.repairControlsAndWait() ?? false })
+            repairControls: { [weak layout] in await layout?.repairControlsAndWait() ?? false },
+            iconDisplay: { Self.key(of: statusItem.host.anchor) })
+        // R3 of SPEC-FURL-2026-11-19-004: what each reading found for the clicked item, in numbers only.
+        delegator.onReading = { note in
+            let readingLine = note.logLine
+            NookBarLog.bar.notice("\(readingLine, privacy: .public)")
+        }
         // BAR-15 (slice 14): a press of an item that had no room, by its outcome only.
         delegator.onPress = { outcome in
             let pressLine = outcome.logLine

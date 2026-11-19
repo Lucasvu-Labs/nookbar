@@ -746,6 +746,16 @@ extension ClickReason {
                 bundle: .module)
         case .noRoom:
             String(localized: "The menu bar had no room to show that item.", bundle: .module)
+        case .notShown(otherDisplay: true):
+            String(
+                localized:
+                    "This display's menu bar has no room for that item. Click it from the other display's menu bar, or move it to Visible in Settings › Menu Bar.",
+                bundle: .module)
+        case .notShown(otherDisplay: false):
+            String(
+                localized:
+                    "The menu bar has no room to show that item. Move it to Visible in Settings › Menu Bar.",
+                bundle: .module)
         case .mouseInUse:
             String(localized: "NookBar did not click: the mouse was in use.", bundle: .module)
         case .interrupted:
