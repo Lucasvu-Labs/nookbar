@@ -13,7 +13,7 @@ public enum CommandFailure: Equatable, Sendable {
     case needsAccessibility
     /// No item or profile matches the name, or several do (AUTO-05).
     case notFound(CommandTarget)
-    /// A delegated click was refused or failed (ADR-FURL-2026-11-09-001).
+    /// A delegated click was refused or failed (ADR-FURL-2026-11-19-002).
     case clickRefused(ClickReason)
     /// A profile switch was refused (PROF-09).
     case switchRefused(ArrangeReason)

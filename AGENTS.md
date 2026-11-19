@@ -26,7 +26,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 
 ## Safety
 - NookBar must never leave an item out of view: quitting removes its own items, and quitting, SIGTERM or a crash leaves every item shown.
-- Only `EventDragger` posts events (drags, clicks), each tagged with `SyntheticEvent.tag` (HIDE-29, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-001). Debug and measure builds record them unless started with `-NookBarDrags post` (`make run DRAGS=post`), the owner's alone.
+- Only `EventDragger` posts events (drags, clicks), each tagged with `SyntheticEvent.tag` (HIDE-29, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-19-002). Debug and measure builds record them unless started with `-NookBarDrags post` (`make run DRAGS=post`), the owner's alone.
 - A shell or AppleScript rule runs only with an approval verified for its exact text, as `zsh -f` with a fixed environment (ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-10-004).
 - Agents never run `tccutil`, `killall` or `pkill`, `make reset-permissions` or `make reset-data`: they are the owner's, and `.claude/settings.json` denies them. `make kill` stops only the Debug build.
 - Granting a permission is the owner's; NookBar asks only via `SystemPermissions` on Allow… (ADR-FURL-2026-11-16-001). A real Open at login needs the owner's word. Grants follow the code signature: an ad hoc Debug build loses them at every rebuild, one signed through `Config/Local.xcconfig` keeps them.

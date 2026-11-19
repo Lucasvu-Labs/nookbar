@@ -231,7 +231,7 @@ public final class EventDragger: ItemDragging, ItemClicking {
         return event
     }
 
-    /// A delegated click (BAR-03, R3, ADR-FURL-2026-11-09-001): a move to `point`, 30 ms, a check that the pointer is
+    /// A delegated click (BAR-03, R3, ADR-FURL-2026-11-19-002): a move to `point`, 30 ms, a check that the pointer is
     /// still there and no button is down, the button down and, 30 ms later, up, with no modifier key, then a move back to
     /// where the pointer was. Once the button is down, its release is always posted, so a click never leaves it down.
     public func click(at point: ScreenPoint, button: ClickButton) async throws {

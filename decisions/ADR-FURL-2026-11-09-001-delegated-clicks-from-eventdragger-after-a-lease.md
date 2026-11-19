@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-09-001
-status: accepted
+status: superseded
 date: 2026-11-09
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarPlatform/EventDragger.swift", "NookBarKit/Sources/NookBarUI/ClickDelegator.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarCore/SecondaryBar.swift", "NookBarKit/Sources/NookBarScannerInterface/NookBarScannerProtocol.swift", "NookBarKit/Sources/NookBarScanning/AppMenusRead.swift", "NookBarKit/Sources/NookBarPlatform/ScannerClient.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-19-002
 refs: [SPEC-FURL-2026-11-09-007, ADR-FURL-2026-11-08-001, ADR-FURL-2026-11-08-002, ADR-FURL-2026-11-08-003, BAR-03, BAR-13, BAR-15, HIDE-06, HIDE-29, "owner's standing word of 2026-11-08: 'làm hết đi em', no option cards", "owner option cards 2026-11-09: 'Chấp nhận' (Q12 and Q15 of SPEC-FURL-2026-11-09-007)"]
 ---
 

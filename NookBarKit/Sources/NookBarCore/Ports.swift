@@ -258,7 +258,7 @@ public protocol LayoutStoring: AnyObject {
     func save(_ profiles: ProfileSet)
 }
 
-/// Posts NookBar's delegated clicks on other apps' status items (BAR-03, HIDE-29, R3, ADR-FURL-2026-11-09-001): one
+/// Posts NookBar's delegated clicks on other apps' status items (BAR-03, HIDE-29, R3, ADR-FURL-2026-11-19-002): one
 /// mouse down and up of a button, tagged with `SyntheticEvent.tag`, with no modifier flags, in the coordinates of events.
 /// `EventDragger` is its adapter, as for the drags.
 public protocol ItemClicking: Sendable {
