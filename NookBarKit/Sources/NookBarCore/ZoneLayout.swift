@@ -1,10 +1,11 @@
 /// What one of NookBar's dividers or extensions should be: its length and the line it draws. Every item stays on: NookBar
 /// never changes an item's `isVisible` (owner, 2026-11-08).
 public struct ControlState: Equatable, Sendable {
-    /// The faint line a shown zone's divider draws (HIDE-10).
+    /// The mark a shown zone's divider draws (HIDE-10), or its extension's arrow (R2 of SPEC-FURL-2026-11-19-002).
     public enum Line: String, Sendable {
         case solid
         case dashed
+        case arrow
     }
 
     public var length: Double
@@ -18,12 +19,14 @@ public struct ControlState: Equatable, Sendable {
 
 /// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-17-007): a shown zone's divider is
 /// `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for Always hidden when that zone
-/// has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap; a collapsed zone's divider
-/// and extension are both `collapsedLength` long unless Always hidden is confirmed empty (`alwaysHiddenEmpty`).
+/// has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap, or with the Arrow gap
+/// `DividerLength.arrow` with its arrow (ADR-FURL-2026-11-19-001); a collapsed zone's divider and extension are both
+/// `collapsedLength` long, with no mark, unless Always hidden is confirmed empty (`alwaysHiddenEmpty`), which keeps
+/// 0 pt and no arrow, since it has nothing to collapse.
 public enum ZoneLayout {
     public static func states(
         visibility: ZoneVisibility, collapsedLength: Double, lines: Bool, alwaysHiddenHasItems: Bool,
-        alwaysHiddenEmpty: Bool = false
+        alwaysHiddenEmpty: Bool = false, gap: DividerGap = .blank
     ) -> [ControlItem: ControlState] {
         var states: [ControlItem: ControlState] = [:]
         for zone in [Zone.alwaysHidden, .hidden] {
@@ -40,12 +43,31 @@ public enum ZoneLayout {
                     }
                 states[divider] = ControlState(
                     length: line == nil ? DividerLength.shown : DividerLength.lined, line: line)
-                states[extensionItem] = ControlState(length: 0)
+                let arrow = gap == .arrow && shown && !(zone == .alwaysHidden && alwaysHiddenEmpty)
+                states[extensionItem] =
+                    arrow ? ControlState(length: DividerLength.arrow, line: .arrow) : ControlState(length: 0)
             } else {
                 states[divider] = ControlState(length: collapsedLength)
                 states[extensionItem] = ControlState(length: collapsedLength)
             }
         }
         return states
+    }
+}
+
+/// How the gap beside a shown zone's divider looks (R1, R2 of SPEC-FURL-2026-11-19-002, ADR-FURL-2026-11-19-001): the
+/// zone's extension stays empty at 0 pt, or draws an arrow that collapses the zone. Both styles keep every item on.
+public enum DividerGap: String, CaseIterable, Sendable {
+    case blank
+    case arrow
+
+    public static let `default` = DividerGap.blank
+}
+
+extension DividerGap: Codable {
+    /// An unknown value, as a hand-edited file or a later build may hold, reads as Blank.
+    public init(from decoder: any Decoder) throws {
+        let name = try decoder.singleValueContainer().decode(String.self)
+        self = DividerGap(rawValue: name) ?? .default
     }
 }

@@ -16,8 +16,10 @@ public protocol StatusItemHosting: AnyObject {
     /// Called when the item's window moves, as when the user ⌘-drags an item, or is covered or uncovered, as when the
     /// item no longer fits in the menu bar.
     var onChange: (() -> Void)? { get set }
-    /// Draws a divider's faint line, or nothing (HIDE-10).
+    /// Draws a divider's faint line, an extension's arrow, or nothing (HIDE-10, R2 of SPEC-FURL-2026-11-19-002).
     func setLine(_ line: ControlState.Line?)
+    /// Called when the user presses an extension's arrow, only while the arrow is drawn (R3 of SPEC-FURL-2026-11-19-002).
+    var onPress: (() -> Void)? { get set }
     func remove()
 }
 
@@ -41,14 +43,29 @@ public final class StatusBarItem: StatusItemHosting {
 
     public let item: NSStatusItem
     public var onChange: (() -> Void)?
+    public var onPress: (() -> Void)?
+    /// The control the item stands for; nil for the icon, which `StatusItemController` makes.
+    private let control: ControlItem?
+    private let clickTarget = StatusItemClickTarget()
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
     private var observedWindow: NSWindow?
 
     /// A new item `length` points long, as NookBar makes each of its items once the one before is placed. AppKit shows it
-    /// unless the user turned it off in System Settings, which NookBar leaves as it is.
-    public init(_ control: ControlItem, length: Double, nameSuffix: String) {
+    /// unless the user turned it off in System Settings, which NookBar leaves as it is. An extension's button takes a press
+    /// only while it draws its arrow, and never one NookBar posted (`isTagged`, HIDE-29).
+    public init(
+        _ control: ControlItem, length: Double, nameSuffix: String,
+        isTagged: @escaping (NSEvent) -> Bool
+    ) {
         item = NSStatusBar.system.statusItem(withLength: length)
         item.autosaveName = Self.autosaveName(of: control, suffix: nameSuffix)
+        self.control = control
+        clickTarget.isTagged = isTagged
+        clickTarget.onClick = { [weak self] in
+            let event = NSApp.currentEvent
+            guard Self.pressCounts(type: event?.type, modifiers: event?.modifierFlags ?? []) else { return }
+            self?.onPress?()
+        }
         if let button = item.button {
             button.setAccessibilityIdentifier(control.identifier)
             button.setAccessibilityLabel(String(localized: "NookBar divider", bundle: .module))
@@ -58,6 +75,7 @@ public final class StatusBarItem: StatusItemHosting {
     /// The icon's item, which `StatusItemController` makes.
     public init(icon item: NSStatusItem) {
         self.item = item
+        control = nil
     }
 
     public var length: Double {
@@ -90,7 +108,45 @@ public final class StatusBarItem: StatusItemHosting {
     }
 
     public func setLine(_ line: ControlState.Line?) {
-        item.button?.image = line.map(DividerLine.image(_:))
+        guard let button = item.button else { return }
+        button.image = line.map(DividerLine.image(_:))
+        // The arrow is the only mark that takes a press; any other mark, or none, takes the action off at once
+        // (R3, INV2 of SPEC-FURL-2026-11-19-002).
+        if let zone = Self.armedZone(for: line, on: control) {
+            let hint =
+                zone == .hidden
+                ? String(localized: "Hide Hidden Items", bundle: .module)
+                : String(localized: "Hide Always Hidden Items", bundle: .module)
+            button.target = clickTarget
+            button.action = #selector(StatusItemClickTarget.clicked(_:))
+            button.toolTip = hint
+            button.setAccessibilityLabel(hint)
+        } else {
+            button.target = nil
+            button.action = nil
+            button.toolTip = nil
+            button.setAccessibilityLabel(String(localized: "NookBar divider", bundle: .module))
+        }
+    }
+
+    /// The zone a press on the button collapses while it draws `line`: an extension's zone while it draws its arrow, else
+    /// nil, so that no other mark, and no divider or icon, ever takes a press (INV2 of SPEC-FURL-2026-11-19-002, review W6).
+    nonisolated public static func armedZone(for line: ControlState.Line?, on control: ControlItem?) -> Zone? {
+        guard line == .arrow, let control, control.isExtension else { return nil }
+        return control.zone
+    }
+
+    /// Whether a press with these modifiers counts as a press on the arrow: a plain left press only, so that a ⌘-press
+    /// starting a ⌘-drag, an Option-press or a Control-press never collapses a zone (R3 of SPEC-FURL-2026-11-19-002).
+    nonisolated public static func pressCounts(modifiers: NSEvent.ModifierFlags) -> Bool {
+        modifiers.intersection([.command, .option, .control, .shift]).isEmpty
+    }
+
+    /// Whether a press reaching an arrow counts (R3, review F25): a mouse press with no modifier held, and any press with
+    /// no mouse event behind it, as VoiceOver's, whatever the last event held.
+    nonisolated public static func pressCounts(type: NSEvent.EventType?, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard let type, StatusItemClickTarget.isMouse(type) else { return true }
+        return pressCounts(modifiers: modifiers)
     }
 
     public func remove() {
@@ -140,11 +196,49 @@ public enum DividerLine {
                 for y in stride(from: 0.0, to: size.height, by: 4) {
                     NSRect(x: 4, y: y, width: 1, height: 2).fill()
                 }
+            case .arrow:
+                // A ‹ drawn by hand, thinner and dimmer than NookBar's chevron icon, so that the two tell apart
+                // (R2 of SPEC-FURL-2026-11-19-002).
+                NSColor.black.withAlphaComponent(0.75).setStroke()
+                let path = NSBezierPath()
+                path.lineWidth = 1.5
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                path.move(to: NSPoint(x: 6, y: 12))
+                path.line(to: NSPoint(x: 2.5, y: 8))
+                path.line(to: NSPoint(x: 6, y: 4))
+                path.stroke()
             }
             return true
         }
         image.isTemplate = true
         image.accessibilityDescription = String(localized: "NookBar divider", bundle: .module)
         return image
+    }
+}
+
+/// The target of a NookBar status item's button: it drops a click NookBar posted itself (HIDE-29) and passes the others
+/// on. NookBar's spacers, groups and widgets and the extensions' arrows share it.
+final class StatusItemClickTarget: NSObject {
+    var onClick: (() -> Void)?
+    var isTagged: (NSEvent) -> Bool = { _ in false }
+
+    @objc func clicked(_ sender: Any?) {
+        handle(NSApp.currentEvent)
+    }
+
+    /// Passes a press on, unless the event behind it is a mouse event NookBar posted (HIDE-29); a press with no mouse event
+    /// behind it, as VoiceOver's, is the user's whatever the last event was (review F25).
+    func handle(_ event: NSEvent?) {
+        if let event, Self.isMouse(event.type), isTagged(event) { return }
+        onClick?()
+    }
+
+    /// Whether an event is a mouse button's, the only kind NookBar posts and the only kind a click's modifiers count on.
+    nonisolated static func isMouse(_ type: NSEvent.EventType) -> Bool {
+        switch type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp: true
+        default: false
+        }
     }
 }

@@ -31,6 +31,8 @@ public struct SettingsWindowState: Equatable, Sendable {
 public struct MenuBarSettings: Equatable, Sendable {
     public var iconStyle: IconStyle
     public var dividerLines: Bool
+    /// The gap beside a shown zone's divider (R1 of SPEC-FURL-2026-11-19-002); Blank by default.
+    public var dividerGap: DividerGap
     public var autoCollapse: Bool
     /// Seconds, within `AutoCollapse.delays`.
     public var autoCollapseDelay: Int
@@ -63,10 +65,11 @@ public struct MenuBarSettings: Equatable, Sendable {
         newItemZone: Zone = .hidden, revealOnHover: Bool = true, revealOnClick: Bool = true,
         revealOnScroll: Bool = true, hoverDelay: Int = PointerReveal.defaultDelay, iconHidden: Bool = false,
         moveFromNotch: Bool = false, displays: DisplayRecords = DisplayRecords(),
-        otherFields: [String: JSONValue] = [:]
+        dividerGap: DividerGap = .default, otherFields: [String: JSONValue] = [:]
     ) {
         self.iconStyle = iconStyle
         self.dividerLines = dividerLines
+        self.dividerGap = dividerGap
         self.autoCollapse = autoCollapse
         self.autoCollapseDelay = autoCollapseDelay
         self.zonesAtQuit = zonesAtQuit
@@ -204,7 +207,7 @@ extension SettingsWindowState: Codable {
 extension MenuBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
         case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit, newItemZone, revealOnHover,
-            revealOnClick, revealOnScroll, hoverDelay, iconHidden, moveFromNotch, displays
+            revealOnClick, revealOnScroll, hoverDelay, iconHidden, moveFromNotch, displays, dividerGap
     }
 
     /// A missing or unreadable value reads as its default, and the delay is kept within `AutoCollapse.delays`, so a
@@ -236,12 +239,13 @@ extension MenuBarSettings: Codable {
             moveFromNotch: flag(.moveFromNotch),
             displays: ((try? container.decodeIfPresent(DisplayRecords.self, forKey: .displays)) ?? nil)
                 ?? DisplayRecords(),
+            dividerGap: ((try? container.decodeIfPresent(DividerGap.self, forKey: .dividerGap)) ?? nil) ?? .default,
             otherFields: JSONValue.otherFields(
                 in: decoder,
                 besides: [
                     "iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit", "newItemZone",
                     "revealOnHover", "revealOnClick", "revealOnScroll", "hoverDelay", "iconHidden", "moveFromNotch",
-                    "displays",
+                    "displays", "dividerGap",
                 ])
         )
     }
@@ -262,6 +266,7 @@ extension MenuBarSettings: Codable {
         try container.encode(iconHidden, forKey: .iconHidden)
         try container.encode(moveFromNotch, forKey: .moveFromNotch)
         try container.encode(displays, forKey: .displays)
+        try container.encode(dividerGap, forKey: .dividerGap)
     }
 }
 

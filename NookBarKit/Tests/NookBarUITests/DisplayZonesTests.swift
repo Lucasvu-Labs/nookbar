@@ -137,6 +137,19 @@ struct DisplayZonesTests {
         #expect(await wait { unknown.visibility == hiddenShown })
     }
 
+    @Test("an arrow pressed on another display's menu bar counts for that display (HIDE-09, review W5)")
+    func arrowPressCountsForItsDisplay() async {
+        let store = FakeSettingsStore(settings(zonesAtQuit: .allShown, autoCollapse: false))
+        let (controller, bar, _) = await ready(store: store, displays: .both(icon: a))
+        controller.dividerGap = .arrow
+        controller.pressDisplay = { b }
+        let hiddenExtension = bar.item(.hiddenExtension)
+        #expect(await wait { hiddenExtension?.line == .arrow })
+        hiddenExtension?.press()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(controller.displayRecords.record(for: b)?.zones == .collapsed)
+    }
+
     @Test(
         "R4.e: Hidden opened from the built-in display keeps one set of lengths, the main display's, and A's record",
         .tags(.negative))

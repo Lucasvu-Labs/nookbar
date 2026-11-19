@@ -182,6 +182,9 @@ public final class PointerRevealController {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var watchingDrags = false
     @ObservationIgnored private var spent = false
+    /// A click that would show Hidden counts no more, after an arrow's press collapsed it (R4 of SPEC-FURL-2026-11-19-002);
+    /// a click that hides Hidden still counts, and the pointer over a stretch that hides it ends this (review W1).
+    @ObservationIgnored private var clickSpent = false
     @ObservationIgnored private var hover: Task<Void, Never>?
     @ObservationIgnored private var scrolls = ScrollGate()
 
@@ -297,6 +300,7 @@ public final class PointerRevealController {
         commandDrag = false
         watchingDrags = false
         spent = false
+        clickSpent = false
         monitor.stop()
     }
 
@@ -349,6 +353,7 @@ public final class PointerRevealController {
                 hover = nil
             }
             if let hit = target(atX: x, y: y) {
+                see(hit)
                 currentDisplay = hitDisplay
                 currentTarget = hit
                 // Nor is the press a click that shows or hides a zone (R4); the stretch's gesture is spent until the
@@ -383,6 +388,7 @@ public final class PointerRevealController {
         case .scrolled(let x, let y, let deltaX, let deltaY):
             lastPoint = ScreenPoint(x: x, y: y)
             if let hit = target(atX: x, y: y) {
+                see(hit)
                 currentTarget = hit
                 act(.scroll(deltaX: deltaX, deltaY: deltaY), hitting: hit)
             }
@@ -410,13 +416,16 @@ public final class PointerRevealController {
             currentTarget = nil
             currentDisplay = nil
             spent = false
+            clickSpent = false
             hover?.cancel()
             hover = nil
             return
         }
+        see(next)
         let sameDisplay = currentDisplay?.frame == display.frame
         if !sameDisplay {
             spent = false
+            clickSpent = false
         }
         guard !sameDisplay || next.kind != currentTarget?.kind else {
             currentTarget = next
@@ -444,8 +453,30 @@ public final class PointerRevealController {
         }
     }
 
+    /// The pointer is over `hit`: a stretch that hides Hidden means Hidden shows again, so an arrow's collapse is over and a
+    /// click that shows Hidden counts again (review W1).
+    private func see(_ hit: PointerReveal.Stretch) {
+        if case .collapse = hit.kind {
+            clickSpent = false
+        }
+    }
+
+    /// After an arrow's press collapsed Hidden, the pointer rests in the stretch that now reveals it: hover and a click
+    /// that shows Hidden count no more until the pointer leaves every stretch, comes to another display or is over a
+    /// stretch that hides Hidden, and a hover already waiting ends; a scroll still counts (R4 of SPEC-FURL-2026-11-19-002,
+    /// review W1).
+    public func spendGesture() {
+        hover?.cancel()
+        hover = nil
+        spent = true
+        clickSpent = true
+    }
+
     private func act(_ gesture: PointerReveal.Gesture, hitting target: PointerReveal.Stretch) {
         if case .hover = gesture, spent {
+            return
+        }
+        if case .click = gesture, clickSpent, case .reveal = target.kind {
             return
         }
         guard !isBlocked(),

@@ -4,6 +4,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Menu Bar › Customize has a Gap beside the divider setting: Blank, as before, or Arrow, which draws a small ‹ in the gap beside each shown zone's divider. A click on it hides that zone, as a click on NookBar's icon does, and the pointer then leaves Hidden closed until it moves away. NookBar still never turns any of its own items off. (`ADR-FURL-2026-11-19-001`, `SPEC-FURL-2026-11-19-002`)
+
 ### Fixed
 
 - When NookBar finds its own items out of order while every zone already shows, as when macOS puts one of them between a divider and its extension at launch, it now reads the menu bar again, so that it can put them back in order by itself instead of waiting for Read Again. (`SPEC-FURL-2026-11-19-001`)

@@ -57,7 +57,7 @@ struct NookBarSettingsTests {
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden", "revealOnHover": true, "revealOnClick": true,
                                  "revealOnScroll": true, "hoverDelay": 300, "iconHidden": false,
-                                 "moveFromNotch": false, "displays": []},
+                                 "moveFromNotch": false, "displays": [], "dividerGap": "blank"},
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
@@ -133,10 +133,40 @@ struct NookBarSettingsTests {
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
                 "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
                 "revealOnHover": true, "revealOnClick": true, "revealOnScroll": true, "hoverDelay": 300,
-                "iconHidden": false, "moveFromNotch": false, "displays": [],
+                "iconHidden": false, "moveFromNotch": false, "displays": [], "dividerGap": "blank",
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
+    }
+
+    @Test("R1.a of SPEC-FURL-2026-11-19-002: a menu bar without the divider gap reads Blank and keeps its other fields")
+    func dividerGapMissing() throws {
+        let settings = try decode(#"{"menuBar": {"iconStyle": "chevron", "dividerLines": false}}"#)
+        #expect(settings.menuBar.dividerGap == .blank)
+        #expect(settings.menuBar.iconStyle == .chevron)
+        #expect(!settings.menuBar.dividerLines)
+        #expect(settings.menuBar.otherFields.isEmpty)
+    }
+
+    @Test("R1.b of SPEC-FURL-2026-11-19-002: the Arrow gap is written and read back")
+    func dividerGapRoundTrip() throws {
+        var settings = NookBarSettings.defaults
+        settings.menuBar.dividerGap = .arrow
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect((written["menuBar"] as? NSDictionary)?["dividerGap"] as? String == "arrow")
+        #expect(try JSONDecoder().decode(NookBarSettings.self, from: data).menuBar.dividerGap == .arrow)
+    }
+
+    @Test(
+        "R1.c of SPEC-FURL-2026-11-19-002: an unknown divider gap reads Blank, never as another field", .tags(.negative)
+    )
+    func dividerGapUnknown() throws {
+        for value in [#""zigzag""#, "7", "null"] {
+            let settings = try decode(#"{"menuBar": {"dividerGap": \#(value)}}"#)
+            #expect(settings.menuBar.dividerGap == .blank)
+            #expect(settings.menuBar.otherFields["dividerGap"] == nil)
+        }
     }
 
     @Test("R2: moving items out from under the notch is off until the user turns it on, and is written and read back")

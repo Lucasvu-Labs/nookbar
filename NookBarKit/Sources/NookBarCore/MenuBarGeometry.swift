@@ -154,6 +154,8 @@ public enum DividerLength {
     public static let shown = 1.0
     /// A divider's length while its zone shows with its line (HIDE-10).
     public static let lined = 9.0
+    /// An extension's length while its zone shows with the Arrow gap (R2 of SPEC-FURL-2026-11-19-002).
+    public static let arrow = 9.0
     /// The share of the ceiling a collapsed zone starts at, and the share each lowering keeps (R3).
     public static let share = 0.9
     /// How many times a session lowers the length for one width of main display before it stops collapsing (R3).

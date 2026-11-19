@@ -288,6 +288,14 @@
             write(
                 await Snapshots.iconStyles(logo: NSImage(named: "MenuBarIcon"), appearance: .darkAqua),
                 as: "icon-styles-dark")
+            // R1, R2 of SPEC-FURL-2026-11-19-002: the arrow beside the divider, and Customize with the Arrow gap.
+            write(await Snapshots.dividerGap(appearance: .aqua), as: "divider-gap-arrow")
+            write(await Snapshots.dividerGap(appearance: .darkAqua), as: "divider-gap-arrow-dark")
+            let arrowGap = await menuBarSettings(language: language, replies: [MenuBarSample.scan])
+            arrowGap.zones?.dividerGap = .arrow
+            write(
+                await Snapshots.settingsWindow(model: arrowGap, section: .menuBar, appearance: .aqua, height: 1400),
+                as: "settings-menu-bar-gap-arrow")
             let scannerOff = await menuBarSettings(language: language, replies: [MenuBarSample.untrusted])
             write(
                 await Snapshots.settingsWindow(model: scannerOff, section: .permissions, appearance: .aqua),
@@ -1717,6 +1725,7 @@
 
         var controlFrame: ControlFrame { ControlFrame(frame: frame, drawn: drawn, visible: isVisible) }
         var screenWidth: Double? { 2560 }
+        var onPress: (() -> Void)?
         func setLine(_ line: ControlState.Line?) {}
         func remove() {}
     }

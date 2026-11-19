@@ -247,7 +247,9 @@ final class NookBarRuntime {
         let zones = ZonesController(
             icon: statusItem.host,
             makeItem: { control in
-                StatusBarItem(control, length: control.isExtension ? 0 : DividerLength.shown, nameSuffix: nameSuffix)
+                StatusBarItem(
+                    control, length: control.isExtension ? 0 : DividerLength.shown, nameSuffix: nameSuffix,
+                    isTagged: { SyntheticEvents.isTagged($0) })
             },
             store: settingsFile,
             windows: windows,
@@ -682,6 +684,10 @@ final class NookBarRuntime {
             secondaryBar.notePointerInMenuBar(false)
         }
         pointerReveal.isBlocked = { secondaryBar.isOpen || quickSearch.isOpen }
+        // R4 of SPEC-FURL-2026-11-19-002: an arrow's collapse leaves the pointer where Hidden now reveals.
+        zones.onArrowCollapse = { [weak pointerReveal] in pointerReveal?.spendGesture() }
+        // HIDE-09: an arrow's press counts for the display whose menu bar it was on (review W5).
+        zones.pressDisplay = { BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key }
         pointerReveal.onShowGesture = { gesture in
             let anchor = shortcutAnchor()
             let fromHover = gesture == .hover

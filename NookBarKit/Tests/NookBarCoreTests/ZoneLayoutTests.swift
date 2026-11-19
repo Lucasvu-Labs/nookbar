@@ -11,6 +11,61 @@ struct ZoneLayoutTests {
             visibility: visibility, collapsedLength: 1080, lines: lines, alwaysHiddenHasItems: alwaysHiddenHasItems)
     }
 
+    @Test("R2.a of SPEC-FURL-2026-11-19-002: with the Arrow gap a shown zone's extension is 9 pt with an arrow")
+    func arrowShown() {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        let arrow = ZoneLayout.states(
+            visibility: hiddenShown, collapsedLength: 1080, lines: true, alwaysHiddenHasItems: true, gap: .arrow)
+        let blank = states(hiddenShown)
+        #expect(arrow[.hiddenExtension] == ControlState(length: 9, line: .arrow))
+        #expect(arrow[.hiddenDivider] == blank[.hiddenDivider])
+        #expect(arrow[.alwaysHiddenDivider] == blank[.alwaysHiddenDivider])
+        #expect(arrow[.alwaysHiddenExtension] == blank[.alwaysHiddenExtension])
+        let unlined = ZoneLayout.states(
+            visibility: hiddenShown, collapsedLength: 1080, lines: false, alwaysHiddenHasItems: true, gap: .arrow)
+        #expect(unlined[.hiddenDivider] == ControlState(length: 1, line: nil))
+        #expect(unlined[.hiddenExtension] == ControlState(length: 9, line: .arrow))
+        let all = ZoneLayout.states(
+            visibility: .allShown, collapsedLength: 1080, lines: true, alwaysHiddenHasItems: true, gap: .arrow)
+        #expect(all[.alwaysHiddenExtension] == ControlState(length: 9, line: .arrow))
+        #expect(all[.hiddenExtension] == ControlState(length: 9, line: .arrow))
+    }
+
+    @Test(
+        "R2.b, R2.c: with the Arrow gap a collapsed pair, or an Always hidden confirmed empty, has no arrow",
+        .tags(.negative))
+    func arrowCollapsedOrEmpty() {
+        let collapsed = ZoneLayout.states(
+            visibility: .collapsed, collapsedLength: 1080, lines: true, alwaysHiddenHasItems: true, gap: .arrow)
+        #expect(collapsed == states(.collapsed))
+        let empty = ZoneLayout.states(
+            visibility: .allShown, collapsedLength: 1080, lines: true, alwaysHiddenHasItems: false,
+            alwaysHiddenEmpty: true, gap: .arrow)
+        #expect(empty[.alwaysHiddenExtension] == ControlState(length: 0, line: nil))
+        #expect(empty[.hiddenExtension] == ControlState(length: 9, line: .arrow))
+    }
+
+    @Test(
+        "R5.b of SPEC-FURL-2026-11-19-002: with the Blank gap every shown zone's extension stays at 0 pt with no mark")
+    func blankShownExtensions() {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        for visibility in [hiddenShown, .allShown] {
+            for lines in [true, false] {
+                for items in [true, false] {
+                    let result = ZoneLayout.states(
+                        visibility: visibility, collapsedLength: 1080, lines: lines, alwaysHiddenHasItems: items,
+                        gap: .blank)
+                    for zone in [Zone.hidden, .alwaysHidden] where visibility.isShown(zone) {
+                        let item = ControlItem.extensionItem(of: zone)
+                        #expect(item.flatMap { result[$0] } == ControlState(length: 0, line: nil))
+                    }
+                }
+            }
+        }
+    }
+
     @Test("every zone collapsed: each divider and its extension are 1080 pt and show, with no line")
     func collapsed() {
         let long = ControlState(length: 1080, line: nil)

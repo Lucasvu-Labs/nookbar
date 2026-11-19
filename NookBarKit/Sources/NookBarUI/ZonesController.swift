@@ -193,6 +193,21 @@ public final class ZonesController {
         }
     }
 
+    /// The gap beside a shown zone's divider (R1, R5 of SPEC-FURL-2026-11-19-002).
+    public var dividerGap: DividerGap {
+        get {
+            access(keyPath: \.dividerGap)
+            return store.settings.menuBar.dividerGap
+        }
+        set {
+            guard newValue != store.settings.menuBar.dividerGap else { return }
+            withMutation(keyPath: \.dividerGap) {
+                updateSettings { $0.menuBar.dividerGap = newValue }
+            }
+            settingsChanged()
+        }
+    }
+
     /// Whether a zone the user opened collapses on its own (R6).
     public var autoCollapse: Bool {
         get {
@@ -276,6 +291,7 @@ public final class ZonesController {
         withMutation(keyPath: \.moveFromNotch) {}
         withMutation(keyPath: \.iconStyle) {}
         withMutation(keyPath: \.dividerLines) {}
+        withMutation(keyPath: \.dividerGap) {}
         withMutation(keyPath: \.autoCollapse) {}
         withMutation(keyPath: \.autoCollapseDelay) {}
         onIconStyleChange?(iconStyle)
@@ -299,6 +315,13 @@ public final class ZonesController {
     @ObservationIgnored public var onEvent: ((ZoneEvent) -> Void)?
     /// Called whenever `visibility` changes, so that the icon can turn (HIDE-28).
     @ObservationIgnored public var onVisibilityChange: ((ZoneVisibility) -> Void)?
+    /// Called after an arrow's press collapses Hidden, so that the pointer reveal does not open it again from where the
+    /// pointer rests; not after Always hidden's arrow, which leaves Hidden shown, nor after a collapse refused (R4 of
+    /// SPEC-FURL-2026-11-19-002, review W3).
+    @ObservationIgnored public var onArrowCollapse: (() -> Void)?
+    /// The display whose menu bar the pointer is on as an arrow is pressed, so that the press counts for it as the icon's
+    /// click does (HIDE-09, review W5 of SPEC-FURL-2026-11-19-002); nil counts it for the icon's display.
+    @ObservationIgnored public var pressDisplay: (() -> DisplayKey?)?
     /// Called when a user-triggered collapse clears active rule leases (`F2`/`A2`).
     @ObservationIgnored public var onRuleLeasesCleared: (() -> Void)?
     /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
@@ -337,6 +360,8 @@ public final class ZonesController {
     private var alwaysHiddenHasItems: Bool { alwaysHiddenOccupants == true }
     private var alwaysHiddenEmpty: Bool { alwaysHiddenOccupants == false }
     public var alwaysHiddenIsEmpty: Bool { alwaysHiddenEmpty }
+    /// The layout's states changed while a change was under way, as Always hidden's occupants or a setting (the lines, the
+    /// gap): they apply once the change is checked (review W2 of SPEC-FURL-2026-11-19-002).
     @ObservationIgnored private var pendingAlwaysHiddenRefresh = false
     @ObservationIgnored private var placingRetry: Task<Void, Never>?
     @ObservationIgnored private var placingRetries = 0
@@ -477,6 +502,11 @@ public final class ZonesController {
             item.onChange = { [weak self] in
                 self?.itemChanged()
             }
+            if control.isExtension {
+                item.onPress = { [weak self] in
+                    self?.arrowPressed(control)
+                }
+            }
             var waited = Duration.zero
             while item.controlFrame.frame.minX == 0, waited < .seconds(1) {
                 try? await pause(sleep, for: .milliseconds(25))
@@ -561,6 +591,19 @@ public final class ZonesController {
         change(to: .allShown, cause: .settings, display: display ?? iconDisplay())
     }
 
+    /// A press on an extension's arrow collapses its zone as the icon's click does: Hidden's arrow hides Hidden and Always
+    /// hidden, Always hidden's arrow Always hidden only. It never opens a zone, so a press racing auto-collapse or a
+    /// collapse already under way changes nothing (R3 of SPEC-FURL-2026-11-19-002).
+    private func arrowPressed(_ control: ControlItem) {
+        guard dividerGap == .arrow, let zone = control.zone, isPlaced, visibility.isShown(zone) else { return }
+        var target = visibility
+        target.hide(zone)
+        change(to: target, cause: .click, display: pressDisplay?() ?? iconDisplay())
+        if zone == .hidden, !chosen.isShown(.hidden) {
+            onArrowCollapse?()
+        }
+    }
+
     /// Hide Items in Settings: every zone collapses.
     public func hideItems(from display: DisplayKey? = nil) {
         change(to: .collapsed, cause: .settings, display: display ?? iconDisplay())
@@ -595,6 +638,9 @@ public final class ZonesController {
         }
         if isPlaced, !isChanging {
             apply(visibility, animated: false)
+        } else if isPlaced {
+            // A change under way set its lengths and lines with the settings it began with (review W2).
+            pendingAlwaysHiddenRefresh = true
         }
     }
 
@@ -1082,7 +1128,8 @@ public final class ZonesController {
     private func layoutStates(for target: ZoneVisibility) -> [ControlItem: ControlState] {
         ZoneLayout.states(
             visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
-            alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty)
+            alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
+            gap: store.settings.menuBar.dividerGap)
     }
 
     /// Sets each divider and extension to its length for `target` (R3, R11), takes off at once the lines `target` does

@@ -29,7 +29,7 @@ struct DiagnosticsReportTests {
                 "Menu bar: not read yet",
                 "Layout: not decided yet",
                 "Zones: not set up yet",
-                "Hiding: icon nookbar, divider lines on, collapse automatically on after 5 s",
+                "Hiding: icon nookbar, divider lines on, divider gap blank, collapse automatically on after 5 s",
                 "Layout unsettled: no",
                 "Saved layout: not set up yet",
                 "New items go to: hidden",
@@ -133,13 +133,16 @@ struct DiagnosticsReportTests {
         hiddenShown.show(.hidden)
         zoned.zones = ZoneDiagnostics(visibility: hiddenShown, collapsedLength: 1080, mainDisplayWidth: 2560)
         zoned.settings.menuBar = MenuBarSettings(
-            iconStyle: .chevron, dividerLines: false, autoCollapse: false, autoCollapseDelay: 12)
+            iconStyle: .chevron, dividerLines: false, autoCollapse: false, autoCollapseDelay: 12, dividerGap: .arrow)
         zoned.settings.layoutUnsettled = true
         let lines = DiagnosticsReport.text(zoned).split(separator: "\n").map(String.init)
         #expect(
             lines.contains(
                 "Zones: hidden shown, always hidden collapsed; collapsed length 1080 pt on a 2560 pt main display"))
-        #expect(lines.contains("Hiding: icon chevron, divider lines off, collapse automatically off after 12 s"))
+        // R1.d of SPEC-FURL-2026-11-19-002: the gap beside the dividers reads by its case name.
+        #expect(
+            lines.contains(
+                "Hiding: icon chevron, divider lines off, divider gap arrow, collapse automatically off after 12 s"))
         #expect(lines.contains("Layout unsettled: yes"))
     }
 
