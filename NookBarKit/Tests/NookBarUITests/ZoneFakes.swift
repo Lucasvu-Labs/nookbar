@@ -156,6 +156,15 @@ final class FakeStatusItem: StatusItemHosting {
         self.line = line
     }
 
+    var onPress: (() -> Void)?
+
+    /// A plain left press on the item, which reaches `onPress` only while the item draws its arrow, as the real button is
+    /// armed only then (R3 of SPEC-FURL-2026-11-19-002).
+    func press() {
+        guard line == .arrow else { return }
+        onPress?()
+    }
+
     func remove() {
         removed = true
         bar?.remove(self)

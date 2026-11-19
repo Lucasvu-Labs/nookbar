@@ -198,6 +198,89 @@ struct PointerRevealControllerTests {
         #expect(hides == 1)
     }
 
+    @Test("R4.a, R4.b of SPEC-FURL-2026-11-19-002: after an arrow collapse, hover waits until the pointer leaves")
+    func arrowCollapseSpendsHover() async {
+        let rig = Rig {
+            $0.revealOnHover = true
+            $0.revealOnClick = true
+        }
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        rig.visibility = hiddenShown
+        rig.monitor.send(.moved(x: 1500, y: 1425))
+        // The arrow's press collapses Hidden: the pointer now rests in the stretch that reveals it.
+        rig.visibility = .collapsed
+        rig.controller.spendGesture()
+        rig.monitor.send(.moved(x: 1510, y: 1425))
+        await rig.settle()
+        #expect(rig.shows == 0)
+        rig.monitor.send(.moved(x: 600, y: 1425))
+        rig.monitor.send(.moved(x: 1500, y: 1425))
+        await rig.settle()
+        #expect(rig.shows == 1)
+    }
+
+    @Test(
+        "R4.c of SPEC-FURL-2026-11-19-002: a second click right after an arrow collapse does not reopen Hidden",
+        .tags(.negative))
+    func arrowCollapseSpendsClick() async {
+        let rig = Rig { $0.revealOnClick = true }
+        rig.visibility = .collapsed
+        rig.controller.spendGesture()
+        rig.monitor.send(.leftDown(x: 1500, y: 1425))
+        rig.monitor.send(.leftUp(x: 1500, y: 1425))
+        #expect(rig.shows == 0)
+        // A scroll still counts.
+        rig.monitor.send(.scrolled(x: 1500, y: 1425, deltaY: 3))
+        #expect(rig.shows == 1)
+    }
+
+    @Test("after an arrow collapse, a click in the stretch that hides Hidden still hides it (review W1)")
+    func spentClickStillHides() {
+        let monitor = FakePointerMonitor()
+        let time = FakeTime()
+        var visibility = ZoneVisibility.collapsed
+        visibility.show(.hidden)
+        var hides = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(.defaults), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { visibility }, displays: { [PointerRevealTestsFrames.display] },
+            menusEnd: { 500 }, alwaysHiddenEmpty: { true },
+            monitor: monitor, now: { time.now() }, sleep: { try await time.sleep($0) })
+        controller.onHide = { hides += 1 }
+        controller.start()
+        controller.spendGesture()
+        monitor.send(.leftDown(x: 600, y: 1425))
+        #expect(hides == 1)
+    }
+
+    @Test("a spent click ends once the pointer is in a stretch that shows Hidden open (review W1)")
+    func spentClickEndsWhenHiddenShows() {
+        let rig = Rig { $0.revealOnClick = true }
+        rig.visibility = .collapsed
+        rig.monitor.send(.moved(x: 1500, y: 1425))
+        rig.controller.spendGesture()
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        rig.visibility = hiddenShown
+        rig.monitor.send(.moved(x: 1505, y: 1425))
+        rig.visibility = .collapsed
+        rig.monitor.send(.moved(x: 1510, y: 1425))
+        rig.monitor.send(.leftDown(x: 1510, y: 1425))
+        #expect(rig.shows == 1)
+    }
+
+    @Test("a pointer monitor stopped and started again takes clicks in the stretch again (review F26)")
+    func restartClearsSpentClick() {
+        let rig = Rig { $0.revealOnClick = true }
+        rig.visibility = .collapsed
+        rig.controller.spendGesture()
+        rig.controller.stop()
+        rig.controller.start()
+        rig.monitor.send(.leftDown(x: 1500, y: 1425))
+        #expect(rig.shows == 1)
+    }
+
     @Test("a scroll down in a collapsed pair's stretch while Hidden shows hides it")
     func scrollDown() {
         let rig = Rig { $0.revealOnScroll = true }

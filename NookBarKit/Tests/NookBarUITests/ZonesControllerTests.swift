@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import NookBarCore
 import Testing
@@ -867,6 +868,163 @@ struct ZonesControllerTests {
         controller.click(.toggleAlwaysHidden)
         #expect(await wait { controller.problem == .outOfOrder && controller.everyZoneShown })
         #expect(await wait { hiddenDivider.line == .solid })
+    }
+
+    @Test("R3.a of SPEC-FURL-2026-11-19-002: with the Arrow gap, a press on Hidden's arrow collapses every zone")
+    func hiddenArrowCollapses() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.dividerGap = .arrow
+        var collapses = 0
+        controller.onArrowCollapse = { collapses += 1 }
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        #expect(await wait { hiddenExtension.line == .arrow })
+        hiddenExtension.press()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        // R4's trigger: the pointer reveal is told once (review F24).
+        #expect(collapses == 1)
+        // INV2: a collapsed extension has no arrow, so no press reaches it.
+        #expect(hiddenExtension.line == nil)
+        #expect(hiddenExtension.lengthValue > DividerLength.arrow)
+        // INV1: no item of NookBar's is ever turned off or on.
+        #expect(bar.items.allSatisfy { $0.visibilitySets == 0 })
+    }
+
+    @Test("R3.b of SPEC-FURL-2026-11-19-002: Always hidden's arrow collapses Always hidden only")
+    func alwaysHiddenArrowCollapsesItsZone() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.dividerGap = .arrow
+        var collapses = 0
+        controller.onArrowCollapse = { collapses += 1 }
+        let alwaysHiddenExtension = try #require(bar.item(.alwaysHiddenExtension))
+        #expect(await wait { alwaysHiddenExtension.line == .arrow })
+        alwaysHiddenExtension.press()
+        #expect(await wait { !controller.isChanging && !controller.visibility.isShown(.alwaysHidden) })
+        #expect(controller.visibility.isShown(.hidden))
+        #expect(bar.item(.hiddenExtension)?.line == .arrow)
+        // Hidden still shows, so the pointer's gestures stay as they are (review W1).
+        #expect(collapses == 0)
+    }
+
+    @Test(
+        "R3.d of SPEC-FURL-2026-11-19-002: a press reaching a collapsed zone's extension runs no arrow action",
+        .tags(.negative))
+    func pressOnCollapsedExtension() async throws {
+        let (controller, bar, _) = await ready()
+        controller.dividerGap = .arrow
+        var collapses = 0
+        controller.onArrowCollapse = { collapses += 1 }
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        #expect(hiddenExtension.line == nil)
+        hiddenExtension.onPress?()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .collapsed)
+        // The guard on a shown zone keeps the pointer's gestures unspent (review F24).
+        #expect(collapses == 0)
+    }
+
+    @Test("a gap picked while a change of the zones settles applies once it has (review W2)")
+    func gapChangedDuringAChange() async throws {
+        let (controller, bar, _) = await ready()
+        controller.click(.toggleHidden)
+        #expect(controller.isChanging)
+        controller.dividerGap = .arrow
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        #expect(await wait { hiddenExtension.lengthValue == DividerLength.arrow && hiddenExtension.line == .arrow })
+        controller.click(.toggleHidden)
+        controller.click(.toggleHidden)
+        controller.dividerGap = .blank
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        #expect(await wait { hiddenExtension.lengthValue == 0 && hiddenExtension.line == nil })
+    }
+
+    @Test("only an extension drawing its arrow arms its button (INV2, review W6)")
+    func onlyAnExtensionsArrowArms() {
+        #expect(StatusBarItem.armedZone(for: .arrow, on: .hiddenExtension) == .hidden)
+        #expect(StatusBarItem.armedZone(for: .arrow, on: .alwaysHiddenExtension) == .alwaysHidden)
+        #expect(StatusBarItem.armedZone(for: .arrow, on: .hiddenDivider) == nil)
+        #expect(StatusBarItem.armedZone(for: .arrow, on: .alwaysHiddenDivider) == nil)
+        #expect(StatusBarItem.armedZone(for: .arrow, on: .icon) == nil)
+        #expect(StatusBarItem.armedZone(for: .arrow, on: nil) == nil)
+        #expect(StatusBarItem.armedZone(for: .solid, on: .hiddenExtension) == nil)
+        #expect(StatusBarItem.armedZone(for: .dashed, on: .alwaysHiddenExtension) == nil)
+        #expect(StatusBarItem.armedZone(for: nil, on: .hiddenExtension) == nil)
+    }
+
+    @Test(
+        "the shared click target drops a mouse event NookBar posted, and passes a press with no mouse event behind it")
+    func clickTargetDropsTaggedMouseOnly() throws {
+        let target = StatusItemClickTarget()
+        var clicks = 0
+        target.onClick = { clicks += 1 }
+        target.isTagged = { _ in true }
+        let mouse = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0))
+        let key = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        target.handle(mouse)
+        #expect(clicks == 0)
+        target.handle(key)
+        target.handle(nil)
+        #expect(clicks == 2)
+        target.isTagged = { _ in false }
+        target.handle(mouse)
+        #expect(clicks == 3)
+    }
+
+    @Test(
+        "with the Blank gap, a press that reaches an extension collapses nothing and tells nothing (review F24)",
+        .tags(.negative))
+    func pressWithBlankDoesNothing() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        var collapses = 0
+        controller.onArrowCollapse = { collapses += 1 }
+        bar.item(.hiddenExtension)?.onPress?()
+        bar.item(.alwaysHiddenExtension)?.onPress?()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.visibility == .allShown)
+        #expect(collapses == 0)
+    }
+
+    @Test(
+        "an arrow press with no mouse event behind it, as VoiceOver's, counts whatever the last event held (review F25)"
+    )
+    func accessibilityPressCounts() {
+        #expect(StatusBarItem.pressCounts(type: nil, modifiers: [.command]))
+        #expect(StatusBarItem.pressCounts(type: .keyDown, modifiers: [.option, .control]))
+        #expect(StatusBarItem.pressCounts(type: .leftMouseUp, modifiers: []))
+        #expect(!StatusBarItem.pressCounts(type: .leftMouseUp, modifiers: [.command]))
+        #expect(!StatusBarItem.pressCounts(type: .leftMouseDown, modifiers: [.option]))
+    }
+
+    @Test("R3.c of SPEC-FURL-2026-11-19-002: only a plain left press counts on an arrow", .tags(.negative))
+    func arrowPressModifiers() {
+        #expect(StatusBarItem.pressCounts(modifiers: []))
+        #expect(StatusBarItem.pressCounts(modifiers: [.capsLock]))
+        for modifiers: NSEvent.ModifierFlags in [.command, .option, .control, .shift, [.command, .option]] {
+            #expect(!StatusBarItem.pressCounts(modifiers: modifiers))
+        }
+    }
+
+    @Test("R5.a of SPEC-FURL-2026-11-19-002: picking Arrow while Hidden shows draws the arrow at once, zones unchanged")
+    func arrowAppliesAtOnce() async throws {
+        let (controller, bar, _) = await ready()
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        #expect(hiddenExtension.lengthValue == 0)
+        #expect(hiddenExtension.line == nil)
+        controller.dividerGap = .arrow
+        #expect(hiddenExtension.lengthValue == DividerLength.arrow)
+        #expect(hiddenExtension.line == .arrow)
+        #expect(controller.visibility == hiddenShown)
+        controller.dividerGap = .blank
+        #expect(hiddenExtension.lengthValue == 0)
+        #expect(hiddenExtension.line == nil)
     }
 
     @Test("an episode that starts while a run holds every zone asks for its reading once the run ends (R1.e)")

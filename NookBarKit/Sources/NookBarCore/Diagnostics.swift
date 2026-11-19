@@ -224,6 +224,7 @@ public enum DiagnosticsReport {
             "Layout: \(layout)",
             zones,
             "Hiding: icon \(hiding.iconStyle.rawValue), divider lines \(hiding.dividerLines ? "on" : "off"), "
+                + "divider gap \(hiding.dividerGap.rawValue), "
                 + "collapse automatically \(hiding.autoCollapse ? "on" : "off") after \(hiding.autoCollapseDelay) s",
             "Layout unsettled: \(facts.settings.layoutUnsettled ? "yes" : "no")",
             "Saved layout: \(saved)",

@@ -45,7 +45,8 @@ for picture in settings-general-light settings-general-dark settings-about-light
   secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access settings-shortcuts \
   settings-shortcuts-recording settings-shortcuts-problems settings-profiles settings-profiles-dark \
   settings-profiles-switching settings-profiles-focus-mode settings-profiles-clean-setup settings-profiles-problems \
-  settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark settings-rules settings-rules-empty \
+  settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark divider-gap-arrow divider-gap-arrow-dark \
+  settings-menu-bar-gap-arrow settings-rules settings-rules-empty \
   settings-rules-unreadable settings-rules-editor settings-rules-editor-shell settings-rules-approve \
   settings-permissions-rules settings-menu-bar-displays settings-appearance settings-appearance-dark \
   settings-appearance-gradient settings-appearance-warning settings-appearance-opaque settings-appearance-per-display \

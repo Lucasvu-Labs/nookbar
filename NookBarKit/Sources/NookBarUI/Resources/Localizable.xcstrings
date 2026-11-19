@@ -787,6 +787,16 @@
         }
       }
     },
+    "Arrow" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mũi tên"
+          }
+        }
+      }
+    },
     "Auto-revert" : {
       "localizations" : {
         "vi" : {
@@ -1907,6 +1917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thanh liền"
+          }
+        }
+      }
+    },
+    "Gap beside the divider" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khoảng trống cạnh vạch chia"
           }
         }
       }

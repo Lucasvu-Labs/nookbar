@@ -276,6 +276,12 @@ struct CustomizeSection: View {
             IconPreviewGrid(selection: $zones.iconStyle, logo: pickerLogo)
             Toggle(String(localized: "Show divider lines", bundle: .module), isOn: $zones.dividerLines)
                 .toggleStyle(.switch)
+            // R1 of SPEC-FURL-2026-11-19-002: the gap beside a shown zone's divider, for both zones.
+            Picker(String(localized: "Gap beside the divider", bundle: .module), selection: $zones.dividerGap) {
+                ForEach(DividerGap.allCases, id: \.self) { gap in
+                    Text(gap.title).tag(gap)
+                }
+            }
             Toggle(String(localized: "Collapse automatically", bundle: .module), isOn: $zones.autoCollapse)
                 .toggleStyle(.switch)
             if zones.autoCollapse {
@@ -499,6 +505,16 @@ extension ZonesController.Notice {
         case .iconWithoutRoom: "zones.icon-without-room"
         case .hiddenMayShow: "zones.hidden-may-show"
         case .narrowerDisplay: "zones.narrower-display"
+        }
+    }
+}
+
+extension DividerGap {
+    /// The gap's name in Settings (R1 of SPEC-FURL-2026-11-19-002).
+    var title: String {
+        switch self {
+        case .blank: String(localized: "Blank", bundle: .module)
+        case .arrow: String(localized: "Arrow", bundle: .module)
         }
     }
 }

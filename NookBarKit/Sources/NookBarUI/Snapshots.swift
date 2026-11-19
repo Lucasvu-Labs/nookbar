@@ -91,6 +91,33 @@
             }
         }
 
+        /// The Arrow gap as the menu bar draws it (R2 of SPEC-FURL-2026-11-19-002): Hidden's divider with its solid line,
+        /// its extension's arrow and NookBar's chevron icon, 16 pt apart as the menu bar's margins leave them.
+        public static func dividerGap(appearance: NSAppearance.Name) async -> Picture {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 220, height: 44), styleMask: [.titled], backing: .buffered,
+                defer: false)
+            window.title = String(localized: "Gap beside the divider", bundle: .module)
+            let stack = NSStackView()
+            stack.spacing = 16
+            stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+            for line in [ControlState.Line.solid, .arrow] {
+                stack.addArrangedSubview(NSImageView(image: DividerLine.image(line)))
+            }
+            let icon = NSButton(frame: NSRect(x: 0, y: 0, width: 28, height: 24))
+            icon.isBordered = false
+            icon.title = ""
+            icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            _ = StatusItemController.apply(.chevron, to: icon, logo: nil)
+            stack.addArrangedSubview(icon)
+            window.contentView = stack
+            return await showing(window, appearance: appearance) { window in
+                await picture(
+                    of: window, text: describe(window) + "\nmarks: divider line, arrow, chevron icon", capture: capture)
+            }
+        }
+
         /// The style's overlays as they paint a 30 pt bar (STYLE-02 to STYLE-04, STYLE-13; R3, R12 of slice 11), one
         /// look per row over a backdrop of light and dark stripes, as a wallpaper behind the menu bar, as `pills` when
         /// given (STYLE-09, slice 14): its text names each look's fill, radius, border, shadow and pills.

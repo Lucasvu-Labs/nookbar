@@ -638,7 +638,7 @@ public final class OwnStatusBarItem: OwnStatusItemHosting {
     public var onHoverChanged: ((Bool) -> Void)? {
         didSet { hoverView.onHoverChanged = onHoverChanged }
     }
-    private let target = ClickTarget()
+    private let target = StatusItemClickTarget()
     private let hoverView = HoverOverlayView()
 
     public init(
@@ -651,7 +651,7 @@ public final class OwnStatusBarItem: OwnStatusItemHosting {
         if let button = item.button {
             button.setAccessibilityIdentifier(kind.identifier(id))
             button.target = target
-            button.action = #selector(ClickTarget.clicked(_:))
+            button.action = #selector(StatusItemClickTarget.clicked(_:))
             hoverView.frame = button.bounds
             hoverView.autoresizingMask = [.width, .height]
             button.addSubview(hoverView)
@@ -711,17 +711,6 @@ public final class OwnStatusBarItem: OwnStatusItemHosting {
             item.autosaveName = nil
         }
         NSStatusBar.system.removeStatusItem(item)
-    }
-
-    /// The button's target: AppKit holds it weakly, so the item keeps it.
-    private final class ClickTarget: NSObject {
-        var onClick: (() -> Void)?
-        var isTagged: (NSEvent) -> Bool = { _ in false }
-
-        @objc func clicked(_ sender: Any?) {
-            if let event = NSApp.currentEvent, isTagged(event) { return }
-            onClick?()
-        }
     }
 
     /// Transparent tracking subview that forwards pointer enter/exit without intercepting clicks or drags.
