@@ -40,6 +40,8 @@ struct LogPrivacyTests {
         "command.kind.rawValue": "a Command.Kind case's name, such as toggle: never a link's profile or item name",
         "pressLine":
             "PressOutcome.logLine: the press's outcome in case names and an AXError number, never an item (ClickDelegatorTests)",
+        "readingLine":
+            "DelegatedClick.ReadingNote.logLine: a reading's outcome as a case name, a display's place and an x in whole points, never an item (DelegatedClickOnAnyDisplayTests, ClickDelegatorTests)",
         "checkLine":
             "EventDragger.checkLine: a distance in whole points and yes or no, never a point or an item (EventDraggerTests)",
         "spacingLine":

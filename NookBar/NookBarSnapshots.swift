@@ -1425,6 +1425,8 @@
                 ),
                 ("secondary-bar-empty", BarContent(cells: []), 2544),
                 ("secondary-bar-notice", BarContent(cells: members, notice: .noAccessibility), 2544),
+                // SPEC-FURL-2026-11-19-004: an item macOS left out of the display's menu bar, with another display.
+                ("secondary-bar-not-shown", BarContent(cells: members, notice: .notShown(otherDisplay: true)), 2544),
             ]
         }
 

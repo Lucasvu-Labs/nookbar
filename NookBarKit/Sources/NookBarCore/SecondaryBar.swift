@@ -260,31 +260,86 @@ public enum DelegatedClick {
         case underNotch = "under-notch"
     }
 
-    /// The centre of `key`'s frame in `reading`, when the item has a frame with area whose centre is on the menu bar of
-    /// the main display (the first of `displays`), whose left edge is right of `menusEnd`, and which does not overlap the
-    /// main display's notch.
+    /// Where a click on an item goes: the centre of its frame, and the display whose menu bar holds it.
+    public struct Place: Equatable, Sendable {
+        public var point: ScreenPoint
+        public var display: DisplayMetrics
+
+        public init(point: ScreenPoint, display: DisplayMetrics) {
+            self.point = point
+            self.display = display
+        }
+    }
+
+    /// The centre of `key`'s frame in `reading`, as `place(of:in:displays:menusEnd:)` finds it.
     public static func target(
         of key: ItemKey, in reading: MenuBarReading, displays: [DisplayMetrics], menusEnd: Double?
     )
         -> Result<ScreenPoint, Miss>
     {
+        place(of: key, in: reading, displays: displays, menusEnd: menusEnd).map(\.point)
+    }
+
+    /// The centre of `key`'s frame in `reading` and the display whose menu bar holds it, when the item has a frame with
+    /// area whose centre is on the menu bar of one of `displays`, whose left edge is right of the front app's menus there,
+    /// and which does not overlap that display's notch (R1 of SPEC-FURL-2026-11-19-004, ADR-FURL-2026-11-19-002).
+    /// `menusEnd` is a global x with no display: the first display compares it as read, as it always did; another
+    /// display compares it when it lies on that display, and otherwise takes its notch's right edge as the menus' end,
+    /// or, with no notch, the item as under the menus.
+    public static func place(
+        of key: ItemKey, in reading: MenuBarReading, displays: [DisplayMetrics], menusEnd: Double?
+    ) -> Result<Place, Miss> {
         guard let index = reading.identities.firstIndex(of: .stable(key)) else { return .failure(.notInReading) }
         let frame = reading.items[index].reading.frame
-        guard let main = displays.first, frame.isFinite, frame.width > 0, frame.height > 0 else {
+        guard let first = displays.first, frame.isFinite, frame.width > 0, frame.height > 0 else {
             return .failure(.offMenuBar)
         }
         let centre = ScreenPoint(x: frame.midX, y: frame.midY)
-        guard centre.x >= main.frame.minX, centre.x < main.frame.maxX,
+        guard let holder = MenuBarGeometry.display(holding: frame, in: displays),
             MenuBarGeometry.menuBarContains(quartz: centre, displays: displays)
         else { return .failure(.offMenuBar) }
-        if let menusEnd, frame.minX < menusEnd {
+        let notch = MenuBarGeometry.notchSpan(of: holder)
+        if holder.frame == first.frame {
+            if let menusEnd, frame.minX < menusEnd {
+                return .failure(.underMenus)
+            }
+        } else if let menusEnd, menusEnd >= holder.frame.minX, menusEnd <= holder.frame.maxX {
+            if frame.minX < menusEnd {
+                return .failure(.underMenus)
+            }
+        } else if let notch {
+            // Q2 of SPEC-FURL-2026-11-19-004: an app's menus end left of the notch on a notched display (probe P4).
+            if frame.minX < notch.upperBound {
+                return .failure(.underMenus)
+            }
+        } else {
             return .failure(.underMenus)
         }
-        if let notch = MenuBarGeometry.notchSpan(of: main), frame.minX < notch.upperBound, frame.maxX > notch.lowerBound
-        {
+        if let notch, frame.minX < notch.upperBound, frame.maxX > notch.lowerBound {
             return .failure(.underNotch)
         }
-        return .success(centre)
+        return .success(Place(point: centre, display: holder))
+    }
+}
+
+extension DelegatedClick {
+    /// What one reading after the lease found for the clicked item, for the log (R3 of SPEC-FURL-2026-11-19-004): the
+    /// outcome's case name, the place of the display that holds the item and the x of its frame, in numbers only.
+    public struct ReadingNote: Equatable, Sendable {
+        public var outcome: String
+        public var display: DisplayPosition?
+        public var x: Double?
+
+        public init(outcome: String, display: DisplayPosition? = nil, x: Double? = nil) {
+            self.outcome = outcome
+            self.display = display
+            self.x = x
+        }
+
+        public var logLine: String {
+            "Delegated click reading: \(outcome)" + (display.map { " on " + $0.text } ?? "")
+                + (x.map { " at x \(Int($0))" } ?? "")
+        }
     }
 }
 
@@ -350,6 +405,9 @@ public enum ClickReason: Equatable, Sendable {
     case blocked(DragBlock)
     /// The item did not come into view on the menu bar in time.
     case noRoom
+    /// The last reading that worked holds no such item: macOS gave it no room on the bar, so nothing could be clicked
+    /// or pressed; `otherDisplay` says another display's bar may show it (R2 of SPEC-FURL-2026-11-19-004).
+    case notShown(otherDisplay: Bool)
     case mouseInUse
     /// Quitting, a Space change or an error stopped it.
     case interrupted
@@ -364,6 +422,7 @@ public enum ClickReason: Equatable, Sendable {
         case .arranging: "arranging"
         case .blocked(let block): "blocked-\(block.rawValue)"
         case .noRoom: "no-room"
+        case .notShown: "not-shown"
         case .mouseInUse: "mouse-in-use"
         case .interrupted: "interrupted"
         }

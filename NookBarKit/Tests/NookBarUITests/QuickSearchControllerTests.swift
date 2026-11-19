@@ -215,7 +215,8 @@ struct QuickSearchControllerTests {
         await rig.controller.activate(.left)
         #expect(rig.clicker.clicks.isEmpty)
         #expect(rig.controller.isOpen)
-        #expect(rig.controller.notice == .click(.noRoom))
+        // R2 of SPEC-FURL-2026-11-19-004: the reading after the lease lacks the item, so it is not shown.
+        #expect(rig.controller.notice == .click(.notShown(otherDisplay: false)))
     }
 
     @Test("without Accessibility the panel has a notice and no row, and Return clicks nothing (R4.d)", .tags(.negative))

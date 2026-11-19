@@ -16,6 +16,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - NookBar repairs the order of its own items by itself at most three times in ten minutes, so that it never fights another app that keeps moving them; after that, Settings › Menu Bar's notice and Fix Order are yours. (`SPEC-FURL-2026-11-19-001`)
 - With two displays, switching between them no longer leaves the hidden items pushed to the left on the wider display or every zone shown on the narrower one: the zones' lengths now follow the display NookBar's items are on, and a drop meant for the other display no longer shortens a display's length for the rest of the session. (`SPEC-FURL-2026-11-19-003`)
 - When NookBar showed every zone because its own items were out of order, turned off or not placed, and they come right again on their own, the zones go back to how you left them, and a zone you opened collapses again after the delay. (`SPEC-FURL-2026-11-19-003`)
+- A click on an item in the secondary bar on the MacBook's display now opens its menu when that display's menu bar has room for the item; before, NookBar clicked only on the main display's menu bar. An item macOS leaves out of a display's menu bar now gets a notice that says so and how to reach it, from the other display's menu bar or by moving it to Visible in Settings › Menu Bar, and AppleScript, Shortcuts and links get the reason `not-shown`. Item pictures now work on the MacBook's display too. (`ADR-FURL-2026-11-19-002`, `SPEC-FURL-2026-11-19-004`)
 
 ## [0.1.0] - 2026-11-19
 

@@ -287,4 +287,32 @@ struct SecondaryBarPanelTests {
         #expect(renderedCells[1].title == "Tools 2")
         #expect(renderedCells[1].image != nil)
     }
+
+    @Test("R2.c, R2.d of SPEC-FURL-2026-11-19-004: the not-shown notice in English and its reviewed Vietnamese")
+    func notShownNotice() throws {
+        let two =
+            "This display's menu bar has no room for that item. Click it from the other display's menu bar, or move it to Visible in Settings › Menu Bar."
+        let one = "The menu bar has no room to show that item. Move it to Visible in Settings › Menu Bar."
+        #expect(ClickReason.notShown(otherDisplay: true).text == two)
+        #expect(ClickReason.notShown(otherDisplay: false).text == one)
+        let data = try Data(
+            contentsOf: StringCatalogTests.repository.appending(
+                path: "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings"))
+        let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: Any])
+        func vietnamese(_ key: String) -> String? {
+            let entry = strings[key] as? [String: Any]
+            let localizations = entry?["localizations"] as? [String: Any]
+            let vi = localizations?["vi"] as? [String: Any]
+            let unit = vi?["stringUnit"] as? [String: Any]
+            return unit?["value"] as? String
+        }
+        #expect(
+            vietnamese(two)
+                == "Thanh menu của màn hình này không còn chỗ cho mục đó. Hãy bấm nó từ thanh menu của màn hình kia, hoặc chuyển nó sang vùng Hiện trong Cài đặt › Thanh menu."
+        )
+        #expect(
+            vietnamese(one)
+                == "Thanh menu không còn chỗ để hiện mục đó. Hãy chuyển nó sang vùng Hiện trong Cài đặt › Thanh menu.")
+    }
 }

@@ -42,7 +42,7 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
   settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
   settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \
-  secondary-bar-empty secondary-bar-notice quick-search quick-search-empty quick-search-no-access settings-shortcuts \
+  secondary-bar-empty secondary-bar-notice secondary-bar-not-shown quick-search quick-search-empty quick-search-no-access settings-shortcuts \
   settings-shortcuts-recording settings-shortcuts-problems settings-profiles settings-profiles-dark \
   settings-profiles-switching settings-profiles-focus-mode settings-profiles-clean-setup settings-profiles-problems \
   settings-profiles-empty settings-menu-bar-locked icon-styles icon-styles-dark divider-gap-arrow divider-gap-arrow-dark \

@@ -316,7 +316,8 @@ struct SecondaryBarControllerTests {
         rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor)
         await rig.controller.memberClicked(BarFixture.key("h1"), button: .left)
         #expect(rig.controller.isOpen)
-        #expect(rig.controller.notice == .noRoom)
+        // R2 of SPEC-FURL-2026-11-19-004: no reading holds the item, so the notice says it is not shown.
+        #expect(rig.controller.notice == .notShown(otherDisplay: false))
         #expect(rig.clicker.clicks.isEmpty)
     }
 

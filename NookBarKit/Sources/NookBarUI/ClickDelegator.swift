@@ -24,9 +24,9 @@ extension LeaseHolding {
 }
 
 /// Clicks a hidden item for the user (BAR-03, BAR-13, R3, R4, D9, ADR-FURL-2026-11-19-002): it refuses first what posts
-/// nothing, then shows the item's zone through a lease, reads the bar until the item is in view on the main display's
-/// menu bar, posts one tagged click at its centre through `EventDragger`, and keeps the lease until the menu closes.
-/// Every path ends the lease.
+/// nothing, then shows the item's zone through a lease, reads the bar until the item is in view on the menu bar of the
+/// display that holds it, posts one tagged click at its centre through `EventDragger` while NookBar's icon window is on
+/// that display, and keeps the lease until the menu closes. Every path ends the lease.
 @Observable
 public final class ClickDelegator {
     /// How long the lease's zone may take to show and settle.
@@ -80,8 +80,10 @@ public final class ClickDelegator {
         recordsClicks: Bool = false,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        repairControls: (@MainActor () async -> Bool)? = nil
+        repairControls: (@MainActor () async -> Bool)? = nil,
+        iconDisplay: @escaping () -> DisplayKey? = { nil }
     ) {
+        self.iconDisplay = iconDisplay
         self.zones = zones
         self.scanner = scanner
         self.apps = apps
@@ -121,6 +123,10 @@ public final class ClickDelegator {
 
     /// Each press of an item that had no room, for the log (BAR-15, R1 of slice 14).
     @ObservationIgnored public var onPress: ((PressOutcome) -> Void)?
+    /// What each reading after the lease found for the clicked item, for the log (R3 of SPEC-FURL-2026-11-19-004).
+    @ObservationIgnored public var onReading: ((DelegatedClick.ReadingNote) -> Void)?
+    /// The display NookBar's icon window is on, which a click must be on too (INV2 of SPEC-FURL-2026-11-19-004).
+    @ObservationIgnored private let iconDisplay: () -> DisplayKey?
 
     /// Clicks `member` with `button`; one click at a time.
     public func click(_ member: BarMember, button: ClickButton) async -> ClickResult {
@@ -176,8 +182,11 @@ public final class ClickDelegator {
         // R3: the first reading at once, each next one 100 ms after the reply before, starting only within 0.5 s of the
         // zone settling, and at least two.
         var point: ScreenPoint?
+        var holder: DisplayMetrics?
         // BAR-15 (R1 of slice 14): the last reading that found the item without a place for it.
         var missed: MenuBarReading?
+        // R2 of SPEC-FURL-2026-11-19-004: whether the last reading that worked lacked the item; nil before one worked.
+        var lacked: Bool?
         while point == nil {
             if readings > 0 {
                 do {
@@ -191,13 +200,25 @@ public final class ClickDelegator {
             readings += 1
             guard let scan = try? await performScan(scanner, apps.scanTargets()) else { continue }
             let reading = MenuBarReading(scan: scan, readAt: now(), readDate: Date())
-            switch DelegatedClick.target(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd) {
-            case .success(let target): point = target
-            case .failure(.notInReading): missed = nil
-            case .failure: missed = reading
+            let found = DelegatedClick.place(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd)
+            note(found, of: member.key, in: reading)
+            switch found {
+            case .success(let place):
+                point = place.point
+                holder = place.display
+                lacked = false
+            case .failure(.notInReading):
+                missed = nil
+                lacked = true
+            case .failure:
+                missed = reading
+                lacked = false
             }
         }
         guard var point else {
+            if lacked == true {
+                return .failed(.notShown(otherDisplay: displays().count > 1))
+            }
             return await press(member, in: missed, button: button, lease: lease)
         }
         var blocked = Duration.zero
@@ -215,15 +236,22 @@ public final class ClickDelegator {
             readings += 1
             guard let scan = try? await performScan(scanner, apps.scanTargets()) else { return .failed(.noRoom) }
             let reading = MenuBarReading(scan: scan, readAt: now(), readDate: Date())
-            switch DelegatedClick.target(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd) {
-            case .success(let again): point = again
-            case .failure(.notInReading): return .failed(.noRoom)
+            let found = DelegatedClick.place(of: member.key, in: reading, displays: displays(), menusEnd: menusEnd)
+            note(found, of: member.key, in: reading)
+            switch found {
+            case .success(let again):
+                point = again.point
+                holder = again.display
+            case .failure(.notInReading): return .failed(.notShown(otherDisplay: displays().count > 1))
             case .failure: return await press(member, in: reading, button: button, lease: lease)
             }
         }
         // The user may have collapsed the zones meanwhile, and NookBar may have started arranging: no click then.
         guard zones.holdsLease(lease), !stopped, !Task.isCancelled else { return .failed(.interrupted) }
         guard !isArranging() else { return .failed(.arranging) }
+        // INV2 of SPEC-FURL-2026-11-19-004: never a click on a display NookBar's windows have left; no press either,
+        // since ADR-FURL-2026-11-10-003 presses only an item a reading found with no place.
+        guard mayClick(on: holder) else { return .failed(.noRoom) }
         do {
             try await performClick(clicker, point, button)
         } catch DragError.mouseInUse {
@@ -232,6 +260,42 @@ public final class ClickDelegator {
             return .failed(.interrupted)
         }
         return await watchMenu(lease: lease)
+    }
+
+    /// Whether a click may go to `holder`'s menu bar (INV2 of SPEC-FURL-2026-11-19-004): with one display always, as
+    /// before; with more, only while NookBar's icon window is on that display, and with either display unknown only on
+    /// the first display, as before.
+    private func mayClick(on holder: DisplayMetrics?) -> Bool {
+        let all = displays()
+        guard all.count > 1 else { return true }
+        if let iconKey = iconDisplay(), let holderKey = holder?.key {
+            return iconKey == holderKey
+        }
+        guard let holder, let first = all.first else { return false }
+        return holder.frame == first.frame
+    }
+
+    /// Tells the log what a reading found for the clicked item, in case names and numbers only (R3 of
+    /// SPEC-FURL-2026-11-19-004).
+    private func note(
+        _ found: Result<DelegatedClick.Place, DelegatedClick.Miss>, of key: ItemKey, in reading: MenuBarReading
+    ) {
+        guard let onReading else { return }
+        let all = displays()
+        let frame = reading.identities.firstIndex(of: .stable(key)).map { reading.items[$0].reading.frame }
+        switch found {
+        case .success(let place):
+            onReading(
+                DelegatedClick.ReadingNote(
+                    outcome: "placed", display: DisplayPosition.of(place.display.key, in: all), x: frame?.minX))
+        case .failure(.notInReading):
+            onReading(DelegatedClick.ReadingNote(outcome: DelegatedClick.Miss.notInReading.rawValue))
+        case .failure(let miss):
+            let holder = frame.flatMap { MenuBarGeometry.display(holding: $0, in: all) }
+            onReading(
+                DelegatedClick.ReadingNote(
+                    outcome: miss.rawValue, display: DisplayPosition.of(holder?.key, in: all), x: frame?.minX))
+        }
     }
 
     /// Watches the menu a click or a press opened, until it closes, the zones collapse or NookBar stops (BAR-13).
