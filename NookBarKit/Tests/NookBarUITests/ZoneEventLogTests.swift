@@ -7,6 +7,28 @@ import Testing
 /// looks for.
 @Suite("Zone log lines")
 struct ZoneEventLogTests {
+    @Test("R4.a of SPEC-FURL-2026-11-19-003: a change names the display NookBar's windows are on after smoke's words")
+    func changeNamesTheWindowsDisplay() {
+        let line = ZoneEvent.changed(
+            .collapsed, cause: .relength, length: 637, width: 1512, windows: DisplayPosition(index: 2, count: 2)
+        ).logLine
+        #expect(
+            line
+                == "Zones: hidden collapsed, always hidden collapsed (relength); collapsed length 637 pt on a 1512 pt main display; items on display 2 of 2"
+        )
+        #expect(line.contains("collapsed length 637 pt on a 1512 pt main display"))
+    }
+
+    @Test(
+        "R4.b of SPEC-FURL-2026-11-19-003: with the windows' display unknown, the line reads as before",
+        .tags(.negative))
+    func changeWithoutTheWindowsDisplay() {
+        #expect(
+            ZoneEvent.changed(.collapsed, cause: .recovered, length: 1080, width: 2560).logLine
+                == "Zones: hidden collapsed, always hidden collapsed (recovered); collapsed length 1080 pt on a 2560 pt main display"
+        )
+    }
+
     @Test("the placed items, a change, a collapse's outcome, a restore and an unclean start read as smoke expects them")
     func lines() {
         var hiddenShown = ZoneVisibility.collapsed

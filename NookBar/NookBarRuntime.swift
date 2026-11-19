@@ -1034,7 +1034,7 @@ final class NookBarRuntime {
     private static func styleCollapsePrune(
         for event: ZoneEvent, zones: ZonesController?
     ) -> StyleController.CollapsedRegion? {
-        guard case .changed(let visibility, _, _, _, _) = event,
+        guard case .changed(let visibility, _, _, _, _, _) = event,
             !visibility.isShown(.hidden) || !visibility.isShown(.alwaysHidden),
             let frames = zones?.ownFrames,
             let iconFrame = frames[.icon]?.frame, iconFrame.minX > 0
