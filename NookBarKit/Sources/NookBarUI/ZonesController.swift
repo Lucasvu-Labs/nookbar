@@ -8,9 +8,11 @@ public enum ZoneEvent: Equatable, Sendable {
     case placed([ControlItem], xs: [Double])
     /// AppKit had not placed an item 1 s after it was made.
     case placingTimedOut(ControlItem)
-    /// The zones changed for `cause`; `display` is the place of the display that triggered it, when known (R7).
+    /// The zones changed for `cause`; `display` is the place of the display that triggered it, when known (R7), and
+    /// `windows` the place of the display NookBar's windows are on, when known (R4 of SPEC-FURL-2026-11-19-003).
     case changed(
-        ZoneVisibility, cause: ZonesController.Cause, length: Double, width: Double, display: DisplayPosition? = nil)
+        ZoneVisibility, cause: ZonesController.Cause, length: Double, width: Double, display: DisplayPosition? = nil,
+        windows: DisplayPosition? = nil)
     /// After a collapse: whether the right item of the hidden pair sits against the icon at `length`, and whether its
     /// left item, with everything on its left, is out of view.
     case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double)
@@ -42,9 +44,10 @@ public enum ZoneEvent: Equatable, Sendable {
             return "Placed NookBar's \(order.count) items: " + places.joined(separator: ", ")
         case .placingTimedOut(let control):
             return "AppKit had not placed NookBar's \(control.rawValue) 1 s after it was made"
-        case .changed(let visibility, let cause, let length, let width, let display):
+        case .changed(let visibility, let cause, let length, let width, let display, let windows):
             return "Zones: \(zones(visibility)) (\(cause.rawValue))\(display.map { " from " + $0.text } ?? ""); "
                 + "collapsed length \(Int(length)) pt on a \(Int(width)) pt main display"
+                + (windows.map { "; items on " + $0.text } ?? "")
         case .collapsed(let againstIcon, let outOfView, let length):
             return "Collapsed: the hidden pair's right item is \(againstIcon ? "" : "not ")against the icon at "
                 + "\(Int(length)) pt; its left item is \(outOfView ? "out of view" : "still drawn")"
@@ -110,6 +113,12 @@ public final class ZonesController {
         case lease
         /// A display change brought NookBar's icon to a display whose record is applied (HIDE-09, R4 of slice 10).
         case display
+        /// NookBar's windows moved to a display of another width with no change of the zones: the same zones get that
+        /// width's lengths (R1 of SPEC-FURL-2026-11-19-003).
+        case relength
+        /// NookBar's items are right again after it showed every zone for them: the zones go back to the user's choice
+        /// (R3 of SPEC-FURL-2026-11-19-003).
+        case recovered
     }
 
     public private(set) var visibility = ZoneVisibility.atLaunch
@@ -345,6 +354,10 @@ public final class ZonesController {
     /// (finding 35, T4 of SPEC-FURL-2026-11-13-002).
     @ObservationIgnored private let missionControlOpen: () -> Bool
     @ObservationIgnored private let windows: any MenuBarWindowChecking
+    /// Whether the pointer is in the menu bar, which a recovery waits for as an auto-collapse does (review F27).
+    @ObservationIgnored private let pointerInMenuBar: () -> Bool
+    /// The next try of a recovery that waited for an open menu or the pointer in the menu bar (review F27).
+    @ObservationIgnored private var recoveryWait: Task<Void, Never>?
     @ObservationIgnored private let animation: LengthAnimation
     @ObservationIgnored private let collapser: AutoCollapser
     @ObservationIgnored private let collapseAfterLaunch: Bool
@@ -363,6 +376,17 @@ public final class ZonesController {
     /// The layout's states changed while a change was under way, as Always hidden's occupants or a setting (the lines, the
     /// gap): they apply once the change is checked (review W2 of SPEC-FURL-2026-11-19-002).
     @ObservationIgnored private var pendingAlwaysHiddenRefresh = false
+    /// Re-lengths in a row whose check still found NookBar's windows on another width (R1.d of SPEC-FURL-2026-11-19-003).
+    @ObservationIgnored private(set) var relengthsInARow = 0
+    private static let relengthLimit = 3
+    /// The width the lengths now set were computed for (R1, R2 of SPEC-FURL-2026-11-19-003).
+    @ObservationIgnored private var appliedWidth: Double?
+    /// The width of the display NookBar's windows were last seen on, kept while the icon's window reads unplaced.
+    @ObservationIgnored private var lastWidth: Double?
+    /// The cause of the change under way or last made, so that a re-length's check takes a second look (R1).
+    @ObservationIgnored private var changeCause: Cause?
+    /// A recovery was made in this episode: no other until the user's next change (R3.d of SPEC-FURL-2026-11-19-003).
+    @ObservationIgnored private var recoveredInEpisode = false
     @ObservationIgnored private var placingRetry: Task<Void, Never>?
     @ObservationIgnored private var placingRetries = 0
     private static let placingRetryLimit = 3
@@ -457,6 +481,7 @@ public final class ZonesController {
         self.missionControlOpen = missionControlOpen
         displayRecords = store.settings.menuBar.displays
         self.windows = windows
+        self.pointerInMenuBar = pointerInMenuBar
         self.uncleanStart = uncleanStart
         self.collapseAfterLaunch = collapseAfterLaunch
         self.settleTime = settleTime
@@ -473,9 +498,10 @@ public final class ZonesController {
         }
     }
 
-    /// The width of the display the icon is on, which the length follows (R3).
+    /// The width of the display the icon is on, which the length follows (R3): NookBar's windows' display, else the last
+    /// one they were seen on, else `DividerLength.measuredWidth` (R1 of SPEC-FURL-2026-11-19-003).
     public var mainDisplayWidth: Double {
-        icon.screenWidth ?? DividerLength.measuredWidth
+        icon.screenWidth ?? lastWidth ?? DividerLength.measuredWidth
     }
 
     /// The length a zone collapses with now.
@@ -601,6 +627,23 @@ public final class ZonesController {
         change(to: target, cause: .click, display: pressDisplay?() ?? iconDisplay())
         if zone == .hidden, !chosen.isShown(.hidden) {
             onArrowCollapse?()
+        }
+    }
+
+    /// Tries the waiting recovery again after `delay`, unless a change has dropped it meanwhile (review F27).
+    private func waitForRecovery(after delay: Duration) {
+        recoveryWait?.cancel()
+        let sleep = sleep
+        recoveryWait = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: delay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.recoveryWait = nil
+            guard !self.isChanging, self.waitingCollapse == .recovered else { return }
+            self.makeWaitingCollapse()
         }
     }
 
@@ -1056,18 +1099,46 @@ public final class ZonesController {
     /// zones go to the ones chosen, with the zones leases hold now, through the checks of any collapse.
     private func makeWaitingCollapse() {
         guard let cause = waitingCollapse else { return }
+        // A recovery waits, as an auto-collapse does, while a menu is open or the pointer is in the menu bar, so that an
+        // item whose menu is open never slides out of view under it (R3.f of SPEC-FURL-2026-11-19-003, review F27).
+        if cause == .recovered,
+            case .wait(let retry) = AutoCollapse.decide(
+                pointerInMenuBar: pointerInMenuBar(), menuOpen: windows.isMenuOpen, pinned: false)
+        {
+            waitForRecovery(after: retry)
+            return
+        }
         waitingCollapse = nil
+        let before = visibility
         returnToChosen(cause: cause)
+        // R3 of SPEC-FURL-2026-11-19-003: one recovery in an episode, and a zone the user opened collapses on its own
+        // again after the delay, as after a run of arranging.
+        guard cause == .recovered, visibility != before else { return }
+        recoveredInEpisode = true
+        if userOpened, autoCollapses(for: triggerDisplay), visibility != .collapsed {
+            collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
+        }
     }
 
     private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = false, display: DisplayKey? = nil) {
+        switch cause {
+        case .click, .settings, .restore, .display:
+            // The user's own change, the launch's restore or a display's record starts afresh (R1.d, R3.d of
+            // SPEC-FURL-2026-11-19-003); NookBar's own changes never do.
+            relengthsInARow = 0
+            recoveredInEpisode = false
+        case .autoCollapse, .safety, .arranging, .lease, .relength, .recovered:
+            break
+        }
+        changeCause = cause
         announceShown = target == .allShown && (cause == .click || cause == .settings)
         visibility = target
         onVisibilityChange?(target)
         onEvent?(
             .changed(
                 target, cause: cause, length: collapsedLength, width: mainDisplayWidth,
-                display: DisplayPosition.of(display, in: displays())))
+                display: DisplayPosition.of(display, in: displays()),
+                windows: DisplayPosition.of(iconDisplay(), in: displays())))
         beginChange()
         apply(target, animated: animated) { [weak self] in
             self?.settle()
@@ -1086,6 +1157,8 @@ public final class ZonesController {
         orderCheck?.cancel()
         orderCheck = nil
         waitingCollapse = nil
+        recoveryWait?.cancel()
+        recoveryWait = nil
     }
 
     /// Shows every zone because NookBar's items cannot be trusted to hide the right ones (R3, R9).
@@ -1118,16 +1191,24 @@ public final class ZonesController {
         onEveryZoneShown?()
     }
 
+    /// A check found NookBar's items right again: the zones NookBar showed for them go back to the user's choice once
+    /// nothing else waits, once in an episode (R3 of SPEC-FURL-2026-11-19-003).
     private func clearOrderProblem() {
         switch problem {
-        case .outOfOrder, .missing, .notPlaced: problem = nil
-        case .lengthsExhausted, nil: break
+        case .outOfOrder, .missing, .notPlaced:
+            problem = nil
+            if waitingCollapse == nil, !recoveredInEpisode {
+                waitingCollapse = .recovered
+            }
+        case .lengthsExhausted, nil:
+            break
         }
     }
 
-    private func layoutStates(for target: ZoneVisibility) -> [ControlItem: ControlState] {
+    private func layoutStates(for target: ZoneVisibility, width: Double? = nil) -> [ControlItem: ControlState] {
         ZoneLayout.states(
-            visibility: target, collapsedLength: collapsedLength, lines: store.settings.menuBar.dividerLines,
+            visibility: target, collapsedLength: lengths.length(forWidth: width ?? mainDisplayWidth),
+            lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
             gap: store.settings.menuBar.dividerGap)
     }
@@ -1138,7 +1219,12 @@ public final class ZonesController {
     /// into place when the lengths are set (finding 31). It never turns an item off or on: an extension waits at 0 pt
     /// while its zone shows (Q6), and an item the user turned off stays off.
     private func apply(_ target: ZoneVisibility, animated: Bool, completion: (() -> Void)? = nil) {
-        let states = layoutStates(for: target)
+        if let width = icon.screenWidth {
+            lastWidth = width
+        }
+        let width = mainDisplayWidth
+        appliedWidth = width
+        let states = layoutStates(for: target, width: width)
         pendingAlwaysHiddenRefresh = false
         placingRetry?.cancel()
         placingRetry = nil
@@ -1241,9 +1327,17 @@ public final class ZonesController {
             }
             return
         case .outOfOrder:
+            if relengthIfMoved() {
+                return
+            }
             isChanging = false
             if waitsForButton() {
                 waitForButtonRelease()
+                return
+            }
+            // A re-length's own check takes a second look before every zone shows (R1 of SPEC-FURL-2026-11-19-003).
+            if changeCause == .relength {
+                lookAgainAtOrder()
                 return
             }
             flag(.outOfOrder)
@@ -1252,12 +1346,17 @@ public final class ZonesController {
             }
             return
         case .inOrder:
+            if relengthIfMoved() {
+                return
+            }
             isChanging = false
             clearOrderProblem()
         }
         if let dropped = report.dropped {
-            if lengths.noteDropped(forWidth: mainDisplayWidth) {
-                onEvent?(.dropped(dropped, next: collapsedLength))
+            // R2 of SPEC-FURL-2026-11-19-003: a drop lowers the length of the width it was set for.
+            let width = appliedWidth ?? mainDisplayWidth
+            if lengths.noteDropped(forWidth: width) {
+                onEvent?(.dropped(dropped, next: lengths.length(forWidth: width)))
                 isChanging = true
                 apply(visibility, animated: false) { [weak self] in
                     self?.settle()
@@ -1302,7 +1401,8 @@ public final class ZonesController {
                     rightAgainstIcon: right.map {
                         abs($0.frame.maxX - iconFrame.frame.minX) <= ControlCheck.tolerance
                     } ?? false,
-                    leftOutOfView: drawn.count < pair.count, length: collapsedLength))
+                    leftOutOfView: drawn.count < pair.count,
+                    length: lengths.length(forWidth: appliedWidth ?? mainDisplayWidth)))
         }
         makeWaitingCollapse()
     }
@@ -1330,8 +1430,14 @@ public final class ZonesController {
                 drawPendingLines()
             }
         case .outOfOrder:
+            if relengthIfMoved() {
+                return
+            }
             lookAgainAtOrder()
         case .inOrder:
+            if relengthIfMoved() {
+                return
+            }
             dropOrderCheck()
             clearOrderProblem()
             noteIconRoom(report.iconWithoutRoom)
@@ -1362,12 +1468,20 @@ public final class ZonesController {
             }
             switch self.check().placement {
             case .outOfOrder:
+                if self.relengthIfMoved() {
+                    return
+                }
                 self.flag(.outOfOrder)
                 if !self.isChanging {
                     self.drawPendingLines()
                 }
             case .inOrder:
+                if self.relengthIfMoved() {
+                    return
+                }
                 self.clearOrderProblem()
+                self.drawPendingLines()
+                self.makeWaitingCollapse()
             case .missing, .placing:
                 break
             }
@@ -1408,6 +1522,33 @@ public final class ZonesController {
                 }
             }
         }
+    }
+
+    /// NookBar's windows sit on a display of another width than the lengths were set for, as when macOS moves them to
+    /// the other display's menu bar with no display change (finding 37): the same zones get that width's lengths before
+    /// the order or a drop is judged (R1 of SPEC-FURL-2026-11-19-003). With every zone shown the lengths are the same at
+    /// both widths, so only the width is kept. After `relengthLimit` re-lengths in a row that still find another width,
+    /// the check judges as it did before. True when a re-length started.
+    private func relengthIfMoved() -> Bool {
+        if let width = icon.screenWidth {
+            lastWidth = width
+        }
+        let width = mainDisplayWidth
+        guard let applied = appliedWidth, width.rounded() != applied.rounded() else {
+            relengthsInARow = 0
+            return false
+        }
+        guard layoutStates(for: visibility, width: width) != layoutStates(for: visibility, width: applied) else {
+            appliedWidth = width
+            relengthsInARow = 0
+            return false
+        }
+        guard relengthsInARow < Self.relengthLimit else { return false }
+        relengthsInARow += 1
+        let waiting = waitingCollapse
+        move(to: visibility, cause: .relength)
+        waitingCollapse = waiting
+        return true
     }
 
     private func dropOrderCheck() {

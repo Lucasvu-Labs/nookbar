@@ -29,7 +29,7 @@ struct DisplayZonesTests {
         /// The causes of the changes, in order.
         var causes: [ZonesController.Cause] {
             all.compactMap { event in
-                if case .changed(_, let cause, _, _, _) = event { cause } else { nil }
+                if case .changed(_, let cause, _, _, _, _) = event { cause } else { nil }
             }
         }
     }
@@ -238,7 +238,7 @@ struct DisplayZonesTests {
                 events.all.contains(
                     .changed(
                         hiddenShown, cause: .click, length: 1080, width: 2560,
-                        display: DisplayPosition(index: 2, count: 2)))
+                        display: DisplayPosition(index: 2, count: 2), windows: DisplayPosition(index: 1, count: 2)))
             })
         #expect(!events.all.map(\.logLine).joined().contains(b.uuid))
     }

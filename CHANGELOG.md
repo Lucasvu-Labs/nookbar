@@ -14,6 +14,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - Settings › Menu Bar reads the menu bar itself when it opens without a reading taken with every zone shown: every zone shows for a moment and hides again as you left it, and the zones show as strips to drag items between without Read Again, once each time the Settings window opens. (`SPEC-FURL-2026-11-19-001`)
 - ⌘-dragging an icon in the menu bar no longer makes the bar jump under the pointer: NookBar no longer shows every zone while the drag passes its dividers, but checks its items once the mouse button is up, and a ⌘-press in the empty stretch no longer shows or hides Hidden, whether as a click there or through a hover already under way. (`SPEC-FURL-2026-11-19-001`)
 - NookBar repairs the order of its own items by itself at most three times in ten minutes, so that it never fights another app that keeps moving them; after that, Settings › Menu Bar's notice and Fix Order are yours. (`SPEC-FURL-2026-11-19-001`)
+- With two displays, switching between them no longer leaves the hidden items pushed to the left on the wider display or every zone shown on the narrower one: the zones' lengths now follow the display NookBar's items are on, and a drop meant for the other display no longer shortens a display's length for the rest of the session. (`SPEC-FURL-2026-11-19-003`)
+- When NookBar showed every zone because its own items were out of order, turned off or not placed, and they come right again on their own, the zones go back to how you left them, and a zone you opened collapses again after the delay. (`SPEC-FURL-2026-11-19-003`)
 
 ## [0.1.0] - 2026-11-19
 

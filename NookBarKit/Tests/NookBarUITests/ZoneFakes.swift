@@ -12,6 +12,13 @@ final class FakeMenuBar {
     var boundary = 396.0
     var cap = 1200.0
     var screenWidth = 2560.0
+    /// While a pair's item is longer than this, macOS misplaces NookBar's windows on this bar, as the built-in display
+    /// read at 11:22:34 on 2026-11-19 (finding 37): the hidden pair drawn and overlapping left of the icon, and the
+    /// always-hidden pair drawn inside its span, which reads out of order; nil lays out as usual.
+    var misplacesAbove: Double?
+    /// Two geometries the windows alternate between each time `placePending()` runs, so that the width changes after
+    /// every setting (R1.d of SPEC-FURL-2026-11-19-003); nil keeps the geometry.
+    var flipsWidthOnPlace: (Geometry, Geometry)?
     /// Whether new items wait for `placePending()` before AppKit places them.
     var placesLater = false
     /// Items `placePending()` leaves unplaced, as AppKit may leave an item that does not fit.
@@ -42,7 +49,59 @@ final class FakeMenuBar {
         for item in items where !item.placed && !holds.contains(item.control) {
             item.placed = true
         }
+        if let (first, second) = flipsWidthOnPlace {
+            set(screenWidth == first.screenWidth ? second : first)
+        }
         layout()
+    }
+
+    /// A display's menu bar as NookBar's windows see it: the display's width, the right end of NookBar's icon, where
+    /// items stop fitting (the app menus or the notch), and the longest item macOS keeps in place.
+    struct Geometry: Equatable {
+        var screenWidth: Double
+        var rightEdge: Double
+        var boundary: Double
+        var cap: Double
+
+        /// The 2560 pt LG, the main display, as the bar's defaults.
+        static let lg = Geometry(screenWidth: 2560, rightEdge: 2038, boundary: 396, cap: 1200)
+        /// The 1512 pt built-in display right of it, NookBar's icon at x 3535 and the notch's right edge at 3408.5, as
+        /// on 2026-11-19 (finding 37); macOS keeps no item longer than 900 pt in place there.
+        static let builtIn = Geometry(screenWidth: 1512, rightEdge: 3575, boundary: 3408.5, cap: 900)
+    }
+
+    /// Moves NookBar's windows to `geometry`'s menu bar, as Control Center does when another display's menu bar becomes
+    /// the active one, with no display change (finding 37).
+    func moveWindows(to geometry: Geometry) {
+        set(geometry)
+        layout()
+    }
+
+    private func set(_ geometry: Geometry) {
+        screenWidth = geometry.screenWidth
+        rightEdge = geometry.rightEdge
+        boundary = geometry.boundary
+        cap = geometry.cap
+    }
+
+    /// The misplaced reading of 11:22:34 relative to the icon: hidden-divider at the icon's x - 1121, hidden-extension
+    /// at - 1096, always-hidden-divider at - 485, always-hidden-extension at - 468, every one drawn.
+    private func misplace() {
+        guard let icon = item(.icon) else { return }
+        let iconX = rightEdge - (icon.lengthValue + 16)
+        let offsets: [ControlItem: Double] = [
+            .icon: 0, .hiddenExtension: -1096, .hiddenDivider: -1121, .alwaysHiddenDivider: -485,
+            .alwaysHiddenExtension: -468,
+        ]
+        for item in items {
+            let before = (item.frame.minX, item.drawn)
+            item.frame = ScreenRect(
+                x: iconX + (offsets[item.control] ?? 0), y: 1408, width: item.lengthValue + 16, height: 33)
+            item.drawn = true
+            if item.frame.minX != before.0 || item.drawn != before.1 {
+                item.onChange?()
+            }
+        }
     }
 
     /// Moves `item` to `index`, left to right, as a ⌘-drag would.
@@ -72,6 +131,12 @@ final class FakeMenuBar {
     }
 
     func layout() {
+        if let limit = misplacesAbove,
+            items.contains(where: { $0.control != .icon && $0.placed && $0.visibleValue && $0.lengthValue > limit })
+        {
+            misplace()
+            return
+        }
         var x = rightEdge
         var overflowing = false
         for item in items.reversed() {

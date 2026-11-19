@@ -618,7 +618,7 @@ struct ZonesControllerTests {
         #expect(await wait { controller.everyZoneShown })
         #expect(
             events.contains(where: {
-                if case .changed(.allShown, cause: .arranging, _, _, _) = $0 { true } else { false }
+                if case .changed(.allShown, cause: .arranging, _, _, _, _) = $0 { true } else { false }
             }
             ))
         controller.endArranging()
@@ -1132,7 +1132,7 @@ extension ZonesControllerTests {
         #expect(controller.visibility.isShown(.hidden))
         #expect(!controller.visibility.isShown(.alwaysHidden))
         #expect(controller.holdsLease(lease))
-        #expect(events.contains { if case .changed(_, .lease, _, _, _) = $0 { true } else { false } })
+        #expect(events.contains { if case .changed(_, .lease, _, _, _, _) = $0 { true } else { false } })
         #expect(await wait { controller.isSettled(showing: .hidden) })
         controller.saveState()
         #expect(store.settings.menuBar.zonesAtQuit == .collapsed)
