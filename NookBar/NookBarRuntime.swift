@@ -284,7 +284,7 @@ final class NookBarRuntime {
         if profilesFile.setAside != nil {
             NookBarLog.layout.notice("profiles.json could not be read and was set aside; no layout is saved")
         }
-        // EventDragger posts both the drags and the delegated clicks (ADR-FURL-2026-11-09-001); a recording copy posts
+        // EventDragger posts both the drags and the delegated clicks (ADR-FURL-2026-11-19-002); a recording copy posts
         // neither.
         let dragger: any ItemDragging & ItemClicking
         #if DEBUG || NOOKBAR_MEASURE

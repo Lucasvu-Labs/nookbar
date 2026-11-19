@@ -23,7 +23,7 @@ extension LeaseHolding {
     public var isOutOfOrder: Bool { false }
 }
 
-/// Clicks a hidden item for the user (BAR-03, BAR-13, R3, R4, D9, ADR-FURL-2026-11-09-001): it refuses first what posts
+/// Clicks a hidden item for the user (BAR-03, BAR-13, R3, R4, D9, ADR-FURL-2026-11-19-002): it refuses first what posts
 /// nothing, then shows the item's zone through a lease, reads the bar until the item is in view on the main display's
 /// menu bar, posts one tagged click at its centre through `EventDragger`, and keeps the lease until the menu closes.
 /// Every path ends the lease.
