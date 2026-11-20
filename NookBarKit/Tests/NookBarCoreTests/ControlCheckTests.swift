@@ -144,4 +144,149 @@ struct ControlCheckTests {
         #expect(report.iconWithoutRoom)
         #expect(!ControlCheck.check(shown, visibility: .allShown).iconWithoutRoom)
     }
+
+    // MARK: - An uneven pair on a narrower display's bar (SPEC-FURL-2026-11-20-001)
+
+    /// The built-in display's bar in use, Hidden collapsed at 1080 and 637 pt, as G11 read it on 2026-11-20 (run 6,
+    /// C0): the extension finds no room between the notch and the icon, and the divider keeps its old place, drawn and
+    /// reaching over the icon.
+    private var setAsideFrames: [ControlItem: ControlFrame] {
+        [
+            .alwaysHiddenDivider: frame(3549, 17, drawn: false), .alwaysHiddenExtension: frame(3566, 16, drawn: false),
+            .hiddenDivider: frame(3582, 1096), .hiddenExtension: frame(3607, 653, drawn: false),
+            .icon: frame(3623, 32),
+        ]
+    }
+
+    private func expecting(
+        divider: Double = 1080, extension extensionLength: Double = 637, alwaysHidden: (Double, Double) = (1, 0),
+        narrowerBar: Bool = true
+    ) -> ControlCheck.Expectation {
+        ControlCheck.Expectation(
+            lengths: [
+                .alwaysHiddenDivider: alwaysHidden.0, .alwaysHiddenExtension: alwaysHidden.1,
+                .hiddenDivider: divider, .hiddenExtension: extensionLength,
+            ], narrowerBar: narrowerBar)
+    }
+
+    @Test("R2.a: on a narrower bar, an uneven pair's long item at its old place is set aside, either way round")
+    func longItemSetAsideOnANarrowerBar() {
+        #expect(
+            ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting())
+                == ControlCheck.Report(placement: .inOrder, setAside: [.hiddenDivider]))
+        var mirrored = setAsideFrames
+        mirrored[.hiddenDivider] = frame(3582, 653, drawn: false)
+        mirrored[.hiddenExtension] = frame(3607, 1096)
+        #expect(
+            ControlCheck.check(mirrored, visibility: .collapsed, expecting: expecting(divider: 637, extension: 1080))
+                == ControlCheck.Report(placement: .inOrder, setAside: [.hiddenExtension]))
+    }
+
+    @Test("R2.g: with Always hidden collapsed too, both dividers are set aside and nothing is dropped")
+    func bothLongItemsSetAside() {
+        // Pb of G11 run 6: both dividers kept.
+        var both = setAsideFrames
+        both[.alwaysHiddenDivider] = frame(3549, 1096)
+        both[.alwaysHiddenExtension] = frame(3566, 653, drawn: false)
+        #expect(
+            ControlCheck.check(both, visibility: .collapsed, expecting: expecting(alwaysHidden: (1080, 637)))
+                == ControlCheck.Report(placement: .inOrder, setAside: [.alwaysHiddenDivider, .hiddenDivider]))
+    }
+
+    @Test("R2.f: the long item set aside while the short one is still drawn leaves the hidden items maybe in view")
+    func setAsideWithShortDrawnMayShow() {
+        var frames = setAsideFrames
+        frames[.hiddenExtension] = frame(2970, 653)
+        frames[.hiddenDivider] = frame(3606, 1096)
+        #expect(
+            ControlCheck.check(frames, visibility: .collapsed, expecting: expecting())
+                == ControlCheck.Report(placement: .inOrder, hiddenMayShow: true, setAside: [.hiddenDivider]))
+    }
+
+    @Test(
+        "R2, R3.d: both dividers kept at their old place on the LG, behind Hidden's extension, are a drop, not disorder"
+    )
+    func longItemsKeptOnTheWidestAreADrop() {
+        // As the fake laid the LG out with a 1000 pt hold limit (2026-11-20): the extensions placed, the dividers kept.
+        let frames: [ControlItem: ControlFrame] = [
+            .alwaysHiddenDivider: frame(1924, 1096), .alwaysHiddenExtension: frame(692, 653),
+            .hiddenDivider: frame(1957, 1096), .hiddenExtension: frame(1345, 653), .icon: frame(1998, 40),
+        ]
+        let both = expecting(alwaysHidden: (1080, 637), narrowerBar: false)
+        #expect(
+            ControlCheck.check(frames, visibility: .collapsed, expecting: both)
+                == ControlCheck.Report(placement: .inOrder, dropped: .alwaysHiddenDivider))
+        #expect(ControlCheck.check(frames, visibility: .collapsed, expecting: nil).placement == .outOfOrder)
+    }
+
+    @Test("R2.g: with the icon not drawn, a divider reached over only by the other kept divider is set aside too")
+    func longItemReachedOverByAKeptOneIsSetAside() {
+        var frames = setAsideFrames
+        frames[.alwaysHiddenDivider] = frame(3549, 1096)
+        frames[.alwaysHiddenExtension] = frame(3566, 653, drawn: false)
+        frames[.icon] = frame(3623, 32, drawn: false)
+        #expect(
+            ControlCheck.check(frames, visibility: .collapsed, expecting: expecting(alwaysHidden: (1080, 637)))
+                == ControlCheck.Report(
+                    placement: .inOrder, iconWithoutRoom: true, setAside: [.alwaysHiddenDivider, .hiddenDivider]))
+    }
+
+    @Test(
+        "R2, review F9: a short item reaching over a long one is a drop, never hidden by setting that one aside",
+        .tags(.negative))
+    func shortItemOverALongOneIsADrop() {
+        var frames = setAsideFrames
+        frames[.alwaysHiddenExtension] = frame(3480, 653)
+        frames[.icon] = frame(3623, 32, drawn: false)
+        #expect(
+            ControlCheck.check(frames, visibility: .collapsed, expecting: expecting(alwaysHidden: (1080, 637)))
+                == ControlCheck.Report(placement: .inOrder, dropped: .alwaysHiddenExtension))
+    }
+
+    @Test("R2.b to R2.e: the set-aside hides no real drop, disorder, missing or unplaced item", .tags(.negative))
+    func setAsideMasksNothingElse() {
+        let dropped = ControlCheck.Report(placement: .inOrder, dropped: .hiddenDivider)
+        // R2.b: on the widest display's bar.
+        #expect(
+            ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting(narrowerBar: false))
+                == dropped)
+        // An even pair.
+        #expect(
+            ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting(extension: 1080))
+                == dropped)
+        // R2.c: the short item over the icon.
+        var short = setAsideFrames
+        short[.hiddenDivider] = frame(3582, 1096, drawn: false)
+        short[.hiddenExtension] = frame(3607, 653)
+        #expect(
+            ControlCheck.check(short, visibility: .collapsed, expecting: expecting())
+                == ControlCheck.Report(placement: .inOrder, dropped: .hiddenExtension))
+        // R2.d: a window 988 pt wide where 1080 pt was set.
+        var narrow = setAsideFrames
+        narrow[.hiddenDivider] = frame(3582, 988)
+        #expect(ControlCheck.check(narrow, visibility: .collapsed, expecting: expecting()) == dropped)
+        // R2.e: the long item's old frame right of the icon.
+        var right = setAsideFrames
+        right[.hiddenDivider] = frame(3700, 1096)
+        #expect(ControlCheck.check(right, visibility: .collapsed, expecting: expecting()).placement == .outOfOrder)
+        // A shown zone sets nothing aside.
+        #expect(ControlCheck.check(setAsideFrames, visibility: .allShown, expecting: expecting()) == dropped)
+        // Missing and placing come first.
+        var off = setAsideFrames
+        off[.hiddenExtension] = frame(3607, 653, drawn: false, visible: false)
+        #expect(
+            ControlCheck.check(off, visibility: .collapsed, expecting: expecting()).placement
+                == .missing(.hiddenExtension))
+        var zero = setAsideFrames
+        zero[.icon] = frame(0, 40)
+        #expect(ControlCheck.check(zero, visibility: .collapsed, expecting: expecting()).placement == .placing)
+        // Without an expectation, today's result.
+        #expect(ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: nil) == dropped)
+        #expect(
+            ControlCheck.check(shown, visibility: .allShown, expecting: nil)
+                == ControlCheck.Report(placement: .inOrder))
+        #expect(
+            ControlCheck.check(collapsed, visibility: .collapsed, expecting: nil)
+                == ControlCheck.Report(placement: .inOrder))
+    }
 }

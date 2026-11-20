@@ -8,6 +8,14 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 - Settings › Menu Bar › Customize has a Gap beside the divider setting: Blank, as before, or Arrow, which draws a small ‹ in the gap beside each shown zone's divider. A click on it hides that zone, as a click on NookBar's icon does, and the pointer then leaves Hidden closed until it moves away. NookBar still never turns any of its own items off. (`ADR-FURL-2026-11-19-001`, `SPEC-FURL-2026-11-19-002`)
 
+### Changed
+
+- Copy Diagnostics and the log give both collapsed lengths, and the widths of the displays they are for, when the two differ. (`SPEC-FURL-2026-11-20-001`)
+
+### Removed
+
+- Settings › Menu Bar no longer says that a narrower display may drop NookBar's dividers: with two displays, the zones now hide on both. (`SPEC-FURL-2026-11-20-001`)
+
 ### Fixed
 
 - With two displays, a click that hides items just as macOS moves NookBar's items to the other display's menu bar no longer shows every zone: NookBar looks again a moment later and hides them as you asked. If its items really are out of order, every zone shows as before, and the zones hide as you asked once the items are right again (SPEC-FURL-2026-11-19-005).
@@ -15,7 +23,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - Settings › Menu Bar reads the menu bar itself when it opens without a reading taken with every zone shown: every zone shows for a moment and hides again as you left it, and the zones show as strips to drag items between without Read Again, once each time the Settings window opens. (`SPEC-FURL-2026-11-19-001`)
 - ⌘-dragging an icon in the menu bar no longer makes the bar jump under the pointer: NookBar no longer shows every zone while the drag passes its dividers, but checks its items once the mouse button is up, and a ⌘-press in the empty stretch no longer shows or hides Hidden, whether as a click there or through a hover already under way. (`SPEC-FURL-2026-11-19-001`)
 - NookBar repairs the order of its own items by itself at most three times in ten minutes, so that it never fights another app that keeps moving them; after that, Settings › Menu Bar's notice and Fix Order are yours. (`SPEC-FURL-2026-11-19-001`)
-- With two displays, switching between them no longer leaves the hidden items pushed to the left on the wider display or every zone shown on the narrower one: the zones' lengths now follow the display NookBar's items are on, and a drop meant for the other display no longer shortens a display's length for the rest of the session. (`SPEC-FURL-2026-11-19-003`)
+- With two displays, hidden items now stay out of view on both menu bars, whichever display you use, and the MacBook's menu bar no longer keeps them shown while you use the other display: each collapsed zone uses one item as long as the narrower display allows and one as long as the wider allows, so switching displays changes no length and shows no zone. A length macOS drops is shortened only for the display it was dropped on. (`SPEC-FURL-2026-11-19-003`, `SPEC-FURL-2026-11-20-001`, `ADR-FURL-2026-11-20-001`)
 - When NookBar showed every zone because its own items were out of order, turned off or not placed, and they come right again on their own, the zones go back to how you left them, and a zone you opened collapses again after the delay. (`SPEC-FURL-2026-11-19-003`)
 - A click on an item in the secondary bar on the MacBook's display now opens its menu when that display's menu bar has room for the item; before, NookBar clicked only on the main display's menu bar. An item macOS leaves out of a display's menu bar now gets a notice that says so and how to reach it, from the other display's menu bar or by moving it to Visible in Settings › Menu Bar, and AppleScript, Shortcuts and links get the reason `not-shown`. Item pictures now work on the MacBook's display too. (`ADR-FURL-2026-11-19-002`, `SPEC-FURL-2026-11-19-004`)
 

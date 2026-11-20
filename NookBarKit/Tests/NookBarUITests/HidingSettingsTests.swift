@@ -18,10 +18,10 @@ struct HidingSettingsTests {
 
     private func ready(
         bar: FakeMenuBar = FakeMenuBar(), store: FakeSettingsStore = FakeSettingsStore(.zones()),
-        otherDisplayWidths: [Double] = [], uncleanStart: Bool = false
+        uncleanStart: Bool = false, displays: ZoneDisplays? = nil
     ) async -> ZonesController {
         let (controller, _) = ZonesController.fake(
-            bar: bar, store: store, otherDisplayWidths: otherDisplayWidths, uncleanStart: uncleanStart)
+            bar: bar, store: store, uncleanStart: uncleanStart, displays: displays)
         await controller.start()
         controller.noteLaunchScanEnded()
         _ = await wait {
@@ -73,19 +73,27 @@ struct HidingSettingsTests {
         #expect(await wait { controller.notices.isEmpty })
     }
 
-    @Test("a problem, the icon without room, Hidden in view and a narrower display each have a notice")
+    @Test("a problem and the icon without room each have a notice")
     func notices() async throws {
         let bar = FakeMenuBar()
-        let controller = await ready(bar: bar, otherDisplayWidths: [1512])
-        #expect(controller.notices == [.narrowerDisplay])
+        let controller = await ready(bar: bar)
+        #expect(controller.notices.isEmpty)
         bar.boundary = 2010
         bar.layout()
-        #expect(await wait { controller.notices == [.iconWithoutRoom, .narrowerDisplay] })
+        #expect(await wait { controller.notices == [.iconWithoutRoom] })
         bar.boundary = 396
         bar.layout()
         let icon = try #require(bar.item(.icon))
         icon.isVisible = false
-        #expect(await wait { controller.notices == [.problem(.missing(.icon)), .narrowerDisplay] })
+        #expect(await wait { controller.notices == [.problem(.missing(.icon))] })
+    }
+
+    @Test(
+        "R6.a of SPEC-FURL-2026-11-20-001: with the LG and the built-in display, no notice says a display is narrower",
+        .tags(.negative))
+    func twoDisplaysRaiseNoNotice() async {
+        let controller = await ready(displays: .both())
+        #expect(controller.notices.isEmpty)
     }
 
     @Test("a normal launch has no notice", .tags(.negative))

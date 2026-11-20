@@ -40,11 +40,10 @@ struct ZonesControllerTests {
     private func ready(
         bar: FakeMenuBar = FakeMenuBar(), store: FakeSettingsStore = FakeSettingsStore(.zones()),
         pointer: FakePointer = FakePointer(), windows: FakeMenuBarWindows = FakeMenuBarWindows(),
-        otherDisplayWidths: [Double] = [], time: FakeTime = FakeTime()
+        time: FakeTime = FakeTime()
     ) async -> (ZonesController, FakeMenuBar, EventLog) {
         let (controller, _) = ZonesController.fake(
-            bar: bar, store: store, windows: windows, pointer: pointer, otherDisplayWidths: otherDisplayWidths,
-            time: time)
+            bar: bar, store: store, windows: windows, pointer: pointer, time: time)
         let events = EventLog()
         controller.onEvent = { events.all.append($0) }
         await controller.start()
@@ -95,7 +94,7 @@ struct ZonesControllerTests {
                 return bar.make(control)
             },
             store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
-            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false)
+            reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false)
         await Task.detached {
             await controller.start()
         }.value
@@ -112,7 +111,7 @@ struct ZonesControllerTests {
                 return other.make(control)
             },
             store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
-            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
+            reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
             sleep: { try await Task.sleep(for: $0) })
         var after: [Bool] = []
         await Task {
@@ -145,7 +144,7 @@ struct ZonesControllerTests {
                 return item
             },
             store: FakeSettingsStore(.zones()), windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
-            otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
+            reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
             sleep: { try await Task.sleep(for: $0) })
         await controller.start()
         #expect(threads == [true, true, true, true])
@@ -306,14 +305,14 @@ struct ZonesControllerTests {
         #expect(bar.item(.hiddenDivider)?.length == 1080)
         #expect(bar.item(.hiddenExtension)?.length == 1080)
         #expect(bar.item(.hiddenExtension)?.isVisible == true)
-        #expect(controller.collapsedLength == 1080)
+        #expect(controller.collapsedPair.dividerLength == 1080)
         #expect(await wait { events.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)) })
         let narrow = FakeMenuBar()
         narrow.screenWidth = 1512
         narrow.rightEdge = 1400
         narrow.boundary = 849
         let (small, smallBar, _) = await ready(bar: narrow)
-        #expect(small.collapsedLength == 637)
+        #expect(small.collapsedPair.dividerLength == 637)
         #expect(smallBar.item(.hiddenExtension)?.length == 637)
     }
 
@@ -382,7 +381,7 @@ struct ZonesControllerTests {
         let bar = FakeMenuBar()
         bar.cap = 1000
         let (controller, _, events) = await ready(bar: bar)
-        #expect(await wait { controller.collapsedLength == 972 })
+        #expect(await wait { controller.collapsedPair.dividerLength == 972 })
         #expect(events.contains { if case .dropped(_, next: 972) = $0 { true } else { false } })
         #expect(await wait { bar.item(.hiddenExtension)?.length == 972 })
         #expect(bar.item(.hiddenExtension)?.length == 972)
@@ -532,14 +531,6 @@ struct ZonesControllerTests {
         #expect(store.settings.menuBar.zonesAtQuit == .collapsed)
     }
 
-    @Test("a narrower display whose ceiling is below the length is named")
-    func narrowerDisplay() async {
-        let (controller, _, _) = await ready(otherDisplayWidths: [1512])
-        #expect(controller.narrowerDisplay)
-        let (alone, _, _) = await ready(otherDisplayWidths: [])
-        #expect(!alone.narrowerDisplay)
-    }
-
     @Test("Always hidden draws its dashed line only once a reading with every zone shown found items in it")
     func dashedLine() async {
         let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
@@ -556,7 +547,11 @@ struct ZonesControllerTests {
         let (controller, _, events) = await ready(store: FakeSettingsStore(.zones(autoCollapse: true)), time: time)
         controller.click(.toggleHidden)
         #expect(await wait { controller.visibility == .collapsed && time.sleeps.contains(.seconds(5)) })
-        #expect(await wait { events.contains(.changed(.collapsed, cause: .autoCollapse, length: 1080, width: 2560)) })
+        #expect(
+            await wait {
+                events.contains(
+                    .changed(.collapsed, cause: .autoCollapse, lengths: .even(1080, width: 2560), width: 2560))
+            })
     }
 
     @Test("collapsing Always hidden while the Hidden the user opened still shows keeps the auto-collapse going")
@@ -1431,7 +1426,7 @@ extension ZonesControllerTests {
         var settledDuringRetry = true
         let created = ZonesController(
             icon: icon, makeItem: { bar.make($0) }, store: store, windows: FakeMenuBarWindows(),
-            pointerInMenuBar: { false }, otherDisplayWidths: { [] }, reduceMotion: { true }, ticker: FakeTicker(),
+            pointerInMenuBar: { false }, reduceMotion: { true }, ticker: FakeTicker(),
             uncleanStart: false,
             sleep: { duration in
                 try await time.sleep(duration)

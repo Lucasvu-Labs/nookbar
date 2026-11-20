@@ -3677,16 +3677,6 @@
         }
       }
     },
-    "On a display narrower than the main one, macOS may drop NookBar's dividers, so items there stay in view." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trên màn hình hẹp hơn màn hình chính, macOS có thể bỏ các vạch chia của NookBar, nên các mục ở đó vẫn hiện."
-          }
-        }
-      }
-    },
     "On a display with a notch, NookBar moves Visible items that would sit under it into Hidden. Moving items needs Accessibility." : {
       "localizations" : {
         "vi" : {

@@ -5,14 +5,15 @@
 
     /// G11 (SPEC-FURL-2026-11-19-005): which lengths of NookBar's collapsed Hidden pair hide the items on its left on the
     /// menu bar of every display at once, whichever display is in use. NookBar's items have one length each, and each
-    /// display's menu bar lays them out in its own room (finding 37); G10 measured the main display's bar only.
+    /// display's menu bar lays them out in its own room (finding 37); G10 measured the main display's bar only. Since
+    /// SPEC-FURL-2026-11-20-001 it measures NookBar's own uneven pair (C0, Pb, H) beside G11's three uneven pairs.
     ///
     /// With two displays it makes G10's five items, the icon drawn as G7's red square, and the helper's blue item left of
     /// them, then measures two phases, one with each display in use, and makes the display in use at the start the one
-    /// in use again. Each sample shows every zone for 300 ms, sets its lengths, waits 600 ms, and reads a picture of each
-    /// display's menu bar, AppKit and Accessibility on the bar in use. It posts no event and activates no app (R3): only
-    /// its own items' lengths change, and the owner makes a display the one in use with one click there when
-    /// `G11-switch` and a window on that display ask for it (D2).
+    /// in use again with NookBar's pair collapsed. Each sample shows every zone for 300 ms, sets its lengths, waits
+    /// 600 ms, and reads a picture of each display's menu bar, AppKit's five frames and Accessibility on the bar in use.
+    /// It posts no event and activates no app (R3): only its own items' lengths change, and the owner makes a display the
+    /// one in use with one click there when `G11-switch` and a window on that display ask for it (D2).
     enum PairProbes {
         /// The file `scripts/probes.sh` prints a prompt for, each time its line changes (D2).
         static let switchMarker = "G11-switch"
@@ -83,6 +84,8 @@
             let name: String
             let lengths: RoomProbes.Lengths
             var bars: [Int: BarReading] = [:]
+            /// The five windows as AppKit gave them, which the order check read (R7 of SPEC-FURL-2026-11-20-001).
+            var frames: [ControlItem: ControlFrame] = [:]
             var report: ControlCheck.Report?
             var helperListed = false
             var chevronOn: [Int] = []
@@ -95,8 +98,16 @@
             var record: [String: Any] {
                 var barRecords: [String: Any] = [:]
                 for (index, reading) in bars { barRecords["display\(index)"] = reading.record }
+                var frameRecords: [String: Any] = [:]
+                for (control, frame) in frames {
+                    frameRecords[control.rawValue] = [
+                        "minX": frame.frame.minX, "width": frame.frame.width, "drawn": frame.drawn,
+                        "visible": frame.visible,
+                    ]
+                }
                 return [
-                    "name": name, "lengths": lengths.record, "bars": barRecords,
+                    "name": name, "lengths": lengths.record, "bars": barRecords, "frames": frameRecords,
+                    "setAside": report?.setAside.map(\.rawValue) ?? [],
                     "placement": report.map { "\($0.placement)" } ?? NSNull(),
                     "dropped": report?.dropped.map { $0.rawValue } ?? NSNull(),
                     "hiddenMayShow": report?.hiddenMayShow ?? NSNull(), "controllerClean": controllerClean,
@@ -191,7 +202,7 @@
             var phases: [[String: Any]] = []
             var failure: String?
             let order = [start] + session.bars.filter({ $0.index != start.index })
-            for (number, bar) in order.enumerated() {
+            for bar in order {
                 var phase: [String: Any] = ["inUse": bar.index]
                 if bar.index != start.index {
                     // Every zone shown: run 3 switched with NookBar's 1080 pt lengths, and macOS put the probe's icon
@@ -209,7 +220,7 @@
                     RoomProbes.apply(shown, to: session.items)
                     phase["allOnTarget"] = await waitUntil(.seconds(3)) { onBar(bar, session) }
                 }
-                let measured = await measurePhase(bar, session, last: number == order.count - 1)
+                let measured = await measurePhase(bar, session)
                 phase.merge(measured.record) { _, new in new }
                 phases.append(phase)
                 if let reason = measured.failure {
@@ -217,12 +228,19 @@
                     break
                 }
             }
-            RoomProbes.apply(shown, to: session.items)
-            try? await Task.sleep(for: .milliseconds(600))
+            // R7 of SPEC-FURL-2026-11-20-001: the switch back runs with NookBar's own pair collapsed, so that it shows how
+            // long the windows read out of order and whether the icon stays in place on both bars.
             var back: [String: Any] = [:]
             if !iconOn(start, session) {
-                back = await makeInUse(start, session).record
+                let collapsed = product(for: session.bars, visibility: .collapsed, alwaysHiddenEmpty: true)
+                RoomProbes.apply(collapsed, to: session.items)
+                try? await Task.sleep(for: .milliseconds(600))
+                back = await makeInUse(start, session, expecting: collapsed).record
+                back["lengths"] = collapsed.record
+                back["bars"] = await barsAfterSwitch(session)
             }
+            RoomProbes.apply(shown, to: session.items)
+            try? await Task.sleep(for: .milliseconds(600))
             try? FileManager.default.removeItem(at: session.marker)
             return [
                 "startDisplay": start.index, "phases": phases, "failure": failure ?? NSNull(), "backToStart": back,
@@ -242,10 +260,9 @@
             return condition()
         }
 
-        /// One phase: every zone shown, the candidates, then each bar's hold limit (R1, D3, D4). Shared lengths from 900 pt
-        /// moved the probe's icon among other apps' items for the rest of the first two runs (2026-11-20), so they come
-        /// only at the end of the last phase.
-        private static func measurePhase(_ bar: Bar, _ session: Session, last: Bool) async -> (
+        /// One phase: every zone shown, then the samples (R7 of SPEC-FURL-2026-11-20-001). The shared lengths, the hold
+        /// sweep and its halving measured finding 38 and are no longer run.
+        private static func measurePhase(_ bar: Bar, _ session: Session) async -> (
             record: [String: Any], failure: String?
         ) {
             // Run 3's second phase was measured on the other display, its icon back there a second after the switch:
@@ -258,7 +275,7 @@
                 return (record, "\(other.name) uncalibrated")
             }
             var samples: [Sample] = []
-            for candidate in candidates(for: bar) {
+            for candidate in candidates(for: session.bars) {
                 guard !session.timedOut else {
                     return (record.merging(["samples": samples.map(\.record)]) { $1 }, "timed out")
                 }
@@ -269,67 +286,43 @@
                     )
                 }
                 samples.append(
-                    await sample(candidate.name, candidate.lengths, visibility: .collapsed, inUse: bar, session))
-            }
-            var sweep: [Sample] = []
-            var limits: [String: Any] = [:]
-            for length in stride(from: 650, through: 1100, by: 50) {
-                guard !session.timedOut, iconOn(bar, session) else { break }
-                sweep.append(await holdSample(Double(length), inUse: bar, session))
-            }
-            for target in session.bars {
-                limits["display\(target.index)"] = await holdLimit(on: target, sweep: &sweep, inUse: bar, session)
-            }
-            if last {
-                for candidate in lateCandidates() {
-                    guard !session.timedOut else { break }
-                    samples.append(
-                        await sample(candidate.name, candidate.lengths, visibility: .collapsed, inUse: bar, session))
-                }
+                    await sample(
+                        candidate.name, candidate.lengths, visibility: candidate.visibility, inUse: bar, session))
             }
             record["samples"] = samples.map(\.record)
-            record["sweep"] = sweep.map(\.record)
-            record["holdLimits"] = limits
             if !iconOn(bar, session) { return (record, "the display in use changed during \(bar.name)'s phase") }
             return (record, session.timedOut ? "timed out" : nil)
         }
 
-        /// The shared lengths that can move the probe's icon for the rest of a run, measured last.
-        static func lateCandidates() -> [(name: String, lengths: RoomProbes.Lengths)] {
-            stride(from: 900, through: 1000, by: 50).map { length in
-                (
-                    "S\(length)",
-                    RoomProbes.Lengths(
-                        hiddenDivider: CGFloat(length), hiddenExtension: CGFloat(length), alwaysHiddenDivider: 1,
-                        alwaysHiddenExtension: 0)
-                )
-            }
-        }
-
-        /// The candidates of R1 for `bar` in use: NookBar's own lengths for it, three uneven Hidden pairs and the shared
-        /// lengths, the Always hidden pair shown except in C0 and C0b (D3).
-        static func candidates(for bar: Bar) -> [(name: String, lengths: RoomProbes.Lengths)] {
+        /// The samples of R7 of SPEC-FURL-2026-11-20-001: NookBar's own pair for the connected displays with Always
+        /// hidden empty (C0), holding items (Pb) and with Hidden shown (H), then G11's three uneven Hidden pairs, the
+        /// Always hidden pair shown in those (D3).
+        static func candidates(
+            for bars: [Bar]
+        ) -> [(name: String, lengths: RoomProbes.Lengths, visibility: ZoneVisibility)] {
             func hidden(right: Double, left: Double) -> RoomProbes.Lengths {
                 RoomProbes.Lengths(
                     hiddenDivider: CGFloat(left), hiddenExtension: CGFloat(right), alwaysHiddenDivider: 1,
                     alwaysHiddenExtension: 0)
             }
-            var list: [(name: String, lengths: RoomProbes.Lengths)] = [
-                ("C0", product(for: bar, alwaysHiddenEmpty: true)),
-                ("C0b", product(for: bar, alwaysHiddenEmpty: false)),
-                ("C1", hidden(right: 637, left: 1080)), ("C2", hidden(right: 1080, left: 637)),
-                ("C10", hidden(right: 637, left: 1150)),
+            var hiddenShown = ZoneVisibility.collapsed
+            hiddenShown.show(.hidden)
+            return [
+                ("C0", product(for: bars, visibility: .collapsed, alwaysHiddenEmpty: true), .collapsed),
+                ("Pb", product(for: bars, visibility: .collapsed, alwaysHiddenEmpty: false), .collapsed),
+                ("H", product(for: bars, visibility: hiddenShown, alwaysHiddenEmpty: false), hiddenShown),
+                ("C1", hidden(right: 637, left: 1080), .collapsed), ("C2", hidden(right: 1080, left: 637), .collapsed),
+                ("C10", hidden(right: 637, left: 1150), .collapsed),
             ]
-            for length in stride(from: 700, through: 850, by: 50) {
-                list.append(("S\(length)", hidden(right: Double(length), left: Double(length))))
-            }
-            return list
         }
 
-        /// NookBar's collapsed lengths for `bar` in use, from its own layout code, so that a run after a fix checks it.
-        static func product(for bar: Bar, alwaysHiddenEmpty: Bool) -> RoomProbes.Lengths {
+        /// NookBar's lengths for `visibility` with `bars` connected, from its own layout code, so that a run after a fix
+        /// checks it (D8 of SPEC-FURL-2026-11-20-001).
+        static func product(
+            for bars: [Bar], visibility: ZoneVisibility, alwaysHiddenEmpty: Bool
+        ) -> RoomProbes.Lengths {
             let states = ZoneLayout.states(
-                visibility: .collapsed, collapsedLength: DividerLength.starting(forWidth: bar.width), lines: true,
+                visibility: visibility, collapsed: CollapsedLength().pair(forWidths: bars.map(\.width)), lines: true,
                 alwaysHiddenHasItems: !alwaysHiddenEmpty, alwaysHiddenEmpty: alwaysHiddenEmpty)
             func length(_ control: ControlItem) -> CGFloat { CGFloat(states[control]?.length ?? 0) }
             return RoomProbes.Lengths(
@@ -338,37 +331,32 @@
             )
         }
 
-        /// The Hidden pair's right item at `length`, every other item at its shown length (R1).
-        private static func holdSample(_ length: Double, inUse: Bar, _ session: Session) async -> Sample {
-            var lengths = shown
-            lengths.hiddenExtension = CGFloat(length)
-            return await sample("K\(Int(length))", lengths, visibility: .collapsed, inUse: inUse, session)
+        /// What NookBar's check expects with `lengths` set while a display `width` points wide is in use (R2 of
+        /// SPEC-FURL-2026-11-20-001).
+        static func expectation(
+            _ lengths: RoomProbes.Lengths, inUseWidth width: Double, _ session: Session
+        ) -> ControlCheck.Expectation {
+            let widest = session.bars.map(\.width).max() ?? width
+            return ControlCheck.Expectation(
+                lengths: [
+                    .hiddenDivider: Double(lengths.hiddenDivider), .hiddenExtension: Double(lengths.hiddenExtension),
+                    .alwaysHiddenDivider: Double(lengths.alwaysHiddenDivider),
+                    .alwaysHiddenExtension: Double(lengths.alwaysHiddenExtension),
+                ], narrowerBar: width.rounded() < widest.rounded())
         }
 
-        /// The longest length `target`'s picture still holds: the last held step and the first dropped one, then halves
-        /// to 2 pt; from 1 pt when 650 pt is already dropped, and "≥" the top when nothing drops (R1, D4).
-        private static func holdLimit(
-            on target: Bar, sweep: inout [Sample], inUse: Bar, _ session: Session
-        ) async -> [String: Any] {
-            func dropped(_ sample: Sample) -> Bool? { sample.bars[target.index]?.dropped }
-            let measured = sweep.compactMap { sample -> (Double, Bool)? in
-                guard sample.name.hasPrefix("K"), let length = Double(sample.name.dropFirst()),
-                    let isDropped = dropped(sample)
-                else { return nil }
-                return (length, isDropped)
-            }.sorted { $0.0 < $1.0 }
-            guard let firstDropped = measured.first(where: { $0.1 })?.0 else {
-                return ["limit": "≥ \(Int(measured.last?.0 ?? 0))", "steps": measured.map { [$0.0, $0.1 ? 1 : 0] }]
+        /// Each bar's picture after the switch back: whether the blue square is gone and the red one in place.
+        private static func barsAfterSwitch(_ session: Session) async -> [String: Any] {
+            var bars: [String: Any] = [:]
+            for bar in session.bars {
+                guard let image = try? await SCScreenshotManager.captureImage(in: bar.rect) else { continue }
+                let file = "G11-switch-display\(bar.index).png"
+                try? ReadingProbes.png(image)?.write(to: session.run.folder.appending(path: file))
+                let (red, blue) = squares(in: image, width: Double(bar.rect.width))
+                bars["display\(bar.index)"] =
+                    reading(red: red, blue: blue, against: session.calibration[bar.index]).record
             }
-            var low = measured.last(where: { !$0.1 && $0.0 < firstDropped })?.0 ?? 1
-            var high = firstDropped
-            while high - low > 2, !session.timedOut {
-                let middle = ((low + high) / 2).rounded()
-                let sample = await holdSample(middle, inUse: inUse, session)
-                sweep.append(sample)
-                if dropped(sample) == true { high = middle } else { low = middle }
-            }
-            return ["limit": low, "firstDropped": high, "steps": measured.map { [$0.0, $0.1 ? 1 : 0] }]
+            return bars
         }
 
         // MARK: - One sample
@@ -385,7 +373,10 @@
             RoomProbes.apply(lengths, to: session.items)
             try? await Task.sleep(for: .milliseconds(600))
             var sample = Sample(name: name, lengths: lengths)
-            sample.report = ControlCheck.check(controlFrames(session.items), visibility: visibility)
+            sample.frames = controlFrames(session.items)
+            sample.report = ControlCheck.check(
+                sample.frames, visibility: visibility,
+                expecting: expectation(lengths, inUseWidth: inUse.width, session))
             sample.helperListed = ProbeEvents.ownFrames()[ReadingProbes.helperItem] != nil
             sample.chevronOn = ProbeMenuBar.items(ofBundles: [menuBarAgent]).compactMap { reading in
                 guard reading.role == "AXButton", let frame = reading.frame, (14...24).contains(frame.width) else {
@@ -395,13 +386,10 @@
             }
             sample.menusEnd = ReadingProbes.appMenusMaxX()
             sample.front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            let keepsPicture = name == "all-shown" || !name.hasPrefix("K")
             for bar in session.bars {
                 guard let image = try? await SCScreenshotManager.captureImage(in: bar.rect) else { continue }
-                if keepsPicture {
-                    let file = "G11-\(inUse.index)-\(name)-display\(bar.index).png"
-                    try? ReadingProbes.png(image)?.write(to: session.run.folder.appending(path: file))
-                }
+                let file = "G11-\(inUse.index)-\(name)-display\(bar.index).png"
+                try? ReadingProbes.png(image)?.write(to: session.run.folder.appending(path: file))
                 let (red, blue) = squares(in: image, width: Double(bar.rect.width))
                 sample.bars[bar.index] = reading(red: red, blue: blue, against: session.calibration[bar.index])
             }
@@ -591,7 +579,9 @@
         /// Makes `bar`'s display the one in use with one click of the owner's on that display, until the icon is on its
         /// bar three reads in a row (D2). The first run found that the probe's own key panel, and its own window
         /// with the probe made active, move nothing: the probe has no menu bar of its own (2026-11-20).
-        private static func makeInUse(_ bar: Bar, _ session: Session) async -> (record: [String: Any], moved: Bool) {
+        private static func makeInUse(
+            _ bar: Bar, _ session: Session, expecting lengths: RoomProbes.Lengths? = nil
+        ) async -> (record: [String: Any], moved: Bool) {
             guard session.prompts < maximumPrompts else { return (["prompts": "used up"], false) }
             session.prompts += 1
             let line = "\(session.prompts) display \(bar.index + 1) (\(Int(bar.width)) pt)\n"
@@ -604,7 +594,7 @@
             // The owner may not watch the terminal: the ask shows on that display too.
             session.promptWindow?.close()
             session.promptWindow = askingWindow(on: bar.screen)
-            let move = await waitForMove(to: bar, session, limit: promptWait)
+            let move = await waitForMove(to: bar, session, limit: promptWait, expecting: lengths)
             return (move.record.merging(["trigger": "owner-click"]) { $1 }, move.moved)
         }
 
@@ -633,7 +623,9 @@
 
         /// Reads the five windows every 20 ms until the icon is on `bar` three reads in a row, then 1 s more, keeping
         /// how long each run of reads out of order lasted (D2); `moved` is false when the icon never is within `limit`.
-        private static func waitForMove(to bar: Bar, _ session: Session, limit: Duration) async -> (
+        private static func waitForMove(
+            to bar: Bar, _ session: Session, limit: Duration, expecting lengths: RoomProbes.Lengths? = nil
+        ) async -> (
             record: [String: Any], moved: Bool
         ) {
             let clock = ContinuousClock()
@@ -647,7 +639,13 @@
             var outOfOrderReads = 0
             while clock.now - start < limit + (settled == nil ? .zero : .seconds(1)) {
                 reads += 1
-                let placement = ControlCheck.check(controlFrames(session.items), visibility: .collapsed).placement
+                let windowsWidth = (session.items["I"]?.button?.window?.screen?.frame.width).map(Double.init)
+                let placement = ControlCheck.check(
+                    controlFrames(session.items), visibility: .collapsed,
+                    expecting: lengths.flatMap { lengths in
+                        windowsWidth.map { expectation(lengths, inUseWidth: $0, session) }
+                    }
+                ).placement
                 if placement == .outOfOrder {
                     outOfOrderReads += 1
                     outSince = outSince ?? clock.now
@@ -691,8 +689,10 @@
 
         // MARK: - The verdict
 
-        /// R2: a candidate passes when, in both phases, both bars lose the blue square and keep the red one in place, and
-        /// NookBar's check reads the bar in use in order with nothing dropped.
+        /// R7 of SPEC-FURL-2026-11-20-001: a sample passes when, in both phases, both bars lose the blue square and keep
+        /// the red one in place, and NookBar's check reads the bar in use in order with nothing dropped. The verdict is
+        /// NookBar's own pair: C0, Pb and H passing, and the switch back with that pair collapsed leaving the red square
+        /// in place on both bars.
         private static func grade(_ result: inout ProbeResult) {
             if let failure = result.measurements["failure"] as? String {
                 result.verdict = .error
@@ -723,20 +723,31 @@
                     "phases": phaseOutcomes.map { ["hides": $0.hides, "redStays": $0.redStays, "clean": $0.clean] },
                 ]
             }
-            let preference = passing.filter { $0.hasPrefix("S") } + ["C1", "C10", "C2", "C0", "C0b"]
-            if let preferred = preference.first(where: passing.contains) {
+            let product = ["C0", "Pb", "H"]
+            // The switch back counts only when the windows moved: with no click, nothing moved and the icon stays put.
+            let backToStart = result.measurements["backToStart"] as? [String: Any]
+            let back = backToStart?["settled"] as? Bool == true ? backToStart?["bars"] as? [String: [String: Any]] : nil
+            let switchKeepsIcon = back.map { bars in
+                bars.count == 2 && bars.values.allSatisfy { $0["redInPlace"] as? Bool == true }
+            }
+            result.measurements["switchKeepsIcon"] = switchKeepsIcon ?? NSNull()
+            let others = "; passing: " + (passing.isEmpty ? "none" : passing.joined(separator: ", "))
+            if product.allSatisfy(passing.contains), switchKeepsIcon != false {
                 result.verdict = .yes
                 result.reason =
-                    "\(preferred) hides the items on both bars with either display in use; passing: "
-                    + passing.joined(separator: ", ")
-            } else if !hiding.isEmpty {
+                    "NookBar's pair hides the items on both bars with either display in use"
+                    + (switchKeepsIcon == nil ? ", no switch back measured" : "") + others
+            } else if product.allSatisfy(hiding.contains) {
                 result.verdict = .partial
                 result.reason =
-                    "no candidate passes; these hide the items on both bars but move the icon or read out "
-                    + "of order: " + hiding.joined(separator: ", ")
+                    "NookBar's pair hides the items on both bars, but "
+                    + (switchKeepsIcon == false ? "the switch back moved the icon" : "moves the icon or reads wrong")
+                    + others
             } else {
                 result.verdict = .no
-                result.reason = "no candidate hides the items on both bars with either display in use"
+                result.reason =
+                    "NookBar's pair leaves items in view: "
+                    + product.filter { !hiding.contains($0) }.joined(separator: ", ") + others
             }
         }
     }

@@ -31,7 +31,9 @@
 #      items of other apps as the first copy's (HIDE-17, R8); SIGHUP and SIGINT quit the copies they reach within 2 s
 #      with their five items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
-#      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8); the copy
+#      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8), or, with
+#      two displays' uneven pair (SPEC-FURL-2026-11-20-001), its right item against the icon on the widest display and
+#      its divider maybe set aside on a narrower one; the copy
 #      that quit wrote the record of the display that shows its icon, by that display's UUID, with its zones collapsed,
 #      and the next copy collapses back as that record says though zonesAtQuit, set to every zone shown in between,
 #      says otherwise, and logs the displays it knows in numbers (slice 10, R3, R4.d, R7);
@@ -408,7 +410,7 @@ others_in() {
 crashed="$(start_copy -NookBarCollapseAfterLaunch YES)"
 logged "$crashed" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
   fail "process $crashed did not collapse its zones after launch"
-logged "$crashed" "Collapsed: the hidden pair's right item is" ||
+logged "$crashed" "Collapsed: the hidden pair's" ||
   fail "process $crashed did not check its collapse, so kill -9 would not meet collapsed zones"
 kill -KILL "$crashed"
 quit_relaunched
@@ -472,12 +474,27 @@ logged "$restorer" "Kept every zone shown" && fail "process $restorer took a nor
 restorer_scan="$(log_text "$restorer" "Scan launch:")"
 grep -qF ", 5 NookBar's" <<<"$restorer_scan" ||
   fail "an item of process $clean was left after it quit: ${restorer_scan#*Scan launch: }"
-logged "$restorer" "Collapsed: the hidden pair's right item is" || fail "process $restorer did not check its collapse"
-collapsed="$(log_text "$restorer" "Collapsed: the hidden pair's right item is")"
+logged "$restorer" "Collapsed: the hidden pair's" || fail "process $restorer did not check its collapse"
+collapsed="$(log_text "$restorer" "Collapsed: the hidden pair's")"
 changed="$(log_text "$restorer" "Zones: hidden collapsed, always hidden collapsed (restore)")"
+uneven='for displays [0-9]+ to ([0-9]+) pt wide; windows on a ([0-9]+) pt display'
+against_icon() {
+  grep -qF "right item is against the icon at" <<<"$collapsed" && grep -qF "its left item is out of view" <<<"$collapsed"
+}
 if grep -qF "on a 2560 pt main display" <<<"$changed"; then
   grep -qF "right item is against the icon at 1080 pt; its left item is out of view" <<<"$collapsed" ||
     fail "on the 2560 pt main display the zones did not hide as S0 measured: ${collapsed#*] }"
+elif [[ "$changed" =~ $uneven ]]; then
+  # Two displays' uneven pair (SPEC-FURL-2026-11-20-001, D9): on the widest display's bar the right item sits against
+  # the icon, and nothing is set aside; on a narrower one the divider may be set aside, its other item out of view.
+  if [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
+    against_icon || fail "on the widest display the uneven pair did not hide: ${collapsed#*] }"
+  else
+    against_icon || {
+      grep -qF "is set aside on a display narrower than the widest; its other item (" <<<"$collapsed" &&
+        grep -qF ") is out of view" <<<"$collapsed"
+    } || fail "on a narrower display the uneven pair did not hide: ${collapsed#*] }"
+  fi
 fi
 ok "process $restorer collapsed back as saved: ${collapsed#*] }"
 displays_line="$(log_text "$restorer" "Displays: ")"

@@ -480,18 +480,13 @@ extension ZonesController.Notice {
                 localized:
                     "Some items in Hidden may still be in view: on this display the dividers cannot push them further.",
                 bundle: .module)
-        case .narrowerDisplay:
-            String(
-                localized:
-                    "On a display narrower than the main one, macOS may drop NookBar's dividers, so items there stay in view.",
-                bundle: .module)
         }
     }
 
     var symbol: String {
         switch self {
         case .uncleanStart, .problem: "exclamationmark.triangle"
-        case .iconWithoutRoom, .hiddenMayShow, .narrowerDisplay: "info.circle"
+        case .iconWithoutRoom, .hiddenMayShow: "info.circle"
         }
     }
 
@@ -504,7 +499,6 @@ extension ZonesController.Notice {
         case .problem: "zones.problem"
         case .iconWithoutRoom: "zones.icon-without-room"
         case .hiddenMayShow: "zones.hidden-may-show"
-        case .narrowerDisplay: "zones.narrower-display"
         }
     }
 }

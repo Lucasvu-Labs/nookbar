@@ -128,7 +128,7 @@ IFS=, read -r -a wanted <<<"$selected"
 [[ " ${wanted[*]} " == *" restore "* ]] || wanted+=(restore)
 for name in "${wanted[@]}"; do rm -f "$OUT/$name.json"; done
 rm -f "$OUT/summary.txt" "$OUT/G10-watching" "$OUT/G11-switch"
-# G11 runs about 2.5 min with up to three 45 s prompts, so the run may take 360 s when it is named (D5).
+# G11 runs about a minute and a half with up to three 45 s prompts, so the run may take 360 s when it is named (D5).
 steps=1800
 [[ ",$selected," == *",G11,"* ]] && steps=3600
 before="$(defaults_hash "$APP_ID")"

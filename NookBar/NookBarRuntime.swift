@@ -254,7 +254,6 @@ final class NookBarRuntime {
             store: settingsFile,
             windows: windows,
             pointerInMenuBar: { Self.pointerInMenuBar() },
-            otherDisplayWidths: { NSScreen.screens.map { Double($0.frame.width) } },
             reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
             ticker: DisplayLinkTicker(),
             uncleanStart: previousSession == .endedAbnormally,
@@ -641,7 +640,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-17-007).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-20-001).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?

@@ -43,6 +43,45 @@ struct DividerLengthTests {
         #expect(!lengths.isExhausted(forWidth: 1512))
     }
 
+    @Test("R1.a of SPEC-FURL-2026-11-20-001: displays 2560 and 1512 pt wide give a 1080 pt divider, a 637 pt extension")
+    func pairForDisplaySet() {
+        let lengths = CollapsedLength()
+        let pair = lengths.pair(forWidths: [2560, 1512])
+        #expect(
+            pair == CollapsedPair(dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560))
+        #expect(pair.isUneven)
+        #expect(lengths.pair(forWidths: [1512, 2560]) == pair)
+        #expect(lengths.pair(forWidths: [2560, 1920, 1512]) == pair)
+    }
+
+    @Test("R1.d: one display, or displays with equal lengths, give an even pair", .tags(.negative))
+    func evenPairForOneWidth() {
+        let lengths = CollapsedLength()
+        #expect(lengths.pair(forWidths: [2560]) == .even(1080, width: 2560))
+        #expect(lengths.pair(forWidths: [1512]) == .even(637, width: 1512))
+        #expect(!lengths.pair(forWidths: [2560, 2560]).isUneven)
+        let wide = lengths.pair(forWidths: [3440, 2560])
+        #expect(wide.dividerLength == 1080)
+        #expect(!wide.isUneven)
+        #expect(lengths.pair(forWidths: []) == .even(1080, width: 2560))
+        #expect(lengths.pair(forWidths: [0, .nan]) == .even(1080, width: 2560))
+    }
+
+    @Test("R3.a, R3.b: each width lowers on its own, and a drop spends the width serving the windows' display")
+    func eachWidthLowersOnItsOwn() {
+        var lengths = CollapsedLength()
+        _ = lengths.noteDropped(forWidth: 2560)
+        #expect(lengths.pair(forWidths: [2560, 1512]).dividerLength == 972)
+        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 637)
+        _ = lengths.noteDropped(forWidth: 1512)
+        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 573)
+        let pair = CollapsedLength().pair(forWidths: [2560, 1512])
+        #expect(pair.servingWidth(windows: 1512) == 1512)
+        #expect(pair.servingWidth(windows: 2560) == 2560)
+        #expect(pair.servingWidth(windows: 1920) == 2560)
+        #expect(CollapsedPair.even(1080, width: 2560).servingWidth(windows: 2560) == 2560)
+    }
+
     @Test("no length is ever above 1200 pt or the main display's ceiling", .tags(.negative))
     func neverAboveTheCeiling() {
         for width in [800.0, 1280, 1512, 1728, 1920, 2560, 3008, 6016] {
