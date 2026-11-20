@@ -3,7 +3,9 @@
 # into build/probes/. PROBE=G1,G2 picks gates, PROBE=guard asks the target check alone, PROBE=G6-activate tries the
 # concealer's assertion while the owner watches, PROBE=G8-press waits 30 s for the owner to press ⌃⌥⇧⌘K once, and
 # PROBE=G10 measures how the menu bar lays out NookBar's collapsed pairs in the app in front, then in each app the owner
-# brings to the front within 45 s (SPEC-FURL-2026-11-09-002).
+# brings to the front within 45 s (SPEC-FURL-2026-11-09-002), and PROBE=G11 measures which pair lengths hide the items on
+# both displays' menu bars, with each display in use in turn, asking the owner for one click on the desktop of each
+# display it needs in use (SPEC-FURL-2026-11-19-005).
 # In every mode it first takes the run lock (scripts/run-lock.sh), and stops with exit 2, naming the holder, while
 # smoke, snapshots, measure or probes runs from any checkout. Then, in every mode too, while another NookBar of any
 # build runs, it stops with exit 2 and names it before it opens anything, the preflight copy included, since that copy
@@ -68,8 +70,11 @@ preflight_missing() {
     missing+=("Accessibility is not granted to the Debug build (the owner runs make probe-grants)")
   [[ "$(field "$OUT/preflight.json" screenRecording)" == true ]] ||
     missing+=("Screen Recording is not granted to the Debug build (the owner runs make probe-grants)")
-  # Read only with both permissions; without one of them the lines above already name what is missing.
-  [[ "$(field "$OUT/preflight.json" mainMenuBarShown)" == true ]] ||
+  # Read only with both permissions; without one of them the lines above already name what is missing. G11 alone may
+  # start with another display in use, whose menu bar then holds the items (SPEC-FURL-2026-11-19-005).
+  local bar_key=mainMenuBarShown
+  [[ "${SELECTION:-}" == G11 ]] && bar_key=anyMenuBarShown
+  [[ "$(field "$OUT/preflight.json" "$bar_key")" == true ]] ||
     [[ "$(field "$OUT/preflight.json" accessibility)" != true || "$(field "$OUT/preflight.json" screenRecording)" != true ]] ||
     missing+=("the main display's menu bar is hidden or shows no other app's item; leave full screen there first")
 }
@@ -122,7 +127,10 @@ IFS=, read -r -a wanted <<<"$selected"
 # Every run ends with the restore check, so its result is always expected, once.
 [[ " ${wanted[*]} " == *" restore "* ]] || wanted+=(restore)
 for name in "${wanted[@]}"; do rm -f "$OUT/$name.json"; done
-rm -f "$OUT/summary.txt" "$OUT/G10-watching"
+rm -f "$OUT/summary.txt" "$OUT/G10-watching" "$OUT/G11-switch"
+# G11 runs about 2.5 min with up to three 45 s prompts, so the run may take 360 s when it is named (D5).
+steps=1800
+[[ ",$selected," == *",G11,"* ]] && steps=3600
 before="$(defaults_hash "$APP_ID")"
 control_center_before="$(defaults_hash com.apple.controlcenter)"
 
@@ -131,17 +139,26 @@ opener=$!
 # Launch Services owns the Debug copy, outside this shell's process group, so an interrupted script stops it itself.
 trap 'echo "probes: interrupted; stopping the Debug copies" >&2; stop_debug_copies; exit 130' INT TERM HUP
 prompted=""
-for ((i = 0; i < 1800; i++)); do
+switch_asked=""
+for ((i = 0; i < steps; i++)); do
   kill -0 "$opener" 2>/dev/null || break
   # G10 writes its marker once it has measured the app in front (D4).
   if [[ -z "$prompted" && -e "$OUT/G10-watching" ]]; then
     echo "probes: G10 now watches for 45 s: bring Finder to the front for a few seconds, then an app with long menus"
     prompted=1
   fi
+  # G11 writes one line, "<n> display <d> (<w> pt)", each time it needs the owner's click (D2).
+  if [[ -e "$OUT/G11-switch" ]]; then
+    asked="$(head -n 1 "$OUT/G11-switch" 2>/dev/null || true)"
+    if [[ -n "$asked" && "$asked" != "$switch_asked" ]]; then
+      echo "probes: G11: click once on a window or the desktop of ${asked#* }, not on its menu bar, then keep hands off"
+      switch_asked="$asked"
+    fi
+  fi
   sleep 0.1
 done
 if kill -0 "$opener" 2>/dev/null; then
-  echo "probes: the run took longer than 180 s; stopping the Debug copies" >&2
+  echo "probes: the run took longer than $((steps / 10)) s; stopping the Debug copies" >&2
   stop_debug_copies
 fi
 wait "$opener" 2>/dev/null || true

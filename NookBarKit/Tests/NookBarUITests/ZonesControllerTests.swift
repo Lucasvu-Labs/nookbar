@@ -449,9 +449,11 @@ struct ZonesControllerTests {
         #expect(keptEvents.contains(.restored(.allShown)))
     }
 
-    @Test("the always-hidden divider right of the hidden one stops hiding, even on a click", .tags(.negative))
+    @Test(
+        "the always-hidden divider right of the hidden one stops hiding, even on a click, until it is back",
+        .tags(.negative))
     func outOfOrder() async throws {
-        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let (controller, bar, events) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
         let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
         bar.move(alwaysHidden, to: 3)
         controller.click(.toggleHidden)
@@ -459,10 +461,16 @@ struct ZonesControllerTests {
         #expect(controller.visibility == .allShown)
         #expect(bar.item(.hiddenDivider)?.length == 9)
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        // The click stays the user's choice: once the divider is back, the zones collapse with no second click (R5.b of
+        // SPEC-FURL-2026-11-19-005).
+        let before = events.all.count
         bar.move(alwaysHidden, to: 0)
-        controller.click(.toggleHidden)
         #expect(await wait { controller.visibility == .collapsed })
         #expect(controller.problem == nil)
+        let causes = events.all.dropFirst(before).compactMap { event -> ZonesController.Cause? in
+            if case .changed(_, let cause, _, _, _, _) = event { cause } else { nil }
+        }
+        #expect(causes == [.recovered])
     }
 
     @Test("the icon turned off shows every zone; a ⌘-drag that leaves the order right changes nothing")
@@ -1543,18 +1551,21 @@ extension ZonesControllerTests {
 
     @Test("afterChange settling inOrder clears .outOfOrder even when windows aligned while isChanging")
     func afterChangeInOrderClearsOutOfOrder() async throws {
-        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        // Real time, so that the safety change is still under way when the windows are back in order: a collapse no
+        // longer flags at once, only the second look does (R5 of SPEC-FURL-2026-11-19-005).
+        let rig = ZonesWhileBarMovesTests.Rig(zonesAtQuit: .allShown, settleTime: .milliseconds(300), realSleep: true)
+        await rig.start()
+        let controller = rig.controller
         controller.click(.toggleAlwaysHidden)
-        #expect(await wait { !controller.isChanging && controller.visibility != .allShown })
+        #expect(await wait(seconds: 3) { !controller.isChanging && controller.visibility != .allShown })
 
-        let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
-        bar.move(alwaysHidden, to: 3)
-        controller.click(.toggleHidden)
-        #expect(controller.problem == .outOfOrder)
+        let alwaysHidden = try #require(rig.bar.item(.alwaysHiddenDivider))
+        rig.bar.move(alwaysHidden, to: 3)
+        #expect(await wait(seconds: 3) { controller.problem == .outOfOrder })
         #expect(controller.isChanging)
 
-        bar.move(alwaysHidden, to: 0)
-        #expect(await wait { !controller.isChanging })
+        rig.bar.move(alwaysHidden, to: 0)
+        #expect(await wait(seconds: 3) { !controller.isChanging })
         #expect(controller.problem == nil)
         #expect(!controller.isOutOfOrder)
     }

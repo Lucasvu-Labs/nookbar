@@ -98,6 +98,31 @@ struct ZonesAcrossDisplaysTests {
         #expect(!rig.controller.isChanging)
     }
 
+    @Test(
+        "R5.a of SPEC-FURL-2026-11-19-005: a collapse clicked while the windows still move from the built-in bar to the LG's waits for a second look, then hides with 1080 pt",
+        .tags(.negative))
+    func collapseWhileTheWindowsMoveToTheLG() async throws {
+        let rig = Rig(zonesAtQuit: Self.hiddenShown)
+        rig.bar.moveWindows(to: .builtIn)
+        await rig.start()
+        rig.controller.noteReading(ZoneReadings.withoutAlwaysHiddenItem)
+        #expect(await rig.settled())
+        #expect(rig.controller.alwaysHiddenIsEmpty)
+        // Hidden shown with Always hidden empty takes the same lengths on both widths: the move sets none (13:39:42).
+        let before = rig.events.all.count
+        rig.bar.moveWindows(to: .lg)
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider)).frame.minX
+        rig.bar.slide(.alwaysHiddenDivider, toX: divider - 45)
+        rig.controller.click(.toggleHidden)
+        #expect(!rig.events(after: before).contains(.problem(.outOfOrder)))
+        #expect(await Self.wait { rig.controller.visibility == .collapsed })
+        #expect(await rig.settled())
+        let after = rig.events(after: before)
+        #expect(Self.causes(after) == [.click])
+        #expect(after.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)))
+        #expect(rig.controller.problem == nil)
+    }
+
     @Test("R1.e: with every zone shown, NookBar's windows moving to another width change nothing", .tags(.negative))
     func everyZoneShownOnAnotherWidth() async throws {
         let rig = Rig(zonesAtQuit: .allShown)

@@ -34,6 +34,14 @@
             readings(of: NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == nookBarID })
         }
 
+        /// The items of the running apps with these bundle identifiers only, such as MenuBarAgent's chevron button, so
+        /// that a probe sampling often asks no other app (G11).
+        static func items(ofBundles bundles: Set<String>) -> [MenuBarItemReading] {
+            readings(
+                of: NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier.map(bundles.contains) ?? false }
+            )
+        }
+
         private static func readings(of apps: [NSRunningApplication]) -> [MenuBarItemReading] {
             var readings: [MenuBarItemReading] = []
             for app in apps {

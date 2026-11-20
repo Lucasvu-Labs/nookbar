@@ -29,8 +29,9 @@
 
         /// The probes by name. Each gets the run, registers what it must undo there, and returns its result; the run
         /// undoes it before the next probe and writes the result. `restore` is not a probe: every run reads other apps'
-        /// items before and after (R4). `G6-activate` (D7), `G8-press` (T21) and `G10` (SPEC-FURL-2026-11-09-002) run
-        /// only when they are named, while the owner watches, presses or brings other apps to the front.
+        /// items before and after (R4). `G6-activate` (D7), `G8-press` (T21), `G10` (SPEC-FURL-2026-11-09-002) and `G11`
+        /// (SPEC-FURL-2026-11-19-005) run only when they are named, while the owner watches, presses, brings other apps to
+        /// the front or keeps both menu bars in view.
         private static let probes: [String: (ProbeRun) async -> ProbeResult] = [
             "G1": ReadingProbes.dividerLength,
             "G2": ItemProbes.drag,
@@ -44,6 +45,7 @@
             "G8-press": SystemProbes.hotKeyByHand,
             "G9": SystemProbes.monitorsAndOverlay,
             "G10": RoomProbes.layout,
+            "G11": PairProbes.pairs,
         ]
 
         static func run() async {
@@ -60,7 +62,9 @@
                 exit(0)
             }
 
-            guard grants.accessibility, grants.screenRecording, grants.mainMenuBarShown == true else {
+            // G11 alone may start with another display in use, whose menu bar then holds the items.
+            let barShown = selection == ["G11"] ? grants.anyMenuBarShown : grants.mainMenuBarShown
+            guard grants.accessibility, grants.screenRecording, barShown == true else {
                 NookBarLog.app.notice(
                     "Probes: Accessibility, Screen Recording or the main display's menu bar is missing; measuring nothing"
                 )
@@ -141,20 +145,33 @@
         /// Screen Recording. A full-screen video takes the Window Server's Menubar window of that display off screen
         /// while Accessibility keeps listing the items, so both count (T20).
         let mainMenuBarShown: Bool?
+        /// The same, with another app's item on any display's menu bar: G11 may start with another display in use,
+        /// where Accessibility then lists the items (SPEC-FURL-2026-11-19-005, run 4).
+        let anyMenuBarShown: Bool?
 
         static var current: Grants {
             let accessibility = AXIsProcessTrusted()
             let screenRecording = CGPreflightScreenCaptureAccess()
             let mainBar = ProbeGuard.menuBars.first
+            let bars = ProbeGuard.menuBars
+            let readings = accessibility && screenRecording ? ProbeMenuBar.items() : []
+            let menubarShown = accessibility && screenRecording && mainMenubarWindowShown()
             return Grants(
                 accessibility: accessibility,
                 screenRecording: screenRecording,
                 postEvents: CGPreflightPostEventAccess(),
                 listenEvents: CGPreflightListenEventAccess(),
                 mainMenuBarShown: accessibility && screenRecording
-                    ? mainMenubarWindowShown()
-                        && ProbeMenuBar.items().contains { item in
+                    ? menubarShown
+                        && readings.contains { item in
                             item.frame.map { mainBar?.contains(CGPoint(x: $0.midX, y: $0.midY)) ?? false } ?? false
+                        } : nil,
+                anyMenuBarShown: accessibility && screenRecording
+                    ? menubarShown
+                        && readings.contains { item in
+                            item.frame.map { frame in
+                                bars.contains { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+                            } ?? false
                         } : nil
             )
         }
@@ -181,6 +198,7 @@
                 "postEvents": postEvents,
                 "listenEvents": listenEvents,
                 "mainMenuBarShown": mainMenuBarShown ?? NSNull(),
+                "anyMenuBarShown": anyMenuBarShown ?? NSNull(),
                 "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
             ]
             guard

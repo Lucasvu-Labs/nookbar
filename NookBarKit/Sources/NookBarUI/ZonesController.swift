@@ -19,6 +19,10 @@ public enum ZoneEvent: Equatable, Sendable {
     /// macOS dropped `item`; the next length, or nil when the lowerings ran out.
     case dropped(ControlItem, next: Double?)
     case problem(ZonesController.Problem)
+    /// Just before every zone shows for the order: the check that first read NookBar's items out of order, the width of
+    /// the display their windows are on and the width their lengths were set for, each when known (R6 of
+    /// SPEC-FURL-2026-11-19-005).
+    case judged(since: ZonesController.OrderCheck, windowsWidth: Double?, appliedWidth: Double?)
     /// NookBar's items as AppKit showed them when NookBar found them out of order.
     case seen([ControlItem: ControlFrame])
     /// The icon has no room (true), with its window's x and the width of the display that window is on, so that a check
@@ -63,6 +67,13 @@ public enum ZoneEvent: Equatable, Sendable {
             return "Every zone is shown: macOS keeps dropping the dividers on this display"
         case .problem(.notPlaced):
             return "Every zone is shown: AppKit has not placed all of NookBar's items"
+        case .judged(let site, let windowsWidth, let appliedWidth):
+            let widths = [
+                windowsWidth.map { "windows on a \(Int($0)) pt display" },
+                appliedWidth.map { "lengths for \(Int($0)) pt" },
+            ].compactMap { $0 }
+            return "Out of order since the \(site.rawValue)"
+                + (widths.isEmpty ? "" : ": " + widths.joined(separator: "; "))
         case .seen(let frames):
             let items = ControlItem.allCases.map { control -> String in
                 guard let seen = frames[control] else { return "\(control.rawValue) not made" }
@@ -99,6 +110,14 @@ public final class ZonesController {
         case lengthsExhausted
         /// An item AppKit had not placed 1 s after it was made, or that a check finds unplaced again.
         case notPlaced
+    }
+
+    /// The check that read NookBar's items out of order first, before a second look found the same (R6 of
+    /// SPEC-FURL-2026-11-19-005).
+    public enum OrderCheck: String, Sendable {
+        case collapse = "collapse check"
+        case afterChange = "check after a change"
+        case itemMove = "item move"
     }
 
     public enum Cause: String, Sendable {
@@ -401,6 +420,12 @@ public final class ZonesController {
     /// The second look at NookBar's items after a window move read them out of order: macOS moves its windows one
     /// after another (finding 31).
     @ObservationIgnored private var orderCheck: Task<Void, Never>?
+    /// The check that first read NookBar's items out of order since a check last read them in order or a change began,
+    /// for the log line before every zone shows for the order (R6 of SPEC-FURL-2026-11-19-005).
+    @ObservationIgnored private var orderSite: OrderCheck?
+    /// A change's own check read NookBar's items out of order and its second look is still to come: the first in-order
+    /// read after it runs the rest of that check (review F31 of SPEC-FURL-2026-11-19-005).
+    @ObservationIgnored private var lookFinishesChange = false
     /// The lines a change draws once its check has run on a still bar, so that none is drawn on a window macOS still
     /// slides into place; computed with the change's lengths (finding 31).
     @ObservationIgnored private var pendingLines: [ControlItem: ControlState]?
@@ -582,7 +607,11 @@ public final class ZonesController {
             return
         }
         pendingAlwaysHiddenRefresh = false
+        // A collapse that waits for a second look is made by this refresh's own check, as a re-length keeps it (review
+        // F33 of SPEC-FURL-2026-11-19-005).
+        let waiting = waitingCollapse
         beginChange()
+        waitingCollapse = waiting
         apply(visibility, animated: false) { [weak self] in
             self?.settle()
         }
@@ -1048,6 +1077,7 @@ public final class ZonesController {
         // The choice stands; the zones go there once the change under way is checked, with the zones leases hold by
         // then (finding 31).
         if waits {
+            startAfresh(for: cause)
             waitingCollapse = cause
             return
         }
@@ -1087,8 +1117,18 @@ public final class ZonesController {
             if isChanging {
                 return problem == nil ? .afterTheChange : .refused
             }
-            flag(.outOfOrder)
-            return .refused
+            // A problem already standing refuses at once. Otherwise macOS may still be moving NookBar's windows, as it
+            // does when another display's menu bar becomes the active one: the collapse is the user's choice and waits
+            // for a second look, and only a second reading out of order shows every zone (R5 of
+            // SPEC-FURL-2026-11-19-005, HIDE-23, findings 31 and 37).
+            guard problem == nil else {
+                flag(.outOfOrder, since: .collapse)
+                return .refused
+            }
+            if !relengthIfMoved() {
+                lookAgainAtOrder(since: .collapse)
+            }
+            return .afterTheChange
         case .inOrder:
             clearOrderProblem()
             return .now
@@ -1120,16 +1160,21 @@ public final class ZonesController {
         }
     }
 
-    private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = false, display: DisplayKey? = nil) {
+    /// The user's own change, the launch's restore or a display's record starts afresh (R1.d, R3.d of
+    /// SPEC-FURL-2026-11-19-003), also when it waits for a check (review F33 of SPEC-FURL-2026-11-19-005); NookBar's
+    /// own changes never do.
+    private func startAfresh(for cause: Cause) {
         switch cause {
         case .click, .settings, .restore, .display:
-            // The user's own change, the launch's restore or a display's record starts afresh (R1.d, R3.d of
-            // SPEC-FURL-2026-11-19-003); NookBar's own changes never do.
             relengthsInARow = 0
             recoveredInEpisode = false
         case .autoCollapse, .safety, .arranging, .lease, .relength, .recovered:
             break
         }
+    }
+
+    private func move(to target: ZoneVisibility, cause: Cause, animated: Bool = false, display: DisplayKey? = nil) {
+        startAfresh(for: cause)
         changeCause = cause
         announceShown = target == .allShown && (cause == .click || cause == .settings)
         visibility = target
@@ -1156,17 +1201,27 @@ public final class ZonesController {
         settling = nil
         orderCheck?.cancel()
         orderCheck = nil
+        orderSite = nil
+        lookFinishesChange = false
         waitingCollapse = nil
         recoveryWait?.cancel()
         recoveryWait = nil
     }
 
-    /// Shows every zone because NookBar's items cannot be trusted to hide the right ones (R3, R9).
-    private func flag(_ newProblem: Problem) {
+    /// Shows every zone because NookBar's items cannot be trusted to hide the right ones (R3, R9). Items out of order
+    /// are logged first with the check that read them so first, `site` when no earlier check did (R6 of
+    /// SPEC-FURL-2026-11-19-005).
+    private func flag(_ newProblem: Problem, since site: OrderCheck? = nil) {
         waitingCollapse = nil
+        lookFinishesChange = false
+        let first = orderSite ?? site
+        orderSite = nil
         if problem != newProblem {
             problem = newProblem
             askedReadingForOrder = false
+            if newProblem == .outOfOrder, let first {
+                onEvent?(.judged(since: first, windowsWidth: icon.screenWidth, appliedWidth: appliedWidth))
+            }
             onEvent?(.problem(newProblem))
             if newProblem == .outOfOrder {
                 onEvent?(.seen(items.mapValues(\.controlFrame)))
@@ -1194,6 +1249,7 @@ public final class ZonesController {
     /// A check found NookBar's items right again: the zones NookBar showed for them go back to the user's choice once
     /// nothing else waits, once in an episode (R3 of SPEC-FURL-2026-11-19-003).
     private func clearOrderProblem() {
+        orderSite = nil
         switch problem {
         case .outOfOrder, .missing, .notPlaced:
             problem = nil
@@ -1335,12 +1391,16 @@ public final class ZonesController {
                 waitForButtonRelease()
                 return
             }
-            // A re-length's own check takes a second look before every zone shows (R1 of SPEC-FURL-2026-11-19-003).
-            if changeCause == .relength {
-                lookAgainAtOrder()
+            // Every change's own check takes a second look before every zone shows: macOS moves NookBar's windows one
+            // after another (finding 31), and to another display's menu bar with no display change (finding 37). A
+            // problem already standing is flagged at once, as before (R1 of SPEC-FURL-2026-11-19-003, R5 of
+            // SPEC-FURL-2026-11-19-005).
+            if problem == nil {
+                lookFinishesChange = true
+                lookAgainAtOrder(since: .afterChange)
                 return
             }
-            flag(.outOfOrder)
+            flag(.outOfOrder, since: .afterChange)
             if !isChanging {
                 drawPendingLines()
             }
@@ -1352,6 +1412,16 @@ public final class ZonesController {
             isChanging = false
             clearOrderProblem()
         }
+        if finishCheck(report) {
+            makeWaitingCollapse()
+        }
+    }
+
+    /// The rest of a change's check once it reads NookBar's items in order: a drop's lower length, the icon's room, the
+    /// notices, a pending refresh for Always hidden, the lines, the announcement of every zone shown and the collapse's
+    /// outcome. False when it started another change instead. A second look that a change's check asked for runs it too,
+    /// once (review F31 of SPEC-FURL-2026-11-19-005).
+    private func finishCheck(_ report: ControlCheck.Report) -> Bool {
         if let dropped = report.dropped {
             // R2 of SPEC-FURL-2026-11-19-003: a drop lowers the length of the width it was set for.
             let width = appliedWidth ?? mainDisplayWidth
@@ -1365,7 +1435,7 @@ public final class ZonesController {
                 onEvent?(.dropped(dropped, next: nil))
                 flag(.lengthsExhausted)
             }
-            return
+            return false
         }
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
@@ -1382,7 +1452,7 @@ public final class ZonesController {
                 apply(visibility, animated: false) { [weak self] in
                     self?.settle()
                 }
-                return
+                return false
             }
             pendingLines = refreshed
         }
@@ -1404,7 +1474,7 @@ public final class ZonesController {
                     leftOutOfView: drawn.count < pair.count,
                     length: lengths.length(forWidth: appliedWidth ?? mainDisplayWidth)))
         }
-        makeWaitingCollapse()
+        return true
     }
 
     /// An item moved or was covered: a ⌘-drag that broke the order, or an item turned off, stops hiding (R9). macOS moves
@@ -1433,13 +1503,22 @@ public final class ZonesController {
             if relengthIfMoved() {
                 return
             }
-            lookAgainAtOrder()
+            lookAgainAtOrder(since: .itemMove)
         case .inOrder:
             if relengthIfMoved() {
                 return
             }
             dropOrderCheck()
             clearOrderProblem()
+            // The window moves macOS finishes usually read in order here first, and drop the second look a change's
+            // check asked for: the rest of that check runs here then (review F31).
+            if lookFinishesChange {
+                lookFinishesChange = false
+                guard finishCheck(report) else { return }
+                restoreIfReady()
+                makeWaitingCollapse()
+                return
+            }
             noteIconRoom(report.iconWithoutRoom)
             drawPendingLines()
             restoreIfReady()
@@ -1448,8 +1527,12 @@ public final class ZonesController {
     }
 
     /// Looks at the order again once NookBar's windows have been still for the settle time, each move out of order
-    /// starting the wait again, and stops hiding only if they are still out of order then (finding 31).
-    private func lookAgainAtOrder() {
+    /// starting the wait again, and stops hiding only if they are still out of order then (finding 31). `site` read them
+    /// out of order, and counts unless an earlier check did (R6 of SPEC-FURL-2026-11-19-005).
+    private func lookAgainAtOrder(since site: OrderCheck) {
+        if orderSite == nil {
+            orderSite = site
+        }
         orderCheck?.cancel()
         let sleep = sleep
         let settleTime = settleTime
@@ -1466,7 +1549,8 @@ public final class ZonesController {
                 self.waitForButtonRelease()
                 return
             }
-            switch self.check().placement {
+            let report = self.check()
+            switch report.placement {
             case .outOfOrder:
                 if self.relengthIfMoved() {
                     return
@@ -1480,10 +1564,30 @@ public final class ZonesController {
                     return
                 }
                 self.clearOrderProblem()
+                // A change's check that asked for this look ends here (review F31).
+                if self.lookFinishesChange {
+                    self.lookFinishesChange = false
+                    if self.finishCheck(report) {
+                        self.makeWaitingCollapse()
+                    }
+                    return
+                }
                 self.drawPendingLines()
                 self.makeWaitingCollapse()
-            case .missing, .placing:
-                break
+            case .missing(let control):
+                // A collapse that waits for this look ends as a refused one does, never hanging (R5.e of
+                // SPEC-FURL-2026-11-19-005); with none waiting, a move of the items says more.
+                if self.waitingCollapse != nil {
+                    self.flag(.missing(control))
+                } else {
+                    self.endLook()
+                }
+            case .placing:
+                if self.waitingCollapse != nil {
+                    self.flag(.notPlaced)
+                } else {
+                    self.endLook()
+                }
             }
         }
     }
@@ -1554,6 +1658,13 @@ public final class ZonesController {
     private func dropOrderCheck() {
         orderCheck?.cancel()
         orderCheck = nil
+    }
+
+    /// A second look that found an item missing or unplaced with nothing waiting ends its episode, so that the next
+    /// one names its own first check (review F32 of SPEC-FURL-2026-11-19-005).
+    private func endLook() {
+        orderSite = nil
+        lookFinishesChange = false
     }
 
     /// Draws the line of each divider whose state has one (R4): solid for Hidden, dashed for Always hidden with items;
