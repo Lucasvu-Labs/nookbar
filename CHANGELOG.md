@@ -6,6 +6,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Added
 
+- `make launch-reading-check` checks, on saved log lines and with nothing opened, which reading of a copy's launch `make smoke` takes. (`SPEC-FURL-2026-11-20-004`)
 - Settings › Menu Bar › Customize has a Gap beside the divider setting: Blank, as before, or Arrow, which draws a small ‹ in the gap beside each shown zone's divider. A click on it hides that zone, as a click on NookBar's icon does, and the pointer then leaves Hidden closed until it moves away. NookBar still never turns any of its own items off. (`ADR-FURL-2026-11-19-001`, `SPEC-FURL-2026-11-19-002`)
 - Settings › Menu Bar has Show Hidden items on a display with room, on by default. While the display you use has room in its menu bar for every Visible and Hidden item, as a 2560 pt display usually has, the Hidden items stay shown there. On a display without that room, such as a MacBook's with its notch, the zones stay as you left them. Collapse Hidden yourself and it stays collapsed until you use another display or NookBar opens again. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
 
@@ -14,6 +15,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 - Settings › Menu Bar's Move items out from under the notch is now Keep items right of the notch. It moves into Hidden the Visible items that leave NookBar's icon no room right of the notch, not only those under it, since macOS 27 lays out the items that do not fit right of the notch on its left. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
 - The secondary bar shows its items in one row. When the row is wider than the display, scroll it sideways with the trackpad or the mouse wheel; it opens at its right end. Before, it wrapped the items into rows. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
 - Copy Diagnostics and the log give both collapsed lengths, and the widths of the displays they are for, when the two differ. (`SPEC-FURL-2026-11-20-001`)
+- When apps do not answer NookBar in time, Settings › Menu Bar names them, up to three, under its reading, so that you know which app keeps NookBar from saving or arranging the layout. The log and Copy Diagnostics still hold no app names. (`SPEC-FURL-2026-11-20-004`)
 
 ### Removed
 
@@ -21,6 +23,8 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- NookBar no longer asks WebKit's web content processes, or other services that macOS lists as apps with a bundle identifier but no bundle, for menu bar items. Such services never have menu bar items, and one that WebKit had paused made every reading of the menu bar incomplete, so NookBar saved and arranged no layout while it lasted. (`SPEC-FURL-2026-11-20-004`)
+- `make smoke` no longer fails its checks of the first copy, the copy after kill -9 and the copy with NookBar's own items when their first reading of the menu bar misses NookBarScanner's 500 ms deadline on a Mac that runs many apps: those checks take the reading NookBar makes again at once, with the same checks. The copy that collapses back as saved still checks its first reading, since its zones collapse as soon as that reading ends. (`SPEC-FURL-2026-11-20-004`)
 - With two displays, a click that hides items just as macOS moves NookBar's items to the other display's menu bar no longer shows every zone: NookBar looks again a moment later and hides them as you asked. If its items really are out of order, every zone shows as before, and the zones hide as you asked once the items are right again (SPEC-FURL-2026-11-19-005).
 - When NookBar finds its own items out of order while every zone already shows, as when macOS puts one of them between a divider and its extension at launch, it now reads the menu bar again, so that it can put them back in order by itself instead of waiting for Read Again. (`SPEC-FURL-2026-11-19-001`)
 - Settings › Menu Bar reads the menu bar itself when it opens without a reading taken with every zone shown: every zone shows for a moment and hides again as you left it, and the zones show as strips to drag items between without Read Again, once each time the Settings window opens. (`SPEC-FURL-2026-11-19-001`)

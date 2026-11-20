@@ -73,11 +73,14 @@ public final class RunningApps: RunningAppsListing {
     }
 
     /// The apps to scan: regular and accessory apps that run, whose bundle is an app or that have none, accessory apps
-    /// first, since menu bar apps are; background-only apps, app extensions and XPC services show no status item.
+    /// first, since menu bar apps are; background-only apps, app extensions and XPC services show no status item. A
+    /// process with no bundle but a bundle identifier is an XPC service that Launch Services knows by its identifier
+    /// alone, as macOS 27.2 lists WebKit's web content process: one that WebKit suspended timed out on every scan
+    /// (SCAN-04, SPEC-FURL-2026-11-20-004).
     nonisolated public static func targets(of apps: [RunningAppFacts]) -> [ScanTarget] {
         let scanned = apps.filter { app in
             !app.isTerminated && app.policy != .prohibited
-                && (app.bundleExtension == nil || app.bundleExtension == "app")
+                && (app.bundleExtension == "app" || (app.bundleExtension == nil && app.bundleIdentifier == nil))
         }
         let ordered = scanned.filter { $0.policy == .accessory } + scanned.filter { $0.policy == .regular }
         return ordered.map { app in
