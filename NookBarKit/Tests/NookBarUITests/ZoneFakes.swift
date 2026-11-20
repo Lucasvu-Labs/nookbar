@@ -46,6 +46,8 @@ final class FakeMenuBar {
     }
 
     func placePending() {
+        let placement = placements.isEmpty ? Placement() : placements.removeFirst()
+        placement.before.forEach { $0() }
         for item in items where !item.placed && !holds.contains(item.control) {
             item.placed = true
         }
@@ -53,6 +55,46 @@ final class FakeMenuBar {
             set(screenWidth == first.screenWidth ? second : first)
         }
         layout()
+        placement.after.forEach { $0() }
+    }
+
+    /// What one coming `placePending()` does before and after its layout.
+    private struct Placement {
+        var before: [() -> Void] = []
+        var after: [() -> Void] = []
+    }
+
+    /// The extra steps of the coming `placePending()` calls, the next one first.
+    private var placements: [Placement] = []
+
+    private func onPlacement(_ index: Int, beforeLayout: Bool, _ action: @escaping () -> Void) {
+        while placements.count <= index { placements.append(Placement()) }
+        if beforeLayout {
+            placements[index].before.append(action)
+        } else {
+            placements[index].after.append(action)
+        }
+    }
+
+    /// Leaves `control`'s window `dx` points off its place when the `index`th coming `placePending()` runs, the next one
+    /// by default, once. Before the following `layout()` this reads as macOS still moving it, the way NookBar's windows
+    /// read while Control Center moved them to another display at 13:39:42 on 2026-11-19 (R5 of
+    /// SPEC-FURL-2026-11-19-005).
+    func slideOnNextPlacement(_ control: ControlItem, by dx: Double, at index: Int = 0) {
+        onPlacement(index, beforeLayout: false) { [weak self] in
+            guard let self, let item = self.item(control) else { return }
+            self.slide(control, toX: item.frame.minX + dx)
+        }
+    }
+
+    /// Takes `control` back to AppKit's placeholder, unplaced and held, when the `index`th coming `placePending()` runs,
+    /// before its layout, so that only the check after that call reads it (review F32 of SPEC-FURL-2026-11-19-005).
+    func unplaceOnPlacement(_ control: ControlItem, at index: Int) {
+        onPlacement(index, beforeLayout: true) { [weak self] in
+            guard let self, let item = self.item(control) else { return }
+            self.holds.insert(control)
+            item.placed = false
+        }
     }
 
     /// A display's menu bar as NookBar's windows see it: the display's width, the right end of NookBar's icon, where

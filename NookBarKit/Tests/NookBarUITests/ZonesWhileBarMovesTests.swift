@@ -313,4 +313,241 @@ struct ZonesWhileBarMovesTests {
         #expect(rig.controller.problem == .outOfOrder)
         #expect(await Self.wait { rig.bar.item(.hiddenDivider)?.line == .solid })
     }
+
+    // MARK: - R5, R6 of SPEC-FURL-2026-11-19-005: a second look before every zone shows for the order
+
+    private static func causes(_ events: [ZoneEvent]) -> [ZonesController.Cause] {
+        events.compactMap { event in
+            if case .changed(_, let cause, _, _, _, _) = event { cause } else { nil }
+        }
+    }
+
+    private static func isSeen(_ event: ZoneEvent) -> Bool {
+        if case .seen = event { true } else { false }
+    }
+
+    /// The zones collapsed with Always hidden known to be empty, so that its pair is 1 and 0 pt, as on 2026-11-19.
+    private static func collapsedWithAlwaysHiddenEmpty() async -> Rig {
+        let rig = Rig(zonesAtQuit: .collapsed)
+        await rig.start()
+        rig.controller.noteReading(ZoneReadings.withoutAlwaysHiddenItem)
+        _ = await rig.settled()
+        return rig
+    }
+
+    /// Hidden opened by a click, its change checked, and Always hidden empty, as at 13:39:40 on 2026-11-19.
+    private static func hiddenOpenWithAlwaysHiddenEmpty() async -> Rig {
+        let rig = await collapsedWithAlwaysHiddenEmpty()
+        rig.controller.click(.toggleHidden)
+        _ = await rig.settled()
+        return rig
+    }
+
+    @Test(
+        "a collapse asked on windows macOS still moves, with no change under way, waits for a second look (R5.a, 13:39:42)",
+        .tags(.negative))
+    func collapseOnMovingWindowsLooksAgain() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        #expect(rig.controller.visibility == Self.hiddenShown)
+        #expect(rig.controller.alwaysHiddenIsEmpty)
+        // As AppKit read them at 13:39:42.777: the always-hidden pair 45 pt apart while macOS moves the windows.
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider)).frame.minX
+        rig.bar.slide(.alwaysHiddenDivider, toX: divider - 45)
+        let before = rig.events.all.count
+        rig.controller.click(.toggleHidden)
+        #expect(!rig.events(after: before).contains(.problem(.outOfOrder)))
+        #expect(await Self.wait { rig.controller.visibility == .collapsed })
+        #expect(await rig.settled())
+        #expect(rig.controller.problem == nil)
+        #expect(Self.causes(rig.events(after: before)) == [.click])
+    }
+
+    @Test(
+        "a collapse whose second look still finds the items out of order shows every zone, then collapses once they are right (R5.b, R6)",
+        .tags(.negative))
+    func collapseRefusedAfterTheLookComesBack() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        let before = rig.events.all.count
+        // A ⌘-drag leaves the always-hidden divider right of the hidden pair: no second look finds it back in place.
+        rig.bar.move(divider, to: 3)
+        rig.controller.click(.toggleHidden)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        #expect(rig.controller.visibility == .allShown)
+        let after = rig.events(after: before)
+        #expect(after.filter(Self.isSeen).count == 1)
+        let flagged = try #require(after.firstIndex(of: .problem(.outOfOrder)))
+        #expect(flagged > 0)
+        #expect(after[max(flagged - 1, 0)] == .judged(since: .itemMove, windowsWidth: 2560, appliedWidth: 2560))
+        #expect(Self.causes(after) == [.safety])
+        // The ⌘-drag is undone: the zones go to the collapse the user asked for.
+        rig.bar.move(divider, to: 0)
+        #expect(await Self.wait { rig.controller.visibility == .collapsed })
+        #expect(rig.controller.problem == nil)
+        #expect(Self.causes(rig.events(after: before)) == [.safety, .recovered])
+    }
+
+    @Test(
+        "the check after a change that reads a window macOS still moves looks again rather than show every zone (R5.c)",
+        .tags(.negative))
+    func changeCheckLooksAgain() async throws {
+        let rig = await Self.collapsedWithAlwaysHiddenEmpty()
+        let before = rig.events.all.count
+        // The opening's own check reads the always-hidden divider 45 pt off its place; the look after finds it in place.
+        rig.bar.slideOnNextPlacement(.alwaysHiddenDivider, by: -45)
+        rig.controller.click(.toggleHidden)
+        #expect(await rig.settled())
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(!rig.events(after: before).contains(.problem(.outOfOrder)))
+        #expect(rig.controller.problem == nil)
+        #expect(rig.controller.visibility == Self.hiddenShown)
+        #expect(Self.causes(rig.events(after: before)) == [.click])
+    }
+
+    @Test(
+        "a change's check whose second look finds the items still out of order logs it as the check after a change (R6)"
+    )
+    func changeCheckNamesItself() async throws {
+        let rig = await Self.collapsedWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        let before = rig.events.all.count
+        rig.controller.click(.toggleHidden)
+        // A ⌘-drag during the opening's check: only that check and its second look read it.
+        rig.bar.move(divider, to: 3)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        let after = rig.events(after: before)
+        let flagged = try #require(after.firstIndex(of: .problem(.outOfOrder)))
+        #expect(flagged > 0)
+        #expect(after[max(flagged - 1, 0)] == .judged(since: .afterChange, windowsWidth: 2560, appliedWidth: 2560))
+    }
+
+    @Test("with an order problem standing, a collapse is refused at once, as before (R5.d)", .tags(.negative))
+    func standingProblemRefusesAtOnce() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        rig.bar.move(divider, to: 3)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        #expect(await rig.settled())
+        let before = rig.events.all.count
+        rig.controller.click(.toggleHidden)
+        #expect(rig.controller.visibility == .allShown)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.controller.visibility == .allShown)
+        #expect(rig.controller.problem == .outOfOrder)
+        #expect(Self.causes(rig.events(after: before)).isEmpty)
+    }
+
+    @Test(
+        "a second look that a waiting collapse depends on and that finds the always-hidden divider turned off flags it (R5.e)",
+        .tags(.negative))
+    func secondLookFindsAnItemOff() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        rig.bar.slide(.alwaysHiddenDivider, toX: divider.frame.minX - 45)
+        rig.controller.click(.toggleHidden)
+        // The leftmost item goes off with no window moving, so only the second look reads it.
+        divider.visibleValue = false
+        #expect(await Self.wait { rig.controller.problem == .missing(.alwaysHiddenDivider) })
+        #expect(rig.controller.visibility == .allShown)
+    }
+
+    // MARK: - Review F31 to F33 of SPEC-FURL-2026-11-19-005
+
+    @Test(
+        "a collapse whose own check reads the icon still moving logs its outcome once the items read in order (F31)",
+        .tags(.negative))
+    func collapseLogsItsOutcomeAfterTheLook() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        let before = rig.events.all.count
+        // The collapse's own check reads the icon left of the hidden extension, a window macOS has not moved yet.
+        rig.bar.slideOnNextPlacement(.icon, by: -1200)
+        rig.controller.click(.toggleHidden)
+        #expect(await Self.wait { rig.events(after: before).contains(where: Self.isCollapsed) })
+        #expect(!rig.events(after: before).contains(.problem(.outOfOrder)))
+        #expect(
+            rig.events(after: before).filter(Self.isCollapsed) == [
+                .collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)
+            ])
+        #expect(rig.controller.visibility == .collapsed)
+    }
+
+    @Test(
+        "every zone shown by a click whose own check reads a window still moving is announced once it reads in order (F31)",
+        .tags(.negative))
+    func everyZoneShownIsAnnouncedAfterTheLook() async throws {
+        let rig = await Self.collapsedWithAlwaysHiddenEmpty()
+        var announced = 0
+        rig.controller.onEveryZoneShown = { announced += 1 }
+        rig.bar.slideOnNextPlacement(.alwaysHiddenDivider, by: -45)
+        rig.controller.click(.toggleAlwaysHidden)
+        #expect(await Self.wait { announced == 1 })
+        #expect(rig.controller.visibility == .allShown)
+        #expect(rig.controller.problem == nil)
+    }
+
+    @Test(
+        "a second look that finds an item unplaced, with no collapse waiting, forgets which check read the order wrong (F32)",
+        .tags(.negative))
+    func secondLookForgetsAStaleCheck() async throws {
+        let rig = await Self.collapsedWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        // The opening's own check reads the always-hidden divider off its place; its second look finds it unplaced.
+        rig.bar.slideOnNextPlacement(.alwaysHiddenDivider, by: -45)
+        rig.bar.unplaceOnPlacement(.alwaysHiddenDivider, at: 1)
+        rig.controller.click(.toggleHidden)
+        #expect(await Self.wait { !rig.controller.isChanging && !divider.placed })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.controller.problem == nil)
+        // A ⌘-drag then puts the divider right of the hidden pair: an item move reads the order wrong first.
+        let before = rig.events.all.count
+        rig.bar.holds.remove(.alwaysHiddenDivider)
+        divider.placed = true
+        rig.bar.move(divider, to: 3)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        let after = rig.events(after: before)
+        let flagged = try #require(after.firstIndex(of: .problem(.outOfOrder)))
+        #expect(flagged > 0)
+        #expect(after[max(flagged - 1, 0)] == .judged(since: .itemMove, windowsWidth: 2560, appliedWidth: 2560))
+    }
+
+    @Test(
+        "a click that waits for a second look starts afresh, so a recovery after it still collapses (F33)",
+        .tags(.negative))
+    func waitingClickStartsAfresh() async throws {
+        let rig = await Self.hiddenOpenWithAlwaysHiddenEmpty()
+        let divider = try #require(rig.bar.item(.alwaysHiddenDivider))
+        // A first episode: a ⌘-drag breaks the order, every zone shows, the order comes back, and one recovery runs.
+        rig.bar.move(divider, to: 3)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        rig.bar.move(divider, to: 0)
+        #expect(await Self.wait { rig.controller.problem == nil && rig.controller.visibility == Self.hiddenShown })
+        #expect(await rig.settled())
+        // The user then hides Hidden while the order reads wrong again: the click waits, and its look refuses it.
+        let before = rig.events.all.count
+        rig.bar.move(divider, to: 3)
+        rig.controller.click(.toggleHidden)
+        #expect(await Self.wait { rig.controller.problem == .outOfOrder })
+        rig.bar.move(divider, to: 0)
+        #expect(await Self.wait { rig.controller.visibility == .collapsed })
+        #expect(Self.causes(rig.events(after: before)).last == .recovered)
+    }
+
+    @Test(
+        "a refresh of Always hidden's lengths while a collapse waits for its second look still makes the collapse (F33)",
+        .tags(.negative))
+    func refreshKeepsAWaitingCollapse() async throws {
+        let rig = Rig(zonesAtQuit: .collapsed)
+        await rig.start()
+        rig.controller.click(.toggleHidden)
+        #expect(await rig.settled())
+        // The icon reads left of the hidden extension while macOS moves it: the collapse waits for a second look.
+        let icon = try #require(rig.bar.item(.icon)).frame.minX
+        rig.bar.slide(.icon, toX: icon - 30)
+        rig.controller.click(.toggleHidden)
+        #expect(rig.controller.visibility == Self.hiddenShown)
+        // A reading meanwhile finds Always hidden empty, and NookBar sets its lengths again.
+        rig.controller.noteReading(ZoneReadings.withoutAlwaysHiddenItem)
+        #expect(await Self.wait { rig.controller.visibility == .collapsed })
+        #expect(rig.controller.problem == nil)
+    }
 }

@@ -22,7 +22,7 @@
         static let windowPadding: CGFloat = 16
 
         /// The probe's stand-ins for NookBar's items, in `ControlItem.creationOrder`, with the title each carries.
-        private static let order: [(control: ControlItem, title: String)] = ControlItem.creationOrder.map { control in
+        static let order: [(control: ControlItem, title: String)] = ControlItem.creationOrder.map { control in
             switch control {
             case .icon: (control, "I")
             case .hiddenExtension: (control, "HE")
@@ -32,10 +32,10 @@
             }
         }
 
-        private static func identifier(_ title: String) -> String { "nookbar.probe." + title }
+        static func identifier(_ title: String) -> String { "nookbar.probe." + title }
 
         /// The lengths of the four items of the two pairs.
-        private struct Lengths {
+        struct Lengths {
             var hiddenDivider: CGFloat
             var hiddenExtension: CGFloat
             var alwaysHiddenDivider: CGFloat
@@ -141,8 +141,7 @@
         }
 
         /// The five items, right to left, each left of the one before, made again once if it is not (as G1 does).
-        private static func makeItems(_ run: ProbeRun, into result: inout ProbeResult) async -> [String: NSStatusItem]?
-        {
+        static func makeItems(_ run: ProbeRun, into result: inout ProbeResult) async -> [String: NSStatusItem]? {
             var items: [String: NSStatusItem] = [:]
             var madeAgain: [String] = []
             var previous: String?
@@ -173,13 +172,13 @@
             return items
         }
 
-        private static func isLeft(_ title: String, of other: String) -> Bool {
+        static func isLeft(_ title: String, of other: String) -> Bool {
             let frames = ProbeEvents.ownFrames()
             guard let left = frames[identifier(title)], let right = frames[identifier(other)] else { return false }
             return left.minX < right.minX
         }
 
-        private static func helperLeftOfAll() -> Bool {
+        static func helperLeftOfAll() -> Bool {
             let frames = ProbeEvents.ownFrames()
             guard let helper = frames[ReadingProbes.helperItem] else { return false }
             return order.allSatisfy { frames[identifier($0.title)].map { helper.minX < $0.minX } ?? false }
@@ -189,7 +188,7 @@
             NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         }
 
-        private static func apply(_ lengths: Lengths, to items: [String: NSStatusItem]) {
+        static func apply(_ lengths: Lengths, to items: [String: NSStatusItem]) {
             items["HD"]?.length = lengths.hiddenDivider
             items["HE"]?.length = lengths.hiddenExtension
             items["AD"]?.length = lengths.alwaysHiddenDivider

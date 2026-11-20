@@ -138,4 +138,33 @@ struct ZoneEventLogTests {
         #expect(!collapsed.shouldSettleStyle)
         #expect(!restored.shouldSettleStyle)
     }
+
+    @Test("R6.a of SPEC-FURL-2026-11-19-005: the check that first read the items out of order, then both widths")
+    func judgedNamesTheFirstCheck() {
+        #expect(
+            ZoneEvent.judged(since: .collapse, windowsWidth: 2560, appliedWidth: 1512).logLine
+                == "Out of order since the collapse check: windows on a 2560 pt display; lengths for 1512 pt")
+        #expect(
+            ZoneEvent.judged(since: .afterChange, windowsWidth: 1512, appliedWidth: 1512).logLine
+                == "Out of order since the check after a change: windows on a 1512 pt display; lengths for 1512 pt")
+        #expect(
+            ZoneEvent.judged(since: .itemMove, windowsWidth: 2560, appliedWidth: 2560).logLine
+                == "Out of order since the item move: windows on a 2560 pt display; lengths for 2560 pt")
+        #expect(!ZoneEvent.judged(since: .collapse, windowsWidth: 2560, appliedWidth: 1512).shouldSettleStyle)
+    }
+
+    @Test(
+        "R6 of SPEC-FURL-2026-11-19-005: a width NookBar does not know leaves its part of the line out",
+        .tags(.negative))
+    func judgedWithoutAWidth() {
+        #expect(
+            ZoneEvent.judged(since: .itemMove, windowsWidth: nil, appliedWidth: nil).logLine
+                == "Out of order since the item move")
+        #expect(
+            ZoneEvent.judged(since: .collapse, windowsWidth: nil, appliedWidth: 1080).logLine
+                == "Out of order since the collapse check: lengths for 1080 pt")
+        #expect(
+            ZoneEvent.judged(since: .afterChange, windowsWidth: 2560, appliedWidth: nil).logLine
+                == "Out of order since the check after a change: windows on a 2560 pt display")
+    }
 }
