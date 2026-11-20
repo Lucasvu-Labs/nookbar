@@ -10,7 +10,8 @@ struct ZoneEventLogTests {
     @Test("R4.a of SPEC-FURL-2026-11-19-003: a change names the display NookBar's windows are on after smoke's words")
     func changeNamesTheWindowsDisplay() {
         let line = ZoneEvent.changed(
-            .collapsed, cause: .relength, length: 637, width: 1512, windows: DisplayPosition(index: 2, count: 2)
+            .collapsed, cause: .relength, lengths: .even(637, width: 1512), width: 1512,
+            windows: DisplayPosition(index: 2, count: 2)
         ).logLine
         #expect(
             line
@@ -19,12 +20,40 @@ struct ZoneEventLogTests {
         #expect(line.contains("collapsed length 637 pt on a 1512 pt main display"))
     }
 
+    @Test("R5.a of SPEC-FURL-2026-11-20-001: an uneven pair's change names both lengths and the windows' display")
+    func unevenChangeNamesBothLengths() {
+        let pair = CollapsedPair(dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560)
+        #expect(
+            ZoneEvent.changed(
+                .collapsed, cause: .click, lengths: pair, width: 2560, windows: DisplayPosition(index: 1, count: 2)
+            ).logLine
+                == "Zones: hidden collapsed, always hidden collapsed (click); collapsed lengths: divider 1080 pt, extension 637 pt, for displays 1512 to 2560 pt wide; windows on a 2560 pt display; items on display 1 of 2"
+        )
+    }
+
+    @Test("R2.a, R2.f of SPEC-FURL-2026-11-20-001: a set-aside divider's collapse says so, never dropped")
+    func setAsideCollapseLines() {
+        let outOfView = ZoneEvent.collapsed(
+            rightAgainstIcon: false, leftOutOfView: true, length: 637, setAside: .hiddenDivider
+        ).logLine
+        #expect(
+            outOfView
+                == "Collapsed: the hidden pair's hidden-divider is set aside on a display narrower than the widest; its other item (637 pt) is out of view"
+        )
+        #expect(!outOfView.contains("dropped") && !outOfView.contains("still drawn"))
+        #expect(
+            ZoneEvent.collapsed(rightAgainstIcon: true, leftOutOfView: false, length: 637, setAside: .hiddenDivider)
+                .logLine
+                == "Collapsed: the hidden pair's hidden-divider is set aside on a display narrower than the widest; its other item (637 pt) is still drawn"
+        )
+    }
+
     @Test(
         "R4.b of SPEC-FURL-2026-11-19-003: with the windows' display unknown, the line reads as before",
         .tags(.negative))
     func changeWithoutTheWindowsDisplay() {
         #expect(
-            ZoneEvent.changed(.collapsed, cause: .recovered, length: 1080, width: 2560).logLine
+            ZoneEvent.changed(.collapsed, cause: .recovered, lengths: .even(1080, width: 2560), width: 2560).logLine
                 == "Zones: hidden collapsed, always hidden collapsed (recovered); collapsed length 1080 pt on a 2560 pt main display"
         )
     }
@@ -38,17 +67,18 @@ struct ZoneEventLogTests {
                 == "Placed NookBar's 5 items: always-hidden-divider at 1922, always-hidden-extension at 1939, hidden-divider at 1955, hidden-extension at 1972, icon at 1988"
         )
         #expect(
-            ZoneEvent.changed(hiddenShown, cause: .click, length: 1080, width: 2560).logLine
+            ZoneEvent.changed(hiddenShown, cause: .click, lengths: .even(1080, width: 2560), width: 2560).logLine
                 == "Zones: hidden shown, always hidden collapsed (click); collapsed length 1080 pt on a 2560 pt main display"
         )
         #expect(
             ZoneEvent.changed(
-                hiddenShown, cause: .click, length: 1080, width: 2560, display: DisplayPosition(index: 2, count: 2)
+                hiddenShown, cause: .click, lengths: .even(1080, width: 2560), width: 2560,
+                display: DisplayPosition(index: 2, count: 2)
             ).logLine
                 == "Zones: hidden shown, always hidden collapsed (click) from display 2 of 2; collapsed length 1080 pt on a 2560 pt main display"
         )
         #expect(
-            ZoneEvent.changed(.collapsed, cause: .display, length: 637, width: 1512).logLine
+            ZoneEvent.changed(.collapsed, cause: .display, lengths: .even(637, width: 1512), width: 1512).logLine
                 == "Zones: hidden collapsed, always hidden collapsed (display); collapsed length 637 pt on a 1512 pt main display"
         )
         #expect(
@@ -128,8 +158,8 @@ struct ZoneEventLogTests {
     func shouldSettleStyle() {
         var hiddenShown = ZoneVisibility.collapsed
         hiddenShown.show(.hidden)
-        let firstChanged = ZoneEvent.changed(hiddenShown, cause: .click, length: 900, width: 2560)
-        let secondChanged = ZoneEvent.changed(.collapsed, cause: .click, length: 900, width: 2560)
+        let firstChanged = ZoneEvent.changed(hiddenShown, cause: .click, lengths: .even(900, width: 2560), width: 2560)
+        let secondChanged = ZoneEvent.changed(.collapsed, cause: .click, lengths: .even(900, width: 2560), width: 2560)
         let collapsed = ZoneEvent.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 900)
         let restored = ZoneEvent.restored(.collapsed)
 

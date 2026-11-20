@@ -447,8 +447,7 @@
         case arrangeRecorded = "arrange-recorded"
         /// The profile in use is locked: the zones take no item (R5 of slice 8).
         case locked
-        /// The zones' notices (Hidden collapsed with its pair still drawn, the icon without room and a narrower second
-        /// display) above the click hint and, below it, a run refused since NookBar's icon is not drawn: both lists in
+        /// The zones' notices (Hidden collapsed with its pair still drawn and the icon without room) above the click hint and, below it, a run refused since NookBar's icon is not drawn: both lists in
         /// one section, as the owner saw them on 2026-11-09 (SPEC-FURL-2026-11-13-002 R1).
         case notices
     }
@@ -1615,7 +1614,7 @@
         case unclean
         /// The always-hidden divider ⌘-dragged right of the hidden one.
         case outOfOrder
-        /// Hidden collapsed with its pair still drawn, the icon without room, and a narrower second display.
+        /// Hidden collapsed with its pair still drawn, and the icon without room.
         case notices
         /// Two displays, the built-in one set to keep the zones shown, and the notch switch on (slice 10).
         case displays
@@ -1648,7 +1647,7 @@
         }
         let zones = ZonesController(
             icon: icon, makeItem: { bar.make($0, length: 0) }, store: store, windows: MemoryWindows(),
-            pointerInMenuBar: { false }, otherDisplayWidths: { scenario == .notices ? [2560, 1512] : [2560] },
+            pointerInMenuBar: { false },
             reduceMotion: { true }, ticker: DisplayLinkTicker(), uncleanStart: scenario == .unclean,
             displays: { scenario == .displays ? ZoneScenario.sampleDisplays : [] })
         await zones.start()

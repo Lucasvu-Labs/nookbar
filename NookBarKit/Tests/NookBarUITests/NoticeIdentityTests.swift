@@ -11,7 +11,7 @@ struct NoticeIdentityTests {
     /// Every zone notice, each problem included.
     static let zoneNotices: [ZonesController.Notice] = [
         .uncleanStart, .problem(.outOfOrder), .problem(.missing(.hiddenDivider)), .problem(.lengthsExhausted),
-        .problem(.notPlaced), .iconWithoutRoom, .hiddenMayShow, .narrowerDisplay,
+        .problem(.notPlaced), .iconWithoutRoom, .hiddenMayShow,
     ]
 
     /// Every arrangement notice, with a count, a name or a result where it takes one.
@@ -32,9 +32,9 @@ struct NoticeIdentityTests {
 
     @Test("R1.a: the owner's two screenshots: each notice keeps a row of its own")
     func ownersScreenshots() {
-        // 23:16: the narrower display above the hint, the mouse in use below it; 23:13: no room, and an arrangement
-        // notice below the hint.
-        #expect(ZonesController.Notice.narrowerDisplay.rowID != LayoutController.Notice.result(Self.mouseInUse).rowID)
+        // 23:16: a zone notice above the hint, the mouse in use below it; 23:13: no room, and an arrangement notice
+        // below the hint. The narrower-display notice of 23:16 is retired (R6 of SPEC-FURL-2026-11-20-001).
+        #expect(ZonesController.Notice.hiddenMayShow.rowID != LayoutController.Notice.result(Self.mouseInUse).rowID)
         #expect(ZonesController.Notice.iconWithoutRoom.rowID != LayoutController.Notice.unsettled.rowID)
     }
 

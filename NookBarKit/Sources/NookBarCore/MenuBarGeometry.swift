@@ -221,8 +221,66 @@ public struct CollapsedLength: Equatable, Sendable {
         return true
     }
 
+    /// The pair to collapse with while displays `widths` points wide are connected (R1 of SPEC-FURL-2026-11-20-001,
+    /// ADR-FURL-2026-11-20-001): the divider at the widest display's length, the extension at the narrowest's. Widths
+    /// that are not positive numbers are left out; with none left, the pair is `measuredWidth`'s.
+    public func pair(forWidths widths: [Double]) -> CollapsedPair {
+        let usable = widths.filter { $0.isFinite && $0 > 0 }
+        guard let narrowest = usable.min(), let widest = usable.max() else {
+            return .even(length(forWidth: DividerLength.measuredWidth), width: DividerLength.measuredWidth)
+        }
+        return CollapsedPair(
+            dividerLength: length(forWidth: widest), extensionLength: length(forWidth: narrowest),
+            narrowestWidth: narrowest, widestWidth: widest)
+    }
+
     /// Widths keyed to whole points, a width that is not a positive number as `measuredWidth`.
     private static func key(_ width: Double) -> Double {
         width.isFinite && width > 0 ? width.rounded() : DividerLength.measuredWidth
+    }
+}
+
+/// The lengths a collapsed zone's divider and extension take (R1 of SPEC-FURL-2026-11-20-001,
+/// ADR-FURL-2026-11-20-001). Every display's menu bar lays out an item's one length in its own room: the extension,
+/// at the narrowest display's length, fits against the icon, and the divider, at the widest's, takes the items on its
+/// left out of view on every bar, so the lengths go by role, never by where an item sits.
+public struct CollapsedPair: Equatable, Sendable {
+    public var dividerLength: Double
+    public var extensionLength: Double
+    /// The narrowest and widest display widths the lengths were taken for.
+    public var narrowestWidth: Double
+    public var widestWidth: Double
+
+    public init(dividerLength: Double, extensionLength: Double, narrowestWidth: Double, widestWidth: Double) {
+        self.dividerLength = dividerLength
+        self.extensionLength = extensionLength
+        self.narrowestWidth = narrowestWidth
+        self.widestWidth = widestWidth
+    }
+
+    /// One length for both items, taken for a display `width` points wide.
+    public static func even(_ length: Double, width: Double) -> CollapsedPair {
+        CollapsedPair(dividerLength: length, extensionLength: length, narrowestWidth: width, widestWidth: width)
+    }
+
+    /// Whether the divider and the extension differ in length.
+    public var isUneven: Bool { dividerLength != extensionLength }
+
+    /// How the log and Copy Diagnostics name the pair (R5 of SPEC-FURL-2026-11-20-001), with `windowsWidth` the width of
+    /// the display NookBar's windows are on: an even pair in the words it always had, an uneven one with both lengths
+    /// and the widths they were taken for.
+    public func logText(windowsWidth: Double) -> String {
+        guard isUneven else {
+            return "collapsed length \(Int(dividerLength)) pt on a \(Int(windowsWidth)) pt main display"
+        }
+        return "collapsed lengths: divider \(Int(dividerLength)) pt, extension \(Int(extensionLength)) pt, "
+            + "for displays \(Int(narrowestWidth)) to \(Int(widestWidth)) pt wide; "
+            + "windows on a \(Int(windowsWidth)) pt display"
+    }
+
+    /// The width whose lowering a drop spends while NookBar's windows are on a display `windows` points wide (R3): the
+    /// narrowest width while they are on the narrowest display, otherwise the widest.
+    public func servingWidth(windows: Double) -> Double {
+        windows.isFinite && windows.rounded() <= narrowestWidth.rounded() ? narrowestWidth : widestWidth
     }
 }

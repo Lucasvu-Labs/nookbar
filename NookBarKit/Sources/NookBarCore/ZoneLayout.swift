@@ -17,15 +17,16 @@ public struct ControlState: Equatable, Sendable {
     }
 }
 
-/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-17-007): a shown zone's divider is
-/// `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for Always hidden when that zone
-/// has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap, or with the Arrow gap
-/// `DividerLength.arrow` with its arrow (ADR-FURL-2026-11-19-001); a collapsed zone's divider and extension are both
-/// `collapsedLength` long, with no mark, unless Always hidden is confirmed empty (`alwaysHiddenEmpty`), which keeps
-/// 0 pt and no arrow, since it has nothing to collapse.
+/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-20-001):
+/// a shown zone's divider is `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for
+/// Always hidden when that zone has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap,
+/// or with the Arrow gap `DividerLength.arrow` with its arrow (ADR-FURL-2026-11-19-001); a collapsed zone's divider and
+/// extension take `collapsed`'s lengths, with no mark, unless Always hidden is confirmed empty (`alwaysHiddenEmpty`),
+/// which keeps 0 pt and no arrow, since it has nothing to collapse.
 public enum ZoneLayout {
+    /// The states with a collapsed zone's divider and extension at `collapsed`'s lengths.
     public static func states(
-        visibility: ZoneVisibility, collapsedLength: Double, lines: Bool, alwaysHiddenHasItems: Bool,
+        visibility: ZoneVisibility, collapsed: CollapsedPair, lines: Bool, alwaysHiddenHasItems: Bool,
         alwaysHiddenEmpty: Bool = false, gap: DividerGap = .blank
     ) -> [ControlItem: ControlState] {
         var states: [ControlItem: ControlState] = [:]
@@ -47,8 +48,8 @@ public enum ZoneLayout {
                 states[extensionItem] =
                     arrow ? ControlState(length: DividerLength.arrow, line: .arrow) : ControlState(length: 0)
             } else {
-                states[divider] = ControlState(length: collapsedLength)
-                states[extensionItem] = ControlState(length: collapsedLength)
+                states[divider] = ControlState(length: collapsed.dividerLength)
+                states[extensionItem] = ControlState(length: collapsed.extensionLength)
             }
         }
         return states

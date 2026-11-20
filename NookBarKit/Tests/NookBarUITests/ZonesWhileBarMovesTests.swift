@@ -32,7 +32,10 @@ struct ZonesWhileBarMovesTests {
         let controller: ZonesController
         private var clock = 100.0
 
-        init(zonesAtQuit: ZoneVisibility, settleTime: Duration = .milliseconds(300), realSleep: Bool = false) {
+        init(
+            zonesAtQuit: ZoneVisibility, settleTime: Duration = .milliseconds(300), realSleep: Bool = false,
+            displays: ZoneDisplays? = nil
+        ) {
             let bar = FakeMenuBar()
             let ticker = FakeTicker()
             let events = ZonesControllerTests.EventLog()
@@ -40,7 +43,7 @@ struct ZonesWhileBarMovesTests {
             let icon = bar.makeIcon()
             let controller = ZonesController(
                 icon: icon, makeItem: { bar.make($0) }, store: FakeSettingsStore(.zones(zonesAtQuit: zonesAtQuit)),
-                windows: FakeMenuBarWindows(), pointerInMenuBar: { false }, otherDisplayWidths: { [] },
+                windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
                 reduceMotion: { false }, ticker: ticker, uncleanStart: false, settleTime: settleTime,
                 sleep: { duration in
                     if realSleep {
@@ -49,7 +52,7 @@ struct ZonesWhileBarMovesTests {
                         try await time.sleep(duration)
                     }
                     await bar.placePending()
-                })
+                }, displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon })
             controller.onEvent = { events.all.append($0) }
             self.bar = bar
             self.ticker = ticker

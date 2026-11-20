@@ -68,7 +68,7 @@ struct DiagnosticsReportTests {
         #expect(lines.contains("Displays: 2, notch: yes, 3 remembered, items moved from the notch: on"))
         // The zones' own count, with the records not yet written, wins over settings.json's.
         remembered.zones = ZoneDiagnostics(
-            visibility: .collapsed, collapsedLength: 1080, mainDisplayWidth: 2560, rememberedDisplays: 4)
+            visibility: .collapsed, collapsed: .even(1080, width: 2560), mainDisplayWidth: 2560, rememberedDisplays: 4)
         #expect(DiagnosticsReport.text(remembered).contains("Displays: 2, notch: yes, 4 remembered"))
         #expect(!DiagnosticsReport.text(remembered).contains("5A1E0000"))
     }
@@ -131,7 +131,8 @@ struct DiagnosticsReportTests {
         var zoned = facts
         var hiddenShown = ZoneVisibility.collapsed
         hiddenShown.show(.hidden)
-        zoned.zones = ZoneDiagnostics(visibility: hiddenShown, collapsedLength: 1080, mainDisplayWidth: 2560)
+        zoned.zones = ZoneDiagnostics(
+            visibility: hiddenShown, collapsed: .even(1080, width: 2560), mainDisplayWidth: 2560)
         zoned.settings.menuBar = MenuBarSettings(
             iconStyle: .chevron, dividerLines: false, autoCollapse: false, autoCollapseDelay: 12, dividerGap: .arrow)
         zoned.settings.layoutUnsettled = true
@@ -144,6 +145,21 @@ struct DiagnosticsReportTests {
             lines.contains(
                 "Hiding: icon chevron, divider lines off, divider gap arrow, collapse automatically off after 12 s"))
         #expect(lines.contains("Layout unsettled: yes"))
+    }
+
+    @Test("R5 of SPEC-FURL-2026-11-20-001: an uneven pair reads with both lengths and the windows' display width")
+    func unevenZones() {
+        var zoned = facts
+        zoned.zones = ZoneDiagnostics(
+            visibility: .collapsed,
+            collapsed: CollapsedPair(
+                dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560),
+            mainDisplayWidth: 2560)
+        let lines = DiagnosticsReport.text(zoned).split(separator: "\n").map(String.init)
+        #expect(
+            lines.contains(
+                "Zones: hidden collapsed, always hidden collapsed; collapsed lengths: divider 1080 pt, extension 637 pt, for displays 1512 to 2560 pt wide; windows on a 2560 pt display"
+            ))
     }
 
     @Test("the menu bar lines hold no title or bundle of another app", .tags(.negative))

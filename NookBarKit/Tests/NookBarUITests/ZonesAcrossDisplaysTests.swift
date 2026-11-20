@@ -148,7 +148,7 @@ struct ZonesAcrossDisplaysTests {
         #expect(await Self.wait { rig.bar.item(.hiddenExtension)?.lengthValue == 637 })
         #expect(await rig.settled())
         #expect(!rig.events(after: before).contains(where: Self.isDropped))
-        #expect(rig.controller.collapsedLength == 637)
+        #expect(rig.controller.collapsedPair.dividerLength == 637)
     }
 
     @Test("R2.b: a drop on the display the length was set for lowers it as before", .tags(.negative))
@@ -327,5 +327,197 @@ struct ZonesAcrossDisplaysTests {
                     false
                 }
             })
+    }
+
+    // MARK: - SPEC-FURL-2026-11-20-001: one uneven pair for every connected display
+
+    /// The lengths of the always-hidden divider and extension, then the hidden divider and extension.
+    private static func pairLengths(_ rig: Rig) -> [Double] {
+        [ControlItem.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenExtension].map {
+            rig.bar.item($0)?.lengthValue ?? -1
+        }
+    }
+
+    /// Whether the log holds none of the words P6 looks for after a display switch.
+    private static func quiet(_ events: [ZoneEvent]) -> Bool {
+        !events.map(\.logLine).contains { line in
+            ["(safety)", "still drawn", "dropped", "(relength)"].contains { line.contains($0) }
+        }
+    }
+
+    /// Toggles Hidden and waits for the change's check, the spring run to its end.
+    private static func toggle(_ rig: Rig, to target: ZoneVisibility) async -> Bool {
+        rig.controller.click(.toggleHidden)
+        rig.finishSpring()
+        return await wait { rig.controller.visibility == target && !rig.controller.isChanging }
+    }
+
+    private static func lowered(to length: Double) -> (ZoneEvent) -> Bool {
+        { event in
+            if case .dropped(_, let next) = event { next == length } else { false }
+        }
+    }
+
+    @Test(
+        "R2, review F4: with the extension set aside and the divider out of view, the line names the divider's length")
+    func setAsideExtensionNamesTheOtherItem() {
+        func frame(_ x: Double, _ width: Double, drawn: Bool = true) -> ControlFrame {
+            ControlFrame(frame: ScreenRect(x: x, y: 1408, width: width, height: 33), drawn: drawn)
+        }
+        // The extension long after the widest width's lowerings: kept at its old place over the icon, the divider not
+        // drawn.
+        let frames: [ControlItem: ControlFrame] = [
+            .hiddenDivider: frame(3494, 589, drawn: false), .hiddenExtension: frame(3519, 653), .icon: frame(3535, 40),
+        ]
+        let event = ZonesController.collapsedEvent(
+            frames: frames, lengths: [.hiddenDivider: 573, .hiddenExtension: 637], setAside: .hiddenExtension)
+        #expect(
+            event == .collapsed(rightAgainstIcon: false, leftOutOfView: true, length: 573, setAside: .hiddenExtension))
+    }
+
+    @Test("R1.a: with the LG and the built-in display, each zone collapses at 1080 and 637 pt and hides on both bars")
+    func unevenPairHidesOnBothBars() async {
+        let rig = Rig(zonesAtQuit: .collapsed, displays: .both())
+        await rig.start()
+        #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+        #expect(rig.bar.hides(.hidden, on: .lg))
+        #expect(rig.bar.hides(.hidden, on: .builtIn))
+        #expect(rig.events.all.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 637)))
+        #expect(Self.quiet(rig.events.all))
+    }
+
+    @Test("R1.b, R2.a, R2.g: with the built-in display in use, the pair stays, both dividers set aside, none lowered")
+    func builtInInUseKeepsThePair() async {
+        let rig = Rig(zonesAtQuit: .collapsed, displays: .both(icon: ZoneDisplays.b))
+        rig.bar.moveWindows(to: .builtIn)
+        await rig.start()
+        #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+        #expect(rig.controller.problem == nil)
+        #expect(!rig.events.all.contains(where: Self.isDropped))
+        #expect(!Self.causes(rig.events.all).contains(.relength))
+        #expect(
+            rig.events.all.contains(
+                .collapsed(rightAgainstIcon: false, leftOutOfView: true, length: 637, setAside: .hiddenDivider)))
+        #expect(rig.bar.hides(.hidden, on: .lg))
+        #expect(rig.bar.hides(.hidden, on: .builtIn))
+        #expect(Self.quiet(rig.events.all))
+    }
+
+    @Test("R1.c: with Hidden shown and Always hidden collapsed, the always-hidden pair is 1080 and 637 pt")
+    func alwaysHiddenPairWhileHiddenShows() async {
+        let rig = Rig(zonesAtQuit: Self.hiddenShown, displays: .both())
+        await rig.start()
+        rig.controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+        #expect(await rig.settled())
+        #expect(Array(Self.pairLengths(rig)[0...1]) == [1080, 637])
+        #expect(rig.bar.hides(.alwaysHidden, on: .lg))
+        #expect(rig.bar.hides(.alwaysHidden, on: .builtIn))
+    }
+
+    @Test("R4.a: switching the display in use sets no length, and P6's words never come up in the log")
+    func switchingDisplaysChangesNoLength() async {
+        let displays = ZoneDisplays.both()
+        let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
+        await rig.start()
+        let before = rig.events.all.count
+        for (geometry, key) in [(FakeMenuBar.Geometry.builtIn, ZoneDisplays.b), (.lg, ZoneDisplays.a)] {
+            displays.icon = key
+            rig.bar.moveWindows(to: geometry)
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(await rig.settled())
+            #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+            for _ in 0..<3 {
+                #expect(await Self.toggle(rig, to: Self.hiddenShown))
+                #expect(await Self.toggle(rig, to: .collapsed))
+                #expect(rig.bar.hides(.hidden, on: .lg))
+                #expect(rig.bar.hides(.hidden, on: .builtIn))
+            }
+        }
+        let after = rig.events(after: before)
+        #expect(!Self.causes(after).contains(.relength))
+        #expect(!Self.causes(after).contains(.safety))
+        #expect(Self.quiet(after))
+        #expect(rig.controller.problem == nil)
+    }
+
+    @Test("R3.c: collapses with the divider set aside on the built-in bar never lower or run out", .tags(.negative))
+    func setAsideNeverLowers() async {
+        let rig = Rig(zonesAtQuit: .collapsed, displays: .both(icon: ZoneDisplays.b))
+        rig.bar.moveWindows(to: .builtIn)
+        await rig.start()
+        for _ in 0..<6 {
+            #expect(await Self.toggle(rig, to: Self.hiddenShown))
+            #expect(await Self.toggle(rig, to: .collapsed))
+        }
+        #expect(rig.bar.item(.hiddenDivider)?.lengthValue == 1080)
+        #expect(!rig.events.all.contains(where: Self.isDropped))
+        #expect(rig.controller.problem == nil)
+    }
+
+    @Test("R3.a: a real drop on the LG lowers the divider's length, not the extension's")
+    func realDropOnTheWidestLowersTheDivider() async {
+        let rig = Rig(zonesAtQuit: .allShown, displays: .both())
+        await rig.start()
+        rig.bar.cap = 1000
+        rig.controller.click(.toggleHidden)
+        rig.finishSpring()
+        #expect(await Self.wait { rig.events.all.contains(where: Self.lowered(to: 972)) })
+        #expect(await Self.wait { rig.bar.item(.hiddenDivider)?.lengthValue == 972 })
+        #expect(rig.bar.item(.hiddenExtension)?.lengthValue == 637)
+    }
+
+    @Test("R3.b: a real drop on the built-in bar lowers the extension's length, not the divider's")
+    func realDropOnTheNarrowestLowersTheExtension() async {
+        let rig = Rig(zonesAtQuit: .allShown, displays: .both(icon: ZoneDisplays.b))
+        rig.bar.moveWindows(to: .builtIn)
+        await rig.start()
+        rig.bar.cap = 600
+        rig.controller.click(.toggleHidden)
+        rig.finishSpring()
+        #expect(await Self.wait { rig.events.all.contains(where: Self.lowered(to: 573)) })
+        #expect(await Self.wait { rig.bar.item(.hiddenExtension)?.lengthValue == 573 })
+        #expect(rig.bar.item(.hiddenDivider)?.lengthValue == 1080)
+    }
+
+    @Test("R4.b, R4.c: connecting the built-in display makes the pair uneven; unplugging the LG makes it 637 pt")
+    func displaySetChanges() async {
+        let displays = ZoneDisplays([ZoneDisplays.mainA])
+        let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
+        await rig.start()
+        #expect(Self.pairLengths(rig) == [1080, 1080, 1080, 1080])
+        displays.connected = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
+        rig.controller.displaysChanged()
+        rig.finishSpring()
+        #expect(await Self.wait { rig.bar.item(.hiddenExtension)?.lengthValue == 637 })
+        #expect(await rig.settled())
+        #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+        let before = rig.events.all.count
+        displays.connected = [ZoneDisplays.builtInB]
+        displays.icon = ZoneDisplays.b
+        rig.bar.moveWindows(to: .builtIn)
+        rig.controller.displaysChanged()
+        rig.finishSpring()
+        #expect(await Self.wait { rig.bar.item(.hiddenDivider)?.lengthValue == 637 })
+        #expect(await rig.settled())
+        #expect(Self.pairLengths(rig) == [637, 637, 637, 637])
+        #expect(!Self.causes(rig.events(after: before)).contains(.safety))
+        #expect(rig.controller.visibility == .collapsed)
+    }
+
+    @Test("R4.d: a display connected while a change runs gets its pair at that change's check")
+    func displayChangeDuringAChange() async {
+        let displays = ZoneDisplays([ZoneDisplays.mainA])
+        let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
+        await rig.start()
+        rig.controller.click(.toggleHidden)
+        #expect(rig.controller.isChanging)
+        displays.connected = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
+        rig.controller.displaysChanged()
+        rig.finishSpring()
+        #expect(
+            await Self.wait {
+                rig.bar.item(.alwaysHiddenExtension)?.lengthValue == 637 && !rig.controller.isChanging
+            })
+        #expect(rig.controller.visibility == Self.hiddenShown)
     }
 }

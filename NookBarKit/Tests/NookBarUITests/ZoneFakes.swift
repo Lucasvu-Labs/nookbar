@@ -12,9 +12,10 @@ final class FakeMenuBar {
     var boundary = 396.0
     var cap = 1200.0
     var screenWidth = 2560.0
-    /// While a pair's item is longer than this, macOS misplaces NookBar's windows on this bar, as the built-in display
-    /// read at 11:22:34 on 2026-11-19 (finding 37): the hidden pair drawn and overlapping left of the icon, and the
-    /// always-hidden pair drawn inside its span, which reads out of order; nil lays out as usual.
+    /// While both items of a pair are longer than this, macOS misplaces NookBar's windows on this bar, as the built-in
+    /// display read at 11:22:34 on 2026-11-19 with 1080 pt on both (finding 37): the hidden pair drawn and overlapping
+    /// left of the icon, and the always-hidden pair drawn inside its span, which reads out of order; nil lays out as
+    /// usual. An uneven pair with one item under it was read in order (G11, finding 38).
     var misplacesAbove: Double?
     /// Two geometries the windows alternate between each time `placePending()` runs, so that the width changes after
     /// every setting (R1.d of SPEC-FURL-2026-11-19-003); nil keeps the geometry.
@@ -104,12 +105,16 @@ final class FakeMenuBar {
         var rightEdge: Double
         var boundary: Double
         var cap: Double
+        /// While both items of a pair are longer than this, this bar drops the pair when NookBar's windows are on another
+        /// display's bar, so the items on its left come back (G11, finding 38); nil drops no pair.
+        var pairLimit: Double?
 
         /// The 2560 pt LG, the main display, as the bar's defaults.
         static let lg = Geometry(screenWidth: 2560, rightEdge: 2038, boundary: 396, cap: 1200)
         /// The 1512 pt built-in display right of it, NookBar's icon at x 3535 and the notch's right edge at 3408.5, as
-        /// on 2026-11-19 (finding 37); macOS keeps no item longer than 900 pt in place there.
-        static let builtIn = Geometry(screenWidth: 1512, rightEdge: 3575, boundary: 3408.5, cap: 900)
+        /// on 2026-11-19 (finding 37); macOS keeps no item longer than 900 pt in place there, and drops a pair whose
+        /// items both pass about 700 pt (700 kept, 750 dropped).
+        static let builtIn = Geometry(screenWidth: 1512, rightEdge: 3575, boundary: 3408.5, cap: 900, pairLimit: 725)
     }
 
     /// Moves NookBar's windows to `geometry`'s menu bar, as Control Center does when another display's menu bar becomes
@@ -172,9 +177,50 @@ final class FakeMenuBar {
         items.first { $0.control == control }
     }
 
+    /// The two items of each zone's pair.
+    private static let pairs: [[ControlItem]] = [
+        [.hiddenDivider, .hiddenExtension], [.alwaysHiddenDivider, .alwaysHiddenExtension],
+    ]
+
+    /// Whether the items left of `zone`'s pair are out of view on `geometry`'s bar with the lengths NookBar's items have
+    /// now, as on the bar of a display NookBar's windows are not on, which lays the same lengths out in its own room
+    /// (finding 38). A 16 pt stand-in for those items sits left of the pair; an item longer than the bar's `cap`, or both
+    /// items of a pair longer than its `pairLimit`, take no room there.
+    func hides(_ zone: Zone, on geometry: Geometry) -> Bool {
+        let members = [ControlItem.divider(of: zone), ControlItem.extensionItem(of: zone)].compactMap { $0 }
+        guard let leftIndex = items.firstIndex(where: { members.contains($0.control) }) else { return false }
+        func dropped(_ item: FakeStatusItem) -> Bool {
+            if item.lengthValue > geometry.cap { return true }
+            guard let limit = geometry.pairLimit, let pair = Self.pairs.first(where: { $0.contains(item.control) })
+            else { return false }
+            return pair.allSatisfy { (self.item($0)?.lengthValue ?? 0) > limit }
+        }
+        var order: [FakeStatusItem?] = items
+        order.insert(nil, at: leftIndex)
+        var x = geometry.rightEdge
+        var overflowing = false
+        for element in order.reversed() {
+            guard let item = element else {
+                return overflowing || x - 16 < geometry.boundary
+            }
+            guard item.visibleValue, item.placed, !dropped(item) else { continue }
+            let width = item.lengthValue + 16
+            if overflowing || x - width < geometry.boundary {
+                overflowing = true
+                continue
+            }
+            x -= width
+        }
+        return false
+    }
+
     func layout() {
         if let limit = misplacesAbove,
-            items.contains(where: { $0.control != .icon && $0.placed && $0.visibleValue && $0.lengthValue > limit })
+            Self.pairs.contains(where: { pair in
+                pair.allSatisfy { control in
+                    item(control).map { $0.placed && $0.visibleValue && $0.lengthValue > limit } ?? false
+                }
+            })
         {
             misplace()
             return
@@ -339,7 +385,6 @@ extension ZonesController {
         store: FakeSettingsStore = FakeSettingsStore(.zones()),
         windows: FakeMenuBarWindows = FakeMenuBarWindows(),
         pointer: FakePointer = FakePointer(),
-        otherDisplayWidths: [Double] = [],
         uncleanStart: Bool = false,
         time: FakeTime = FakeTime(),
         ticker: FakeTicker? = nil,
@@ -348,7 +393,7 @@ extension ZonesController {
         let icon = bar.makeIcon()
         let controller = ZonesController(
             icon: icon, makeItem: { bar.make($0) }, store: store, windows: windows,
-            pointerInMenuBar: { pointer.inMenuBar }, otherDisplayWidths: { otherDisplayWidths },
+            pointerInMenuBar: { pointer.inMenuBar },
             reduceMotion: { ticker == nil }, ticker: ticker ?? FakeTicker(), uncleanStart: uncleanStart,
             sleep: { duration in
                 try await time.sleep(duration)

@@ -8,14 +8,16 @@ public enum ZoneEvent: Equatable, Sendable {
     case placed([ControlItem], xs: [Double])
     /// AppKit had not placed an item 1 s after it was made.
     case placingTimedOut(ControlItem)
-    /// The zones changed for `cause`; `display` is the place of the display that triggered it, when known (R7), and
-    /// `windows` the place of the display NookBar's windows are on, when known (R4 of SPEC-FURL-2026-11-19-003).
+    /// The zones changed for `cause`, with `lengths` the collapsed pair and `width` the width of the display NookBar's
+    /// windows are on; `display` is the place of the display that triggered it, when known (R7), and `windows` the place
+    /// of the display NookBar's windows are on, when known (R4 of SPEC-FURL-2026-11-19-003).
     case changed(
-        ZoneVisibility, cause: ZonesController.Cause, length: Double, width: Double, display: DisplayPosition? = nil,
-        windows: DisplayPosition? = nil)
+        ZoneVisibility, cause: ZonesController.Cause, lengths: CollapsedPair, width: Double,
+        display: DisplayPosition? = nil, windows: DisplayPosition? = nil)
     /// After a collapse: whether the right item of the hidden pair sits against the icon at `length`, and whether its
-    /// left item, with everything on its left, is out of view.
-    case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double)
+    /// left item, with everything on its left, is out of view. `setAside` is the hidden pair's long item that a narrower
+    /// display's bar keeps at its old place, left out of both (R2 of SPEC-FURL-2026-11-20-001).
+    case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double, setAside: ControlItem? = nil)
     /// macOS dropped `item`; the next length, or nil when the lowerings ran out.
     case dropped(ControlItem, next: Double?)
     case problem(ZonesController.Problem)
@@ -48,11 +50,14 @@ public enum ZoneEvent: Equatable, Sendable {
             return "Placed NookBar's \(order.count) items: " + places.joined(separator: ", ")
         case .placingTimedOut(let control):
             return "AppKit had not placed NookBar's \(control.rawValue) 1 s after it was made"
-        case .changed(let visibility, let cause, let length, let width, let display, let windows):
+        case .changed(let visibility, let cause, let lengths, let width, let display, let windows):
             return "Zones: \(zones(visibility)) (\(cause.rawValue))\(display.map { " from " + $0.text } ?? ""); "
-                + "collapsed length \(Int(length)) pt on a \(Int(width)) pt main display"
-                + (windows.map { "; items on " + $0.text } ?? "")
-        case .collapsed(let againstIcon, let outOfView, let length):
+                + lengths.logText(windowsWidth: width) + (windows.map { "; items on " + $0.text } ?? "")
+        case .collapsed(_, let outOfView, let length, let setAside?):
+            return
+                "Collapsed: the hidden pair's \(setAside.rawValue) is set aside on a display narrower than the widest; "
+                + "its other item (\(Int(length)) pt) is \(outOfView ? "out of view" : "still drawn")"
+        case .collapsed(let againstIcon, let outOfView, let length, nil):
             return "Collapsed: the hidden pair's right item is \(againstIcon ? "" : "not ")against the icon at "
                 + "\(Int(length)) pt; its left item is \(outOfView ? "out of view" : "still drawn")"
         case .dropped(let control, let next?):
@@ -146,8 +151,6 @@ public final class ZonesController {
     public private(set) var uncleanStart: Bool
     public private(set) var iconWithoutRoom = false
     public private(set) var hiddenMayShow = false
-    /// A display narrower than the main one, whose ceiling is below the length, may drop the dividers (R3).
-    public private(set) var narrowerDisplay = false
     /// Whether every item has been made and placed.
     public private(set) var isPlaced = false
     /// What NookBar remembers of each display (HIDE-09, R3 of slice 10): in memory while NookBar runs, written with
@@ -165,7 +168,6 @@ public final class ZonesController {
         case problem(Problem)
         case iconWithoutRoom
         case hiddenMayShow
-        case narrowerDisplay
     }
 
     /// The notices that apply now.
@@ -182,9 +184,6 @@ public final class ZonesController {
         }
         if hiddenMayShow {
             notices.append(.hiddenMayShow)
-        }
-        if narrowerDisplay {
-            notices.append(.narrowerDisplay)
         }
         return notices
     }
@@ -364,7 +363,6 @@ public final class ZonesController {
     @ObservationIgnored private let icon: any StatusItemHosting
     @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
     @ObservationIgnored private let store: any SettingsStoring
-    @ObservationIgnored private let otherDisplayWidths: () -> [Double]
     /// The displays, the main display first, with their keys (HIDE-09).
     @ObservationIgnored private let displays: () -> [DisplayMetrics]
     /// The key of the display that shows NookBar's icon now, nil when unknown (HIDE-09).
@@ -400,6 +398,8 @@ public final class ZonesController {
     private static let relengthLimit = 3
     /// The width the lengths now set were computed for (R1, R2 of SPEC-FURL-2026-11-19-003).
     @ObservationIgnored private var appliedWidth: Double?
+    /// The pair the lengths now set were taken from (R2, R3 of SPEC-FURL-2026-11-20-001).
+    @ObservationIgnored private var appliedPair: CollapsedPair?
     /// The width of the display NookBar's windows were last seen on, kept while the icon's window reads unplaced.
     @ObservationIgnored private var lastWidth: Double?
     /// The cause of the change under way or last made, so that a re-length's check takes a second look (R1).
@@ -484,7 +484,6 @@ public final class ZonesController {
         store: any SettingsStoring,
         windows: any MenuBarWindowChecking,
         pointerInMenuBar: @escaping () -> Bool,
-        otherDisplayWidths: @escaping () -> [Double],
         reduceMotion: @escaping () -> Bool,
         ticker: any FrameTicker,
         uncleanStart: Bool,
@@ -500,7 +499,6 @@ public final class ZonesController {
         self.icon = icon
         self.makeItem = makeItem
         self.store = store
-        self.otherDisplayWidths = otherDisplayWidths
         self.displays = displays
         self.iconDisplay = iconDisplay
         self.missionControlOpen = missionControlOpen
@@ -523,20 +521,29 @@ public final class ZonesController {
         }
     }
 
-    /// The width of the display the icon is on, which the length follows (R3): NookBar's windows' display, else the last
-    /// one they were seen on, else `DividerLength.measuredWidth` (R1 of SPEC-FURL-2026-11-19-003).
+    /// The width of the display the icon is on (R3): NookBar's windows' display, else the last one they were seen on,
+    /// else `DividerLength.measuredWidth` (R1 of SPEC-FURL-2026-11-19-003). With fewer than two displays connected the
+    /// lengths follow it; with more, it picks the width a drop lowers (R3 of SPEC-FURL-2026-11-20-001).
     public var mainDisplayWidth: Double {
         icon.screenWidth ?? lastWidth ?? DividerLength.measuredWidth
     }
 
-    /// The length a zone collapses with now.
-    public var collapsedLength: Double {
-        lengths.length(forWidth: mainDisplayWidth)
+    /// The pair a zone collapses with now (R1 of SPEC-FURL-2026-11-20-001).
+    public var collapsedPair: CollapsedPair {
+        lengths.pair(forWidths: displayWidths(for: nil))
+    }
+
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-20-001): every
+    /// connected display's, and the windows' display's when known, while two or more displays are connected; else
+    /// `width`, or the display NookBar's windows are on, as before.
+    private func displayWidths(for width: Double?) -> [Double] {
+        guard connectedDisplays.count >= 2 else { return [width ?? mainDisplayWidth] }
+        return connectedDisplays.map(\.frame.width) + (icon.screenWidth.map { [$0] } ?? [])
     }
 
     public var diagnostics: ZoneDiagnostics {
         ZoneDiagnostics(
-            visibility: visibility, collapsedLength: collapsedLength, mainDisplayWidth: mainDisplayWidth,
+            visibility: visibility, collapsed: collapsedPair, mainDisplayWidth: mainDisplayWidth,
             rememberedDisplays: displayRecords.count)
     }
 
@@ -582,7 +589,6 @@ public final class ZonesController {
         if unplaced {
             flag(.notPlaced)
         }
-        updateNarrowerDisplay()
         if uncleanStart {
             onEvent?(.keptShownAfterUncleanSession)
         }
@@ -716,12 +722,14 @@ public final class ZonesController {
         }
     }
 
-    /// The displays changed: a new width of main display may collapse again, and a narrower one may drop the items.
+    /// The displays changed: the collapsed pair follows the displays connected now (R4 of SPEC-FURL-2026-11-20-001), and
+    /// a display whose width has lowerings left may collapse again.
     public func displaysChanged() {
         connectedDisplays = displays()
         guard isPlaced else { return }
-        updateNarrowerDisplay()
-        if problem == .lengthsExhausted, !lengths.isExhausted(forWidth: mainDisplayWidth) {
+        if problem == .lengthsExhausted,
+            !lengths.isExhausted(forWidth: collapsedPair.servingWidth(windows: mainDisplayWidth))
+        {
             problem = nil
         }
         // The wide display that held Hidden shown may be gone: the zones go back to the user's choice.
@@ -734,6 +742,9 @@ public final class ZonesController {
             apply(visibility, animated: false) { [weak self] in
                 self?.settle()
             }
+        } else if isChanging {
+            // A change under way set the pair for the displays it began with; its check applies the new one (R4.d).
+            pendingAlwaysHiddenRefresh = true
         }
         lookAtIconDisplay()
     }
@@ -1095,7 +1106,9 @@ public final class ZonesController {
     /// sliding NookBar's windows: frames out of order or unplaced then flag nothing, and the collapse waits for that
     /// change's check, unless a problem already stands (finding 31).
     private func mayCollapse() -> CollapseAnswer {
-        guard !lengths.isExhausted(forWidth: mainDisplayWidth) else { return .refused }
+        guard !lengths.isExhausted(forWidth: collapsedPair.servingWidth(windows: mainDisplayWidth)) else {
+            return .refused
+        }
         let placement = check().placement
         // Items that read wrong under a held button wait for its release, as a move does: the collapse waits with them
         // (R3.d of SPEC-FURL-2026-11-19-001, review W2).
@@ -1181,7 +1194,7 @@ public final class ZonesController {
         onVisibilityChange?(target)
         onEvent?(
             .changed(
-                target, cause: cause, length: collapsedLength, width: mainDisplayWidth,
+                target, cause: cause, lengths: collapsedPair, width: mainDisplayWidth,
                 display: DisplayPosition.of(display, in: displays()),
                 windows: DisplayPosition.of(iconDisplay(), in: displays())))
         beginChange()
@@ -1263,7 +1276,7 @@ public final class ZonesController {
 
     private func layoutStates(for target: ZoneVisibility, width: Double? = nil) -> [ControlItem: ControlState] {
         ZoneLayout.states(
-            visibility: target, collapsedLength: lengths.length(forWidth: width ?? mainDisplayWidth),
+            visibility: target, collapsed: lengths.pair(forWidths: displayWidths(for: width)),
             lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
             gap: store.settings.menuBar.dividerGap)
@@ -1280,6 +1293,7 @@ public final class ZonesController {
         }
         let width = mainDisplayWidth
         appliedWidth = width
+        appliedPair = lengths.pair(forWidths: displayWidths(for: width))
         let states = layoutStates(for: target, width: width)
         pendingAlwaysHiddenRefresh = false
         placingRetry?.cancel()
@@ -1423,8 +1437,9 @@ public final class ZonesController {
     /// once (review F31 of SPEC-FURL-2026-11-19-005).
     private func finishCheck(_ report: ControlCheck.Report) -> Bool {
         if let dropped = report.dropped {
-            // R2 of SPEC-FURL-2026-11-19-003: a drop lowers the length of the width it was set for.
-            let width = appliedWidth ?? mainDisplayWidth
+            // R2 of SPEC-FURL-2026-11-19-003, R3 of SPEC-FURL-2026-11-20-001: a drop lowers the length of the width
+            // serving the display the lengths were set on.
+            let width = servingWidth
             if lengths.noteDropped(forWidth: width) {
                 onEvent?(.dropped(dropped, next: lengths.length(forWidth: width)))
                 isChanging = true
@@ -1439,7 +1454,6 @@ public final class ZonesController {
         }
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
-        updateNarrowerDisplay()
         if pendingAlwaysHiddenRefresh {
             pendingAlwaysHiddenRefresh = false
             let refreshed = layoutStates(for: visibility)
@@ -1461,20 +1475,33 @@ public final class ZonesController {
             announceShown = false
             onEveryZoneShown?()
         }
-        if !visibility.isShown(.hidden), let iconFrame = items[.icon]?.controlFrame {
-            // The pair's right item is the one drawn nearest the icon; the left one should no longer fit.
-            let pair = [ControlItem.hiddenDivider, .hiddenExtension].compactMap { items[$0]?.controlFrame }
-            let drawn = pair.filter(\.drawn)
-            let right = drawn.max { $0.frame.minX < $1.frame.minX }
-            onEvent?(
-                .collapsed(
-                    rightAgainstIcon: right.map {
-                        abs($0.frame.maxX - iconFrame.frame.minX) <= ControlCheck.tolerance
-                    } ?? false,
-                    leftOutOfView: drawn.count < pair.count,
-                    length: lengths.length(forWidth: appliedWidth ?? mainDisplayWidth)))
+        if !visibility.isShown(.hidden),
+            let event = Self.collapsedEvent(
+                frames: items.mapValues(\.controlFrame), lengths: items.mapValues(\.length),
+                setAside: report.setAside.first { $0.zone == .hidden })
+        {
+            onEvent?(event)
         }
         return true
+    }
+
+    /// The collapse's outcome for the hidden pair: the right item is the one drawn nearest the icon, and the left one
+    /// should no longer fit. A long item a narrower bar keeps at its old place, `setAside`, is left out of both (R2 of
+    /// SPEC-FURL-2026-11-20-001); nil without the icon's frame.
+    static func collapsedEvent(
+        frames: [ControlItem: ControlFrame], lengths: [ControlItem: Double], setAside: ControlItem?
+    ) -> ZoneEvent? {
+        guard let icon = frames[.icon] else { return nil }
+        let pair = [ControlItem.hiddenDivider, .hiddenExtension].filter { $0 != setAside }
+            .compactMap { control in frames[control].map { (control, $0) } }
+        let drawn = pair.filter(\.1.drawn)
+        let right = drawn.max { $0.1.frame.minX < $1.1.frame.minX }
+        // The length the line names: the right item's, else the item left in the pair, else the extension's (D5).
+        let named = right?.0 ?? (setAside == nil ? .hiddenExtension : pair.first?.0 ?? .hiddenExtension)
+        return .collapsed(
+            rightAgainstIcon: right.map { abs($0.1.frame.maxX - icon.frame.minX) <= ControlCheck.tolerance } ?? false,
+            leftOutOfView: setAside == nil ? drawn.count < pair.count : drawn.isEmpty,
+            length: lengths[named] ?? 0, setAside: setAside)
     }
 
     /// An item moved or was covered: a ⌘-drag that broke the order, or an item turned off, stops hiding (R9). macOS moves
@@ -1684,7 +1711,21 @@ public final class ZonesController {
     }
 
     private func check() -> ControlCheck.Report {
-        ControlCheck.check(items.mapValues(\.controlFrame), visibility: visibility)
+        ControlCheck.check(items.mapValues(\.controlFrame), visibility: visibility, expecting: expectation())
+    }
+
+    /// What the check expects with an uneven pair applied: the lengths set, and whether NookBar's windows are on a
+    /// display narrower than the widest (R2 of SPEC-FURL-2026-11-20-001); nil with an even pair, as before.
+    private func expectation() -> ControlCheck.Expectation? {
+        guard let pair = appliedPair, pair.isUneven else { return nil }
+        let narrowerBar = icon.screenWidth.map { $0.rounded() < pair.widestWidth.rounded() } ?? false
+        return ControlCheck.Expectation(lengths: items.mapValues(\.length), narrowerBar: narrowerBar)
+    }
+
+    /// The width a drop lowers and a refusal reads (R3 of SPEC-FURL-2026-11-20-001): the width serving the display
+    /// NookBar's windows are on, which is that display's width with fewer than two displays connected.
+    private var servingWidth: Double {
+        (appliedPair ?? collapsedPair).servingWidth(windows: appliedWidth ?? mainDisplayWidth)
     }
 
     /// How long the icon stays undrawn, with the main menu bar on screen, before NookBar says it has no room: on a switch
@@ -1737,14 +1778,6 @@ public final class ZonesController {
         onEvent?(
             .iconWithoutRoom(
                 withoutRoom, x: place?.controlFrame.frame.minX, displayWidth: place?.screenWidth))
-    }
-
-    private func updateNarrowerDisplay() {
-        let length = collapsedLength
-        let main = mainDisplayWidth
-        narrowerDisplay = otherDisplayWidths().contains { width in
-            width < main && DividerLength.ceiling(forWidth: width) < length
-        }
     }
 }
 
