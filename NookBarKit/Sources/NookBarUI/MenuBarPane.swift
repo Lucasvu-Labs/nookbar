@@ -625,11 +625,9 @@ struct MenuBarStatus: View {
                 }
             case (_, .some(let reading)):
                 ReadingFacts(reading: reading)
-                if !reading.isComplete {
-                    Text(
-                        "Some apps did not answer in time, so the list may miss items.", bundle: .module
-                    )
-                    .foregroundStyle(.secondary)
+                if let notice = reading.incompleteNotice {
+                    Text(notice)
+                        .foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -724,6 +722,28 @@ extension MenuBarRow.Kind {
         case .system: String(localized: "System item", bundle: .module)
         case .unnamed: String(localized: "Known only by its place", bundle: .module)
         }
+    }
+}
+
+extension MenuBarReading {
+    /// What Settings › Menu Bar says under an incomplete reading: the apps that did not answer in time, by name, when one
+    /// to three distinct names remain, or else that some apps did not; nil for a complete reading. The names are for this
+    /// pane alone, never the log or Copy Diagnostics (SPEC-FURL-2026-11-20-004).
+    var incompleteNotice: String? {
+        guard !isComplete else { return nil }
+        let names = timedOutAppNames
+        guard (1...3).contains(names.count) else {
+            return String(localized: "Some apps did not answer in time, so the list may miss items.", bundle: .module)
+        }
+        return String(
+            format: String(localized: "%@ did not answer in time, so the list may miss items.", bundle: .module),
+            Self.listing(names, localization: Bundle.module.preferredLocalizations.first ?? "en"))
+    }
+
+    /// `names` as one list, joined in the language of `localization`, the one the sentence around it comes from: the
+    /// region's own locale may speak another language, as en_US does under NookBar's Vietnamese.
+    static func listing(_ names: [String], localization: String) -> String {
+        names.formatted(.list(type: .and).locale(Locale(identifier: localization)))
     }
 }
 

@@ -27,6 +27,16 @@
         }
       }
     },
+    "%@ did not answer in time, so the list may miss items." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ không trả lời kịp, nên danh sách có thể thiếu mục."
+          }
+        }
+      }
+    },
     "%@ pt" : {
       "localizations" : {
         "vi" : {

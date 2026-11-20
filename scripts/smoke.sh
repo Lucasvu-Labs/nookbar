@@ -23,11 +23,11 @@
 #      the -NookBarSecondCopy copy's launch brings, got its reply from a new NookBarScanner process (SCAN-01, SCAN-03,
 #      SCAN-08); no copy wrote a data file besides settings.json and session.lock;
 #   9. the first copy placed its five items left to right (the always-hidden divider and extension, either way round,
-#      then the hidden pair, then the icon), its complete launch scan found its five items and no item of another app left of its
+#      then the hidden pair, then the icon), its complete launch reading found its five items and no item of another app left of its
 #      dividers (it stops with exit 2 when NookBarScanner is not trusted, since that check needs the reading), no menu
 #      was open at launch, and with no zone collapsed yet it kept every zone shown (slice 4, R1, R6, INV5);
 #  10. a copy started with -NookBarCollapseAfterLaunch YES collapses both zones; after kill -9 the next copy keeps
-#      every zone shown, marks the layout unsettled, and its launch scan finds five items of NookBar's and the same
+#      every zone shown, marks the layout unsettled, and its launch reading finds five items of NookBar's and the same
 #      items of other apps as the first copy's (HIDE-17, R8); SIGHUP and SIGINT quit the copies they reach within 2 s
 #      with their five items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
@@ -44,7 +44,7 @@
 #      once the bar had been the same for 25 s, and logged NookBar's items as Accessibility frames them; after kill -9
 #      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15);
 #  15. a copy in a data folder of its own whose layout.json holds a spacer, a group and a widget makes all three after
-#      its five items, its launch scan names them NookBar's own when the menu bar has room for them, SIGTERM removes
+#      its five items, its launch reading names them NookBar's own when the menu bar has room for them, SIGTERM removes
 #      all 8 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5);
 #  16. a copy in a data folder of its own started with -NookBarHotkeyBench 30 (Debug only) sends itself 30 synthetic
 #      presses of Quick Search's shortcut, then 30 of a shortcut for Hidden that only the bench holds, to its own event
@@ -71,6 +71,11 @@
 #      puts one overlay on every display whose menu bar shows, behind that display's menu bar window, and logs no
 #      overlay covering a menu bar; SIGTERM closes them as it quits; another such copy is killed with kill -9, and the
 #      next copy, with no style, counts no window of a NookBar at the menu level (slice 11, R1, R2, R7, R9, INV1).
+# A copy's launch reading, which steps 9, 10 and 15 check, is its launch scan when that is complete, or else the retry
+# NookBar logs right after a launch scan that NookBarScanner's 500 ms deadline cut short, when that one is complete; with
+# neither complete, it is the launch scan, which step 9 fails (scripts/launch-reading.sh, SPEC-FURL-2026-11-20-004).
+# Step 11 checks the launch scan itself: that copy collapses its zones as soon as its launch scan ends, so its retry may
+# miss NookBar's always-hidden pair.
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -106,6 +111,8 @@ ok() { echo "smoke: ok: $*"; }
 }
 # shellcheck source=scripts/run-lock.sh
 source scripts/run-lock.sh
+# shellcheck source=scripts/launch-reading.sh
+source scripts/launch-reading.sh
 take_run_lock smoke
 # Any other NookBar, of any build, would take the handover: stop before opening anything (see above).
 others="$(pgrep -x NookBar | tr '\n' ' ' || true)"
@@ -214,6 +221,26 @@ log_text() {
     --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | grep -F "$2" | tail -n 1 || true
 }
 
+# Process $1's launch reading, as launch_reading_of picks it from the copy's log (see above): its launch scan, or the
+# retry logged right after it. The unified log can lag behind the app, so while the pick may still change, as when a
+# launch scan cut short has no scan after it yet, this looks again for up to 5 s, as `logged` does.
+launch_reading() {
+  local attempt reading=""
+  for attempt in {1..10}; do
+    reading="$(/usr/bin/log show --start "$START" --style compact \
+      --predicate "subsystem == \"$APP_ID\" AND processID == $1" 2>/dev/null | launch_reading_of)" && break
+    sleep 0.5
+  done
+  echo "$reading"
+}
+
+# The last scan line with trigger $2 of process $1, from its trigger on, or "none".
+last_scan() {
+  local line
+  line="$(log_text "$1" "] Scan $2: ")"
+  if [[ -n "$line" ]]; then echo "${line#*] Scan }"; else echo none; fi
+}
+
 # How many lines process $1 has logged since the smoke test began that contain $2.
 pid_log_count() {
   /usr/bin/log show --start "$START" --style compact \
@@ -291,18 +318,19 @@ logged "$first" "Permission screen-recording is" || fail "process $first did not
 ok "on its first launch $first opened the welcome window at step 1 and logged its permission states"
 
 logged "$first" "Scan launch:" || fail "process $first did not read the menu bar once launching ended"
-scan_line="$(log_text "$first" "Scan launch:")"
+scan_line="$(launch_reading "$first")"
 if ! grep -qF "scanner trusted" <<<"$scan_line"; then
-  grep -qF ": 0 items" <<<"$scan_line" || fail "an untrusted NookBarScanner read items: ${scan_line#*Scan launch: }"
+  grep -qF ": 0 items" <<<"$scan_line" || fail "an untrusted NookBarScanner read items: ${scan_line#*] Scan }"
   echo "smoke: NookBarScanner is not trusted, so smoke cannot check that no item of another app is left of NookBar's dividers before it collapses them; grant this Debug build Accessibility" >&2
   exit 2
 fi
-grep -qF ", complete;" <<<"$scan_line" || fail "the launch scan of $first was not complete: ${scan_line#*Scan launch: }"
+grep -qF ", complete;" <<<"$scan_line" ||
+  fail "the launch reading of $first was not complete: ${scan_line#*] Scan }; latest retry: $(last_scan "$first" retry)"
 grep -qF ", 5 NookBar's" <<<"$scan_line" ||
-  fail "process $first did not find its icon, dividers and extensions by their identifiers: ${scan_line#*Scan launch: }"
+  fail "process $first did not find its icon, dividers and extensions by their identifiers: ${scan_line#*] Scan }"
 grep -qF "; zones: 0 always hidden, 0 hidden, " <<<"$scan_line" ||
-  fail "an item is left of the Debug build's dividers, or the zones are unknown: ${scan_line#*Scan launch: }"
-ok "process $first read the menu bar through NookBarScanner and found its icon, dividers and extensions, with no other item left of them: ${scan_line#*Scan launch: }"
+  fail "an item is left of the Debug build's dividers, or the zones are unknown: ${scan_line#*] Scan }"
+ok "process $first read the menu bar through NookBarScanner and found its icon, dividers and extensions, with no other item left of them: ${scan_line#*] Scan }"
 
 logged "$first" "Placed NookBar's 5 items: always-hidden-divider at " ||
   fail "process $first did not log where it placed its items"
@@ -422,11 +450,11 @@ logged "$after" "Kept every zone shown: the previous session ended abnormally" |
   fail "process $after did not keep every zone shown after an unclean session"
 logged "$after" "Restored the zones as saved" && fail "process $after collapsed its zones after an unclean session"
 logged "$after" "Scan launch:" || fail "process $after did not read the menu bar once launching ended"
-after_scan="$(log_text "$after" "Scan launch:")"
+after_scan="$(launch_reading "$after")"
 grep -qF ", 5 NookBar's" <<<"$after_scan" ||
-  fail "an item of process $crashed was left, or process $after's were not found: ${after_scan#*Scan launch: }"
+  fail "an item of process $crashed was left, or process $after's were not found: ${after_scan#*] Scan }"
 [[ "$(others_in "$after_scan")" == "$(others_in "$first_scan")" ]] ||
-  fail "process $after read $(others_in "$after_scan") items of other apps, the first copy $(others_in "$first_scan"): an item may be out of view"
+  fail "process $after read $(others_in "$after_scan") items of other apps, the first copy $(others_in "$first_scan"): an item may be out of view: ${after_scan#*] Scan }"
 ok "after kill -9 of $crashed with its zones collapsed, $after kept every zone shown and read its 5 items and the same $(others_in "$after_scan") items of other apps"
 logged "$after" "Layout matches the saved one; recording resumes" ||
   fail "process $after did not find the bar as saved and clear the unsettled layout (R4.b)"
@@ -579,7 +607,7 @@ own="$(DATA="$OWN_DATA" start_copy)"
 logged "$own" "Made NookBar's own items: 1 spacers, 1 groups, 1 widgets" ||
   fail "process $own did not make the spacer, the group's button and the widget of its layout.json"
 logged "$own" "Scan launch:" || fail "process $own did not read the menu bar once launching ended"
-own_scan="$(log_text "$own" "Scan launch:")"
+own_scan="$(launch_reading "$own")"
 if grep -qF ", 8 NookBar's" <<<"$own_scan"; then
   own_found="all 8 items as NookBar's own"
 else

@@ -12,6 +12,11 @@ struct MenuBarReadingTests {
         ScanTarget(processIdentifier: pid, bundleIdentifier: bundle, name: bundle ?? "unnamed")
     }
 
+    /// An app with the name macOS shows for it.
+    private static func named(_ bundle: String?, _ name: String, _ pid: Int32) -> ScanTarget {
+        ScanTarget(processIdentifier: pid, bundleIdentifier: bundle, name: name)
+    }
+
     private static func item(
         _ bundle: String?, x: Double, identifier: String? = nil, title: String? = nil, description: String? = nil
     ) -> ScannedItem {
@@ -170,6 +175,37 @@ struct MenuBarReadingTests {
         #expect(
             reading.decision(itemSetChangedAt: now.advanced(by: .seconds(-60)), mainMenuBarOnScreen: true)
                 == .hold([.incompleteReading]))
+    }
+
+    @Test("the apps that timed out, by name, once each, in the reading's order, empty names left out (R3)")
+    func timedOutAppNames() {
+        let scan = MenuBarScan(
+            trusted: true,
+            apps: [
+                AppScan(target: Self.named("com.example.web", "Example Web", 1), outcome: .timedOut),
+                AppScan(target: Self.named(nil, "", 2), outcome: .timedOut),
+                AppScan(target: Self.named("com.example.mail", "Example Mail", 3), outcome: .timedOut),
+                AppScan(target: Self.named("com.example.web", "Example Web", 4), outcome: .timedOut),
+                AppScan(target: Self.named("com.example.notes", "Example Notes", 5), outcome: .notReached),
+                AppScan(target: Self.named("com.example.tools", "Example Tools", 6), outcome: .read),
+            ],
+            items: [])
+        #expect(reading(scan).timedOutAppNames == ["Example Web", "Example Mail"])
+        #expect(reading(Self.thisMac).timedOutAppNames.isEmpty)
+    }
+
+    @Test("an app that timed out is named neither in the summary nor in the scan's line (INV1)", .tags(.negative))
+    func timedOutAppNamedNowhere() {
+        var scan = Self.thisMac
+        scan.apps[1] = AppScan(
+            target: Self.named("pl.maketheweb.cleanshotx", "Example Hung App", 2), outcome: .timedOut)
+        let reading = reading(scan)
+        let line = reading.logLine(trigger: .launch, mainMenuBarOnScreen: true, decision: .hold([.incompleteReading]))
+        #expect(reading.timedOutAppNames == ["Example Hung App"])
+        for text in [reading.summary, line] {
+            #expect(!text.contains("Example Hung App"))
+            #expect(!text.contains("cleanshotx"))
+        }
     }
 
     @Test("not trusted, not reached, failed and dropped elements leave a reading incomplete; refused does not")
