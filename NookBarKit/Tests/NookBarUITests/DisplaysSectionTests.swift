@@ -72,6 +72,17 @@ struct DisplaysSectionTests {
         #expect(store.settings.menuBar.moveFromNotch)
     }
 
+    @Test(
+        "R6 of SPEC-FURL-2026-11-20-003: Show Hidden items on a display with room is on by default and writes at once")
+    func roomSwitch() async {
+        let store = FakeSettingsStore(.defaults)
+        let controller = await placed(store, displays: .both())
+        #expect(controller.showsHiddenWithRoom)
+        controller.showsHiddenWithRoom = false
+        #expect(!controller.showsHiddenWithRoom)
+        #expect(!store.settings.menuBar.showsHiddenWithRoom)
+    }
+
     @Test("Reset All Settings turns the notch switch off and forgets every display's choice", .tags(.negative))
     func resetForgets() async {
         var settings = NookBarSettings.zones()

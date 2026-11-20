@@ -26,7 +26,9 @@ struct LayoutEventLogTests {
             LayoutEvent.finished(.settings, .failed(.blocked(.spotlight), drags: 2)).logLine
                 == "Arranged (settings): failed: blocked spotlight after 2 drags")
         #expect(LayoutEvent.resumed(.matched).logLine == "Layout matches the saved one; recording resumes")
-        #expect(LayoutEvent.notchCheck(under: 2, of: 9).logLine == "Notch check: 2 of 9 visible items under a notch")
+        #expect(
+            LayoutEvent.notchCheck(under: 2, of: 9).logLine
+                == "Notch check: 2 of 9 visible items do not fit right of a notch")
         #expect(
             LayoutEvent.notchNotMoving(1, .noAccessibility).logLine
                 == "Notch check: not moving 1 items: no-accessibility")

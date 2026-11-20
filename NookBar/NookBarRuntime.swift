@@ -409,6 +409,8 @@ final class NookBarRuntime {
         }
         // HIDE-05: on a main display wider than 2560 pt where Hidden fits, auto-collapse leaves it shown.
         zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
+        // R1, R2 of SPEC-FURL-2026-11-20-003: Hidden held on the display in use while it has room, from the bar's full reading.
+        zones.answersRoom = { key in await secondaryBar.roomAnswer(on: key) }
 
         // Slice 7: global shortcuts through Carbon's hotkeys, with no key monitor (PERM-06); Quick Search over the
         // secondary bar's delegated clicks; Hidden shown from the pointer over NookBar's collapsed items (HIDE-03).

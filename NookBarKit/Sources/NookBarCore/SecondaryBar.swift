@@ -1,8 +1,8 @@
 import Foundation
 
-/// How the secondary bar lays its members out (BAR-04, R1, SPEC-FURL-2026-11-17-006): each member a cell sized for
-/// its item (`16` to `220 pt` matching Settings strips, `26 pt` tall), `spacing` apart, `padding` inside the bar, in rows
-/// that wrap so that the bar is never wider than it may be.
+/// How the secondary bar lays its members out (BAR-04, R1, SPEC-FURL-2026-11-17-006, R5 of SPEC-FURL-2026-11-20-003):
+/// each member a cell sized for its item (`16` to `220 pt` matching Settings strips, `26 pt` tall), `spacing` apart,
+/// `padding` inside the bar, in one row that scrolls when the bar may not be as wide as it.
 public enum SecondaryBarLayout {
     public static let spacing = 4.0
     public static let padding = 8.0
@@ -19,39 +19,18 @@ public enum SecondaryBarLayout {
         return min(max(width, narrowest), widest)
     }
 
-    /// The members' places in rows, left to right: a row takes cells while it stays within `maximumWidth` less the
-    /// padding on both sides; a cell that is wider alone still gets a row of its own.
-    public static func rows(_ widths: [Double], maximumWidth: Double) -> [[Int]] {
-        let room = maximumWidth - 2 * padding
-        var rows: [[Int]] = []
-        var row: [Int] = []
-        var used = 0.0
-        for (index, width) in widths.enumerated() {
-            let needed = row.isEmpty ? width : used + spacing + width
-            if !row.isEmpty, needed > room {
-                rows.append(row)
-                row = [index]
-                used = width
-            } else {
-                row.append(index)
-                used = needed
-            }
-        }
-        if !row.isEmpty {
-            rows.append(row)
-        }
-        return rows
+    /// One row of cells `widths`, `spacing` apart (R5 of SPEC-FURL-2026-11-20-003): the row's width, and how much of it
+    /// the bar shows within `maximumWidth` less the padding on both sides; the rest scrolls.
+    public static func row(_ widths: [Double], maximumWidth: Double) -> (content: Double, visible: Double) {
+        let content = widths.reduce(0, +) + spacing * Double(max(widths.count - 1, 0))
+        return (content, max(0, min(content, maximumWidth - 2 * padding)))
     }
 
-    /// The bar's size for cells `widths` within `maximumWidth`: its widest row and its rows, with the padding.
+    /// The bar's size for cells `widths` within `maximumWidth`: the part of its one row it shows and one row's height,
+    /// with the padding (R5 of SPEC-FURL-2026-11-20-003).
     public static func size(_ widths: [Double], maximumWidth: Double) -> (width: Double, height: Double) {
-        let rows = rows(widths, maximumWidth: maximumWidth)
-        let widest =
-            rows.map { row in
-                row.reduce(0) { $0 + widths[$1] } + spacing * Double(max(row.count - 1, 0))
-            }.max() ?? 0
-        let height = rowHeight * Double(rows.count) + spacing * Double(max(rows.count - 1, 0))
-        return (widest + 2 * padding, height + 2 * padding)
+        guard !widths.isEmpty else { return (2 * padding, 2 * padding) }
+        return (row(widths, maximumWidth: maximumWidth).visible + 2 * padding, rowHeight + 2 * padding)
     }
 }
 
@@ -241,6 +220,35 @@ public enum RoomCheck {
     /// Hidden fit.
     public static func keepsHiddenShown(mainDisplayWidth: Double, hiddenFits: Bool) -> Bool {
         mainDisplayWidth > wideDisplay && hiddenFits
+    }
+
+    /// R2 of SPEC-FURL-2026-11-20-003: whether `display` has room for the Visible and Hidden items. `fits`, the answer of
+    /// a full reading, decides when there is one; without it, a display without a notch has room and one with a notch
+    /// has none.
+    public static func answer(fits: Bool?, on display: DisplayMetrics) -> RoomAnswer {
+        if let fits {
+            return RoomAnswer(hasRoom: fits, basis: .reading)
+        }
+        let notched = MenuBarGeometry.notchSpan(of: display) != nil
+        return RoomAnswer(hasRoom: !notched, basis: notched ? .notch : .noNotch)
+    }
+}
+
+/// Whether a display has room for the Visible and Hidden items, and what the answer rests on (R2, R7 of
+/// SPEC-FURL-2026-11-20-003).
+public struct RoomAnswer: Equatable, Sendable {
+    public enum Basis: String, Equatable, Sendable {
+        case reading
+        case noNotch = "no notch, no reading"
+        case notch = "notch, no reading"
+    }
+
+    public var hasRoom: Bool
+    public var basis: Basis
+
+    public init(hasRoom: Bool, basis: Basis) {
+        self.hasRoom = hasRoom
+        self.basis = basis
     }
 }
 

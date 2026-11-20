@@ -863,6 +863,24 @@ public final class SecondaryBarController {
         return RoomCheck.keepsHiddenShown(mainDisplayWidth: main.frame.width, hiddenFits: fits)
     }
 
+    /// R1, R2 of SPEC-FURL-2026-11-20-003: whether the display `key` names has room for the Visible and Hidden items:
+    /// the last full reading's answer, projected onto it, when Accessibility, the front app and the end of its menus are
+    /// known; else whether that display has no notch. Nil when no connected display has that key.
+    public func roomAnswer(on key: DisplayKey?) async -> RoomAnswer? {
+        let all = displays()
+        guard let key, let display = all.first(where: { $0.key == key }) else { return nil }
+        // Hidden's leftmost item, or Visible's when Hidden has none (R2.d).
+        let zones: Set<Zone> = [.hidden, .visible]
+        var fits: Bool?
+        if accessibilityGranted(), let reading = lastFullReading,
+            RoomCheck.leftmostFrame(of: zones, in: reading) != nil, let owner = menuBarOwner(),
+            let end = (try? await performMenusEnd(scanner, owner)) ?? nil
+        {
+            fits = RoomCheck.fits(zones: zones, in: reading, menusEnd: end, on: display, displays: all)
+        }
+        return RoomCheck.answer(fits: fits, on: display)
+    }
+
     /// Quitting: the bar closes and a click under way ends its lease.
     public func stop() {
         capture?.cancel()

@@ -132,7 +132,7 @@ public enum LayoutEvent: Equatable, Sendable {
         case .switchTook(let milliseconds):
             return "Switching profiles took \(milliseconds) ms"
         case .notchCheck(let under, let checked):
-            return "Notch check: \(under) of \(checked) visible items under a notch"
+            return "Notch check: \(under) of \(checked) visible items do not fit right of a notch"
         case .notchNotMoving(let count, let hold):
             return "Notch check: not moving \(count) items: \(hold.rawValue)"
         case .notchNoIcon:

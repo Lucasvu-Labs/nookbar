@@ -54,6 +54,9 @@ public struct MenuBarSettings: Equatable, Sendable {
     public var iconHidden: Bool
     /// Visible items under a display's notch move into Hidden (HIDE-08, R2 of slice 10); off by default.
     public var moveFromNotch: Bool
+    /// Hidden stays shown on the display in use while it has room for every Visible and Hidden item (HIDE-05, R1 of
+    /// SPEC-FURL-2026-11-20-003); on by default.
+    public var showsHiddenWithRoom: Bool
     /// What NookBar remembers of each display (HIDE-09, R3 of slice 10).
     public var displays: DisplayRecords
     /// The fields this build does not know, written back as they were.
@@ -64,7 +67,7 @@ public struct MenuBarSettings: Equatable, Sendable {
         autoCollapseDelay: Int = AutoCollapse.defaultDelay, zonesAtQuit: ZoneVisibility = .allShown,
         newItemZone: Zone = .hidden, revealOnHover: Bool = true, revealOnClick: Bool = true,
         revealOnScroll: Bool = true, hoverDelay: Int = PointerReveal.defaultDelay, iconHidden: Bool = false,
-        moveFromNotch: Bool = false, displays: DisplayRecords = DisplayRecords(),
+        moveFromNotch: Bool = false, showsHiddenWithRoom: Bool = true, displays: DisplayRecords = DisplayRecords(),
         dividerGap: DividerGap = .default, otherFields: [String: JSONValue] = [:]
     ) {
         self.iconStyle = iconStyle
@@ -80,6 +83,7 @@ public struct MenuBarSettings: Equatable, Sendable {
         self.hoverDelay = PointerReveal.clamped(hoverDelay)
         self.iconHidden = iconHidden
         self.moveFromNotch = moveFromNotch
+        self.showsHiddenWithRoom = showsHiddenWithRoom
         self.displays = displays
         self.otherFields = otherFields
     }
@@ -207,7 +211,8 @@ extension SettingsWindowState: Codable {
 extension MenuBarSettings: Codable {
     private enum CodingKeys: String, CodingKey {
         case iconStyle, dividerLines, autoCollapse, autoCollapseDelay, zonesAtQuit, newItemZone, revealOnHover,
-            revealOnClick, revealOnScroll, hoverDelay, iconHidden, moveFromNotch, displays, dividerGap
+            revealOnClick, revealOnScroll, hoverDelay, iconHidden, moveFromNotch, showsHiddenWithRoom, displays,
+            dividerGap
     }
 
     /// A missing or unreadable value reads as its default, and the delay is kept within `AutoCollapse.delays`, so a
@@ -237,6 +242,7 @@ extension MenuBarSettings: Codable {
             hoverDelay: hoverDelay ?? PointerReveal.defaultDelay,
             iconHidden: flag(.iconHidden),
             moveFromNotch: flag(.moveFromNotch),
+            showsHiddenWithRoom: flag(.showsHiddenWithRoom, default: true),
             displays: ((try? container.decodeIfPresent(DisplayRecords.self, forKey: .displays)) ?? nil)
                 ?? DisplayRecords(),
             dividerGap: ((try? container.decodeIfPresent(DividerGap.self, forKey: .dividerGap)) ?? nil) ?? .default,
@@ -245,7 +251,7 @@ extension MenuBarSettings: Codable {
                 besides: [
                     "iconStyle", "dividerLines", "autoCollapse", "autoCollapseDelay", "zonesAtQuit", "newItemZone",
                     "revealOnHover", "revealOnClick", "revealOnScroll", "hoverDelay", "iconHidden", "moveFromNotch",
-                    "displays", "dividerGap",
+                    "showsHiddenWithRoom", "displays", "dividerGap",
                 ])
         )
     }
@@ -265,6 +271,7 @@ extension MenuBarSettings: Codable {
         try container.encode(hoverDelay, forKey: .hoverDelay)
         try container.encode(iconHidden, forKey: .iconHidden)
         try container.encode(moveFromNotch, forKey: .moveFromNotch)
+        try container.encode(showsHiddenWithRoom, forKey: .showsHiddenWithRoom)
         try container.encode(displays, forKey: .displays)
         try container.encode(dividerGap, forKey: .dividerGap)
     }

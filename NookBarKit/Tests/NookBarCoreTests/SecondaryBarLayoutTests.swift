@@ -21,35 +21,47 @@ struct SecondaryBarLayoutTests {
         #expect(SecondaryBarLayout.cellWidth(.infinity) == 24)
     }
 
-    @Test("three members fit in one row: their widths 4 pt apart, with 8 pt of padding around")
+    @Test(
+        "R5.b of SPEC-FURL-2026-11-20-003: three members fit in one row, 4 pt apart with 8 pt of padding, and do not scroll",
+        .tags(.negative))
     func oneRow() {
         let widths = [22.0, 30, 24]
-        #expect(SecondaryBarLayout.rows(widths, maximumWidth: 1496) == [[0, 1, 2]])
+        let row = SecondaryBarLayout.row(widths, maximumWidth: 1496)
+        #expect(row.content == 84)
+        #expect(row.visible == 84)
         let size = SecondaryBarLayout.size(widths, maximumWidth: 1496)
         #expect(size.width == 100)
         #expect(size.height == 42)
     }
 
-    @Test("60 members of 22 pt on a 1512 pt display wrap into rows of at most 1496 pt (R1.c)", .tags(.negative))
-    func sixtyMembersWrap() {
+    @Test(
+        "R5.a of SPEC-FURL-2026-11-20-003: 60 members of 22 pt on a 1512 pt display make one 1556 pt row in a 1496 pt bar"
+    )
+    func sixtyMembersScroll() {
         let widths = Array(repeating: 22.0, count: 60)
-        let rows = SecondaryBarLayout.rows(widths, maximumWidth: 1512 - 16)
-        #expect(rows.count == 2)
-        #expect(rows.first?.count == 57)
-        #expect(rows.flatMap { $0 } == Array(0..<60))
+        let row = SecondaryBarLayout.row(widths, maximumWidth: 1512 - 16)
+        #expect(row.content == 1556)
+        #expect(row.visible == 1480)
         let size = SecondaryBarLayout.size(widths, maximumWidth: 1496)
-        #expect(size.width == 1494)
-        #expect(size.height == 72)
+        #expect(size.width == 1496)
+        #expect(size.height == 42)
     }
 
-    @Test("a cell wider than the room still gets a row of its own", .tags(.negative))
+    @Test("a cell wider than the room scrolls in the one row", .tags(.negative))
     func cellWiderThanTheRoom() {
-        #expect(SecondaryBarLayout.rows([64, 64], maximumWidth: 60) == [[0], [1]])
+        let row = SecondaryBarLayout.row([64, 64], maximumWidth: 60)
+        #expect(row.content == 132)
+        #expect(row.visible == 44)
+        let size = SecondaryBarLayout.size([64, 64], maximumWidth: 60)
+        #expect(size.width == 60)
+        #expect(size.height == 42)
     }
 
-    @Test("no member makes no row")
+    @Test("no member makes an empty row")
     func noMembers() {
-        #expect(SecondaryBarLayout.rows([], maximumWidth: 1496).isEmpty)
+        let row = SecondaryBarLayout.row([], maximumWidth: 1496)
+        #expect(row.content == 0)
+        #expect(row.visible == 0)
     }
 }
 

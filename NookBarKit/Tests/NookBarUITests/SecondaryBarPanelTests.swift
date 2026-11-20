@@ -207,6 +207,64 @@ struct SecondaryBarPanelTests {
         #expect(clicks == [BarFixture.key("h1")])
     }
 
+    /// 60 members of 22 pt: a row of 1556 pt.
+    private let sixty = (0..<60).map { BarContent.Cell(key: BarFixture.key("m\($0)"), appName: "M", width: 22) }
+
+    @Test(
+        "R5.a of SPEC-FURL-2026-11-20-003: 60 members on the 1512 pt display: a 1496 × 42 pt bar, scrolled to the right end"
+    )
+    func sixtyMembersScroll() throws {
+        let panel = panel()
+        let frame = panel.layout(BarContent(cells: sixty), anchor: BarFixture.anchorB)
+        #expect(frame.width == 1496)
+        #expect(frame.height == 42)
+        let scroll = try #require(views(RowScrollView.self, in: panel.contentView).first)
+        #expect(views(SecondaryBarCell.self, in: panel.contentView).count == 60)
+        #expect(scroll.frame.width == 1480)
+        #expect(scroll.documentView?.frame.width == 1556)
+        #expect(scroll.contentView.bounds.origin.x == 76)
+    }
+
+    @Test("R5.b of SPEC-FURL-2026-11-20-003: three members fit, and nothing scrolls", .tags(.negative))
+    func threeMembersDoNotScroll() {
+        let panel = panel()
+        _ = panel.layout(BarContent(cells: cells), anchor: BarFixture.anchor)
+        #expect(views(RowScrollView.self, in: panel.contentView).isEmpty)
+        #expect(views(SecondaryBarCell.self, in: panel.contentView).count == 3)
+    }
+
+    @Test("R5.c of SPEC-FURL-2026-11-20-003: three lines of the wheel move the row 30 pt towards its left end")
+    func wheelScrollsSideways() throws {
+        let panel = panel()
+        _ = panel.layout(BarContent(cells: sixty), anchor: BarFixture.anchorB)
+        let scroll = try #require(views(RowScrollView.self, in: panel.contentView).first)
+        scroll.scrollSideways(by: 30)
+        #expect(scroll.contentView.bounds.origin.x == 46)
+        scroll.scrollToRightEnd()
+        let wheel = try #require(
+            CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 3, wheel2: 0, wheel3: 0))
+        let event = try #require(NSEvent(cgEvent: wheel))
+        #expect(!event.hasPreciseScrollingDeltas)
+        #expect(event.scrollingDeltaY > 0)
+        scroll.scrollWheel(with: event)
+        let expected = 76 - min(76, Double(event.scrollingDeltaY) * RowScrollView.lineStep)
+        #expect(abs(scroll.contentView.bounds.origin.x - expected) < 0.001)
+        #expect(scroll.contentView.bounds.origin.x < 76)
+    }
+
+    @Test("R5.d of SPEC-FURL-2026-11-20-003: after the row scrolled, a click on a cell clicks that cell's item")
+    func clickAfterScrolling() throws {
+        let panel = panel()
+        var clicks: [ItemKey] = []
+        panel.onClick = { key, _ in clicks.append(key) }
+        _ = panel.layout(BarContent(cells: sixty), anchor: BarFixture.anchorB)
+        let scroll = try #require(views(RowScrollView.self, in: panel.contentView).first)
+        scroll.scrollSideways(by: 40)
+        let cell = try #require(views(SecondaryBarCell.self, in: panel.contentView).last)
+        cell.performClick(nil)
+        #expect(clicks == [BarFixture.key("m59")])
+    }
+
     @Test("R5.d: a click in another display's bar, or in the bar itself, closes no bar; one in Settings does")
     func clicksInOtherBars() {
         let one = panel()

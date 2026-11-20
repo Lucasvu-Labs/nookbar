@@ -57,7 +57,8 @@ struct NookBarSettingsTests {
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden", "revealOnHover": true, "revealOnClick": true,
                                  "revealOnScroll": true, "hoverDelay": 300, "iconHidden": false,
-                                 "moveFromNotch": false, "displays": [], "dividerGap": "blank"},
+                                 "moveFromNotch": false, "showsHiddenWithRoom": true, "displays": [],
+                                 "dividerGap": "blank"},
                      "secondaryBar": {"itemPictures": false},
                      "shortcuts": {"toggleHidden": null, "toggleAlwaysHidden": null, "secondaryBar": null,
                                    "quickSearch": {"keyCode": 49, "modifiers": ["shift", "command"]},
@@ -133,7 +134,8 @@ struct NookBarSettingsTests {
                 "iconStyle": "chevron", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 12,
                 "zonesAtQuit": ["hidden": true, "alwaysHidden": true], "newItemZone": "always-hidden",
                 "revealOnHover": true, "revealOnClick": true, "revealOnScroll": true, "hoverDelay": 300,
-                "iconHidden": false, "moveFromNotch": false, "displays": [], "dividerGap": "blank",
+                "iconHidden": false, "moveFromNotch": false, "showsHiddenWithRoom": true, "displays": [],
+                "dividerGap": "blank",
             ])
         #expect(written["layoutUnsettled"] as? Bool == true)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data) == settings)
@@ -177,6 +179,21 @@ struct NookBarSettingsTests {
         settings.menuBar.moveFromNotch = true
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(NookBarSettings.self, from: data).menuBar.moveFromNotch)
+    }
+
+    @Test(
+        "R6.a of SPEC-FURL-2026-11-20-003: Hidden shows where it fits until the user turns it off, and the choice is kept"
+    )
+    func showsHiddenWithRoom() throws {
+        #expect(NookBarSettings.defaults.menuBar.showsHiddenWithRoom)
+        #expect(try decode(#"{"schemaVersion": 1}"#).menuBar.showsHiddenWithRoom)
+        #expect(try decode(#"{"menuBar": {"showsHiddenWithRoom": "no"}}"#).menuBar.showsHiddenWithRoom)
+        var settings = NookBarSettings.defaults
+        settings.menuBar.showsHiddenWithRoom = false
+        let data = try JSONEncoder().encode(settings)
+        let written = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        #expect((written["menuBar"] as? NSDictionary)?["showsHiddenWithRoom"] as? Bool == false)
+        #expect(!(try JSONDecoder().decode(NookBarSettings.self, from: data)).menuBar.showsHiddenWithRoom)
     }
 
     @Test("R7, R8.b: the style is Apple's look until the user picks one, and a style is written and read back")

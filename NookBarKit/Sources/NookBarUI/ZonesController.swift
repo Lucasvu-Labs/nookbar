@@ -32,6 +32,9 @@ public enum ZoneEvent: Equatable, Sendable {
     case iconWithoutRoom(Bool, x: Double? = nil, displayWidth: Double? = nil)
     case keptShownAfterUncleanSession
     case restored(ZoneVisibility)
+    /// The room on the display NookBar's windows are on changed whether Hidden is held shown: `hold` true when it is, with
+    /// that display's place when known and what the answer rests on (R7 of SPEC-FURL-2026-11-20-003).
+    case room(hold: Bool, display: DisplayPosition?, basis: RoomAnswer.Basis)
 
     /// Whether this event reflects a zone visibility change that should settle `StyleController` (SPEC-005 R9).
     public var shouldSettleStyle: Bool {
@@ -98,6 +101,9 @@ public enum ZoneEvent: Equatable, Sendable {
             return "Kept every zone shown: the previous session ended abnormally; the layout is marked unsettled"
         case .restored(let visibility):
             return "Restored the zones as saved: \(zones(visibility))"
+        case .room(let hold, let display, let basis):
+            return "Room: \(display?.text ?? "the display in use") has \(hold ? "room" : "no room")"
+                + " for Visible and Hidden (\(basis.rawValue))"
         }
     }
 }
@@ -143,6 +149,9 @@ public final class ZonesController {
         /// NookBar's items are right again after it showed every zone for them: the zones go back to the user's choice
         /// (R3 of SPEC-FURL-2026-11-19-003).
         case recovered
+        /// The display NookBar's windows are on has room for every Visible and Hidden item, or has none: Hidden is held
+        /// shown there, or the zones go back to the user's choice (R1 of SPEC-FURL-2026-11-20-003).
+        case room
     }
 
     public private(set) var visibility = ZoneVisibility.atLaunch
@@ -265,6 +274,22 @@ public final class ZonesController {
         }
     }
 
+    /// Hidden stays shown on the display NookBar's windows are on while it has room for every Visible and Hidden item
+    /// (HIDE-05, R1, R3 and R6 of SPEC-FURL-2026-11-20-003), in `settings.json`.
+    public var showsHiddenWithRoom: Bool {
+        get {
+            access(keyPath: \.showsHiddenWithRoom)
+            return store.settings.menuBar.showsHiddenWithRoom
+        }
+        set {
+            guard newValue != store.settings.menuBar.showsHiddenWithRoom else { return }
+            withMutation(keyPath: \.showsHiddenWithRoom) {
+                updateSettings { $0.menuBar.showsHiddenWithRoom = newValue }
+            }
+            noteRoomSetting()
+        }
+    }
+
     /// Visible items under a display's notch move into Hidden (HIDE-08, R2 and R6 of slice 10), in `settings.json`;
     /// the layout controller, which moves them, reads it there.
     public var moveFromNotch: Bool {
@@ -359,6 +384,9 @@ public final class ZonesController {
     /// Asked when auto-collapse is due (HIDE-05, R9 of slice 6): true keeps Hidden shown and collapses Always hidden
     /// only. Nil collapses every zone, as before.
     @ObservationIgnored public var keepsHiddenOnAutoCollapse: (@MainActor () async -> Bool)?
+    /// R1, R2 of SPEC-FURL-2026-11-20-003: whether the display a key names has room for the Visible and Hidden items, as
+    /// the secondary bar's last full reading and the front app's menus tell it; nil when no display has that key.
+    @ObservationIgnored public var answersRoom: (@MainActor (DisplayKey?) async -> RoomAnswer?)?
 
     @ObservationIgnored private let icon: any StatusItemHosting
     @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
@@ -472,9 +500,23 @@ public final class ZonesController {
     /// The zones rules hold shown (slice 9, D3): like a lease, but kept apart, since `isLeased` times an item's shortcut
     /// by the delegated click's lease alone (R6.h).
     @ObservationIgnored private var ruleLeases: [UUID: Zone] = [:]
-    /// Hidden held shown by an auto-collapse on a wide display where it fits (HIDE-05, R9): like a lease, it changes
-    /// nothing the user chose, so a later launch restores the zones as the user left them.
-    @ObservationIgnored private var wideHold = false
+    /// Hidden held shown on a display with room for every Visible and Hidden item (HIDE-05, R9 of slice 6, R1 of
+    /// SPEC-FURL-2026-11-20-003): like a lease, it changes nothing the user chose, so a later launch restores the zones as
+    /// the user left them.
+    @ObservationIgnored private var roomHold = false
+    /// The user collapsed Hidden on the display in use: no room check holds it there until NookBar's windows go to
+    /// another display, NookBar launches again or the setting is turned on again (R3 of SPEC-FURL-2026-11-20-003).
+    @ObservationIgnored private var roomOverride = false
+    /// The display NookBar's windows were on at the last check that read them in order (R1 of SPEC-FURL-2026-11-20-003).
+    @ObservationIgnored private var inUseDisplay: DisplayKey?
+    /// The last answer each display had from a full reading, which a change of the display in use takes at once (R1).
+    @ObservationIgnored private var roomAnswers: [DisplayKey: Bool] = [:]
+    /// A hold that changed while a change or a waiting return kept it from the zones (review F9 of the spec review).
+    @ObservationIgnored private var roomPending = false
+    /// The room check under way (R1 of SPEC-FURL-2026-11-20-003).
+    @ObservationIgnored private var roomCheck: Task<Void, Never>?
+    /// The room setting as NookBar last acted on it, so that a reset that turns it on or off is acted on once (R3.e).
+    @ObservationIgnored private var roomSettingSeen = true
     /// The wide-display check of an auto-collapse under way (R9 of slice 6).
     @ObservationIgnored private var autoCollapseCheck: Task<Void, Never>?
 
@@ -499,6 +541,7 @@ public final class ZonesController {
         self.icon = icon
         self.makeItem = makeItem
         self.store = store
+        self.roomSettingSeen = store.settings.menuBar.showsHiddenWithRoom
         self.displays = displays
         self.iconDisplay = iconDisplay
         self.missionControlOpen = missionControlOpen
@@ -601,8 +644,12 @@ public final class ZonesController {
         restoreIfReady()
     }
 
-    /// A reading taken with every zone shown says whether Always hidden has items or is empty (R4, SPEC-FURL-2026-11-16-002).
+    /// A reading taken with every zone shown says whether Always hidden has items or is empty (R4, SPEC-FURL-2026-11-16-002),
+    /// and, as a full one, how much room the display in use has (R1 of SPEC-FURL-2026-11-20-003).
     public func noteReading(_ reading: MenuBarReading, mainMenuBarOnScreen: Bool = true) {
+        if reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) {
+            checkRoom()
+        }
         guard reading.isComplete, mainMenuBarOnScreen, let occupants = reading.hasAlwaysHiddenOccupants else { return }
         let beforeStates = layoutStates(for: visibility)
         alwaysHiddenOccupants = occupants
@@ -714,6 +761,7 @@ public final class ZonesController {
         if !autoCollapses(for: triggerDisplay) {
             collapser.cancel()
         }
+        noteRoomSetting()
         if isPlaced, !isChanging {
             apply(visibility, animated: false)
         } else if isPlaced {
@@ -732,9 +780,11 @@ public final class ZonesController {
         {
             problem = nil
         }
-        // The wide display that held Hidden shown may be gone: the zones go back to the user's choice.
-        if wideHold {
-            wideHold = false
+        // The wide display that held Hidden shown may be gone: the zones go back to the user's choice. Where Hidden is held
+        // for the room, the display check a second later judges the display in use again instead (R1.e of
+        // SPEC-FURL-2026-11-20-003).
+        if roomHold, !showsHiddenWithRoom {
+            roomHold = false
             returnToChosen(cause: .autoCollapse)
         }
         if !isChanging, visibility != .allShown {
@@ -763,6 +813,12 @@ public final class ZonesController {
             guard let self, !Task.isCancelled else { return }
             self.displayCheck = nil
             self.applyIconDisplay()
+            // The displays changed: the display in use is judged again, as when the windows move (R1.e).
+            if !self.isChanging {
+                self.noteDisplayInUse()
+                self.applyRoomIfPending()
+            }
+            self.checkRoom()
         }
     }
 
@@ -876,27 +932,132 @@ public final class ZonesController {
         for zone in Array(leases.values) + Array(ruleLeases.values) {
             result.show(zone)
         }
-        if wideHold {
+        if roomHold {
             result.show(.hidden)
         }
         return result
     }
 
-    /// Auto-collapse (HIDE-04), which on a wide display where Hidden fits collapses Always hidden only (HIDE-05, R9).
+    /// Auto-collapse (HIDE-04), which on a display with room for Hidden collapses Always hidden only: with Show Hidden
+    /// items on a display with room, on the display in use unless the user collapsed Hidden there (R1.d, R3.f of
+    /// SPEC-FURL-2026-11-20-003); without it, on a main display wider than 2560 pt (HIDE-05, R9).
     private func collapseAutomatically() {
+        autoCollapseCheck?.cancel()
+        autoCollapseCheck = nil
+        if showsHiddenWithRoom {
+            // The answer NookBar has at once, the last full reading's for this display or its notch's, so that the
+            // collapse never waits for NookBarScanner while a menu may open under it; the room checks ask anew (review
+            // F4 of SPEC-FURL-2026-11-20-003).
+            if !roomOverride, let answer = roomAnswerNow(for: inUseDisplay ?? iconDisplay()) {
+                holdForRoom(answer)
+            } else {
+                roomHold = false
+            }
+            change(to: .collapsed, cause: .autoCollapse, display: triggerDisplay)
+            return
+        }
         guard let keeps = keepsHiddenOnAutoCollapse else {
             change(to: .collapsed, cause: .autoCollapse, display: triggerDisplay)
             return
         }
-        autoCollapseCheck?.cancel()
         autoCollapseCheck = Task { @MainActor [weak self] in
             let keep = await keeps()
             guard let self, !Task.isCancelled else { return }
             self.autoCollapseCheck = nil
             // Hidden is held, not chosen: the zones the user chose, and saves, collapse as before.
-            self.wideHold = keep
+            self.roomHold = keep
             self.change(to: .collapsed, cause: .autoCollapse, display: self.triggerDisplay)
         }
+    }
+
+    // MARK: - Room (R1, R3, R7 of SPEC-FURL-2026-11-20-003)
+
+    /// The answer NookBar has at once for the display `key` names: its last answer from a full reading, else whether it
+    /// has no notch; nil when no connected display has that key.
+    private func roomAnswerNow(for key: DisplayKey?) -> RoomAnswer? {
+        guard let key, let display = connectedDisplays.first(where: { $0.key == key }) else { return nil }
+        return RoomCheck.answer(fits: roomAnswers[key], on: display)
+    }
+
+    /// Keeps a full reading's answer for the display it is about, so that a later change of the display in use takes it
+    /// at once; returns `answer`.
+    private func noteRoomAnswer(_ answer: RoomAnswer?, for key: DisplayKey?) -> RoomAnswer? {
+        if let answer, answer.basis == .reading, let key {
+            roomAnswers[key] = answer.hasRoom
+        }
+        return answer
+    }
+
+    /// Holds Hidden shown, or stops, as `answer` says, logging a change (R7); true when the hold changed.
+    @discardableResult
+    private func holdForRoom(_ answer: RoomAnswer) -> Bool {
+        guard answer.hasRoom != roomHold else { return false }
+        roomHold = answer.hasRoom
+        onEvent?(
+            .room(
+                hold: answer.hasRoom, display: DisplayPosition.of(inUseDisplay, in: connectedDisplays),
+                basis: answer.basis))
+        return true
+    }
+
+    /// NookBar's windows read in order: on a display other than at the last such check, that display's hold is set at
+    /// once, so that a return to the user's choice in this same check takes it, and the user's choice on the last
+    /// display no longer counts (R1, R3; review F2 and F3 of the spec review). The room is then asked again.
+    private func noteDisplayInUse() {
+        guard restoreDone, let key = iconDisplay(), key != inUseDisplay else { return }
+        inUseDisplay = key
+        roomOverride = false
+        guard showsHiddenWithRoom else { return }
+        if let answer = roomAnswerNow(for: key), holdForRoom(answer) {
+            roomPending = true
+        }
+        checkRoom()
+    }
+
+    /// Takes a changed hold to the zones once no change runs. A return that waits, as a recovery does while the pointer
+    /// is in the menu bar, reads the hold when it runs, so nothing is moved for it here (review F9 of the spec review).
+    private func applyRoomIfPending() {
+        guard roomPending, !isChanging else { return }
+        roomPending = false
+        guard waitingCollapse == nil else { return }
+        returnToChosen(cause: .room)
+    }
+
+    /// Asks how much room the display in use has, from the last full reading when there is one, and holds Hidden or stops
+    /// (R1, R2); never while the setting is off or after the user collapsed Hidden on this display (R3).
+    private func checkRoom() {
+        guard showsHiddenWithRoom, !roomOverride, restoreDone, let answers = answersRoom else { return }
+        roomCheck?.cancel()
+        let key = inUseDisplay ?? iconDisplay()
+        roomCheck = Task { @MainActor [weak self] in
+            let answer = await answers(key)
+            guard let self, !Task.isCancelled else { return }
+            self.roomCheck = nil
+            guard self.showsHiddenWithRoom, !self.roomOverride, key == (self.inUseDisplay ?? self.iconDisplay()),
+                let answer = self.noteRoomAnswer(answer, for: key), self.holdForRoom(answer)
+            else { return }
+            self.roomPending = true
+            self.applyRoomIfPending()
+        }
+    }
+
+    /// The room setting turned on or off, here or by Reset All Settings: on, the display in use is judged afresh; off,
+    /// the zones go back to the user's choice (R3.e).
+    private func noteRoomSetting() {
+        let on = showsHiddenWithRoom
+        guard on != roomSettingSeen else { return }
+        roomSettingSeen = on
+        roomCheck?.cancel()
+        roomCheck = nil
+        roomOverride = false
+        if on {
+            inUseDisplay = nil
+            noteDisplayInUse()
+        } else if roomHold {
+            roomHold = false
+            roomPending = true
+        }
+        applyRoomIfPending()
     }
 
     // MARK: - Arranging (D9)
@@ -978,7 +1139,10 @@ public final class ZonesController {
         displayCheck = nil
         leases.removeAll()
         ruleLeases.removeAll()
-        wideHold = false
+        roomHold = false
+        roomPending = false
+        roomCheck?.cancel()
+        roomCheck = nil
         settling?.cancel()
         orderCheck?.cancel()
         waitingCollapse = nil
@@ -996,9 +1160,11 @@ public final class ZonesController {
         guard isPlaced, launchScanEnded, !restoreDone, arrangingHolds == 0 else { return }
         guard !uncleanStart else {
             restoreDone = true
-            // The display a later display change is measured against (R4).
+            // The display a later display change is measured against (R4), and the one in use (R1 of
+            // SPEC-FURL-2026-11-20-003).
             if let icon = iconDisplay() {
                 lastIconDisplay = icon
+                inUseDisplay = icon
             }
             return
         }
@@ -1012,12 +1178,23 @@ public final class ZonesController {
         if let icon {
             lastIconDisplay = icon
         }
+        // R1.a, R3.d of SPEC-FURL-2026-11-20-003: the hold for the display in use goes with the restore, unless this copy
+        // was started to collapse every zone.
+        inUseDisplay = icon
+        // A copy started to collapse every zone keeps them so, the room checks included, until the display in use
+        // changes, as after the user's own collapse (R3.d; found by review F1's fake).
+        roomOverride = collapseAfterLaunch
+        if showsHiddenWithRoom, !collapseAfterLaunch, let answer = roomAnswerNow(for: icon) {
+            holdForRoom(answer)
+        }
         let saved =
             collapseAfterLaunch
             ? ZoneVisibility.collapsed
             : displayRecords.zones(for: icon, fallback: store.settings.menuBar.zonesAtQuit)
         change(to: saved, cause: .restore, display: icon)
-        onEvent?(.restored(visibility))
+        // The zones as saved, not as held: a hold changes nothing the user chose.
+        onEvent?(.restored(chosen))
+        checkRoom()
     }
 
     /// Moves to `target`, unless it would collapse a zone while NookBar's items are not placed and in order, or the
@@ -1036,7 +1213,17 @@ public final class ZonesController {
             // The user's own change wins over an auto-collapse still checking the display, and over its hold (R9).
             autoCollapseCheck?.cancel()
             autoCollapseCheck = nil
-            wideHold = false
+            if !showsHiddenWithRoom {
+                roomHold = false
+            } else if old.isShown(.hidden), !target.isShown(.hidden) {
+                // R3 of SPEC-FURL-2026-11-20-003: collapsing Hidden ends the hold on the display in use. A change that
+                // only opens zones, or collapses Always hidden alone, keeps it (review F10 of the spec review).
+                roomOverride = true
+                roomHold = false
+                roomPending = false
+                roomCheck?.cancel()
+                roomCheck = nil
+            }
             // A collapse the user asks for ends every lease (R4.d).
             if Self.collapses(from: old, to: target) {
                 let hadRuleLeases = !ruleLeases.isEmpty
@@ -1181,7 +1368,7 @@ public final class ZonesController {
         case .click, .settings, .restore, .display:
             relengthsInARow = 0
             recoveredInEpisode = false
-        case .autoCollapse, .safety, .arranging, .lease, .relength, .recovered:
+        case .autoCollapse, .safety, .arranging, .lease, .relength, .recovered, .room:
             break
         }
     }
@@ -1424,10 +1611,12 @@ public final class ZonesController {
                 return
             }
             isChanging = false
+            noteDisplayInUse()
             clearOrderProblem()
         }
         if finishCheck(report) {
             makeWaitingCollapse()
+            applyRoomIfPending()
         }
     }
 
@@ -1535,6 +1724,8 @@ public final class ZonesController {
             if relengthIfMoved() {
                 return
             }
+            // R1 of SPEC-FURL-2026-11-20-003: before a recovery or a waiting collapse, so that they take the hold.
+            noteDisplayInUse()
             dropOrderCheck()
             clearOrderProblem()
             // The window moves macOS finishes usually read in order here first, and drop the second look a change's
@@ -1544,12 +1735,14 @@ public final class ZonesController {
                 guard finishCheck(report) else { return }
                 restoreIfReady()
                 makeWaitingCollapse()
+                applyRoomIfPending()
                 return
             }
             noteIconRoom(report.iconWithoutRoom)
             drawPendingLines()
             restoreIfReady()
             makeWaitingCollapse()
+            applyRoomIfPending()
         }
     }
 
@@ -1590,17 +1783,20 @@ public final class ZonesController {
                 if self.relengthIfMoved() {
                     return
                 }
+                self.noteDisplayInUse()
                 self.clearOrderProblem()
                 // A change's check that asked for this look ends here (review F31).
                 if self.lookFinishesChange {
                     self.lookFinishesChange = false
                     if self.finishCheck(report) {
                         self.makeWaitingCollapse()
+                        self.applyRoomIfPending()
                     }
                     return
                 }
                 self.drawPendingLines()
                 self.makeWaitingCollapse()
+                self.applyRoomIfPending()
             case .missing(let control):
                 // A collapse that waits for this look ends as a refused one does, never hanging (R5.e of
                 // SPEC-FURL-2026-11-19-005); with none waiting, a move of the items says more.

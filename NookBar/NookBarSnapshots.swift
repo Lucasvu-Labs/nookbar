@@ -1416,7 +1416,8 @@
                     2544
                 ),
                 (
-                    "secondary-bar-rows",
+                    // R5 of SPEC-FURL-2026-11-20-003: one row that scrolls, shown at its right end.
+                    "secondary-bar-scroll",
                     BarContent(
                         cells: (0..<24).map { index in
                             cell("com.example.app\(index)", "Example App \(index)")
