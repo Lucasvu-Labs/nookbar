@@ -212,6 +212,18 @@ public struct MenuBarReading: Equatable, Sendable {
         scan.apps.count { $0.outcome == outcome }
     }
 
+    /// The names of the apps that timed out, as macOS shows them, once each and in the reading's order, leaving out empty
+    /// names: for Settings › Menu Bar only, never logged or copied (SPEC-FURL-2026-11-20-004).
+    public var timedOutAppNames: [String] {
+        var seen: Set<String> = []
+        return scan.apps.compactMap { app in
+            guard app.outcome == .timedOut, !app.target.name.isEmpty, seen.insert(app.target.name).inserted else {
+                return nil
+            }
+            return app.target.name
+        }
+    }
+
     /// HIDE-19's decision for this reading at the time it was taken: recording is paused while the layout is unsettled
     /// (HIDE-22), and nothing is recorded while NookBar arranges (R4).
     public func decision(

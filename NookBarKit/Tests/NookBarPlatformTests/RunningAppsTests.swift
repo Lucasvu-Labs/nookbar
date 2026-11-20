@@ -45,4 +45,26 @@ struct RunningAppsTests {
         ]
         #expect(RunningApps.targets(of: apps).isEmpty)
     }
+
+    /// macOS 27.2 lists WebKit's web content process as a UI element with a bundle identifier but no bundle, and its
+    /// executable by its name alone (SPEC-FURL-2026-11-20-004, R2.a and R2.b).
+    @Test(
+        "a process with a bundle identifier but no bundle, as an XPC service is listed, is never read", .tags(.negative)
+    )
+    func neverServicesWithoutABundle() {
+        let apps = [
+            app(10, "com.apple.WebKit.WebContent", nil, .accessory),
+            app(11, "com.example.service", nil, .regular),
+        ]
+        #expect(RunningApps.targets(of: apps).isEmpty)
+    }
+
+    @Test("a process with neither a bundle nor a bundle identifier is still read, accessory apps first (R2.c)")
+    func processesWithNoBundleAtAll() {
+        let apps = [
+            app(12, "com.example.app", "app", .regular),
+            app(13, nil, nil, .accessory),
+        ]
+        #expect(RunningApps.targets(of: apps).map(\.processIdentifier) == [13, 12])
+    }
 }

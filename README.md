@@ -71,6 +71,7 @@ macOS ties the Accessibility, Screen Recording and Automation permissions to the
 | `make probes` | Measures the S0 gates of `docs/specs/nookbar-v1.md` on this Mac into `build/probes/` (`PROBE=G1,G2` picks gates); it drags and clicks NookBar's own items and presses keys that reach the frontmost app, so keep the mouse and keyboard free while it runs. `PROBE=G10` runs only when named: it measures how macOS lays out collapsed zones while you bring other apps to the front when it asks. `PROBE=G11` runs only when named too: with two displays it measures which lengths hide the collapsed zones on both menu bars, and may ask you for one click on a display |
 | `make probe-grants` | Asks macOS once for Accessibility and Screen Recording for the Debug build, which `make probes` needs |
 | `make lock-check` | Checks the run lock of `make smoke`, `make snapshots`, `make measure` and `make probes` on copies of their scripts, with stand-ins for the app, `open` and `xcodebuild`, so that nothing opens; run it when a script changes (not in `make check` or CI) |
+| `make launch-reading-check` | Checks, on saved log lines, which launch reading `make smoke` takes: a copy's launch scan, or the retry NookBar logs right after a launch scan its 500 ms deadline cut short; nothing opens (not in `make check` or CI) |
 | `make reset-permissions`, `make reset-data` | Forget NookBar's permissions, or move its data and defaults to the Trash |
 | `make clean` | Removes the build output |
 
