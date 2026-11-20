@@ -2341,6 +2341,16 @@
         }
       }
     },
+    "Keep items right of the notch" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ các mục bên phải tai thỏ"
+          }
+        }
+      }
+    },
     "Keep shown" : {
       "localizations" : {
         "vi" : {
@@ -2637,16 +2647,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển lên"
-          }
-        }
-      }
-    },
-    "Move items out from under the notch" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dời các mục khỏi chỗ tai thỏ"
           }
         }
       }
@@ -3677,12 +3677,12 @@
         }
       }
     },
-    "On a display with a notch, NookBar moves Visible items that would sit under it into Hidden. Moving items needs Accessibility." : {
+    "On a display with a notch, NookBar moves the Visible items that do not fit right of it into Hidden. Moving items needs Accessibility." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trên màn hình có tai thỏ, NookBar dời các mục của vùng Hiện nằm dưới tai thỏ sang vùng Ẩn. Dời mục cần quyền Trợ năng."
+            "value" : "Trên màn hình có tai thỏ, NookBar dời các mục của vùng Hiện không vừa bên phải tai thỏ sang vùng Ẩn. Dời mục cần quyền Trợ năng."
           }
         }
       }
@@ -4775,6 +4775,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện Ẩn trong %lld giây"
+          }
+        }
+      }
+    },
+    "Show Hidden items on a display with room" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện mục Ẩn trên màn đủ chỗ"
           }
         }
       }
@@ -6351,6 +6361,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khi “%1$@” chạy thành công, kiểm mỗi %2$lld phút"
+          }
+        }
+      }
+    },
+    "Where the menu bar has room for every Visible and Hidden item, Hidden stays shown. On a display without that room, such as a MacBook's with its notch, the zones stay as you left them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khi thanh menu đủ chỗ cho mọi mục của vùng Hiện và vùng Ẩn, vùng Ẩn luôn hiện. Trên màn hình không đủ chỗ, như màn MacBook có tai thỏ, các vùng giữ như đã chọn."
           }
         }
       }

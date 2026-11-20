@@ -7,9 +7,12 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 ### Added
 
 - Settings › Menu Bar › Customize has a Gap beside the divider setting: Blank, as before, or Arrow, which draws a small ‹ in the gap beside each shown zone's divider. A click on it hides that zone, as a click on NookBar's icon does, and the pointer then leaves Hidden closed until it moves away. NookBar still never turns any of its own items off. (`ADR-FURL-2026-11-19-001`, `SPEC-FURL-2026-11-19-002`)
+- Settings › Menu Bar has Show Hidden items on a display with room, on by default. While the display you use has room in its menu bar for every Visible and Hidden item, as a 2560 pt display usually has, the Hidden items stay shown there. On a display without that room, such as a MacBook's with its notch, the zones stay as you left them. Collapse Hidden yourself and it stays collapsed until you use another display or NookBar opens again. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
 
 ### Changed
 
+- Settings › Menu Bar's Move items out from under the notch is now Keep items right of the notch. It moves into Hidden the Visible items that leave NookBar's icon no room right of the notch, not only those under it, since macOS 27 lays out the items that do not fit right of the notch on its left. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
+- The secondary bar shows its items in one row. When the row is wider than the display, scroll it sideways with the trackpad or the mouse wheel; it opens at its right end. Before, it wrapped the items into rows. (`ADR-FURL-2026-11-20-002`, `SPEC-FURL-2026-11-20-003`)
 - Copy Diagnostics and the log give both collapsed lengths, and the widths of the displays they are for, when the two differ. (`SPEC-FURL-2026-11-20-001`)
 
 ### Removed

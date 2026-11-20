@@ -30,22 +30,33 @@ struct ZonesWhileBarMovesTests {
         let ticker: FakeTicker
         let events: ZonesControllerTests.EventLog
         let controller: ZonesController
+        let store: FakeSettingsStore
         private var clock = 100.0
 
         init(
             zonesAtQuit: ZoneVisibility, settleTime: Duration = .milliseconds(300), realSleep: Bool = false,
-            displays: ZoneDisplays? = nil
+            displays: ZoneDisplays? = nil, showsHiddenWithRoom: Bool = false, autoCollapse: Bool = false,
+            pointer: FakePointer = FakePointer(), collapseAfterLaunch: Bool = false,
+            pause: (@Sendable (Duration) async -> Void)? = nil
         ) {
             let bar = FakeMenuBar()
             let ticker = FakeTicker()
             let events = ZonesControllerTests.EventLog()
             let time = FakeTime()
             let icon = bar.makeIcon()
+            let store = FakeSettingsStore(
+                .zones(zonesAtQuit: zonesAtQuit, autoCollapse: autoCollapse, showsHiddenWithRoom: showsHiddenWithRoom))
             let controller = ZonesController(
-                icon: icon, makeItem: { bar.make($0) }, store: FakeSettingsStore(.zones(zonesAtQuit: zonesAtQuit)),
-                windows: FakeMenuBarWindows(), pointerInMenuBar: { false },
-                reduceMotion: { false }, ticker: ticker, uncleanStart: false, settleTime: settleTime,
+                icon: icon, makeItem: { bar.make($0) }, store: store,
+                windows: FakeMenuBarWindows(), pointerInMenuBar: { pointer.inMenuBar },
+                reduceMotion: { false }, ticker: ticker, uncleanStart: false,
+                collapseAfterLaunch: collapseAfterLaunch, settleTime: settleTime,
                 sleep: { duration in
+                    // A test may hold a wait, as the settle of a change, until it chooses (review F6 of
+                    // SPEC-FURL-2026-11-20-003).
+                    if let pause {
+                        await pause(duration)
+                    }
                     if realSleep {
                         try await Task.sleep(for: duration)
                     } else {
@@ -58,6 +69,7 @@ struct ZonesWhileBarMovesTests {
             self.ticker = ticker
             self.events = events
             self.controller = controller
+            self.store = store
         }
 
         /// Places the items and restores the zones as saved, the restore's spring run to its end and checked.

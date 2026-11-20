@@ -389,7 +389,7 @@ final class SecondaryBarContentView: NSView {
         let spacing = SecondaryBarLayout.spacing
         let rowHeight = SecondaryBarLayout.rowHeight
         let widths = content.cells.map(\.width)
-        let rows = SecondaryBarLayout.rows(widths, maximumWidth: maximumWidth)
+        let row = SecondaryBarLayout.row(widths, maximumWidth: maximumWidth)
         let grid =
             content.cells.isEmpty
             ? (width: 0.0, height: 0.0) : SecondaryBarLayout.size(widths, maximumWidth: maximumWidth)
@@ -501,17 +501,23 @@ final class SecondaryBarContentView: NSView {
             }
             topCursor = hy - spacing
         }
-        // Rows from topCursor downwards; AppKit's y grows upwards.
-        for (rowIndex, row) in rows.enumerated() {
-            var x = padding
-            let y = topCursor - rowHeight - Double(rowIndex) * (rowHeight + spacing)
-            for index in row {
-                let cell = SecondaryBarCell(content.cells[index], appIcon: appIcon, darkBackdrop: dark)
-                cell.frame = NSRect(x: x, y: y, width: content.cells[index].width, height: rowHeight)
+        // One row under topCursor; AppKit's y grows upwards. A row wider than the bar may be scrolls sideways, from its
+        // right end, the cells nearest NookBar's icon (R5 of SPEC-FURL-2026-11-20-003).
+        if !content.cells.isEmpty {
+            let rowY = topCursor - rowHeight
+            let scroll = row.content > row.visible ? RowScrollView(row: row, y: rowY, padding: padding) : nil
+            var x = scroll == nil ? padding : 0
+            for item in content.cells {
+                let cell = SecondaryBarCell(item, appIcon: appIcon, darkBackdrop: dark)
+                cell.frame = NSRect(x: x, y: scroll == nil ? rowY : 0, width: item.width, height: rowHeight)
                 cell.onClick = { [weak self] key, button in self?.onClick?(key, button) }
                 cells.append(cell)
-                addSubview(cell)
-                x += content.cells[index].width + spacing
+                (scroll?.documentView ?? self).addSubview(cell)
+                x += item.width + spacing
+            }
+            if let scroll {
+                addSubview(scroll)
+                scroll.scrollToRightEnd()
             }
         }
         var y =
@@ -549,6 +555,60 @@ final class SecondaryBarContentView: NSView {
         let size = label.fittingSize
         label.frame = NSRect(x: 0, y: 0, width: min(Double(size.width), width), height: Double(size.height))
         return label
+    }
+}
+
+/// The secondary bar's row when it is wider than the bar may be (R5 of SPEC-FURL-2026-11-20-003): it scrolls sideways
+/// only, by the trackpad's swipe as AppKit gives it, and by the mouse wheel, whose turns move it `lineStep` a line.
+final class RowScrollView: NSScrollView {
+    /// How far one line of the mouse wheel moves the row.
+    static let lineStep = 10.0
+
+    /// A scroll view `row.visible` wide at `padding`, `y`, around a strip `row.content` wide.
+    init(row: (content: Double, visible: Double), y: Double, padding: Double) {
+        let height = SecondaryBarLayout.rowHeight
+        super.init(frame: NSRect(x: padding, y: y, width: row.visible, height: height))
+        let strip = NSView(frame: NSRect(x: 0, y: 0, width: row.content, height: height))
+        documentView = strip
+        hasHorizontalScroller = true
+        hasVerticalScroller = false
+        scrollerStyle = .overlay
+        autohidesScrollers = true
+        drawsBackground = false
+        contentView.drawsBackground = false
+        horizontalScrollElasticity = .allowed
+        verticalScrollElasticity = .none
+        setAccessibilityIdentifier("secondary-bar.row")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The row at its right end.
+    func scrollToRightEnd() {
+        scrollSideways(by: -.infinity)
+    }
+
+    /// Moves the row `delta` pt towards its left end, or towards its right end when `delta` is negative.
+    func scrollSideways(by delta: Double) {
+        guard let strip = documentView else { return }
+        let farthest = max(0, strip.frame.width - contentView.bounds.width)
+        let x = min(max(contentView.bounds.origin.x - delta, 0), farthest)
+        contentView.scroll(to: NSPoint(x: x, y: 0))
+        reflectScrolledClipView(contentView)
+    }
+
+    /// A sideways swipe scrolls as AppKit does; a turn of a wheel with no sideways part moves the row sideways, a wheel
+    /// turned up towards its left end.
+    override func scrollWheel(with event: NSEvent) {
+        guard event.scrollingDeltaX == 0, event.scrollingDeltaY != 0 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let delta = Double(event.scrollingDeltaY)
+        scrollSideways(by: event.hasPreciseScrollingDeltas ? delta : delta * Self.lineStep)
     }
 }
 

@@ -31,6 +31,23 @@ struct ZoneEventLogTests {
         )
     }
 
+    @Test("R7.a of SPEC-FURL-2026-11-20-003: the room line names the display, the answer and what it rests on")
+    func roomLines() {
+        #expect(
+            ZoneEvent.room(hold: false, display: DisplayPosition(index: 2, count: 2), basis: .notch).logLine
+                == "Room: display 2 of 2 has no room for Visible and Hidden (notch, no reading)")
+        #expect(
+            ZoneEvent.room(hold: true, display: DisplayPosition(index: 1, count: 2), basis: .noNotch).logLine
+                == "Room: display 1 of 2 has room for Visible and Hidden (no notch, no reading)")
+        #expect(
+            ZoneEvent.room(hold: true, display: nil, basis: .reading).logLine
+                == "Room: the display in use has room for Visible and Hidden (reading)")
+        #expect(
+            ZoneEvent.changed(.collapsed, cause: .room, lengths: .even(1080, width: 2560), width: 2560).logLine
+                == "Zones: hidden collapsed, always hidden collapsed (room); collapsed length 1080 pt on a 2560 pt main display"
+        )
+    }
+
     @Test("R2.a, R2.f of SPEC-FURL-2026-11-20-001: a set-aside divider's collapse says so, never dropped")
     func setAsideCollapseLines() {
         let outOfView = ZoneEvent.collapsed(

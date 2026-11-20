@@ -368,11 +368,16 @@ final class FakePointer {
 }
 
 extension NookBarSettings {
-    /// Settings for zone tests: auto-collapse off unless a test is about it, so that a shown zone stays shown.
-    static func zones(zonesAtQuit: ZoneVisibility = .collapsed, autoCollapse: Bool = false) -> NookBarSettings {
+    /// Settings for zone tests: auto-collapse off unless a test is about it, so that a shown zone stays shown; and Hidden
+    /// held where it fits off unless a test is about it, so that the zones stay as each test sets them (INV3 of
+    /// SPEC-FURL-2026-11-20-003).
+    static func zones(
+        zonesAtQuit: ZoneVisibility = .collapsed, autoCollapse: Bool = false, showsHiddenWithRoom: Bool = false
+    ) -> NookBarSettings {
         var settings = NookBarSettings.defaults
         settings.menuBar.zonesAtQuit = zonesAtQuit
         settings.menuBar.autoCollapse = autoCollapse
+        settings.menuBar.showsHiddenWithRoom = showsHiddenWithRoom
         return settings
     }
 }

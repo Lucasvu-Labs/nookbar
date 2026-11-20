@@ -4,7 +4,8 @@ import Testing
 
 @testable import NookBarUI
 
-/// HIDE-08 (R2, R7 of SPEC-FURL-2026-11-10-001): Visible items under a notch move first into Hidden through the
+/// HIDE-08 (R2, R7 of SPEC-FURL-2026-11-10-001, R4 of SPEC-FURL-2026-11-20-003): Visible items that leave the icon no
+/// room right of a notch move first into Hidden through the
 /// arrangement's queue, once a session, on a fake bar that NookBar's drags rearrange as macOS would. No test posts an
 /// event.
 @Suite("Notch run")
@@ -13,13 +14,14 @@ struct NotchRunTests {
         FakeArrangeBar.key(name)
     }
 
-    /// A main display 2000 pt wide whose notch spans x 1830 to 1850: the standard bar's `a`, at x 1838 to 1862, is under
-    /// it, `b`, at x 1862 to 1886, is not.
+    /// A main display 2000 pt wide whose notch spans x 1760 to 1780, so that 172 pt are left right of it once
+    /// `NotchCheck.clearance` (48 pt) is kept free (R4 of SPEC-FURL-2026-11-20-003). The standard bar's icon, `a` and `b`,
+    /// from x 1814 to the right edge, take 186 pt, so `a` must go; the icon and `b` alone take 162.
     static let notched = DisplayMetrics(
         frame: ScreenRect(x: 0, y: 0, width: 2000, height: 1440),
         visibleFrame: ScreenRect(x: 0, y: 0, width: 2000, height: 1410), safeAreaTop: 30,
-        auxiliaryTopLeftArea: ScreenRect(x: 0, y: 1410, width: 1830, height: 30),
-        auxiliaryTopRightArea: ScreenRect(x: 1850, y: 1410, width: 150, height: 30))
+        auxiliaryTopLeftArea: ScreenRect(x: 0, y: 1410, width: 1760, height: 30),
+        auxiliaryTopRightArea: ScreenRect(x: 1780, y: 1410, width: 220, height: 30))
 
     private func settings(moveFromNotch: Bool = true, unsettled: Bool = false, mode: ProfileMode? = nil)
         -> NookBarSettings
@@ -35,7 +37,9 @@ struct NotchRunTests {
         rig.events.map(\.logLine).filter { $0.hasPrefix("Notch check") }
     }
 
-    @Test("R2.a: with the setting on, a Visible item under the notch moves first into Hidden in one run, and is saved")
+    @Test(
+        "R2.a, R4: with the setting on, a Visible item that does not fit right of the notch moves first into Hidden, and is saved"
+    )
     func movesUnderTheNotch() async {
         let rig = LayoutRig(settings: settings(), displays: [Self.notched])
         rig.note(.hold([.unsettled]))
@@ -45,15 +49,15 @@ struct NotchRunTests {
         #expect(rig.bar.slots[3] == .item("a"))
         #expect(rig.saved?.hidden == [key("a"), key("h")])
         #expect(rig.saved?.visible == [key("b")])
-        #expect(lines(rig).first == "Notch check: 1 of 2 visible items under a notch")
+        #expect(lines(rig).first == "Notch check: 1 of 2 visible items do not fit right of a notch")
     }
 
-    @Test("R2: a later reading that finds another Visible item under the notch moves it too")
+    @Test("R2, R4: a later reading that finds another Visible item that does not fit moves it too")
     func theNextItemFollows() async {
         let rig = LayoutRig(settings: settings(), displays: [Self.notched])
         rig.note(.hold([.unsettled]))
         #expect(await rig.settle { rig.controller.lastArrangement != nil })
-        // h's app quits, so the icon and b shift: b, at x 1838 to 1862, is under the notch now.
+        // h's app quits, so the icon and b shift left: they take 186 pt again, so b must go now.
         rig.bar.slots.removeAll { $0 == .item("h") }
         rig.note(.hold([.unsettled]))
         #expect(await rig.settle { rig.dragger.drags.count == 2 })
@@ -80,7 +84,7 @@ struct NotchRunTests {
     }
 
     @Test(
-        "R2.g: an item tried once this session is not tried again, though it is still under the notch", .tags(.negative)
+        "R2.g: an item tried once this session is not tried again, though it still does not fit", .tags(.negative)
     )
     func onceASession() async {
         let rig = LayoutRig(settings: settings(), displays: [Self.notched])
@@ -104,7 +108,8 @@ struct NotchRunTests {
         #expect(rig.dragger.drags.isEmpty)
         #expect(
             lines(rig) == [
-                "Notch check: 1 of 2 visible items under a notch", "Notch check: not moving 1 items: no-accessibility",
+                "Notch check: 1 of 2 visible items do not fit right of a notch",
+                "Notch check: not moving 1 items: no-accessibility",
             ])
     }
 

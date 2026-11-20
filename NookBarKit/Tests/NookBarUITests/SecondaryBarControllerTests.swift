@@ -428,6 +428,69 @@ struct SecondaryBarControllerTests {
         #expect(await rig.controller.keepsHiddenShown())
     }
 
+    /// A controller on the LG and the built-in display beside it, the front app's menus ending at `menusEnd` on the LG
+    /// (R2 of SPEC-FURL-2026-11-20-003).
+    private func roomController(menusEnd: Double? = 400, accessibility: Bool = true) -> SecondaryBarController {
+        let time = FakeTime()
+        let displays = [BarFixture.mainA, BarFixture.builtInB]
+        let delegator = ClickDelegator(
+            zones: FakeLeases(), scanner: FakeClickScanner([]), apps: FakeRunningApps(BarFixture.targets),
+            clicker: FakeClicker(), conditions: FakeDragConditions(), windows: FakeMenuWindows(),
+            displays: { displays }, accessibilityGranted: { accessibility }, menuBarOwner: { 42 },
+            now: { time.now() }, sleep: { try await time.sleep($0) })
+        return SecondaryBarController(
+            settings: FakeSettingsStore(), zones: FakeZoneClicker(), delegator: delegator,
+            scanner: FakeClickScanner([], menusEnd: menusEnd), apps: FakeRunningApps(BarFixture.targets),
+            pictures: FakePictures(), screenRecordingGranted: { false }, accessibilityGranted: { accessibility },
+            zonesShown: { true }, menuBarOwner: { 42 }, displays: { displays }, ownItems: { OwnItems() },
+            presenter: { FakeBarPresenter() })
+    }
+
+    @Test(
+        "R2.a of SPEC-FURL-2026-11-20-003: Hidden from x 1700 on the LG has no room right of the built-in display's notch"
+    )
+    func roomAnswerOnTheBuiltInDisplay() async {
+        let controller = roomController()
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1700)), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyB) == RoomAnswer(hasRoom: false, basis: .reading))
+    }
+
+    @Test("R2.b of SPEC-FURL-2026-11-20-003: the same reading has room on the LG, its menus ending at x 400")
+    func roomAnswerOnTheLG() async {
+        let controller = roomController()
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1700)), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .reading))
+    }
+
+    @Test(
+        "R2.c of SPEC-FURL-2026-11-20-003: with no reading, or without Accessibility, the notch alone answers",
+        .tags(.negative))
+    func roomAnswerWithoutAReading() async {
+        let controller = roomController()
+        #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .noNotch))
+        #expect(await controller.roomAnswer(on: BarFixture.keyB) == RoomAnswer(hasRoom: false, basis: .notch))
+        let untrusted = roomController(accessibility: false)
+        untrusted.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1700)), mainMenuBarOnScreen: true)
+        #expect(await untrusted.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .noNotch))
+        #expect(await controller.roomAnswer(on: nil) == nil)
+    }
+
+    @Test(
+        "R2.d of SPEC-FURL-2026-11-20-003: with Hidden empty, Visible 691 pt from the LG's right edge has no room on the built-in display",
+        .tags(.negative))
+    func roomAnswerWithHiddenEmpty() async {
+        let controller = roomController()
+        let items = [
+            BarFixture.control(.alwaysHiddenDivider, x: 1700), BarFixture.control(.alwaysHiddenExtension, x: 1710),
+            BarFixture.control(.hiddenDivider, x: 1720), BarFixture.control(.hiddenExtension, x: 1730),
+            BarFixture.control(.icon, x: 1840), BarFixture.item("com.example.a", x: 1869, width: 22, app: "A"),
+            BarFixture.item("com.apple.MenuBarAgent", x: 1905, width: 60),
+        ]
+        controller.noteReading(BarFixture.reading(items), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyB) == RoomAnswer(hasRoom: false, basis: .reading))
+        #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .reading))
+    }
+
     @Test("a 2560 pt main display collapses as before and asks nothing (R9.b)", .tags(.negative))
     func notWide() async {
         let rig = Rig(menusEnd: 700)

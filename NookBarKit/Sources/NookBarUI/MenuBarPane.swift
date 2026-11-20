@@ -292,12 +292,23 @@ struct CustomizeSection: View {
                             bundle: .module))
                 }
             }
+            // R6 of SPEC-FURL-2026-11-20-003.
             Toggle(
-                String(localized: "Move items out from under the notch", bundle: .module), isOn: $zones.moveFromNotch
+                String(localized: "Show Hidden items on a display with room", bundle: .module),
+                isOn: $zones.showsHiddenWithRoom
             )
             .toggleStyle(.switch)
             Text(
-                "On a display with a notch, NookBar moves Visible items that would sit under it into Hidden. Moving items needs Accessibility.",
+                "Where the menu bar has room for every Visible and Hidden item, Hidden stays shown. On a display without that room, such as a MacBook's with its notch, the zones stay as you left them.",
+                bundle: .module
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Toggle(String(localized: "Keep items right of the notch", bundle: .module), isOn: $zones.moveFromNotch)
+                .toggleStyle(.switch)
+            Text(
+                "On a display with a notch, NookBar moves the Visible items that do not fit right of it into Hidden. Moving items needs Accessibility.",
                 bundle: .module
             )
             .font(.callout)

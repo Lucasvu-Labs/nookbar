@@ -51,6 +51,30 @@ struct RoomCheckTests {
         #expect(!RoomCheck.keepsHiddenShown(mainDisplayWidth: 3440, hiddenFits: false))
     }
 
+    /// The 2560 pt display, with no notch, and the 1512 pt built-in display right of it, its notch from 3223.5 to 3408.5.
+    private static let external = DisplayMetrics(
+        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+    private static let builtIn = DisplayMetrics(
+        frame: ScreenRect(x: 2560, y: 95, width: 1512, height: 982),
+        visibleFrame: ScreenRect(x: 2560, y: 95, width: 1512, height: 950), safeAreaTop: 32,
+        auxiliaryTopLeftArea: ScreenRect(x: 2560, y: 1045, width: 663.5, height: 32),
+        auxiliaryTopRightArea: ScreenRect(x: 3408.5, y: 1045, width: 663.5, height: 32))
+
+    @Test(
+        "R2.c of SPEC-FURL-2026-11-20-003: with no reading, a display with no notch has room and one with a notch has none",
+        .tags(.negative))
+    func answerWithoutAReading() {
+        #expect(RoomCheck.answer(fits: nil, on: Self.external) == RoomAnswer(hasRoom: true, basis: .noNotch))
+        #expect(RoomCheck.answer(fits: nil, on: Self.builtIn) == RoomAnswer(hasRoom: false, basis: .notch))
+    }
+
+    @Test("R2.a, R2.b of SPEC-FURL-2026-11-20-003: a full reading's answer decides on either display")
+    func answerFromAReading() {
+        #expect(RoomCheck.answer(fits: false, on: Self.external) == RoomAnswer(hasRoom: false, basis: .reading))
+        #expect(RoomCheck.answer(fits: true, on: Self.builtIn) == RoomAnswer(hasRoom: true, basis: .reading))
+    }
+
     @Test(
         "multi-display room check projects leftmost item from right edge and menusEnd from left edge onto target display's notch (SPEC-006 R4)"
     )

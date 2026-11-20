@@ -6,7 +6,7 @@
 # reading and not answering, Menu Bar's Hiding section after an unclean session, out of order and with its other notices,
 # Menu Bar's arrangement by zone, arranging, failed, unsettled with Restore and Keep This Layout and without leave to
 # move items, Settings › Secondary Bar in light and dark and without Screen Recording or Accessibility, Settings ›
-# Widgets, the secondary bar with members, in rows, empty and with its Accessibility notice, Quick Search with rows, with
+# Widgets, the secondary bar with members, in one scrolling row, empty and with its Accessibility notice, Quick Search with rows, with
 # none matching and without Accessibility, Settings › Shortcuts plain, recording and with its problems, Settings ›
 # Profiles plain in light and dark, switching, in Focus Mode, in Clean Setup, with its problems and with no profile
 # yet, Settings › Menu Bar while the profile in use is locked, the six icon styles in light and dark, and Permissions
@@ -41,7 +41,7 @@ for picture in settings-general-light settings-general-dark settings-about-light
   settings-menu-bar-out-of-order settings-menu-bar-notices settings-menu-bar-items settings-menu-bar-arrangement settings-menu-bar-arrangement-dark \
   settings-menu-bar-arranging settings-menu-bar-arrange-failed settings-menu-bar-unsettled \
   settings-menu-bar-arrange-no-access settings-menu-bar-arrange-recorded settings-secondary-bar \
-  settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-rows \
+  settings-secondary-bar-dark settings-secondary-bar-no-access settings-widgets secondary-bar secondary-bar-scroll \
   secondary-bar-empty secondary-bar-notice secondary-bar-not-shown quick-search quick-search-empty quick-search-no-access settings-shortcuts \
   settings-shortcuts-recording settings-shortcuts-problems settings-profiles settings-profiles-dark \
   settings-profiles-switching settings-profiles-focus-mode settings-profiles-clean-setup settings-profiles-problems \

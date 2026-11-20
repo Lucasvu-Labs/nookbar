@@ -36,7 +36,10 @@
 #      its divider maybe set aside on a narrower one; the copy
 #      that quit wrote the record of the display that shows its icon, by that display's UUID, with its zones collapsed,
 #      and the next copy collapses back as that record says though zonesAtQuit, set to every zone shown in between,
-#      says otherwise, and logs the displays it knows in numbers (slice 10, R3, R4.d, R7);
+#      says otherwise, and logs the displays it knows in numbers (slice 10, R3, R4.d, R7); with Show Hidden items on a
+#      display with room on again, the copy after it holds Hidden shown at its restore on a display with room, saying
+#      why, or collapses it as saved on one without, and writes no hold into the record (R1.a, R7.a of
+#      SPEC-FURL-2026-11-20-003);
 #  12. AppKit never logged "attempt to set length" in any copy (HIDE-31);
 #  13. every copy that added its status item, the restarted one included, logged that its drags are recorded, not
 #      posted (-NookBarDrags record, Debug only), and no copy logged a posted drag (slice 5, R7, INV4);
@@ -64,8 +67,9 @@
 #      Automation is never read or asked, the Wi-Fi rule waits for Location with no prompt, rule-log.json is 0600 with
 #      schemaVersion 1, no canary, command or script reaches the log or rule-log.json, and SIGTERM ends the hold
 #      (slice 9, R4, R6, R7, R8; R1.c, R6 of SPEC-FURL-2026-11-10-006);
-#  19. with "Move items out from under the notch" on, a copy whose Mac has a display with a notch checks its launch
-#      reading for Visible items under the notch and, as it records its drags, moves none and says why; with no notch
+#  19. with "Keep items right of the notch" on, a copy whose Mac has a display with a notch checks its launch
+#      reading for Visible items that leave its icon no room right of the notch and, as it records its drags, moves
+#      none and says why; with no notch
 #      it checks nothing; and no copy's log holds the UUID of the display that shows the icon (slice 10, R2, R7);
 #  20. a copy in a data folder of its own whose settings.json holds a style (a solid fill, a border and the shadow)
 #      puts one overlay on every display whose menu bar shows, behind that display's menu bar window, and logs no
@@ -463,6 +467,8 @@ path = sys.argv[1]
 with open(path) as file:
     settings = json.load(file)
 settings["menuBar"]["zonesAtQuit"] = {"hidden": True, "alwaysHidden": True}
+# Step 11 checks the hidden pair's collapse, which Hidden held where it fits would skip (SPEC-FURL-2026-11-20-003).
+settings["menuBar"]["showsHiddenWithRoom"] = False
 with open(path, "w") as file:
     json.dump(settings, file)
 PY
@@ -505,6 +511,36 @@ ok "process $restorer collapsed back as its display's record says, not as zonesA
 kill -TERM "$restorer"
 wait_for_count 0 20 || fail "process $restorer did not quit within 2 s of SIGTERM"
 
+# SPEC-FURL-2026-11-20-003 (R1.a, R7.a): with Show Hidden items on a display with room on again, the restore holds
+# Hidden shown on a display with room and says why, or collapses it as saved on one without; the record stays collapsed.
+python3 -I - "$DATA/settings.json" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+with open(path) as file:
+    settings = json.load(file)
+settings["menuBar"]["showsHiddenWithRoom"] = True
+with open(path, "w") as file:
+    json.dump(settings, file)
+PY
+roomer="$(start_copy)"
+logged "$roomer" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
+  fail "process $roomer did not restore the zones as saved"
+if logged "$roomer" "has room for Visible and Hidden"; then
+  logged "$roomer" "Zones: hidden shown, always hidden collapsed (restore)" ||
+    fail "process $roomer found room but did not hold Hidden shown: $(log_text "$roomer" "Room: ")"
+  room="held Hidden shown: $(log_text "$roomer" "Room: " | sed 's/.*Room: //')"
+else
+  logged "$roomer" "Zones: hidden collapsed, always hidden collapsed (restore)" ||
+    fail "process $roomer found no room but did not collapse as saved"
+  room="collapsed Hidden as saved on a display without room"
+fi
+kill -TERM "$roomer"
+wait_for_count 0 20 || fail "process $roomer did not quit within 2 s of SIGTERM"
+[[ "$(json_value "$DATA/settings.json" menuBar.displays.0.zones.hidden)" == false ]] ||
+  fail "process $roomer wrote its hold into its display's record"
+ok "with Show Hidden items on a display with room, process $roomer $room"
+
 # Slice 10 (HIDE-08, R2, R7): the notch switch on; a copy that records its drags never moves an item from the notch.
 python3 -I - "$DATA/settings.json" <<'PY'
 import json, sys
@@ -523,7 +559,7 @@ notched='([0-9]+) with a notch'
 [[ "$notcher_displays" =~ $notched ]] || fail "process $notcher did not log its displays: ${notcher_displays#*] }"
 if ((BASH_REMATCH[1] > 0)); then
   logged "$notcher" "Notch check: " || fail "process $notcher has a display with a notch but logged no notch check"
-  under_line="$(log_text "$notcher" "visible items under a notch")"
+  under_line="$(log_text "$notcher" "visible items do not fit right of a notch")"
   under='Notch check: ([0-9]+) of'
   if [[ "$under_line" =~ $under ]] && ((BASH_REMATCH[1] > 0)); then
     logged "$notcher" "Notch check: not moving ${BASH_REMATCH[1]} items: recording" ||
