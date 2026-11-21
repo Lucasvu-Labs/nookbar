@@ -26,6 +26,8 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
     private let isTagged: (NSEvent) -> Bool
     private let content = SecondaryBarContentView()
     private var monitors: [Any] = []
+    /// The frame of the item that opened the bar, in AppKit's screen points: a click there is that item's.
+    private var anchorFrame: NSRect?
 
     /// The motion of an opening (R11.a): from `slide` above its place over `fadeDuration`, or none with Reduce Motion.
     public static func motion(reduceMotion: Bool) -> (offset: Double, duration: Double) {
@@ -77,6 +79,7 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
 
     public func present(_ barContent: BarContent, anchor: BarAnchor) {
         let wasVisible = isVisible
+        anchorFrame = NSRect(anchor.frame)
         let frame = layout(barContent, anchor: anchor)
         guard !wasVisible else {
             display()
@@ -136,7 +139,9 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
     }
 
     private func outside(_ event: NSEvent) {
-        guard !isTagged(event) else { return }
+        guard !isTagged(event), Self.dismisses(globalClickAt: NSEvent.mouseLocation, anchorFrame: anchorFrame) else {
+            return
+        }
         onDismissRequest?(.outsideClick)
     }
 
@@ -154,6 +159,15 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
             onDismissRequest?(.outsideClick)
         }
         return false
+    }
+
+    /// Whether a click in another app at `point`, in AppKit's screen points, closes the bar (SPEC-FURL-2026-11-21-007):
+    /// not one on the item that opened it. Since macOS 26 Control Center owns every status item window
+    /// (ADR-FURL-2026-11-06-001), so a click on NookBar's icon reaches the global monitor as another app's, and closing
+    /// there let the icon's own click open the bar again; the icon's click is its to handle, as with the local monitor.
+    static func dismisses(globalClickAt point: NSPoint, anchorFrame: NSRect?) -> Bool {
+        guard let anchorFrame else { return true }
+        return !anchorFrame.insetBy(dx: -1, dy: -1).contains(point)
     }
 
     /// Whether a click in `window`, one of NookBar's own, closes `panel` (R5 of slice 10): not a click in the panel
