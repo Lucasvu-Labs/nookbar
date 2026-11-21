@@ -18,6 +18,9 @@ public enum ZoneEvent: Equatable, Sendable {
     /// left item, with everything on its left, is out of view. `setAside` is the hidden pair's long item that a narrower
     /// display's bar keeps at its old place, left out of both (R2 of SPEC-FURL-2026-11-20-001).
     case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double, setAside: ControlItem? = nil)
+    /// After a collapse checked on a display narrower than the widest, whose bar cannot hold the even pair: the pair is
+    /// set aside, and the items on its left may show there (R3 of SPEC-FURL-2026-11-21-009).
+    case pairSetAside
     /// macOS dropped `item`; the next length, or nil when the lowerings ran out.
     case dropped(ControlItem, next: Double?)
     case problem(ZonesController.Problem)
@@ -63,6 +66,9 @@ public enum ZoneEvent: Equatable, Sendable {
         case .collapsed(let againstIcon, let outOfView, let length, nil):
             return "Collapsed: the hidden pair's right item is \(againstIcon ? "" : "not ")against the icon at "
                 + "\(Int(length)) pt; its left item is \(outOfView ? "out of view" : "still drawn")"
+        case .pairSetAside:
+            return "Collapsed: the hidden pair is set aside on a display narrower than the widest; "
+                + "the items on its left may show there"
         case .dropped(let control, let next?):
             return "macOS dropped NookBar's \(control.rawValue); collapsing with \(Int(next)) pt from now"
         case .dropped(let control, nil):
@@ -465,6 +471,10 @@ public final class ZonesController {
     /// A change's own check read NookBar's items out of order and its second look is still to come: the first in-order
     /// read after it runs the rest of that check (review F31 of SPEC-FURL-2026-11-19-005).
     @ObservationIgnored private var lookFinishesChange = false
+    /// NookBar's items were last read on a narrower display's bar, where nothing is judged: the next second look at the
+    /// order waits twice the settle time, as the re-length it replaces did when the windows came back to the widest
+    /// display (D8 of SPEC-FURL-2026-11-21-009). A reading in order ends it.
+    @ObservationIgnored private var lastReadOnNarrowerBar = false
     /// The lines a change draws once its check has run on a still bar, so that none is drawn on a window macOS still
     /// slides into place; computed with the change's lengths (finding 31).
     @ObservationIgnored private var pendingLines: [ControlItem: ControlState]?
@@ -587,16 +597,17 @@ public final class ZonesController {
         pair(for: nil)
     }
 
-    /// The pair for NookBar's windows on a display `width` points wide, else on the display they are on (D2 of
-    /// SPEC-FURL-2026-11-21-001): even on the widest connected display, uneven on a narrower one, since MenuBarAgent
-    /// draws its « on the widest display's bar for an uneven pair (finding 38).
+    /// The pair for NookBar's windows on a display `width` points wide, else on the display they are on (D1 of
+    /// SPEC-FURL-2026-11-21-009): with two or more displays the widest one's even pair, whichever display holds the
+    /// windows, since MenuBarAgent draws its « on the widest display's bar for an uneven pair (finding 38); with one, that
+    /// display's.
     private func pair(for width: Double?) -> CollapsedPair {
-        lengths.pair(forWidths: displayWidths(for: width), inUse: width ?? mainDisplayWidth)
+        lengths.evenPair(forWidths: displayWidths(for: width))
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-21-001): every
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-21-003): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
-    /// `width`, or the display NookBar's windows are on, as before. `pair(for:)` then picks the even or the uneven pair.
+    /// `width`, or the display NookBar's windows are on, as before.
     private func displayWidths(for width: Double?) -> [Double] {
         guard connectedDisplays.count >= 2 else { return [width ?? mainDisplayWidth] }
         return connectedDisplays.map(\.frame.width) + (icon.screenWidth.map { [$0] } ?? [])
@@ -1336,8 +1347,8 @@ public final class ZonesController {
         }
         let placement = check().placement
         // Items that read wrong under a held button wait for its release, as a move does: the collapse waits with them
-        // (R3.d of SPEC-FURL-2026-11-19-001, review W2).
-        if placement != .inOrder, !isChanging, waitsForButton() {
+        // (R3.d of SPEC-FURL-2026-11-19-001, review W2). A reading not judged says nothing a release would change.
+        if placement != .inOrder, placement != .unjudged, !isChanging, waitsForButton() {
             waitForButtonRelease()
             return problem == nil ? .afterTheChange : .refused
         }
@@ -1373,8 +1384,13 @@ public final class ZonesController {
             }
             return .afterTheChange
         case .inOrder:
-            clearOrderProblem()
+            noteSettledOrder(placement)
             return .now
+        case .unjudged:
+            // R2 of SPEC-FURL-2026-11-21-009: a narrower display's bar cannot hold the long pair, so its reading says
+            // nothing about the order: the collapse goes ahead, unless a problem still stands.
+            noteSettledOrder(placement)
+            return problem == nil ? .now : .refused
         }
     }
 
@@ -1653,17 +1669,30 @@ public final class ZonesController {
                 drawPendingLines()
             }
             return
-        case .inOrder:
+        case .inOrder, .unjudged:
             if relengthIfMoved() {
                 return
             }
             isChanging = false
             noteDisplayInUse()
-            clearOrderProblem()
+            noteSettledOrder(report.placement)
         }
         if finishCheck(report) {
             makeWaitingCollapse()
             applyRoomIfPending()
+        }
+    }
+
+    /// What a reading in order, or one not judged on a narrower display's bar, does to the episode of NookBar's items
+    /// read out of order: in order clears an order problem; not judged only ends the episode and clears no problem (D4
+    /// of SPEC-FURL-2026-11-21-009).
+    private func noteSettledOrder(_ placement: ControlCheck.Placement) {
+        if placement == .unjudged {
+            lastReadOnNarrowerBar = true
+            orderSite = nil
+        } else {
+            lastReadOnNarrowerBar = false
+            clearOrderProblem()
         }
     }
 
@@ -1711,12 +1740,16 @@ public final class ZonesController {
             announceShown = false
             onEveryZoneShown?()
         }
-        if !visibility.isShown(.hidden),
-            let event = Self.collapsedEvent(
+        if !visibility.isShown(.hidden) {
+            // R3 of SPEC-FURL-2026-11-21-009: on a narrower display's bar the whole pair is set aside, frames unread.
+            if report.placement == .unjudged {
+                onEvent?(.pairSetAside)
+            } else if let event = Self.collapsedEvent(
                 frames: items.mapValues(\.controlFrame), lengths: items.mapValues(\.length),
                 setAside: report.setAside.first { $0.zone == .hidden })
-        {
-            onEvent?(event)
+            {
+                onEvent?(event)
+            }
         }
         return true
     }
@@ -1769,14 +1802,14 @@ public final class ZonesController {
                 return
             }
             lookAgainAtOrder(since: .itemMove)
-        case .inOrder:
+        case .inOrder, .unjudged:
             if relengthIfMoved() {
                 return
             }
             // R1 of SPEC-FURL-2026-11-20-003: before a recovery or a waiting collapse, so that they take the hold.
             noteDisplayInUse()
             dropOrderCheck()
-            clearOrderProblem()
+            noteSettledOrder(report.placement)
             // The window moves macOS finishes usually read in order here first, and drop the second look a change's
             // check asked for: the rest of that check runs here then (review F31).
             if lookFinishesChange {
@@ -1797,14 +1830,16 @@ public final class ZonesController {
 
     /// Looks at the order again once NookBar's windows have been still for the settle time, each move out of order
     /// starting the wait again, and stops hiding only if they are still out of order then (finding 31). `site` read them
-    /// out of order, and counts unless an earlier check did (R6 of SPEC-FURL-2026-11-19-005).
+    /// out of order, and counts unless an earlier check did (R6 of SPEC-FURL-2026-11-19-005). Right after a stay on a
+    /// narrower display's bar the wait is twice as long, as the re-length's check and its second look were (D8 of
+    /// SPEC-FURL-2026-11-21-009).
     private func lookAgainAtOrder(since site: OrderCheck) {
         if orderSite == nil {
             orderSite = site
         }
         orderCheck?.cancel()
         let sleep = sleep
-        let settleTime = settleTime
+        let settleTime = lastReadOnNarrowerBar ? settleTime * 2 : settleTime
         orderCheck = Task { @MainActor [weak self] in
             do {
                 try await pause(sleep, for: settleTime)
@@ -1828,12 +1863,12 @@ public final class ZonesController {
                 if !self.isChanging {
                     self.drawPendingLines()
                 }
-            case .inOrder:
+            case .inOrder, .unjudged:
                 if self.relengthIfMoved() {
                     return
                 }
                 self.noteDisplayInUse()
-                self.clearOrderProblem()
+                self.noteSettledOrder(report.placement)
                 // A change's check that asked for this look ends here (review F31).
                 if self.lookFinishesChange {
                     self.lookFinishesChange = false
@@ -1963,11 +1998,14 @@ public final class ZonesController {
         ControlCheck.check(items.mapValues(\.controlFrame), visibility: visibility, expecting: expectation())
     }
 
-    /// What the check expects with an uneven pair applied: the lengths set, and whether NookBar's windows are on a
-    /// display narrower than the widest (R2 of SPEC-FURL-2026-11-20-001); nil with an even pair, as before.
+    /// What the check expects: the lengths set, and whether NookBar's windows are on a display narrower than the widest
+    /// (R2 of SPEC-FURL-2026-11-20-001), with an uneven pair applied, or with the widest display's even pair while two
+    /// or more displays are connected (D3 of SPEC-FURL-2026-11-21-009). Nil with an even pair on the display it was
+    /// taken for, or with fewer displays known, whose windows' display gets its own pair by a re-length (INV4).
     private func expectation() -> ControlCheck.Expectation? {
-        guard let pair = appliedPair, pair.isUneven else { return nil }
+        guard let pair = appliedPair else { return nil }
         let narrowerBar = icon.screenWidth.map { $0.rounded() < pair.widestWidth.rounded() } ?? false
+        guard pair.isUneven || (narrowerBar && connectedDisplays.count >= 2) else { return nil }
         return ControlCheck.Expectation(lengths: items.mapValues(\.length), narrowerBar: narrowerBar)
     }
 
@@ -2013,8 +2051,9 @@ public final class ZonesController {
             guard let self else { return }
             self.iconRoomCheck = nil
             let report = self.check()
-            self.setIconWithoutRoom(
-                report.placement == .inOrder && report.iconWithoutRoom && self.windows.mainMenuBarOnScreen)
+            // A reading not judged on a narrower display's bar still reads the icon (D4 of SPEC-FURL-2026-11-21-009).
+            let placed = report.placement == .inOrder || report.placement == .unjudged
+            self.setIconWithoutRoom(placed && report.iconWithoutRoom && self.windows.mainMenuBarOnScreen)
         }
     }
 

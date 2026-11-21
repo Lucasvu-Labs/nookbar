@@ -32,8 +32,8 @@
 #      with their five items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
 #      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8), or, with
-#      two displays' uneven pair (SPEC-FURL-2026-11-20-001), its right item against the icon on the widest display and
-#      its divider maybe set aside on a narrower one; the copy
+#      two displays, the widest display's even pair, never an uneven one, set aside on a narrower display's bar
+#      (SPEC-FURL-2026-11-21-009); the copy
 #      that quit wrote the record of the display that shows its icon, by that display's UUID, with its zones collapsed,
 #      and the next copy collapses back as that record says though zonesAtQuit, set to every zone shown in between,
 #      says otherwise, and logs the displays it knows in numbers (slice 10, R3, R4.d, R7); with Show Hidden items on a
@@ -442,7 +442,7 @@ others_in() {
 crashed="$(start_copy -NookBarCollapseAfterLaunch YES)"
 logged "$crashed" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
   fail "process $crashed did not collapse its zones after launch"
-logged "$crashed" "Collapsed: the hidden pair's" ||
+logged "$crashed" "Collapsed: the hidden pair" ||
   fail "process $crashed did not check its collapse, so kill -9 would not meet collapsed zones"
 kill -KILL "$crashed"
 quit_relaunched
@@ -508,28 +508,25 @@ logged "$restorer" "Kept every zone shown" && fail "process $restorer took a nor
 restorer_scan="$(launch_reading "$restorer")"
 grep -qF ", 5 NookBar's" <<<"$restorer_scan" ||
   fail "an item of process $clean was left after it quit: ${restorer_scan#*] Scan }"
-logged "$restorer" "Collapsed: the hidden pair's" || fail "process $restorer did not check its collapse"
-collapsed="$(log_text "$restorer" "Collapsed: the hidden pair's")"
+logged "$restorer" "Collapsed: the hidden pair" || fail "process $restorer did not check its collapse"
+collapsed="$(log_text "$restorer" "Collapsed: the hidden pair")"
 changed="$(log_text "$restorer" "Zones: hidden collapsed, always hidden collapsed (restore)")"
-uneven='for displays [0-9]+ to ([0-9]+) pt wide; windows on a ([0-9]+) pt display'
+even='collapsed length [0-9]+ pt on a ([0-9]+) pt main display'
 against_icon() {
   grep -qF "right item is against the icon at" <<<"$collapsed" && grep -qF "its left item is out of view" <<<"$collapsed"
 }
-if grep -qF "on a 2560 pt main display" <<<"$changed"; then
+if grep -qF "collapsed lengths: divider" <<<"$changed"; then
+  # SPEC-FURL-2026-11-21-009: with two displays NookBar collapses with the widest display's even pair wherever its
+  # windows are; an uneven pair is MenuBarAgent's « on the widest display's bar again (review F19).
+  fail "the zones collapsed with an uneven pair, which shows MenuBarAgent's « on the widest display: ${changed#*] }"
+elif grep -qF "on a 2560 pt main display" <<<"$changed"; then
   grep -qF "right item is against the icon at 1080 pt; its left item is out of view" <<<"$collapsed" ||
     fail "on the 2560 pt main display the zones did not hide as S0 measured: ${collapsed#*] }"
-elif [[ "$changed" =~ $uneven ]]; then
-  # Two displays' uneven pair (SPEC-FURL-2026-11-20-001, D9). Since SPEC-FURL-2026-11-21-001 NookBar sets it only on a
-  # display narrower than the widest, where the divider may be set aside, its other item out of view; on the widest the
-  # pair is even, and an uneven one there is the « on that display's bar again (review F19).
-  if [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
-    fail "on the widest display the zones collapsed with an uneven pair, which shows MenuBarAgent's «: ${changed#*] }"
-  else
-    against_icon || {
-      grep -qF "is set aside on a display narrower than the widest; its other item (" <<<"$collapsed" &&
-        grep -qF ") is out of view" <<<"$collapsed"
-    } || fail "on a narrower display the uneven pair did not hide: ${collapsed#*] }"
-  fi
+elif [[ "$changed" =~ $even ]] && ((BASH_REMATCH[1] < 2560)); then
+  # The windows on a narrower display's bar (SPEC-FURL-2026-11-21-009): that bar cannot hold the widest display's pair,
+  # so NookBar sets it aside unread there; with that display alone, its own pair hides against the icon.
+  against_icon || grep -qF "Collapsed: the hidden pair is set aside on a display narrower than the widest; the items on its left may show there" <<<"$collapsed" ||
+    fail "on a narrower display the collapse was neither set aside nor against the icon: ${collapsed#*] }"
 fi
 ok "process $restorer collapsed back as saved: ${collapsed#*] }"
 displays_line="$(log_text "$restorer" "Displays: ")"
