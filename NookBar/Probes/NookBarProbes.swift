@@ -29,9 +29,10 @@
 
         /// The probes by name. Each gets the run, registers what it must undo there, and returns its result; the run
         /// undoes it before the next probe and writes the result. `restore` is not a probe: every run reads other apps'
-        /// items before and after (R4). `G6-activate` (D7), `G8-press` (T21), `G10` (SPEC-FURL-2026-11-09-002) and `G11`
-        /// (SPEC-FURL-2026-11-19-005) run only when they are named, while the owner watches, presses, brings other apps to
-        /// the front or keeps both menu bars in view.
+        /// items before and after (R4). `G6-activate` (D7), `G8-press` (T21), `G10` (SPEC-FURL-2026-11-09-002), `G11`
+        /// (SPEC-FURL-2026-11-19-005) and `G12` (SPEC-FURL-2026-11-21-002) run only when they are named, while the owner
+        /// watches, presses, brings other apps to the front, keeps both menu bars in view or keeps hands off for G12's 60
+        /// cycles.
         private static let probes: [String: (ProbeRun) async -> ProbeResult] = [
             "G1": ReadingProbes.dividerLength,
             "G2": ItemProbes.drag,
@@ -46,6 +47,7 @@
             "G9": SystemProbes.monitorsAndOverlay,
             "G10": RoomProbes.layout,
             "G11": PairProbes.pairs,
+            "G12": GapProbes.hideWhileShown,
         ]
 
         static func run() async {
