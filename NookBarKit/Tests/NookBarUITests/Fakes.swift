@@ -225,15 +225,25 @@ final class FakeScanner: ScannerConnecting, @unchecked Sendable {
     }
 }
 
-/// The apps a scan asks about.
+/// The apps a scan asks about. `targetBundles` is the set the adapter keeps, so it counts no look; changing `targets`
+/// stands for a change to the list of running apps, which the adapter hears of.
 class FakeRunningApps: RunningAppsListing {
     var targets: [ScanTarget]
+    /// How many times `scanTargets()` looked at the running apps.
+    private(set) var looks = 0
 
     init(_ targets: [ScanTarget] = MenuBarFixture.targets) {
         self.targets = targets
     }
 
-    func scanTargets() -> [ScanTarget] { targets }
+    func scanTargets() -> [ScanTarget] {
+        looks += 1
+        return targets
+    }
+
+    var targetBundles: Set<String> {
+        Set(targets.compactMap(\.bundleIdentifier))
+    }
 }
 
 /// Whether the main display's menu bar is on screen.

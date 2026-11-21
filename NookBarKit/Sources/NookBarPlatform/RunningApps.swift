@@ -36,7 +36,7 @@ public struct RunningAppFacts: Sendable {
 /// the set of apps it would scan changes.
 @MainActor
 public final class RunningApps: RunningAppsListing {
-    private var known: Set<Int32>
+    private var known: Set<Int32> = []
     private var observation: NSKeyValueObservation?
     /// The rules' app events (slice 9): what ran at the last look, and who hears of changes, while started.
     var bundles: [Int32: String] = [:]
@@ -46,9 +46,21 @@ public final class RunningApps: RunningAppsListing {
     /// Called on the main thread when the set of apps it would scan changes, with whether an app opened (`true`) or
     /// apps only quit (`false`).
     public var onChange: ((_ launched: Bool) -> Void)?
+    /// What a look at the running apps reads: `NSWorkspace` in the app, a list of the test's own in tests.
+    private let readFacts: @MainActor () -> [RunningAppFacts]
+    /// The bundle identifiers of the apps the last look found to read: at start, at each change to the list of running
+    /// apps and at each `scanTargets()`. A look reads every app's facts, about 12 ms for 139 apps once the run loop has
+    /// turned since the last one, so Quick Search and the secondary bar read this instead (SEARCH-08,
+    /// SPEC-FURL-2026-11-21-005).
+    public private(set) var targetBundles: Set<String> = []
 
-    public init() {
-        known = Set(Self.targets(of: Self.facts()).map(\.processIdentifier))
+    public convenience init() {
+        self.init(facts: { RunningApps.facts() })
+    }
+
+    init(facts: @escaping @MainActor () -> [RunningAppFacts]) {
+        readFacts = facts
+        known = Set(look().map(\.processIdentifier))
         // AppKit changes `runningApplications` on the main run loop, so the observer runs on the main thread.
         observation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
             MainActor.assumeIsolated {
@@ -57,9 +69,11 @@ public final class RunningApps: RunningAppsListing {
         }
     }
 
-    private func update() {
+    /// A change to the list of running apps: looks again first, so that the rules' app events and `onChange` find the
+    /// new bundles kept (R2.d of SPEC-FURL-2026-11-21-005).
+    func update() {
+        let now = Set(look().map(\.processIdentifier))
         reportAppEvents()
-        let now = Set(Self.targets(of: Self.facts()).map(\.processIdentifier))
         let launched = !now.subtracting(known).isEmpty
         let quit = !known.subtracting(now).isEmpty
         known = now
@@ -69,7 +83,14 @@ public final class RunningApps: RunningAppsListing {
     }
 
     public func scanTargets() -> [ScanTarget] {
-        Self.targets(of: Self.facts())
+        look()
+    }
+
+    /// The apps to read now, whose bundles it keeps.
+    private func look() -> [ScanTarget] {
+        let targets = Self.targets(of: readFacts())
+        targetBundles = Set(targets.compactMap(\.bundleIdentifier))
+        return targets
     }
 
     /// The apps to scan: regular and accessory apps that run, whose bundle is an app or that have none, accessory apps

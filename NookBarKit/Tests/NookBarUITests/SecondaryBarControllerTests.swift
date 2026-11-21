@@ -15,6 +15,7 @@ struct SecondaryBarControllerTests {
         let leases = FakeLeases()
         let scanner: FakeClickScanner
         let clicker = FakeClicker()
+        let apps = FakeRunningApps(BarFixture.targets)
         let pictures = FakePictures()
         let presenter = FakeBarPresenter()
         let time = FakeTime()
@@ -59,9 +60,10 @@ struct SecondaryBarControllerTests {
             let presenter = presenter
             let shown = shown
             let recorder = screenRecordingState
+            let apps = apps
             controller = SecondaryBarController(
                 settings: settings, zones: zones, delegator: delegator, scanner: scanner,
-                apps: FakeRunningApps(BarFixture.targets), pictures: pictures,
+                apps: apps, pictures: pictures,
                 screenRecordingGranted: { recorder.granted }, accessibilityGranted: { accessibility },
                 zonesShown: { shown.value }, menuBarOwner: { 42 }, displays: { [main] }, ownItems: { ownItems },
                 presenter: { presenter })
@@ -203,6 +205,23 @@ struct SecondaryBarControllerTests {
         #expect(rig.controller.members.map(\.key) == [BarFixture.key("h1"), BarFixture.key("h2")])
         #expect(rig.presenter.last?.cells.map(\.width) == [22, 30])
         #expect(rig.presenter.presented.last?.anchor == BarFixture.anchor)
+    }
+
+    /// SEARCH-08 (SPEC-FURL-2026-11-21-005): a look at 139 running apps took 12 ms each time Quick Search opened.
+    @Test("R1.a, R1.b of SPEC-FURL-2026-11-21-005: the running apps come from the bundles kept, with no new look")
+    func runningFromKeptBundles() {
+        let rig = Rig()
+        rig.noteFullReading()
+        for _ in 0..<3 {
+            #expect(rig.controller.running == BarFixture.running)
+        }
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor)
+        #expect(rig.controller.members.map(\.key) == [BarFixture.key("h1"), BarFixture.key("h2")])
+        #expect(rig.apps.looks == 0)
+        // R1.b: an app that quit leaves the set once the list of running apps changed.
+        rig.apps.targets.removeAll { $0.bundleIdentifier == "com.example.h2" }
+        #expect(rig.controller.running == BarFixture.running.subtracting(["com.example.h2"]))
+        #expect(rig.apps.looks == 0)
     }
 
     @Test("with no full reading the bar opens empty, to say so (R1.b)", .tags(.negative))

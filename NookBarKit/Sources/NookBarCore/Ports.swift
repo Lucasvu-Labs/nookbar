@@ -46,6 +46,17 @@ extension ScannerConnecting {
 @MainActor
 public protocol RunningAppsListing {
     func scanTargets() -> [ScanTarget]
+    /// The bundle identifiers of the apps the last look at the running apps found to read, for whether an item's app
+    /// still runs as Quick Search or the secondary bar opens. A listing that keeps them, as `RunningApps` does, looks at
+    /// no app when it is read (SEARCH-08, SPEC-FURL-2026-11-21-005).
+    var targetBundles: Set<String> { get }
+}
+
+extension RunningAppsListing {
+    /// A new look, for a listing that keeps none.
+    public var targetBundles: Set<String> {
+        Set(scanTargets().compactMap(\.bundleIdentifier))
+    }
 }
 
 /// Whether the main display's menu bar is on screen: a full-screen video takes it off while Accessibility keeps
