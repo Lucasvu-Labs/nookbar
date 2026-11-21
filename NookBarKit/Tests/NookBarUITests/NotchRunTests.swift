@@ -4,10 +4,10 @@ import Testing
 
 @testable import NookBarUI
 
-/// HIDE-08 (R2, R7 of SPEC-FURL-2026-11-10-001, R4 of SPEC-FURL-2026-11-20-003): Visible items that leave the icon no
-/// room right of a notch move first into Hidden through the
-/// arrangement's queue, once a session, on a fake bar that NookBar's drags rearrange as macOS would. No test posts an
-/// event.
+/// HIDE-08 (R2, R7 of SPEC-FURL-2026-11-10-001, R4 and R10 of SPEC-FURL-2026-11-20-003): Visible items that leave the
+/// icon no room right of a notch move first into Hidden through the arrangement's queue, once a session, and an item
+/// whose run did not reach its target in at most three runs, on a fake bar that NookBar's drags rearrange as macOS
+/// would. No test posts an event.
 @Suite("Notch run")
 struct NotchRunTests {
     private func key(_ name: String) -> ItemKey {
@@ -84,19 +84,68 @@ struct NotchRunTests {
     }
 
     @Test(
-        "R2.g: an item tried once this session is not tried again, though it still does not fit", .tags(.negative)
+        "R10.a of SPEC-FURL-2026-11-20-003: an item whose run did not reach its target is tried again at the next reading"
     )
-    func onceASession() async {
+    func failedRunIsTriedAgain() async {
         let rig = LayoutRig(settings: settings(), displays: [Self.notched])
         rig.bar.ignoresDrags = true
         rig.note(.hold([.unsettled]))
         #expect(await rig.settle { rig.controller.lastArrangement != nil })
         let drags = rig.dragger.drags.count
         #expect(drags > 0)
+        #expect(rig.saved == LayoutRig.standardLayout)
+        rig.bar.ignoresDrags = false
         rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.dragger.drags.count > drags })
+        #expect(await rig.settle { rig.saved?.hidden == [key("a"), key("h")] })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .notch, result: .done(drags: 1)))
+    }
+
+    @Test(
+        "R2.g, R10.b of SPEC-FURL-2026-11-20-003: an item whose runs never reach their target is tried in three runs a session, then not again",
+        .tags(.negative))
+    func atMostThreeRunsASession() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        rig.bar.ignoresDrags = true
+        var counts: [Int] = []
+        for reading in 1...5 {
+            let before = rig.dragger.drags.count
+            rig.note(.hold([.unsettled]))
+            if reading <= 3 {
+                #expect(await rig.settle { rig.dragger.drags.count > before })
+            } else {
+                try? await Task.sleep(for: .milliseconds(50))
+                await rig.settle()
+            }
+            counts.append(rig.dragger.drags.count)
+        }
+        #expect(counts[0] > 0 && counts[1] > counts[0] && counts[2] > counts[1])
+        #expect(counts[3] == counts[2] && counts[4] == counts[2])
+        #expect(rig.saved == LayoutRig.standardLayout)
+    }
+
+    @Test(
+        "R10 of SPEC-FURL-2026-11-20-003 (review F8): Stop during a notch run ends the tries of its items for the session",
+        .tags(.negative))
+    func stopEndsTheTries() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        rig.bar.ignoresDrags = true
+        rig.dragger.holdsDrag = 1
+        rig.note(.hold([.unsettled]))
+        let end = Date().addingTimeInterval(3)
+        while !rig.dragger.waiting, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(rig.dragger.drags.count == 1)
+        rig.controller.cancel()
+        rig.dragger.resume()
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.kind == .notch)
+        let drags = rig.dragger.drags.count
+        rig.note(.hold([.unsettled]))
+        try? await Task.sleep(for: .milliseconds(50))
         await rig.settle()
         #expect(rig.dragger.drags.count == drags)
-        #expect(rig.saved == LayoutRig.standardLayout)
     }
 
     @Test("R2.h: without Accessibility nothing is posted, and the reason is logged once", .tags(.negative))

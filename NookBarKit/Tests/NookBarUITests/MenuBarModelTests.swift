@@ -308,6 +308,48 @@ struct MenuBarModelTests {
         #expect(await wait { failed == 1 })
     }
 
+    /// A launch scan that NookBarScanner's 500 ms deadline cut short: Example Stats was not reached, so its two items are
+    /// missing (R9 of SPEC-FURL-2026-11-20-003).
+    private static let cutShort = MenuBarScan(
+        trusted: true,
+        apps: MenuBarFixture.targets.enumerated().map { index, target in
+            AppScan(target: target, outcome: index == 3 ? .notReached : .read)
+        },
+        items: MenuBarFixture.named.items.filter {
+            $0.reading.bundleIdentifier != MenuBarFixture.targets[3].bundleIdentifier
+        },
+        duration: .milliseconds(500))
+
+    @Test("R9.a of SPEC-FURL-2026-11-20-003: a launch scan the deadline cut short ends the launch with its retry")
+    func launchCutShortEndsWithItsRetry() async {
+        let scanner = FakeScanner([.success(Self.cutShort), .success(MenuBarFixture.named)])
+        let model = MenuBarModel.fake(scanner: scanner)
+        var endedAfterScans: [Int] = []
+        model.onLaunchScanEnded = { endedAfterScans.append(scanner.scans.count) }
+        model.note(.launch)
+        #expect(await wait { endedAfterScans.count == 1 })
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(endedAfterScans == [2])
+        #expect(model.lastComplete?.scan.items.count == MenuBarFixture.named.items.count)
+    }
+
+    @Test(
+        "R9.b of SPEC-FURL-2026-11-20-003: a complete launch scan, or one with no reply, ends the launch at once",
+        .tags(.negative))
+    func launchEndsAtOnceWhenCompleteOrFailed() async {
+        let complete: [Result<MenuBarScan, any Error>] = [.success(MenuBarFixture.named)]
+        for replies in [complete, []] {
+            let scanner = FakeScanner(replies)
+            let model = MenuBarModel.fake(scanner: scanner)
+            var endedAfterScans: [Int] = []
+            model.onLaunchScanEnded = { endedAfterScans.append(scanner.scans.count) }
+            model.note(.launch)
+            #expect(await wait { endedAfterScans.count == 1 })
+            try? await Task.sleep(for: .milliseconds(100))
+            #expect(endedAfterScans == [1])
+        }
+    }
+
     @Test(
         "a scan that begins with every zone shown and ends with one collapsed, or the other way round, holds",
         .tags(.negative))

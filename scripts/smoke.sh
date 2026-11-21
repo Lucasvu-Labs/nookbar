@@ -75,11 +75,11 @@
 #      puts one overlay on every display whose menu bar shows, behind that display's menu bar window, and logs no
 #      overlay covering a menu bar; SIGTERM closes them as it quits; another such copy is killed with kill -9, and the
 #      next copy, with no style, counts no window of a NookBar at the menu level (slice 11, R1, R2, R7, R9, INV1).
-# A copy's launch reading, which steps 9, 10 and 15 check, is its launch scan when that is complete, or else the retry
-# NookBar logs right after a launch scan that NookBarScanner's 500 ms deadline cut short, when that one is complete; with
-# neither complete, it is the launch scan, which step 9 fails (scripts/launch-reading.sh, SPEC-FURL-2026-11-20-004).
-# Step 11 checks the launch scan itself: that copy collapses its zones as soon as its launch scan ends, so its retry may
-# miss NookBar's always-hidden pair.
+# A copy's launch reading, which steps 9, 10, 11 and 15 check, is its launch scan when that is complete, or else the
+# retry NookBar logs right after a launch scan that NookBarScanner's 500 ms deadline cut short, when that one is
+# complete; with neither complete, it is the launch scan, which step 9 fails (scripts/launch-reading.sh,
+# SPEC-FURL-2026-11-20-004). Step 11's copy collapses its zones only after that reading: NookBar ends the launch with
+# the retry of a launch scan the deadline cut short (R9 of SPEC-FURL-2026-11-20-003).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the
@@ -505,9 +505,9 @@ restorer="$(start_copy)"
 logged "$restorer" "Restored the zones as saved: hidden collapsed, always hidden collapsed" ||
   fail "process $restorer did not collapse back as $clean left the zones"
 logged "$restorer" "Kept every zone shown" && fail "process $restorer took a normal quit for an unclean session"
-restorer_scan="$(log_text "$restorer" "Scan launch:")"
+restorer_scan="$(launch_reading "$restorer")"
 grep -qF ", 5 NookBar's" <<<"$restorer_scan" ||
-  fail "an item of process $clean was left after it quit: ${restorer_scan#*Scan launch: }"
+  fail "an item of process $clean was left after it quit: ${restorer_scan#*] Scan }"
 logged "$restorer" "Collapsed: the hidden pair's" || fail "process $restorer did not check its collapse"
 collapsed="$(log_text "$restorer" "Collapsed: the hidden pair's")"
 changed="$(log_text "$restorer" "Zones: hidden collapsed, always hidden collapsed (restore)")"
