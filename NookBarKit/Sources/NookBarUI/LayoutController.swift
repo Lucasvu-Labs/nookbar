@@ -84,6 +84,12 @@ public enum LayoutEvent: Equatable, Sendable {
     /// A run waited this long for Mission Control to close before it read the bar again (R3 of
     /// SPEC-FURL-2026-11-18-006).
     case waitedForMissionControl(milliseconds: Int)
+    /// A run waited this long for the main display's menu bar to show before it read the bar again
+    /// (SPEC-FURL-2026-11-21-006).
+    case waitedForMenuBar(milliseconds: Int)
+    /// A run that moved other apps' items ended with no reading NookBar trusts, so the layout is unsettled
+    /// (SPEC-FURL-2026-11-21-006).
+    case unsettledUnread
 
     public var logLine: String {
         switch self {
@@ -141,6 +147,10 @@ public enum LayoutEvent: Equatable, Sendable {
             return "Dropped \(mode.rawValue) before it started: it was turned off while it waited"
         case .waitedForMissionControl(let milliseconds):
             return "Waited \(milliseconds) ms for Mission Control to close before reading the menu bar"
+        case .waitedForMenuBar(let milliseconds):
+            return "Waited \(milliseconds) ms for the main menu bar to show before reading it"
+        case .unsettledUnread:
+            return "Layout marked unsettled: NookBar could not read the menu bar after its drags"
         }
     }
 }
@@ -206,8 +216,9 @@ public final class LayoutController {
     public static let landingLimit: Duration = .milliseconds(2500)
     /// How often a run asks again while a menu is open or the mouse is in use (R5).
     public static let safetyGap: Duration = .milliseconds(100)
-    /// How long one run waits in all for Mission Control to close before it stops without a reading it trusts: the
-    /// owner's swipes kept it open 1 to 3 s on 2026-11-16 (R1 of SPEC-FURL-2026-11-18-006).
+    /// How long one run waits in all for Mission Control to close, and for a run that drags the main display's menu bar to
+    /// show, before it stops without a reading it trusts: the owner's swipes kept Mission Control open 1 to 3 s on
+    /// 2026-11-16 (R1 of SPEC-FURL-2026-11-18-006, R1 of SPEC-FURL-2026-11-21-006).
     public static let missionControlWait: Duration = .seconds(10)
     /// NookBar repairs its items' order on its own at most `autoRepairLimit` times in `autoRepairWindow`; after that,
     /// Settings' notice and Fix Order are the user's, so that it never fights another app that moves its items (R5 of
@@ -259,8 +270,13 @@ public final class LayoutController {
     @ObservationIgnored private var runTarget: Arrangement?
     /// `dragsThisSession` when the run in progress began.
     @ObservationIgnored private var dragsBeforeRun = 0
-    /// How long the run in progress has waited for Mission Control to close (R1 of SPEC-FURL-2026-11-18-006).
-    @ObservationIgnored private var missionControlWaited = Duration.zero
+    /// How much of `missionControlWait` the run in progress has spent waiting for Mission Control to close or the main
+    /// menu bar to show, a reading dropped for either counting one `safetyGap` (R1 of SPEC-FURL-2026-11-18-006, R1 of
+    /// SPEC-FURL-2026-11-21-006).
+    @ObservationIgnored private var readingWaited = Duration.zero
+    /// Whether the run in progress waits for a hidden main menu bar too: every run that drags (R1 of
+    /// SPEC-FURL-2026-11-21-006); Keep and New Profile read the bar as it is.
+    @ObservationIgnored private var waitsForBar = false
     /// The drags of the run in progress that repaired NookBar's own controls, which never flag the layout (INV3 of
     /// SPEC-FURL-2026-11-18-006).
     @ObservationIgnored private var repairDrags = 0
@@ -294,6 +310,16 @@ public final class LayoutController {
     @ObservationIgnored private var notchFailures: [ItemKey: Int] = [:]
     /// The most `notch` runs an item gets a session when none reaches its target (R10 of SPEC-FURL-2026-11-20-003).
     static let notchRunsPerItem = 3
+    /// A `notch` run that moved items and ended with no reading NookBar trusts, as when the main menu bar hid after its
+    /// drop, and the profile in use then: tried again while the flag it set stands (R2 of SPEC-FURL-2026-11-21-006,
+    /// ADR-FURL-2026-11-21-002). Kept in memory only.
+    private struct PendingNotch {
+        var keys: [ItemKey]
+        var profile: UUID?
+        /// Queued or running as a retry, so not queued again until it ends (R2.g).
+        var retrying = false
+    }
+    @ObservationIgnored private var pendingNotch: PendingNotch?
     /// What the last notch check logged, so that it logs again only when the counts change (R7 of slice 10).
     @ObservationIgnored private var notchCounts: (under: Int, checked: Int)?
     /// The reasons logged this session for not moving items from under a notch, and the missing icon (R7).
@@ -545,6 +571,8 @@ public final class LayoutController {
         attempted = []
         notchAttempted = []
         notchFailures = [:]
+        // A notch run left unread belongs to the profiles it ran under (R2.d of SPEC-FURL-2026-11-21-006).
+        pendingNotch = nil
         profiles = next
         store.save(next)
         onProfilesChanged?(next)
@@ -857,6 +885,15 @@ public final class LayoutController {
             notchCounts = (found.keys.count, found.visible)
             onEvent?(.notchCheck(under: found.keys.count, of: found.visible))
         }
+        // ADR-FURL-2026-11-21-002: a notch run left unread is tried again while only the flag it set holds moves, and
+        // before the items under the notch are counted, since its drop may have put them in Hidden already.
+        if notchRetryWaits, var pending = pendingNotch {
+            pending.retrying = true
+            pendingNotch = pending
+            notchAttempted.formUnion(pending.keys)
+            enqueue(.notch(pending.keys))
+            return
+        }
         let keys = found.keys.filter { !notchAttempted.contains($0) }
         guard !keys.isEmpty else { return }
         if let hold = notchHold {
@@ -888,6 +925,39 @@ public final class LayoutController {
         }
     }
 
+    /// After a `notch` run, once `noteNotchRun` counted it (R2 of SPEC-FURL-2026-11-21-006). Two runs are kept, with the
+    /// profile in use, while the flag stands and their items have runs left, so that a reading with the bar back tries
+    /// them again: a run that dragged and then had no reading it trusts, and a retry that did not finish, refused or
+    /// unread or short of its target (R2.g). Stop and quitting end both, as a finished retry does. A run whose drags only
+    /// repaired NookBar's own controls set no flag, so it is not kept.
+    private func notchRunEnded(_ keys: [ItemKey], _ result: ArrangeResult, read: Bool) {
+        let wasRetry = pendingNotch.map { $0.retrying && $0.keys == keys } ?? false
+        if wasRetry {
+            pendingNotch = nil
+        }
+        switch result {
+        case .done, .refused(.cancelled), .failed(.cancelled, _), .refused(.interrupted), .failed(.interrupted, _):
+            return
+        case .failed(_, let drags) where !read && drags > 0:
+            break
+        default:
+            guard wasRetry else { return }
+        }
+        guard isUnsettled, !cancelRequested else { return }
+        let open = keys.filter { !notchAttempted.contains($0) }
+        guard !open.isEmpty else { return }
+        pendingNotch = PendingNotch(keys: open, profile: profiles?.active?.id)
+    }
+
+    /// Whether the notch run kept by `notchRunEnded` may be tried again now, by `checkNotch` or after a Space change: not
+    /// queued already, the setting on, a display with a notch, only the flag it set holding moves, and the profile it ran
+    /// under still in use (R2, R3 of SPEC-FURL-2026-11-21-006).
+    private var notchRetryWaits: Bool {
+        guard let pending = pendingNotch, !pending.retrying else { return false }
+        return settings.settings.menuBar.moveFromNotch && MenuBarGeometry.hasNotch(displays())
+            && notchHold == .unsettled && pending.profile == profiles?.active?.id
+    }
+
     /// Why NookBar may not move items out from under a notch now (R2), or nil.
     private var notchHold: NotchHold? {
         if recordsDrags { return .recording }
@@ -899,9 +969,29 @@ public final class LayoutController {
         return nil
     }
 
-    /// A Space change: a drag under way is released at its start (HIDE-25).
+    /// Asks for a reading of the menu bar, a `space-changed` scan: wired by `NookBarRuntime` (R3 of
+    /// SPEC-FURL-2026-11-21-006).
+    @ObservationIgnored public var onWantsReading: (() -> Void)?
+    /// The look after the last Space change, while a notch run waits to be tried again (R3 of SPEC-FURL-2026-11-21-006).
+    @ObservationIgnored private var spaceLook: Task<Void, Never>?
+
+    /// A Space change: a drag under way is released at its start (HIDE-25). While a notch run left unread waits to be
+    /// tried again, NookBar looks once the Space has settled and asks for one reading if the main menu bar shows, since
+    /// nothing else may read the bar when it comes back (R3 of SPEC-FURL-2026-11-21-006). A newer change replaces the look.
     public func spaceChanged() {
         dragger.releaseHeld()
+        spaceLook?.cancel()
+        spaceLook = nil
+        guard notchRetryWaits, !stopped else { return }
+        spaceLook = Task { [weak self] in
+            guard let sleep = self?.sleep else { return }
+            try? await pause(sleep, for: DragSafety.spaceSettle)
+            guard let self, !Task.isCancelled, !stopped, notchRetryWaits, conditions.mainMenuBarOnScreen else {
+                return
+            }
+            spaceLook = nil
+            onWantsReading?()
+        }
     }
 
     /// Quitting (HIDE-34): no run goes on, and a drag under way is released before NookBar's items go.
@@ -916,10 +1006,13 @@ public final class LayoutController {
         queue = []
         flushRepairWaiters(false)
         runner?.cancel()
+        spaceLook?.cancel()
+        spaceLook = nil
         dragger.releaseHeld()
-        // A run that already moved an item may not come back before NookBar quits, so the flag is written now (R4).
+        // A run that already moved an item may not come back before NookBar quits, so the flag is written now (R4), and
+        // the log says that the bar was not read after its drags (D2 of SPEC-FURL-2026-11-21-006).
         if isArranging, dragsThisSession > dragsBeforeRun {
-            markUnsettled()
+            markUnsettled(.unsettledUnread)
         }
         if runner == nil, holdsZones {
             holdsZones = false
@@ -985,6 +1078,8 @@ public final class LayoutController {
     }
 
     private func resume(_ cause: LayoutEvent.Resume) {
+        // With the flag gone, no notch run waits to be tried again for it (R2 of SPEC-FURL-2026-11-21-006).
+        pendingNotch = nil
         let hadMode = settings.settings.profiles.mode != nil
         guard settings.settings.layoutUnsettled || hadMode else { return }
         withMutation(keyPath: \.isUnsettled) {
@@ -1002,8 +1097,8 @@ public final class LayoutController {
         onEvent?(.resumed(cause))
     }
 
-    /// HIDE-22: the flag is written to `settings.json` at once, before the next scan.
-    private func markUnsettled() {
+    /// HIDE-22: the flag is written to `settings.json` at once, before the next scan; `event` says why in the log.
+    private func markUnsettled(_ event: LayoutEvent = .unsettled) {
         guard !settings.settings.layoutUnsettled else { return }
         withMutation(keyPath: \.isUnsettled) {
             var changed = settings.settings
@@ -1011,7 +1106,7 @@ public final class LayoutController {
             settings.update(changed)
             settings.flush()
         }
-        onEvent?(.unsettled)
+        onEvent?(event)
     }
 
     private func logFramesOnce(_ reading: MenuBarReading) {
@@ -1170,6 +1265,13 @@ public final class LayoutController {
         runningEdits = []
         if let reading {
             conclude(job, result, reading)
+        } else if case .notch(let keys) = job {
+            // A notch run refused before it showed the zones, or left with no reading it trusts, still counts as one of
+            // its items' runs, so that a later reading tries them again (R2 of SPEC-FURL-2026-11-21-006).
+            noteNotchRun(keys, result)
+        }
+        if case .notch(let keys) = job {
+            notchRunEnded(keys, result, read: reading != nil)
         }
         runningJob = nil
         finish(job.kind, result)
@@ -1251,6 +1353,11 @@ public final class LayoutController {
                         visible: rest.visible, hidden: keys + rest.hidden, alwaysHidden: rest.alwaysHidden)
                     profile.unplaced.removeAll { keys.contains($0) }
                 })
+            // Only the retry of a notch run left unread runs while the flag stands: once its last reading matches the
+            // saved layout, which now holds the move, the flag clears (R2 of SPEC-FURL-2026-11-21-006, HIDE-22).
+            if isUnsettled, mode == nil, reading.isFull(mainMenuBarOnScreen: true), matchesSaved(reading) {
+                resume(.matched)
+            }
         case (.restore, .done):
             resume(.restored)
         case (.switchTo(let id), .done(let drags)):
@@ -1289,9 +1396,10 @@ public final class LayoutController {
 
     /// A run that moved other apps' items and then had no reading it could trust (R1 of SPEC-FURL-2026-11-18-006):
     /// nothing is saved, the layout is unsettled, as `stop()` leaves it when NookBar quits after drags, and a mode left
-    /// halfway is no mode (HIDE-22). The next full reading that matches the saved layout clears the flag.
+    /// halfway is no mode (HIDE-22). The log says that the bar could not be read (R1.b of SPEC-FURL-2026-11-21-006). The
+    /// next full reading that matches the saved layout clears the flag.
     private func leftUnread() {
-        markUnsettled()
+        markUnsettled(.unsettledUnread)
         clearMode()
     }
 
@@ -1444,7 +1552,8 @@ public final class LayoutController {
     private func run(_ job: ArrangeJob) async -> (ArrangeResult, MenuBarReading?) {
         runTarget = nil
         dragsBeforeRun = dragsThisSession
-        missionControlWaited = .zero
+        readingWaited = .zero
+        waitsForBar = job.drags
         repairDrags = 0
         if let refusal = refusalBeforeShowing(job) {
             return (.refused(refusal), nil)
@@ -1660,35 +1769,67 @@ public final class LayoutController {
         return true
     }
 
-    /// A reading now, every zone shown both when it began and when it came back as far as NookBar knows, and Mission
-    /// Control closed at both ends: one taken under it holds none of NookBar's items and few others (finding 35), so
-    /// NookBar waits for it to close and reads again (R1 of SPEC-FURL-2026-11-18-006). Nil when the scan failed.
+    /// A reading now, every zone shown both when it began and when it came back as far as NookBar knows, with Mission
+    /// Control closed and, for a run that drags, the main display's menu bar on screen at both ends: one taken under
+    /// either holds none of NookBar's items and few others (finding 35, the 15:03 run of 2026-11-21), so NookBar waits
+    /// and reads again (R1 of SPEC-FURL-2026-11-18-006, R1 of SPEC-FURL-2026-11-21-006). Nil when the scan failed.
     private func read() async throws(ReadingWait) -> MenuBarReading? {
         while true {
-            try await waitForMissionControl()
+            try await waitUntilReadable()
             let shownAtStart = zones.everyZoneShown
             guard let scan = try? await performScan(scanner, apps.scanTargets()) else { return nil }
-            // Mission Control opened while the scan ran: this reading is not used.
-            guard !conditions.missionControlOpen else { continue }
+            // Mission Control opened or the bar hid while the scan ran: this reading is not used, and it counts one step
+            // of the run's wait, so that a bar that hides at every reading cannot keep the run reading (R1.f).
+            if let block = readingBlock() {
+                try checkReadingWait(block)
+                readingWaited += Self.safetyGap
+                continue
+            }
             return MenuBarReading(
                 scan: scan, readAt: now(), readDate: date(), zonesShown: shownAtStart && zones.everyZoneShown)
         }
     }
 
-    /// Waits while Mission Control is open, in `safetyGap` steps out of the run's `missionControlWait`, and logs how long
-    /// once it has closed (R1, R3 of SPEC-FURL-2026-11-18-006). Throws when the wait runs out, or when Stop or quitting
+    /// What keeps a reading from being trusted now: a hidden main menu bar for a run that drags, then Mission Control.
+    /// Each is looked at once a call.
+    private func readingBlock() -> ReadingWait? {
+        let missionControl = conditions.missionControlOpen
+        if waitsForBar, !conditions.mainMenuBarOnScreen {
+            return .menuBarHidden
+        }
+        return missionControl ? .missionControl : nil
+    }
+
+    /// Stop, quitting, or the run's wait spent: each ends the wait for a readable bar, the last with `block`, what blocks
+    /// the reading at the last look.
+    private func checkReadingWait(_ block: ReadingWait) throws(ReadingWait) {
+        if Task.isCancelled { throw ReadingWait.interrupted }
+        if cancelRequested { throw ReadingWait.cancelled }
+        guard readingWaited < Self.missionControlWait else { throw block }
+    }
+
+    /// Waits while Mission Control is open or, for a run that drags, the main display's menu bar is hidden, in `safetyGap`
+    /// steps out of the run's one `missionControlWait`, and logs how long once a reading can be trusted (R1, R3 of
+    /// SPEC-FURL-2026-11-18-006; R1 of SPEC-FURL-2026-11-21-006). Throws when the wait runs out, or when Stop or quitting
     /// comes during it.
-    private func waitForMissionControl() async throws(ReadingWait) {
-        guard conditions.missionControlOpen else { return }
-        let started = now()
-        repeat {
-            if Task.isCancelled { throw ReadingWait.interrupted }
-            if cancelRequested { throw ReadingWait.cancelled }
-            guard missionControlWaited < Self.missionControlWait else { throw ReadingWait.missionControl }
+    private func waitUntilReadable() async throws(ReadingWait) {
+        guard var block = readingBlock() else { return }
+        // Each step counts for what blocked at its start, so that each line tells its own wait (review F2).
+        var waited: [ReadingWait: Duration] = [:]
+        while true {
+            try checkReadingWait(block)
             try? await pause(sleep, for: Self.safetyGap)
-            missionControlWaited += Self.safetyGap
-        } while conditions.missionControlOpen
-        onEvent?(.waitedForMissionControl(milliseconds: Int(started.duration(to: now()) / .milliseconds(1))))
+            readingWaited += Self.safetyGap
+            waited[block, default: .zero] += Self.safetyGap
+            guard let next = readingBlock() else { break }
+            block = next
+        }
+        if let time = waited[.missionControl] {
+            onEvent?(.waitedForMissionControl(milliseconds: Int(time / .milliseconds(1))))
+        }
+        if let time = waited[.menuBarHidden] {
+            onEvent?(.waitedForMenuBar(milliseconds: Int(time / .milliseconds(1))))
+        }
     }
 
     /// Two readings `settleGap` apart whose items and frames agree within `frameTolerance`; nil after `settleTries`.
@@ -1758,10 +1899,13 @@ public final class LayoutController {
 
 extension LayoutController: ItemMoving {}
 
-/// Why a run stopped while it waited to read the bar with Mission Control open (R1 of SPEC-FURL-2026-11-18-006).
+/// Why a run stopped while it waited to read the bar with Mission Control open or the main menu bar hidden (R1 of
+/// SPEC-FURL-2026-11-18-006, R1 of SPEC-FURL-2026-11-21-006).
 nonisolated private enum ReadingWait: Error {
     /// Mission Control stayed open for the run's `missionControlWait`.
     case missionControl
+    /// The main display's menu bar stayed hidden for the run's `missionControlWait`, as in a full-screen app's Space.
+    case menuBarHidden
     /// Stop (PROF-07).
     case cancelled
     /// Quitting cancelled the run (HIDE-34).
@@ -1770,6 +1914,7 @@ nonisolated private enum ReadingWait: Error {
     var reason: ArrangeReason {
         switch self {
         case .missionControl: .blocked(.missionControl)
+        case .menuBarHidden: .blocked(.menuBarHidden)
         case .cancelled: .cancelled
         case .interrupted: .interrupted
         }

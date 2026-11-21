@@ -195,6 +195,65 @@ final class FakeMissionControl {
     }
 }
 
+/// The main display's menu bar as a test hides it, as a full-screen app's Space does: hidden while the fake clock is in
+/// one of `spans`, or from a scan to the next look while `hidesDuringScans` is on (SPEC-FURL-2026-11-21-006). The
+/// scanner reads no item while it is hidden. It lives on the main actor with the fake clock; the scanner and the dragger
+/// reach it with `await`.
+final class FakeMainMenuBar {
+    let time: FakeTime
+    var spans: [Range<ContinuousClock.Instant>] = []
+    /// While on, every scan hides the bar until the next look, as a bar that hides again each time NookBar reads it.
+    var hidesDuringScans = false
+    /// Called with each answer the readings' check gets, so that a test can press Stop while a run waits.
+    var onLook: ((Bool) -> Void)?
+    private var hiddenByScan = false
+    private(set) var looks = 0
+
+    init(time: FakeTime) {
+        self.time = time
+    }
+
+    var isHidden: Bool {
+        hiddenByScan || spans.contains { $0.contains(time.now()) }
+    }
+
+    func hide(for duration: Duration) {
+        hide(after: .zero, for: duration)
+    }
+
+    func hide(after delay: Duration, for duration: Duration) {
+        let start = time.now().advanced(by: delay)
+        spans.append(start..<start.advanced(by: duration))
+    }
+
+    func hideDuringScans() {
+        hidesDuringScans = true
+    }
+
+    /// Shows the bar from now on.
+    func show() {
+        spans = []
+        hidesDuringScans = false
+        hiddenByScan = false
+    }
+
+    /// A scan of the bar begins: it hides the bar until the next look while `hidesDuringScans` is on.
+    func scanned() {
+        if hidesDuringScans {
+            hiddenByScan = true
+        }
+    }
+
+    /// The readings' check: whether the bar is hidden, counted and told to `onLook`. A look ends a scan's hiding.
+    func look() -> Bool {
+        let hidden = isHidden
+        hiddenByScan = false
+        looks += 1
+        onLook?(hidden)
+        return hidden
+    }
+}
+
 /// NookBarScanner reading the fake bar; a scan fails while `fails` is on.
 nonisolated final class FakeBarScanner: ScannerConnecting, @unchecked Sendable {
     let bar: FakeArrangeBar
@@ -203,6 +262,8 @@ nonisolated final class FakeBarScanner: ScannerConnecting, @unchecked Sendable {
     var slowApp: (item: String, afterScans: Int)?
     /// While it is open, every app answers with no item.
     var missionControl: FakeMissionControl?
+    /// While it is hidden, every app answers with no item (SPEC-FURL-2026-11-21-006).
+    var mainMenuBar: FakeMainMenuBar?
     private(set) var scans = 0
 
     init(_ bar: FakeArrangeBar) {
@@ -220,6 +281,13 @@ nonisolated final class FakeBarScanner: ScannerConnecting, @unchecked Sendable {
         if let missionControl, await missionControl.isOpen {
             scan.items = []
             return scan
+        }
+        if let mainMenuBar {
+            await mainMenuBar.scanned()
+            if await mainMenuBar.isHidden {
+                scan.items = []
+                return scan
+            }
         }
         if let slowApp, scans > slowApp.afterScans {
             let bundle = "com.example." + slowApp.item
@@ -357,17 +425,22 @@ final class FakeZoneHolding: ZoneHolding {
     }
 }
 
-/// What the drag check reads: `current`, or each of `queue` in turn first. The readings' Mission Control check reads
-/// `missionControl` apart, so that it takes nothing from the queue the drag checks use.
+/// What the drag check reads: `current`, or each of `queue` in turn first. The readings' Mission Control and menu bar
+/// checks read `missionControl` and `mainMenuBar` apart, so that they take nothing from the queue the drag checks use.
 final class FakeDragConditions: DragConditionsReading {
     var onSpaceChange: (() -> Void)?
     var current = DragConditions()
     var queue: [DragConditions] = []
     var missionControl: FakeMissionControl?
+    var mainMenuBar: FakeMainMenuBar?
     private(set) var reads = 0
 
     var missionControlOpen: Bool {
         missionControl?.look() ?? false
+    }
+
+    var mainMenuBarOnScreen: Bool {
+        !(mainMenuBar?.look() ?? false)
     }
 
     func conditions() -> DragConditions {
@@ -402,6 +475,8 @@ struct LayoutRig {
     let time: FakeTime
     /// Closed until a test opens it; the conditions and the scanner read it.
     let missionControl: FakeMissionControl
+    /// Shown until a test hides it; the conditions and the scanner read it (SPEC-FURL-2026-11-21-006).
+    let mainMenuBar: FakeMainMenuBar
     let controller: LayoutController
     var events: [LayoutEvent] { recorder.events }
     let recorder: EventRecorder
@@ -445,6 +520,9 @@ struct LayoutRig {
         missionControl = FakeMissionControl(time: time)
         conditions.missionControl = missionControl
         scanner.missionControl = missionControl
+        mainMenuBar = FakeMainMenuBar(time: time)
+        conditions.mainMenuBar = mainMenuBar
+        scanner.mainMenuBar = mainMenuBar
         let shown = displays ?? [Self.display]
         let realSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         let fakeSleep: @Sendable (Duration) async throws -> Void = { try await time.sleep($0) }

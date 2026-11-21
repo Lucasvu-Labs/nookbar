@@ -725,6 +725,172 @@ struct LayoutControllerTests {
         #expect(rig.dragger.drags.isEmpty)
     }
 
+    // MARK: SPEC-FURL-2026-11-21-006: readings while the main display's menu bar is hidden
+
+    private func waitedForMenuBar(_ rig: LayoutRig) -> Bool {
+        rig.events.contains { if case .waitedForMenuBar = $0 { true } else { false } }
+    }
+
+    @Test(
+        "a reading taken while the main menu bar is hidden is not used: the run waits for the bar to show, reads again and ends done (R1.a of SPEC-FURL-2026-11-21-006)"
+    )
+    func waitsForTheMenuBarAfterTheDrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(3)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.saved?.hidden == [key("a"), key("h")])
+        #expect(!rig.controller.isUnsettled)
+        #expect(waitedForMenuBar(rig))
+    }
+
+    @Test(
+        "a main menu bar left hidden after a drag ends the run blocked after 10 s of waiting, with nothing saved, the layout unsettled and the log saying the bar could not be read (R1.b of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func hiddenMenuBarOutlastsTheWaitAfterADrag() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let saves = rig.store.saves
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.menuBarHidden), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.store.saves == saves)
+        #expect(rig.saved == LayoutRig.standardLayout)
+        #expect(rig.controller.isUnsettled)
+        #expect(safetyWaits(rig) == 100)
+        #expect(rig.events.contains(.unsettledUnread))
+        #expect(!rig.events.contains(.unsettled))
+    }
+
+    @Test(
+        "Mission Control and then a hidden main menu bar after a drag share one 10 s wait, and the run ends blocked by the bar (R1.c of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func missionControlAndAHiddenMenuBarShareTheWait() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = {
+            await missionControl.open(for: .seconds(6))
+            await menuBar.hide(after: .seconds(6), for: .seconds(6))
+        }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.menuBarHidden), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(safetyWaits(rig) == 100)
+    }
+
+    @Test(
+        "Stop while a run waits for the main menu bar after its drag ends it cancelled at once, with the layout unsettled (R1.d of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func stopWhileWaitingForTheMenuBar() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        let controller = rig.controller
+        // Stop at the first look that finds the bar hidden, which is while the run waits after its drag.
+        menuBar.onLook = { hidden in
+            if hidden {
+                controller.cancel()
+            }
+        }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.cancelled, drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.controller.isUnsettled)
+        #expect(safetyWaits(rig) < 100)
+    }
+
+    @Test(
+        "a wait for Mission Control and then a hidden main menu bar logs each with its own time (R1 of SPEC-FURL-2026-11-21-006, review F2)"
+    )
+    func eachWaitLogsItsOwnTime() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let missionControl = rig.missionControl
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = {
+            await missionControl.open(for: .seconds(3))
+            await menuBar.hide(after: .seconds(3), for: .seconds(2))
+        }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .done(drags: 1))
+        let missionControlWaits = rig.events.compactMap { event -> Int? in
+            if case .waitedForMissionControl(let milliseconds) = event { milliseconds } else { nil }
+        }
+        let menuBarWaits = rig.events.compactMap { event -> Int? in
+            if case .waitedForMenuBar(let milliseconds) = event { milliseconds } else { nil }
+        }
+        #expect(missionControlWaits == [2900])
+        #expect(menuBarWaits == [2000])
+    }
+
+    @Test(
+        "quitting while a run waits for the main menu bar after its drag writes the flag once, saying the bar could not be read (R1 of SPEC-FURL-2026-11-21-006, review F4)",
+        .tags(.negative))
+    func quitWhileWaitingForTheMenuBar() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        let controller = rig.controller
+        menuBar.onLook = { hidden in
+            if hidden {
+                controller.stop()
+            }
+        }
+        rig.controller.move(key("a"), to: .hidden)
+        let end = Date().addingTimeInterval(3)
+        while !rig.controller.isUnsettled || rig.controller.isArranging, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.controller.isUnsettled)
+        #expect(rig.events.filter { $0 == .unsettledUnread }.count == 1)
+        #expect(!rig.events.contains(.unsettled))
+        #expect(rig.dragger.drags.count == 1)
+    }
+
+    @Test(
+        "Keep This Layout, which drags nothing, does not wait for a hidden main menu bar (R1.e of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func keepDoesNotWaitForTheMenuBar() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        rig.mainMenuBar.hide(for: .seconds(60))
+        rig.controller.keepThisLayout()
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.kind == .keep)
+        #expect(safetyWaits(rig) == 0)
+        #expect(!waitedForMenuBar(rig))
+    }
+
+    @Test(
+        "a main menu bar that hides during every reading counts each dropped reading against the 10 s wait, so the run ends blocked instead of reading on (R1.f of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func aBarHiddenDuringEveryReadingEndsTheWait() async {
+        let rig = LayoutRig()
+        rig.note(.record)
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hideDuringScans() }
+        rig.controller.move(key("a"), to: .hidden)
+        #expect(await rig.settle(seconds: 10) { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.result == .failed(.blocked(.menuBarHidden), drags: 1))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.scanner.scans < 250)
+    }
+
     @Test(
         "a drag a Space change interrupts ends the run as interrupted; a Space change and quitting release the drag (R6)"
     )

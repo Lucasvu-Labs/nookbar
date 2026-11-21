@@ -112,6 +112,12 @@ public final class DragGuard: DragConditionsReading {
         DragSafety.missionControlOpen(windows: system.windows(), displays: system.displays())
     }
 
+    /// Whether the main display's menu bar window is on screen now: a run of arranging trusts no reading of the bar taken
+    /// while it is hidden (SPEC-FURL-2026-11-21-006).
+    public var mainMenuBarOnScreen: Bool {
+        menuBar.mainMenuBarOnScreen
+    }
+
     /// Whether the left mouse button is held now, as during the user's ⌘-drag in the menu bar: the zones judge NookBar's
     /// items once it is released (R3 of SPEC-FURL-2026-11-19-001).
     public var mouseButtonDown: Bool {

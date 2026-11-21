@@ -20,12 +20,15 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
     case arranged
     /// The user finished dragging an item in the menu bar.
     case userDrag = "user-drag"
+    /// The Space changed while a notch move waits to be tried again, and the main menu bar shows once it settled
+    /// (R3 of SPEC-FURL-2026-11-21-006).
+    case spaceChanged = "space-changed"
 
     /// Whether the scan follows something that changes the menu bar, so that a settle scan follows it.
     var followsChange: Bool {
         switch self {
         case .launch, .appsLaunched, .appsQuit, .displaysChanged, .accessibilityGranted, .userDrag: true
-        case .readAgain, .settle, .retry, .zonesShown, .arranged: false
+        case .readAgain, .settle, .retry, .zonesShown, .arranged, .spaceChanged: false
         }
     }
 }
@@ -59,6 +62,9 @@ public struct ScanSchedule: Sendable {
         case userDrag
         /// User finished dragging an item after NookBar already waited for zones and bar to settle: single read.
         case userDragSettled
+        /// The Space changed while a notch move waits to be tried again, and the main menu bar shows once it settled:
+        /// one read, none while paused (R3 of SPEC-FURL-2026-11-21-006).
+        case spaceChanged
     }
 
     /// How a scan ended.
@@ -153,6 +159,8 @@ public struct ScanSchedule: Sendable {
             dragSettleDue = nil
             awaitingDragFollowUp = false
             return start(.userDrag)
+        case .spaceChanged:
+            return isPaused ? nil : start(.spaceChanged)
         }
     }
 

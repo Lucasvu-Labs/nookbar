@@ -14,6 +14,18 @@ struct LayoutEventLogTests {
                 == "Waited 2300 ms for Mission Control to close before reading the menu bar")
     }
 
+    @Test(
+        "a wait for a hidden main menu bar reads as whole milliseconds, and a run left with no reading says so (R1.a, R1.b of SPEC-FURL-2026-11-21-006)"
+    )
+    func menuBarWait() {
+        #expect(
+            LayoutEvent.waitedForMenuBar(milliseconds: 2900).logLine
+                == "Waited 2900 ms for the main menu bar to show before reading it")
+        #expect(
+            LayoutEvent.unsettledUnread.logLine
+                == "Layout marked unsettled: NookBar could not read the menu bar after its drags")
+    }
+
     @Test("each event reads as counts and case names")
     func lines() {
         #expect(
