@@ -908,9 +908,10 @@ public final class SecondaryBarController {
 
     // MARK: - Showing
 
-    /// The bundles of the apps running now.
+    /// The bundles of the apps running now, as the running apps' listing kept them at its last look: no look of its own
+    /// at each open, keystroke or press (SEARCH-08, SPEC-FURL-2026-11-21-005).
     public var running: Set<String> {
-        Set(apps.scanTargets().compactMap(\.bundleIdentifier))
+        apps.targetBundles
     }
 
     static func cellWidth(for member: BarMember, picture: ItemPicture?) -> Double {
