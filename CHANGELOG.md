@@ -25,6 +25,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Fixed
 
+- A second click on NookBar's icon closes the secondary bar it opened, instead of closing and opening it again at once. (`SPEC-FURL-2026-11-21-007`)
 - When the main display's menu bar hid right after NookBar moved an item out from under the notch, as when you swipe to a full-screen app, NookBar no longer marks the layout unsettled from a reading it could not use. It waits up to 10 s for the bar to show again. A move it could not check is tried again once the bar shows, which clears the flag when the bar matches the saved layout. The log now says when NookBar could not read the menu bar after its drags. (`SPEC-FURL-2026-11-21-006`, `ADR-FURL-2026-11-21-002`)
 - Quick Search and the secondary bar open sooner, and Quick Search keeps up as you type: NookBar no longer asks macOS about every running app each time you open one of them or type a key. It uses the list of running apps it keeps, which it updates whenever an app opens or quits. (`SPEC-FURL-2026-11-21-005`)
 - On the MacBook's display, a click on NookBar's icon opens the secondary bar from launch, even when NookBar's first reading of the menu bar ran out of time: the zones now collapse back only after the reading NookBar takes again at once, while every zone still shows. Before, NookBar had no full reading all session, so the click showed Hidden in the menu bar, which put NookBar's items out of order and showed every zone. (`SPEC-FURL-2026-11-20-003`)

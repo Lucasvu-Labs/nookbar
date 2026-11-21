@@ -276,6 +276,23 @@ struct SecondaryBarPanelTests {
         #expect(SecondaryBarPanel.dismisses(forClickIn: nil, from: one))
     }
 
+    @Test(
+        "R1.a of SPEC-FURL-2026-11-21-007: a click the global monitor sees on the icon that opened the bar is the icon's to handle, so that it closes the bar"
+    )
+    func globalClickOnTheIcon() {
+        let icon = NSRect(x: 1700, y: 1410, width: 24, height: 30)
+        #expect(!SecondaryBarPanel.dismisses(globalClickAt: NSPoint(x: 1712, y: 1425), anchorFrame: icon))
+    }
+
+    @Test(
+        "R1.b, R1.c of SPEC-FURL-2026-11-21-007: a click elsewhere, or with no icon frame known, still closes the bar",
+        .tags(.negative))
+    func globalClickElsewhere() {
+        let icon = NSRect(x: 1700, y: 1410, width: 24, height: 30)
+        #expect(SecondaryBarPanel.dismisses(globalClickAt: NSPoint(x: 900, y: 1425), anchorFrame: icon))
+        #expect(SecondaryBarPanel.dismisses(globalClickAt: NSPoint(x: 1712, y: 1425), anchorFrame: nil))
+    }
+
     @Test("the bar slides down 16 pt and fades in over 0.24 s (R11.a)")
     func motion() {
         let motion = SecondaryBarPanel.motion(reduceMotion: false)
