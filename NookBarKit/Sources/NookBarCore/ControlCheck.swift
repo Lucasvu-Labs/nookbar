@@ -13,7 +13,7 @@ public struct ControlFrame: Equatable, Sendable {
 }
 
 /// What NookBar learns about its own items from AppKit, with no permission and nothing read from another app (HIDE-23,
-/// HIDE-31, ADR-FURL-2026-11-21-001).
+/// HIDE-31, ADR-FURL-2026-11-21-003).
 public enum ControlCheck {
     public enum Placement: Equatable, Sendable {
         /// An item is not created yet, or still at AppKit's placeholder: at x 0, or at the x of another item.
@@ -25,6 +25,10 @@ public enum ControlCheck {
         /// the icon; or a pair's divider and extension, both drawn, do not touch.
         case outOfOrder
         case inOrder
+        /// NookBar's windows are on a display narrower than the widest with a zone collapsed with its long even pair,
+        /// which that bar cannot hold: the order, the placing and a drop are not judged there (R2 of
+        /// SPEC-FURL-2026-11-21-009).
+        case unjudged
     }
 
     public struct Report: Equatable, Sendable {
@@ -36,7 +40,9 @@ public enum ControlCheck {
         /// Hidden is collapsed but both items of its pair are still drawn, so items on their left may still show.
         public var hiddenMayShow: Bool
         /// The long items of uneven collapsed pairs that a narrower display's bar keeps at their old place, in the
-        /// order of the bar: the collapsed state there, never a drop (R2 of SPEC-FURL-2026-11-20-001).
+        /// order of the bar: the collapsed state there, never a drop (R2 of SPEC-FURL-2026-11-20-001). With `unjudged`,
+        /// every item of the long even pairs collapsed, the always-hidden pair first, each divider before its extension
+        /// (R2 of SPEC-FURL-2026-11-21-009).
         public var setAside: [ControlItem]
 
         public init(
@@ -52,7 +58,8 @@ public enum ControlCheck {
     }
 
     /// What NookBar expects of its items as it reads them: the lengths it set, and whether its windows are on a display
-    /// narrower than the widest one connected, whose bar may keep an uneven pair's long item at its old place.
+    /// narrower than the widest one connected, whose bar may keep an uneven pair's long item at its old place and cannot
+    /// hold an even pair collapsed at the widest display's length.
     public struct Expectation: Equatable, Sendable {
         public var lengths: [ControlItem: Double]
         public var narrowerBar: Bool
@@ -75,11 +82,14 @@ public enum ControlCheck {
         check(frames, visibility: visibility, expecting: nil)
     }
 
-    /// `check(_:visibility:)`, told what NookBar expects (R2 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-21-001).
-    /// A bar may keep an uneven collapsed pair's long item at its old place, reaching over its neighbour. On a display
-    /// narrower than the widest that is the collapsed state, so the item is set aside; on the widest it is a real drop.
-    /// Missing and placing are read first on every frame, the order on every frame but those items, and an overlap left
-    /// once the set-aside items are out is still a drop.
+    /// `check(_:visibility:)`, told what NookBar expects (R2 of SPEC-FURL-2026-11-20-001 and of
+    /// SPEC-FURL-2026-11-21-009, ADR-FURL-2026-11-21-003). An item turned off, then an item not made, are read first. On
+    /// a display narrower than the widest, a zone collapsed with its long even pair is more than that bar holds: it drops
+    /// the pair, reads it unplaced or out of order, or keeps a long item at its old place (findings 37 to 39), so nothing
+    /// else is judged there (`unjudged`). Otherwise a bar may keep an uneven collapsed pair's long item at its old place,
+    /// reaching over its neighbour: on a narrower display that is the collapsed state, so the item is set aside; on the
+    /// widest it is a real drop. Placing is read on every frame, the order on every frame but those items, and an overlap
+    /// left once the set-aside items are out is still a drop.
     public static func check(
         _ frames: [ControlItem: ControlFrame], visibility: ZoneVisibility, expecting: Expectation?
     ) -> Report {
@@ -90,6 +100,14 @@ public enum ControlCheck {
         }
         let made = ControlItem.allCases.compactMap { item in frames[item].map { (item, $0) } }
         guard made.count == ControlItem.allCases.count else { return Report(placement: .placing) }
+        if let expecting, expecting.narrowerBar {
+            let evenPairs = longEvenPairs(visibility: visibility, expecting: expecting)
+            if !evenPairs.isEmpty {
+                return Report(
+                    placement: .unjudged, iconWithoutRoom: frames[.icon].map { $0.visible && !$0.drawn } ?? false,
+                    hiddenMayShow: !visibility.isShown(.hidden), setAside: evenPairs)
+            }
+        }
         let visible = made.filter { $0.1.visible }
         var drawn = visible.filter { $0.1.drawn }.sorted { $0.1.frame.minX < $1.1.frame.minX }
         let xs = drawn.map(\.1.frame.minX)
@@ -138,6 +156,18 @@ public enum ControlCheck {
         case .alwaysHidden: 0
         case .hidden: 1
         case .visible, nil: 2
+        }
+    }
+
+    /// The items of each zone collapsed with a long even pair, the always-hidden pair first, each divider before its
+    /// extension (R2 of SPEC-FURL-2026-11-21-009): both items set to one length longer than `DividerLength.lined`.
+    private static func longEvenPairs(visibility: ZoneVisibility, expecting: Expectation) -> [ControlItem] {
+        [Zone.alwaysHidden, .hidden].filter { !visibility.isShown($0) }.flatMap { zone -> [ControlItem] in
+            guard let divider = ControlItem.divider(of: zone), let extensionItem = ControlItem.extensionItem(of: zone),
+                let dividerLength = expecting.lengths[divider], let extensionLength = expecting.lengths[extensionItem],
+                dividerLength == extensionLength, dividerLength > DividerLength.lined
+            else { return [] }
+            return [divider, extensionItem]
         }
     }
 

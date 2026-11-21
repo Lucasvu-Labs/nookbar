@@ -6,7 +6,7 @@ import Testing
 
 /// Hidden held shown on the display NookBar's windows are on while it has room for every Visible and Hidden item, and
 /// back to the user's choice on one without, as with the 2560 pt LG and the 1512 pt built-in display with its notch
-/// (R1, R3, R7 of SPEC-FURL-2026-11-20-003, ADR-FURL-2026-11-21-001).
+/// (R1, R3, R7 of SPEC-FURL-2026-11-20-003, ADR-FURL-2026-11-21-003).
 @Suite("Zones: Hidden held where it fits")
 struct ZonesRoomHoldTests {
     typealias Rig = ZonesWhileBarMovesTests.Rig
@@ -132,8 +132,7 @@ struct ZonesRoomHoldTests {
         #expect(!rig.events.all.contains { if case .room = $0 { true } else { false } })
     }
 
-    @Test(
-        "R1.b, R7.a: held on the LG, the windows reading in order on the built-in display collapse Hidden for the room")
+    @Test("R1.b, R7.a: held on the LG, the windows read on the built-in display collapse Hidden for the room")
     func builtInCollapses() async {
         let (rig, displays) = Self.rig()
         await rig.start()
@@ -145,8 +144,9 @@ struct ZonesRoomHoldTests {
         #expect(Self.causes(after).contains(.room))
         #expect(!Self.causes(after).contains(.safety))
         #expect(after.contains(.room(hold: false, display: Self.builtIn, basis: .notch)))
+        // SPEC-FURL-2026-11-21-009: the widest display's even pair, whichever display holds the windows.
         #expect(rig.bar.item(.hiddenDivider)?.lengthValue == 1080)
-        #expect(rig.bar.item(.hiddenExtension)?.lengthValue == 637)
+        #expect(rig.bar.item(.hiddenExtension)?.lengthValue == 1080)
     }
 
     @Test("R1.c: collapsed for the room on the built-in display, the windows back on the LG show Hidden for the room")

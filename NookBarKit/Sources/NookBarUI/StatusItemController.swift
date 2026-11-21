@@ -287,7 +287,7 @@ public final class StatusItemController: NSObject {
     }
 
     /// Hides or shows the icon (HIDE-11, R11 of slice 7). It stays on: NookBar never turns its own items off, so its
-    /// place and the zones' order hold (ADR-FURL-2026-11-21-001).
+    /// place and the zones' order hold (ADR-FURL-2026-11-21-003).
     public func setHidden(_ hidden: Bool) {
         guard hidden != isHidden, let button = item.button else { return }
         isHidden = hidden

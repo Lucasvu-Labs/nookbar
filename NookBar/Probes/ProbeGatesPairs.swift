@@ -316,8 +316,9 @@
             ]
         }
 
-        /// NookBar's lengths for `visibility` with `bars` connected, from its own layout code, so that a run after a fix
-        /// checks it (D8 of SPEC-FURL-2026-11-20-001).
+        /// The uneven pair's lengths for `visibility` with `bars` connected, from NookBar's layout code (D8 of
+        /// SPEC-FURL-2026-11-20-001). NookBar collapsed with it on a narrower display until SPEC-FURL-2026-11-21-009;
+        /// G11 keeps it as the reference that hides on both bars (D7 there).
         static func product(
             for bars: [Bar], visibility: ZoneVisibility, alwaysHiddenEmpty: Bool
         ) -> RoomProbes.Lengths {
@@ -735,18 +736,18 @@
             if product.allSatisfy(passing.contains), switchKeepsIcon != false {
                 result.verdict = .yes
                 result.reason =
-                    "NookBar's pair hides the items on both bars with either display in use"
+                    "The uneven pair hides the items on both bars with either display in use"
                     + (switchKeepsIcon == nil ? ", no switch back measured" : "") + others
             } else if product.allSatisfy(hiding.contains) {
                 result.verdict = .partial
                 result.reason =
-                    "NookBar's pair hides the items on both bars, but "
+                    "The uneven pair hides the items on both bars, but "
                     + (switchKeepsIcon == false ? "the switch back moved the icon" : "moves the icon or reads wrong")
                     + others
             } else {
                 result.verdict = .no
                 result.reason =
-                    "NookBar's pair leaves items in view: "
+                    "The uneven pair leaves items in view: "
                     + product.filter { !hiding.contains($0) }.joined(separator: ", ") + others
             }
         }
