@@ -1321,6 +1321,58 @@ extension ZonesControllerTests {
     }
 
     @Test(
+        "R3.a of SPEC-FURL-2026-11-21-001: an item the saved layout does not keep in Always hidden leaves it compact when collapsed"
+    )
+    func unsavedItemLeavesAlwaysHiddenCompact() async {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.savedArrangement = { Arrangement(visible: [ItemKey(bundleIdentifier: "com.example.b")!]) }
+        controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+        #expect(controller.alwaysHiddenIsEmpty)
+        // R3.i: the item it does not count still sits there, which the pointer's clicks must know.
+        #expect(controller.alwaysHiddenHoldsItems)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 0)
+    }
+
+    @Test(
+        "R3.b, R3.d of SPEC-FURL-2026-11-21-001: an item kept in Always hidden, or any item with no saved layout, keeps it long",
+        .tags(.negative))
+    func keptItemKeepsAlwaysHiddenLong() async {
+        for saved in [Arrangement(alwaysHidden: [ItemKey(bundleIdentifier: "com.example.a")!]), nil] {
+            let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+            controller.savedArrangement = { saved }
+            controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+            #expect(!controller.alwaysHiddenIsEmpty)
+            controller.click(.toggleHidden)
+            #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+            #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
+        }
+    }
+
+    @Test(
+        "R3.h of SPEC-FURL-2026-11-21-001: a saved layout that comes to keep the item in Always hidden after the reading counts it at once"
+    )
+    func savedLayoutChangeCountsAgain() async {
+        final class Saved {
+            var value: Arrangement?
+        }
+        let saved = Saved()
+        saved.value = Arrangement(visible: [ItemKey(bundleIdentifier: "com.example.b")!])
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        controller.savedArrangement = { saved.value }
+        controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
+        #expect(controller.alwaysHiddenIsEmpty)
+        saved.value = Arrangement(alwaysHidden: [ItemKey(bundleIdentifier: "com.example.a")!])
+        controller.savedArrangementChanged()
+        #expect(!controller.alwaysHiddenIsEmpty)
+        controller.click(.toggleHidden)
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
+    }
+
+    @Test(
         "incomplete or off-screen menu bar readings do not overwrite Always hidden emptiness (SPEC-5 R1.a)",
         .tags(.negative))
     func incompleteOrHiddenBarIgnored() async {

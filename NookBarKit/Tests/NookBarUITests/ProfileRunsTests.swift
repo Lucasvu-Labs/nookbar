@@ -487,6 +487,21 @@ struct ProfileModeTests {
         #expect(rig.settings.settings.profiles.mode == .cleanSetup)
     }
 
+    @Test(
+        "R3.g of SPEC-FURL-2026-11-21-001: the zones count Always hidden against the profile in use's layout, and against none while Clean Setup is on or the layout holds no key",
+        .tags(.negative))
+    func savedArrangementForTheZones() async {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout))
+        #expect(rig.controller.savedArrangement == LayoutRig.standardLayout)
+        rig.note(.record)
+        #expect(rig.controller.startCleanSetup() == nil)
+        #expect(await rig.settle { rig.controller.mode == .cleanSetup })
+        #expect(rig.controller.savedArrangement == nil)
+        let empty = Profile(id: LayoutRig.everydayID, name: "Everyday", arrangement: Arrangement())
+        let blank = LayoutRig(profiles: ProfileSet(profiles: [empty], activeProfile: LayoutRig.everydayID))
+        #expect(blank.controller.savedArrangement == nil)
+    }
+
     @Test("a drag during Clean Setup is not recorded, and Done applies the profile again (R7.d, R7.e)")
     func cleanSetupDone() async {
         let rig = LayoutRig(profiles: ProfileSample.set(work: ProfileSample.workLayout))

@@ -276,6 +276,7 @@ final class FakeBarPresenter: BarPresenting {
 /// The zones a click on the icon would change, recorded with the display each click came from.
 final class FakeZoneClicker: ZoneClicking {
     var visibility = ZoneVisibility.collapsed
+    var alwaysHiddenIsEmpty = false
     private(set) var clicks: [IconClick.Action] = []
     private(set) var displays: [DisplayKey?] = []
 

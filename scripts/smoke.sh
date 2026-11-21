@@ -519,10 +519,11 @@ if grep -qF "on a 2560 pt main display" <<<"$changed"; then
   grep -qF "right item is against the icon at 1080 pt; its left item is out of view" <<<"$collapsed" ||
     fail "on the 2560 pt main display the zones did not hide as S0 measured: ${collapsed#*] }"
 elif [[ "$changed" =~ $uneven ]]; then
-  # Two displays' uneven pair (SPEC-FURL-2026-11-20-001, D9): on the widest display's bar the right item sits against
-  # the icon, and nothing is set aside; on a narrower one the divider may be set aside, its other item out of view.
+  # Two displays' uneven pair (SPEC-FURL-2026-11-20-001, D9). Since SPEC-FURL-2026-11-21-001 NookBar sets it only on a
+  # display narrower than the widest, where the divider may be set aside, its other item out of view; on the widest the
+  # pair is even, and an uneven one there is the « on that display's bar again (review F19).
   if [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
-    against_icon || fail "on the widest display the uneven pair did not hide: ${collapsed#*] }"
+    fail "on the widest display the zones collapsed with an uneven pair, which shows MenuBarAgent's «: ${changed#*] }"
   else
     against_icon || {
       grep -qF "is set aside on a display narrower than the widest; its other item (" <<<"$collapsed" &&

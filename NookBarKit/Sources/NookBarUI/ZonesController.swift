@@ -387,6 +387,9 @@ public final class ZonesController {
     /// R1, R2 of SPEC-FURL-2026-11-20-003: whether the display a key names has room for the Visible and Hidden items, as
     /// the secondary bar's last full reading and the front app's menus tell it; nil when no display has that key.
     @ObservationIgnored public var answersRoom: (@MainActor (DisplayKey?) async -> RoomAnswer?)?
+    /// The saved layout of the profile in use, which says what the owner keeps in Always hidden; nil without one (R3 of
+    /// SPEC-FURL-2026-11-21-001).
+    @ObservationIgnored public var savedArrangement: (@MainActor () -> Arrangement?)?
 
     @ObservationIgnored private let icon: any StatusItemHosting
     @ObservationIgnored private let makeItem: (ControlItem) -> any StatusItemHosting
@@ -415,9 +418,17 @@ public final class ZonesController {
     @ObservationIgnored private var launchScanEnded = false
     @ObservationIgnored private var restoreDone = false
     @ObservationIgnored private var alwaysHiddenOccupants: Bool?
+    /// Every item left of the always-hidden divider counted, on the reading `countedReading` (R3.i).
+    @ObservationIgnored private var alwaysHiddenAnyItems: Bool?
+    /// The last reading that counted Always hidden, counted again when the saved layout changes (R3.h).
+    @ObservationIgnored private var countedReading: MenuBarReading?
     private var alwaysHiddenHasItems: Bool { alwaysHiddenOccupants == true }
     private var alwaysHiddenEmpty: Bool { alwaysHiddenOccupants == false }
     public var alwaysHiddenIsEmpty: Bool { alwaysHiddenEmpty }
+    /// Whether the last reading that counted Always hidden found any item left of its divider, counted or not (R3.i of
+    /// SPEC-FURL-2026-11-21-001): compact Always hidden then shows those items, which a click there must leave alone.
+    /// With no such reading, whether Always hidden counts items.
+    public var alwaysHiddenHoldsItems: Bool { alwaysHiddenAnyItems ?? !alwaysHiddenEmpty }
     /// The layout's states changed while a change was under way, as Always hidden's occupants or a setting (the lines, the
     /// gap): they apply once the change is checked (review W2 of SPEC-FURL-2026-11-19-002).
     @ObservationIgnored private var pendingAlwaysHiddenRefresh = false
@@ -571,14 +582,21 @@ public final class ZonesController {
         icon.screenWidth ?? lastWidth ?? DividerLength.measuredWidth
     }
 
-    /// The pair a zone collapses with now (R1 of SPEC-FURL-2026-11-20-001).
+    /// The pair a zone collapses with now (R1 of SPEC-FURL-2026-11-20-001, R1 of SPEC-FURL-2026-11-21-001).
     public var collapsedPair: CollapsedPair {
-        lengths.pair(forWidths: displayWidths(for: nil))
+        pair(for: nil)
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-20-001): every
+    /// The pair for NookBar's windows on a display `width` points wide, else on the display they are on (D2 of
+    /// SPEC-FURL-2026-11-21-001): even on the widest connected display, uneven on a narrower one, since MenuBarAgent
+    /// draws its « on the widest display's bar for an uneven pair (finding 38).
+    private func pair(for width: Double?) -> CollapsedPair {
+        lengths.pair(forWidths: displayWidths(for: width), inUse: width ?? mainDisplayWidth)
+    }
+
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-21-001): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
-    /// `width`, or the display NookBar's windows are on, as before.
+    /// `width`, or the display NookBar's windows are on, as before. `pair(for:)` then picks the even or the uneven pair.
     private func displayWidths(for width: Double?) -> [Double] {
         guard connectedDisplays.count >= 2 else { return [width ?? mainDisplayWidth] }
         return connectedDisplays.map(\.frame.width) + (icon.screenWidth.map { [$0] } ?? [])
@@ -650,7 +668,27 @@ public final class ZonesController {
         if reading.placesEveryZone(mainMenuBarOnScreen: mainMenuBarOnScreen) {
             checkRoom()
         }
-        guard reading.isComplete, mainMenuBarOnScreen, let occupants = reading.hasAlwaysHiddenOccupants else { return }
+        // R3 of SPEC-FURL-2026-11-21-001: another app's named item counts only when the saved layout keeps it there.
+        guard reading.isComplete, mainMenuBarOnScreen,
+            let occupants = reading.hasAlwaysHiddenOccupants(saved: savedArrangement?())
+        else { return }
+        countedReading = reading
+        alwaysHiddenAnyItems = reading.hasAlwaysHiddenOccupants
+        noteAlwaysHiddenOccupants(occupants)
+    }
+
+    /// The saved layout changed, as when a reading was recorded, the profile in use changed or a mode began or ended:
+    /// Always hidden is counted again on the last reading that counted it, so that an item the owner now keeps there
+    /// counts at once (R3.h of SPEC-FURL-2026-11-21-001).
+    public func savedArrangementChanged() {
+        guard let reading = countedReading, let occupants = reading.hasAlwaysHiddenOccupants(saved: savedArrangement?())
+        else { return }
+        noteAlwaysHiddenOccupants(occupants)
+    }
+
+    /// Sets whether Always hidden holds items and, when that changes the lengths, applies them (R4 of
+    /// SPEC-FURL-2026-11-16-002).
+    private func noteAlwaysHiddenOccupants(_ occupants: Bool) {
         let beforeStates = layoutStates(for: visibility)
         alwaysHiddenOccupants = occupants
         let afterStates = layoutStates(for: visibility)
@@ -1308,6 +1346,11 @@ public final class ZonesController {
             if isChanging {
                 return problem == nil ? .afterTheChange : .refused
             }
+            // R2.d of SPEC-FURL-2026-11-21-001: a bar that dropped the pair set for another display reads it as not
+            // placed; that display's pair comes first.
+            if problem == nil, relengthIfMoved() {
+                return .afterTheChange
+            }
             flag(.notPlaced)
             return .refused
         case .missing(let control):
@@ -1463,7 +1506,7 @@ public final class ZonesController {
 
     private func layoutStates(for target: ZoneVisibility, width: Double? = nil) -> [ControlItem: ControlState] {
         ZoneLayout.states(
-            visibility: target, collapsed: lengths.pair(forWidths: displayWidths(for: width)),
+            visibility: target, collapsed: pair(for: width),
             lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
             gap: store.settings.menuBar.dividerGap)
@@ -1480,7 +1523,7 @@ public final class ZonesController {
         }
         let width = mainDisplayWidth
         appliedWidth = width
-        appliedPair = lengths.pair(forWidths: displayWidths(for: width))
+        appliedPair = pair(for: width)
         let states = layoutStates(for: target, width: width)
         pendingAlwaysHiddenRefresh = false
         placingRetry?.cancel()
@@ -1569,6 +1612,10 @@ public final class ZonesController {
         }
         switch report.placement {
         case .placing:
+            // R2.d of SPEC-FURL-2026-11-21-001: the windows' display changed under the change, as its bar dropped the pair.
+            if relengthIfMoved() {
+                return
+            }
             retryPlacingIfNeeded()
             return
         case .missing(let control):
@@ -1707,6 +1754,8 @@ public final class ZonesController {
         let report = check()
         switch report.placement {
         case .placing:
+            // R2.d of SPEC-FURL-2026-11-21-001: the pair set for another display may read as not placed on this one.
+            _ = relengthIfMoved()
             return
         case .missing(let control):
             dropOrderCheck()
@@ -1806,6 +1855,9 @@ public final class ZonesController {
                     self.endLook()
                 }
             case .placing:
+                if self.relengthIfMoved() {
+                    return
+                }
                 if self.waitingCollapse != nil {
                     self.flag(.notPlaced)
                 } else {
@@ -1867,6 +1919,7 @@ public final class ZonesController {
         }
         guard layoutStates(for: visibility, width: width) != layoutStates(for: visibility, width: applied) else {
             appliedWidth = width
+            appliedPair = pair(for: width)
             relengthsInARow = 0
             return false
         }

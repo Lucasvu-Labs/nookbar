@@ -194,6 +194,33 @@ struct PointerRevealTests {
     }
 
     @Test(
+        "R3.i of SPEC-FURL-2026-11-21-001: while Always hidden is compact but holds items it shows, a click left of NookBar's items hides nothing; a scroll still does"
+    )
+    func compactAlwaysHiddenWithItemsKeepsClicks() throws {
+        var hiddenShown = ZoneVisibility.collapsed
+        hiddenShown.show(.hidden)
+        let shownFrames: [ControlItem: ControlFrame] = [
+            .alwaysHiddenDivider: ControlFrame(frame: ScreenRect(x: 1900, y: 1410, width: 17, height: 30), drawn: true),
+            .alwaysHiddenExtension: ControlFrame(
+                frame: ScreenRect(x: 1917, y: 1410, width: 16, height: 30), drawn: true),
+            .hiddenDivider: ControlFrame(frame: ScreenRect(x: 1933, y: 1410, width: 25, height: 30), drawn: true),
+            .hiddenExtension: ControlFrame(frame: ScreenRect(x: 1958, y: 1410, width: 16, height: 30), drawn: true),
+            .icon: ControlFrame(frame: ScreenRect(x: 1974, y: 1410, width: 40, height: 30), drawn: true),
+        ]
+        let targets = PointerReveal.targets(
+            frames: shownFrames, visibility: hiddenShown, display: Self.display, menusEnd: 500, alwaysHiddenEmpty: true,
+            alwaysHiddenHoldsItems: true)
+        // Another app's item Always hidden shows, at x 1800, and the bar left of it.
+        for x in [1800.0, 700] {
+            let target = try #require(PointerReveal.target(atX: x, y: 1425, in: targets, display: Self.display))
+            #expect(PointerReveal.action(for: .click, hitting: target, visibility: hiddenShown, settings: on) == nil)
+            #expect(
+                PointerReveal.action(for: .scroll(deltaY: -1), hitting: target, visibility: hiddenShown, settings: on)
+                    == .hide)
+        }
+    }
+
+    @Test(
         "horizontal 2-finger swipe shows on deltaX <= -2, hides on deltaX >= 2, ignores tiny jitter, and keeps vertical scroll (SPEC-001 R5.a, R5.b)",
         .tags(.negative)
     )

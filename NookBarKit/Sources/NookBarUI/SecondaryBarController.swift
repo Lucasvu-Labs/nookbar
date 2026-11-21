@@ -190,6 +190,7 @@ extension BarPresenting {
 @MainActor
 public protocol ZoneClicking: AnyObject {
     var visibility: ZoneVisibility { get }
+    var alwaysHiddenIsEmpty: Bool { get }
     func click(_ action: IconClick.Action, from display: DisplayKey?)
 }
 
@@ -592,14 +593,15 @@ public final class SecondaryBarController {
                     ($0.key != nil && $0.key == anchor.display.key) || $0.frame == anchor.display.frame
                 } ?? anchor.display
             } ?? allDisplays.first
+        let counted = takingRoom(shown)
         guard accessibilityGranted(),
             let reading = lastFullReading,
             let targetDisplay,
-            RoomCheck.leftmostFrame(of: shown, in: reading) != nil,
+            RoomCheck.leftmostFrame(of: counted, in: reading) != nil,
             let owner = menuBarOwner(),
             let end = (try? await performMenusEnd(scanner, owner)) ?? nil,
             let fits = RoomCheck.fits(
-                zones: shown, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays)
+                zones: counted, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays)
         else {
             zones.click(action, from: slot.display)
             return
@@ -610,6 +612,12 @@ public final class SecondaryBarController {
             onEvent?(.openedForRoom)
             open(.zones(shown), anchor: anchor, openedByHover: fromHover)
         }
+    }
+
+    /// The zones whose items take room when `shown` shows (R3.i of SPEC-FURL-2026-11-21-001): compact Always hidden shows
+    /// the items it does not count beside Hidden's, so they count with Hidden.
+    private func takingRoom(_ shown: Set<Zone>) -> Set<Zone> {
+        shown.contains(.hidden) && zones.alwaysHiddenIsEmpty ? shown.union([.alwaysHidden]) : shown
     }
 
     /// The zones a click would show: Hidden for a click while it is collapsed, Always hidden (with Hidden when that is
@@ -640,14 +648,15 @@ public final class SecondaryBarController {
                         ($0.key != nil && $0.key == anchor.display.key) || $0.frame == anchor.display.frame
                     } ?? anchor.display
                 } ?? allDisplays.first
+            let counted = takingRoom(requested)
             if accessibilityGranted(),
                 let reading = lastFullReading,
                 let targetDisplay,
-                RoomCheck.leftmostFrame(of: requested, in: reading) != nil,
+                RoomCheck.leftmostFrame(of: counted, in: reading) != nil,
                 let owner = menuBarOwner(),
                 let end = (try? await performMenusEnd(scanner, owner)) ?? nil,
                 let fits = RoomCheck.fits(
-                    zones: requested, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays),
+                    zones: counted, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays),
                 !fits
             {
                 onEvent?(.openedForRoom)
@@ -869,14 +878,15 @@ public final class SecondaryBarController {
     public func roomAnswer(on key: DisplayKey?) async -> RoomAnswer? {
         let all = displays()
         guard let key, let display = all.first(where: { $0.key == key }) else { return nil }
-        // Hidden's leftmost item, or Visible's when Hidden has none (R2.d).
-        let zones: Set<Zone> = [.hidden, .visible]
+        // Hidden's leftmost item, or Visible's when Hidden has none (R2.d), or compact Always hidden's when it shows items
+        // beside Hidden's (R3.i of SPEC-FURL-2026-11-21-001).
+        let counted = takingRoom([.hidden, .visible])
         var fits: Bool?
         if accessibilityGranted(), let reading = lastFullReading,
-            RoomCheck.leftmostFrame(of: zones, in: reading) != nil, let owner = menuBarOwner(),
+            RoomCheck.leftmostFrame(of: counted, in: reading) != nil, let owner = menuBarOwner(),
             let end = (try? await performMenusEnd(scanner, owner)) ?? nil
         {
-            fits = RoomCheck.fits(zones: zones, in: reading, menusEnd: end, on: display, displays: all)
+            fits = RoomCheck.fits(zones: counted, in: reading, menusEnd: end, on: display, displays: all)
         }
         return RoomCheck.answer(fits: fits, on: display)
     }

@@ -232,6 +232,23 @@ struct SecondaryBarControllerTests {
         #expect(!rig.controller.isOpen)
     }
 
+    @Test(
+        "R3.i of SPEC-FURL-2026-11-21-001: a click that would show Hidden with compact Always hidden counts the item that shows with it"
+    )
+    func iconCountsCompactAlwaysHidden() async {
+        // Hidden starts at x 730, right of the menus' end at 700 with the margin; Always hidden's item sits at x 680.
+        let fits = Rig(menusEnd: 700)
+        fits.noteFullReading(hiddenStart: 730)
+        await fits.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(fits.zones.clicks == [.toggleHidden])
+        let compact = Rig(menusEnd: 700)
+        compact.zones.alwaysHiddenIsEmpty = true
+        compact.noteFullReading(hiddenStart: 730)
+        await compact.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(compact.zones.clicks.isEmpty)
+        #expect(compact.controller.isOpen)
+    }
+
     @Test("without Accessibility the click opens the zone and asks NookBarScanner nothing (R8.c)", .tags(.negative))
     func iconWithoutAccessibility() async {
         let rig = Rig(accessibility: false)
@@ -430,7 +447,9 @@ struct SecondaryBarControllerTests {
 
     /// A controller on the LG and the built-in display beside it, the front app's menus ending at `menusEnd` on the LG
     /// (R2 of SPEC-FURL-2026-11-20-003).
-    private func roomController(menusEnd: Double? = 400, accessibility: Bool = true) -> SecondaryBarController {
+    private func roomController(
+        menusEnd: Double? = 400, accessibility: Bool = true, zones: FakeZoneClicker = FakeZoneClicker()
+    ) -> SecondaryBarController {
         let time = FakeTime()
         let displays = [BarFixture.mainA, BarFixture.builtInB]
         let delegator = ClickDelegator(
@@ -439,7 +458,7 @@ struct SecondaryBarControllerTests {
             displays: { displays }, accessibilityGranted: { accessibility }, menuBarOwner: { 42 },
             now: { time.now() }, sleep: { try await time.sleep($0) })
         return SecondaryBarController(
-            settings: FakeSettingsStore(), zones: FakeZoneClicker(), delegator: delegator,
+            settings: FakeSettingsStore(), zones: zones, delegator: delegator,
             scanner: FakeClickScanner([], menusEnd: menusEnd), apps: FakeRunningApps(BarFixture.targets),
             pictures: FakePictures(), screenRecordingGranted: { false }, accessibilityGranted: { accessibility },
             zonesShown: { true }, menuBarOwner: { 42 }, displays: { displays }, ownItems: { OwnItems() },
@@ -460,6 +479,19 @@ struct SecondaryBarControllerTests {
         let controller = roomController()
         controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1700)), mainMenuBarOnScreen: true)
         #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .reading))
+    }
+
+    @Test(
+        "R3.i of SPEC-FURL-2026-11-21-001: while Always hidden is compact, the room counts the item it shows left of Hidden"
+    )
+    func roomAnswerCountsCompactAlwaysHidden() async {
+        // Hidden starts at x 430, right of the menus' end at 400 with the margin; Always hidden's item sits at x 380.
+        let zones = FakeZoneClicker()
+        let controller = roomController(zones: zones)
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 430)), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: true, basis: .reading))
+        zones.alwaysHiddenIsEmpty = true
+        #expect(await controller.roomAnswer(on: BarFixture.keyA) == RoomAnswer(hasRoom: false, basis: .reading))
     }
 
     @Test(

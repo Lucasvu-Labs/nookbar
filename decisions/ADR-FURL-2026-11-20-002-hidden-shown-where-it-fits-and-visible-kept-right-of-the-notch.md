@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-20-002
-status: accepted
+status: superseded
 date: 2026-11-20
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/SecondaryBar.swift", "NookBarKit/Sources/NookBarCore/NotchCheck.swift", "NookBarKit/Sources/NookBarCore/NookBarSettings.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPanel.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-21-001
 refs: ["owner option cards 2026-11-20: LG hiện hết, Mac gọn (Recommended); Duyệt (Recommended) for SPEC-FURL-2026-11-20-003 and this record", SPEC-FURL-2026-11-20-003, HIDE-05, HIDE-06, HIDE-08, BAR-04, ADR-FURL-2026-11-20-001]
 ---
 

@@ -203,6 +203,29 @@ public struct MenuBarReading: Equatable, Sendable {
         return identities[..<indices.alwaysHidden].contains { !Self.controlIdentities.contains($0) }
     }
 
+    /// Whether Always hidden holds items the owner keeps there (R3 of SPEC-FURL-2026-11-21-001), on the same readings as
+    /// `hasAlwaysHiddenOccupants`. Besides NookBar's five controls, an item left of the always-hidden divider counts with
+    /// no saved layout; when it is a system, unnamed or locked item, or one of NookBar's own (spacer, group, widget); or
+    /// when `saved` keeps it in Always hidden, by its own key, or, while its own key is in no zone, by the first key of
+    /// the other form of its app, reading Visible, Hidden, then Always hidden, as `Arrangement.target(present:newItemZone:)`
+    /// places it. Another app's named item that `saved` keeps elsewhere or does not know, such as an item launched since
+    /// the layout was saved, does not count.
+    public func hasAlwaysHiddenOccupants(saved: Arrangement?) -> Bool? {
+        guard let indices = dividerIndices else { return nil }
+        return identities[..<indices.alwaysHidden].contains { identity in
+            guard !Self.controlIdentities.contains(identity) else { return false }
+            guard let saved, case .stable(let key) = identity, !LockedItems.isLocked(identity) else { return true }
+            if saved.alwaysHidden.contains(key) {
+                return true
+            }
+            guard saved.zone(of: key) == nil else { return false }
+            let otherForm = Zone.allCases.flatMap(saved.keys(in:)).first {
+                $0.bundleIdentifier == key.bundleIdentifier && ($0.name == nil) != (key.name == nil)
+            }
+            return otherForm.map { saved.zone(of: $0) == .alwaysHidden } ?? false
+        }
+    }
+
     public var signature: ItemSetSignature {
         ItemSetSignature(identities)
     }

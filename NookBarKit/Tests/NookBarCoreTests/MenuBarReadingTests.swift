@@ -349,4 +349,105 @@ struct MenuBarReadingTests {
         let collapsed = reading(spacerScan, zonesShown: false)
         #expect(collapsed.hasAlwaysHiddenOccupants == nil)
     }
+
+    // MARK: - R3 of SPEC-FURL-2026-11-21-001: Always hidden holds only what the owner keeps there
+
+    private static let switchboard = "vn.io.lucasvu.switchboard"
+
+    /// NookBar's five items with every zone shown, `left` left of the always-hidden divider and `right` in Visible.
+    private static func occupantScan(left: [ScannedItem], right: [ScannedItem] = []) -> MenuBarScan {
+        let nookBar = "com.lucasvu-labs.nookbar"
+        return MenuBarScan(
+            trusted: true,
+            apps: [AppScan(target: target(nookBar, 1), outcome: .read)],
+            items: left + [
+                item(nookBar, x: 200, identifier: "\(nookBar).always-hidden-divider"),
+                item(nookBar, x: 220, identifier: "\(nookBar).always-hidden-extension"),
+                item(nookBar, x: 400, identifier: "\(nookBar).hidden-divider"),
+                item(nookBar, x: 420, identifier: "\(nookBar).hidden-extension"),
+                item(nookBar, x: 500, identifier: "\(nookBar).icon"),
+            ] + right)
+    }
+
+    private static func key(_ bundle: String, _ name: String? = nil) -> ItemKey {
+        ItemKey(bundleIdentifier: bundle, name: name)!
+    }
+
+    @Test("R3.a: a named item the saved layout does not know does not keep Always hidden holding items")
+    func newItemLeftOfTheDivider() {
+        let pill = reading(Self.occupantScan(left: [Self.item(Self.switchboard, x: 100, title: "Giữ sáng")]))
+        let saved = Arrangement(visible: [Self.key("com.example.stats")], hidden: [Self.key("io.netbird.client")])
+        #expect(pill.hasAlwaysHiddenOccupants(saved: saved) == false)
+        #expect(pill.hasAlwaysHiddenOccupants(saved: Arrangement()) == false)
+    }
+
+    @Test(
+        "R3.b, R3.d: a named item counts when the saved layout keeps it in Always hidden, or when there is no saved layout",
+        .tags(.negative))
+    func keptOrUnsaved() {
+        let pill = reading(Self.occupantScan(left: [Self.item(Self.switchboard, x: 100, title: "Giữ sáng")]))
+        #expect(pill.hasAlwaysHiddenOccupants(saved: Arrangement(alwaysHidden: [Self.key(Self.switchboard)])) == true)
+        #expect(pill.hasAlwaysHiddenOccupants(saved: nil) == true)
+        let moved = Arrangement(visible: [Self.key(Self.switchboard)])
+        #expect(pill.hasAlwaysHiddenOccupants(saved: moved) == false)
+    }
+
+    @Test(
+        "R3.c, R3.e: an unnamed, system or locked item, or the owner's own spacer, keeps Always hidden holding items",
+        .tags(.negative))
+    func itemsThatAlwaysCount() {
+        let saved = Arrangement(visible: [Self.key("com.example.stats")])
+        let unnamed = reading(Self.occupantScan(left: [Self.item(nil, x: 100)]))
+        #expect(unnamed.hasAlwaysHiddenOccupants(saved: saved) == true)
+        let system = reading(Self.occupantScan(left: [Self.item(Self.agent, x: 100)]))
+        #expect(system.hasAlwaysHiddenOccupants(saved: saved) == true)
+        let clock = reading(
+            Self.occupantScan(left: [
+                Self.item("com.apple.controlcenter", x: 100, identifier: "com.apple.menuextra.clock"),
+                Self.item("com.apple.controlcenter", x: 120, identifier: "com.apple.menuextra.battery"),
+            ]))
+        #expect(clock.hasAlwaysHiddenOccupants(saved: saved) == true)
+        let spacer = reading(
+            Self.occupantScan(left: [
+                Self.item("com.lucasvu-labs.nookbar", x: 100, identifier: ItemIdentity.ownIdentifierPrefix + "spacer.1")
+            ]))
+        #expect(spacer.hasAlwaysHiddenOccupants(saved: saved) == true)
+        let empty = reading(Self.occupantScan(left: []))
+        #expect(empty.hasAlwaysHiddenOccupants(saved: saved) == false)
+    }
+
+    @Test(
+        "R3.f: an item whose own key the saved layout keeps in Hidden does not count, though its app's other key is in Always hidden"
+    )
+    func otherFormOnlyWhenTheOwnKeyIsUnknown() {
+        let pill = Self.item(Self.switchboard, x: 100, title: "Giữ sáng")
+        let main = Self.item(Self.switchboard, x: 600, title: "SB")
+        let both = reading(Self.occupantScan(left: [pill], right: [main]))
+        guard case .stable(let pillKey) = both.identities.first else {
+            Issue.record("the pill has no stable key")
+            return
+        }
+        #expect(pillKey.name != nil)
+        let inHidden = Arrangement(hidden: [pillKey], alwaysHidden: [Self.key(Self.switchboard)])
+        #expect(both.hasAlwaysHiddenOccupants(saved: inHidden) == false)
+        let unknown = Arrangement(alwaysHidden: [Self.key(Self.switchboard)])
+        #expect(both.hasAlwaysHiddenOccupants(saved: unknown) == true)
+    }
+
+    @Test(
+        "R3.f (review F16): an item known by its app's key alone counts only when the first key of the other form, reading Visible, Hidden, then Always hidden, is in Always hidden",
+        .tags(.negative))
+    func otherFormInThePlannersOrder() {
+        let one = reading(Self.occupantScan(left: [Self.item(Self.switchboard, x: 100, title: "SB")]))
+        guard case .stable(let key) = one.identities.first else {
+            Issue.record("the item has no stable key")
+            return
+        }
+        #expect(key.name == nil)
+        let visibleFirst = Arrangement(
+            visible: [Self.key(Self.switchboard, "a")], alwaysHidden: [Self.key(Self.switchboard, "b")])
+        #expect(one.hasAlwaysHiddenOccupants(saved: visibleFirst) == false)
+        let alwaysHiddenOnly = Arrangement(alwaysHidden: [Self.key(Self.switchboard, "b")])
+        #expect(one.hasAlwaysHiddenOccupants(saved: alwaysHiddenOnly) == true)
+    }
 }

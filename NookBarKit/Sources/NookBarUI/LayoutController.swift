@@ -368,6 +368,16 @@ public final class LayoutController {
         profiles?.active?.locked == true
     }
 
+    /// The saved layout of the profile in use, which the zones count Always hidden against (D4 of
+    /// SPEC-FURL-2026-11-21-001). Nil without one, while Focus Mode or Clean Setup is on, since a mode moves items
+    /// without saving them, and when the layout holds no key (R3.g): every item then counts, as before.
+    public var savedArrangement: Arrangement? {
+        guard mode == nil, let arrangement = profiles?.active?.arrangement,
+            Zone.allCases.contains(where: { !arrangement.keys(in: $0).isEmpty })
+        else { return nil }
+        return arrangement
+    }
+
     /// Whether NookBar's control items are placed without zone problems (`ZonesController.canArrange`).
     public var zonesCanArrange: Bool { zones.canArrange }
 
