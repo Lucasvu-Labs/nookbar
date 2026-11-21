@@ -373,4 +373,43 @@ struct SecondaryBarPanelTests {
             vietnamese(one)
                 == "Thanh menu không còn chỗ để hiện mục đó. Hãy chuyển nó sang vùng Hiện trong Cài đặt › Thanh menu.")
     }
+
+    @Test(
+        "R2.a, R2.b, R2.c of SPEC-FURL-2026-11-21-003: the notice names the notch, in English and its reviewed Vietnamese"
+    )
+    func notShownNoticeNamesTheNotch() throws {
+        let two =
+            "There is no room for that item right of the notch. Click it in the other display's menu bar, or keep fewer items in Visible in Settings › Menu Bar."
+        let one =
+            "There is no room for that item right of the notch. Keep fewer items in Visible in Settings › Menu Bar."
+        #expect(ClickReason.notShown(otherDisplay: true, notch: true).text == two)
+        #expect(ClickReason.notShown(otherDisplay: false, notch: true).text == one)
+        // R2.c: without a notch, the earlier sentences.
+        #expect(
+            ClickReason.notShown(otherDisplay: true, notch: false).text.hasPrefix("This display's menu bar has no room")
+        )
+        #expect(ClickReason.notShown(otherDisplay: false, notch: false).text.hasPrefix("The menu bar has no room"))
+        let data = try Data(
+            contentsOf: StringCatalogTests.repository.appending(
+                path: "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings"))
+        let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: Any])
+        func vietnamese(_ key: String) -> [String] {
+            let entry = strings[key] as? [String: Any]
+            let localizations = entry?["localizations"] as? [String: Any]
+            let vi = localizations?["vi"] as? [String: Any]
+            let unit = vi?["stringUnit"] as? [String: Any]
+            return [unit?["value"] as? String ?? "", unit?["state"] as? String ?? ""]
+        }
+        #expect(
+            vietnamese(two) == [
+                "Bên phải tai thỏ không còn chỗ cho mục đó. Hãy bấm nó trên thanh menu của màn hình kia, hoặc để ít mục hơn ở vùng Hiện trong Cài đặt › Thanh menu.",
+                "translated",
+            ])
+        #expect(
+            vietnamese(one) == [
+                "Bên phải tai thỏ không còn chỗ cho mục đó. Hãy để ít mục hơn ở vùng Hiện trong Cài đặt › Thanh menu.",
+                "translated",
+            ])
+    }
 }

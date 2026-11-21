@@ -489,6 +489,32 @@ struct ClickDelegatorTests {
             await two.delegator.click(BarFixture.member("h1"), button: .left) == .failed(.notShown(otherDisplay: true)))
     }
 
+    @Test(
+        "R1.a, R1.b, R1.c of SPEC-FURL-2026-11-21-003: not shown says whether the display in use has a notch"
+    )
+    func notShownNamesTheNotch() async {
+        let builtIn = Rig(
+            replies: [Self.withoutH1], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyB)
+        #expect(
+            await builtIn.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: true, notch: true)))
+        let lg = Rig(
+            replies: [Self.withoutH1], displays: [BarFixture.mainA, BarFixture.builtInB], iconDisplay: BarFixture.keyA)
+        #expect(
+            await lg.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: true, notch: false)))
+        let alone = Rig(replies: [Self.withoutH1], displays: [BarFixture.builtInB])
+        #expect(
+            await alone.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: false, notch: true)))
+        // Q1 (review F2): with several displays and the icon's display unknown, no notch is named, even with the one
+        // that has a notch listed first.
+        let unknown = Rig(replies: [Self.withoutH1], displays: [BarFixture.builtInB, BarFixture.mainA])
+        #expect(
+            await unknown.delegator.click(BarFixture.member("h1"), button: .left)
+                == .failed(.notShown(otherDisplay: true, notch: false)))
+    }
+
     @Test("R2.e: every scan failing ends no room, as before", .tags(.negative))
     func everyScanFails() async {
         let rig = Rig(replies: [])

@@ -217,7 +217,7 @@ public final class ClickDelegator {
         }
         guard var point else {
             if lacked == true {
-                return .failed(.notShown(otherDisplay: displays().count > 1))
+                return .failed(notShownReason())
             }
             return await press(member, in: missed, button: button, lease: lease)
         }
@@ -242,7 +242,7 @@ public final class ClickDelegator {
             case .success(let again):
                 point = again.point
                 holder = again.display
-            case .failure(.notInReading): return .failed(.notShown(otherDisplay: displays().count > 1))
+            case .failure(.notInReading): return .failed(notShownReason())
             case .failure: return await press(member, in: reading, button: button, lease: lease)
             }
         }
@@ -260,6 +260,16 @@ public final class ClickDelegator {
             return .failed(.interrupted)
         }
         return await watchMenu(lease: lease)
+    }
+
+    /// The member is in no reading (R2 of SPEC-FURL-2026-11-19-004): whether another display is connected, and whether
+    /// the display in use, the one that shows NookBar's icon or the only one, has a notch, right of which the menu bar had
+    /// no room for it (R1 of SPEC-FURL-2026-11-21-003). With several displays and the icon's unknown, it names no notch.
+    private func notShownReason() -> ClickReason {
+        let all = displays()
+        let inUse = iconDisplay().flatMap { key in all.first { $0.key == key } } ?? (all.count == 1 ? all.first : nil)
+        let notch = inUse.map { MenuBarGeometry.notchSpan(of: $0) != nil } ?? false
+        return .notShown(otherDisplay: all.count > 1, notch: notch)
     }
 
     /// Whether a click may go to `holder`'s menu bar (INV2 of SPEC-FURL-2026-11-19-004): with one display always, as

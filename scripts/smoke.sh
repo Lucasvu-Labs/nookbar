@@ -591,7 +591,13 @@ if ((BASH_REMATCH[1] > 0)); then
   under_line="$(log_text "$notcher" "visible items do not fit right of a notch")"
   under='Notch check: ([0-9]+) of'
   if [[ "$under_line" =~ $under ]] && ((BASH_REMATCH[1] > 0)); then
-    logged "$notcher" "Notch check: not moving ${BASH_REMATCH[1]} items: recording" ||
+    # The copy logs a hold once a session, with the count of the check that met it first: after a launch scan that
+    # NookBarScanner's deadline cut short, the retry may find more items than that line names (R4 of
+    # SPEC-FURL-2026-11-21-003), so any count of the recording hold will do.
+    held=""
+    logged "$notcher" "items: recording" && held="$(log_text "$notcher" "items: recording")"
+    held_pattern='Notch check: not moving ([0-9]+) items: recording'
+    [[ "$held" =~ $held_pattern ]] && ((BASH_REMATCH[1] > 0)) ||
       fail "process $notcher found items under a notch and did not say that it records its drags: ${under_line#*] }"
   fi
   ok "with a display with a notch, process $notcher checked its reading: $(log_text "$notcher" "Notch check: " | sed 's/.*Notch check: //')"
