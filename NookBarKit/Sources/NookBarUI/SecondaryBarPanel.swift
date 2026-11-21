@@ -806,12 +806,22 @@ extension ClickReason {
                 bundle: .module)
         case .noRoom:
             String(localized: "The menu bar had no room to show that item.", bundle: .module)
-        case .notShown(otherDisplay: true):
+        case .notShown(otherDisplay: true, notch: true):
+            String(
+                localized:
+                    "There is no room for that item right of the notch. Click it in the other display's menu bar, or keep fewer items in Visible in Settings › Menu Bar.",
+                bundle: .module)
+        case .notShown(otherDisplay: false, notch: true):
+            String(
+                localized:
+                    "There is no room for that item right of the notch. Keep fewer items in Visible in Settings › Menu Bar.",
+                bundle: .module)
+        case .notShown(otherDisplay: true, notch: false):
             String(
                 localized:
                     "This display's menu bar has no room for that item. Click it from the other display's menu bar, or move it to Visible in Settings › Menu Bar.",
                 bundle: .module)
-        case .notShown(otherDisplay: false):
+        case .notShown(otherDisplay: false, notch: false):
             String(
                 localized:
                     "The menu bar has no room to show that item. Move it to Visible in Settings › Menu Bar.",

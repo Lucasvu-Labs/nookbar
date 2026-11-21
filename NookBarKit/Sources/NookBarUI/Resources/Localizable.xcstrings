@@ -5783,6 +5783,26 @@
         }
       }
     },
+    "There is no room for that item right of the notch. Click it in the other display's menu bar, or keep fewer items in Visible in Settings › Menu Bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bên phải tai thỏ không còn chỗ cho mục đó. Hãy bấm nó trên thanh menu của màn hình kia, hoặc để ít mục hơn ở vùng Hiện trong Cài đặt › Thanh menu."
+          }
+        }
+      }
+    },
+    "There is no room for that item right of the notch. Keep fewer items in Visible in Settings › Menu Bar." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bên phải tai thỏ không còn chỗ cho mục đó. Hãy để ít mục hơn ở vùng Hiện trong Cài đặt › Thanh menu."
+          }
+        }
+      }
+    },
     "There is no saved layout to restore." : {
       "localizations" : {
         "vi" : {

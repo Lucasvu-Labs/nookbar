@@ -415,7 +415,7 @@ public enum ClickReason: Equatable, Sendable {
     case noRoom
     /// The last reading that worked holds no such item: macOS gave it no room on the bar, so nothing could be clicked
     /// or pressed; `otherDisplay` says another display's bar may show it (R2 of SPEC-FURL-2026-11-19-004).
-    case notShown(otherDisplay: Bool)
+    case notShown(otherDisplay: Bool, notch: Bool = false)
     case mouseInUse
     /// Quitting, a Space change or an error stopped it.
     case interrupted
