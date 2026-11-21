@@ -249,8 +249,15 @@ public final class MenuBarModel {
                 onPause?()
             }
         }
-        // The scan that ended began after the launch was noted, or a pause dropped the launch's scan that waited.
-        if launchScan == .running || (launchScan == .noted && finish.beganPause) {
+        // The scan that ended began after the launch was noted, or a pause dropped the launch's scan that waited. A launch
+        // scan that answered but that the deadline cut short ends the launch with its retry, which still reads every zone
+        // shown, so that NookBar has a full reading from launch (R9 of SPEC-FURL-2026-11-20-003).
+        var answered = false
+        if case .success = result {
+            answered = true
+        }
+        let retriesLaunchScan = answered && launchScan == .running && finish.next == .retry
+        if !retriesLaunchScan, launchScan == .running || (launchScan == .noted && finish.beganPause) {
             launchScan = .ended
             onLaunchScanEnded?()
         }

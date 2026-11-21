@@ -287,8 +287,13 @@ public final class LayoutController {
     @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
     /// When NookBar last repaired its items' order on its own, within `autoRepairWindow` (R5 of SPEC-FURL-2026-11-19-001).
     @ObservationIgnored private var autoRepairTimes: [ContinuousClock.Instant] = []
-    /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10).
+    /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10),
+    /// unless the run did not reach its target (R10 of SPEC-FURL-2026-11-20-003).
     @ObservationIgnored private var notchAttempted: Set<ItemKey> = []
+    /// How many `notch` runs did not reach their target for each item this session (R10 of SPEC-FURL-2026-11-20-003).
+    @ObservationIgnored private var notchFailures: [ItemKey: Int] = [:]
+    /// The most `notch` runs an item gets a session when none reaches its target (R10 of SPEC-FURL-2026-11-20-003).
+    static let notchRunsPerItem = 3
     /// What the last notch check logged, so that it logs again only when the counts change (R7 of slice 10).
     @ObservationIgnored private var notchCounts: (under: Int, checked: Int)?
     /// The reasons logged this session for not moving items from under a notch, and the missing icon (R7).
@@ -529,6 +534,7 @@ public final class LayoutController {
         cancel()
         attempted = []
         notchAttempted = []
+        notchFailures = [:]
         profiles = next
         store.save(next)
         onProfilesChanged?(next)
@@ -853,6 +859,25 @@ public final class LayoutController {
         enqueue(.notch(keys))
     }
 
+    /// A `notch` run that did not reach its target, as when NookBar's windows went to another display while it dragged,
+    /// does not count as the move of its items: a later reading tries them again, at most `notchRunsPerItem` runs an item
+    /// a session (R10 of SPEC-FURL-2026-11-20-003). A run the user stopped still counts, so that Stop stays final for
+    /// those items this session (PROF-07, review F8).
+    private func noteNotchRun(_ keys: [ItemKey], _ result: ArrangeResult) {
+        switch result {
+        case .done, .refused(.cancelled), .failed(.cancelled, _): return
+        default: break
+        }
+        guard !cancelRequested else { return }
+        for key in keys {
+            let failures = notchFailures[key, default: 0] + 1
+            notchFailures[key] = failures
+            if failures < Self.notchRunsPerItem {
+                notchAttempted.remove(key)
+            }
+        }
+    }
+
     /// Why NookBar may not move items out from under a notch now (R2), or nil.
     private var notchHold: NotchHold? {
         if recordsDrags { return .recording }
@@ -1171,6 +1196,9 @@ public final class LayoutController {
     private func conclude(_ job: ArrangeJob, _ result: ArrangeResult, _ reading: MenuBarReading) {
         if reading.isFull(mainMenuBarOnScreen: true) {
             lastFullReading = reading
+        }
+        if case .notch(let keys) = job {
+            noteNotchRun(keys, result)
         }
         switch (job, result) {
         case (.apply, .done), (.keep, .done):
