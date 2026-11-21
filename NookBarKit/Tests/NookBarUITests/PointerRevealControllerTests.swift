@@ -198,6 +198,27 @@ struct PointerRevealControllerTests {
         #expect(hides == 1)
     }
 
+    @Test(
+        "R3.i of SPEC-FURL-2026-11-21-001: a press left of NookBar's items leaves Hidden shown while compact Always hidden shows items",
+        .tags(.negative))
+    func pressOverShownAlwaysHiddenItems() {
+        let monitor = FakePointerMonitor()
+        let time = FakeTime()
+        var visibility = ZoneVisibility.collapsed
+        visibility.show(.hidden)
+        var hides = 0
+        let controller = PointerRevealController(
+            settings: FakeSettingsStore(.defaults), frames: { PointerRevealTestsFrames.collapsed },
+            visibility: { visibility }, displays: { [PointerRevealTestsFrames.display] },
+            menusEnd: { 500 }, alwaysHiddenEmpty: { true }, alwaysHiddenHoldsItems: { true },
+            monitor: monitor, now: { time.now() }, sleep: { try await time.sleep($0) })
+        controller.onHide = { hides += 1 }
+        controller.start()
+        monitor.send(.leftDown(x: 600, y: 1425))
+        monitor.send(.leftUp(x: 600, y: 1425))
+        #expect(hides == 0)
+    }
+
     @Test("R4.a, R4.b of SPEC-FURL-2026-11-19-002: after an arrow collapse, hover waits until the pointer leaves")
     func arrowCollapseSpendsHover() async {
         let rig = Rig {

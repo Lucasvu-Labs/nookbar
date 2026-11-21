@@ -67,7 +67,8 @@ public enum PointerReveal {
     /// Empty reveal and collapse stretches in AppKit screen coordinates on `display` (R2).
     public static func targets(
         frames: [ControlItem: ControlFrame], visibility: ZoneVisibility, display: DisplayMetrics,
-        menusEnd: Double? = nil, alwaysHiddenEmpty: Bool = false, mainDisplay: DisplayMetrics? = nil
+        menusEnd: Double? = nil, alwaysHiddenEmpty: Bool = false, alwaysHiddenHoldsItems: Bool? = nil,
+        mainDisplay: DisplayMetrics? = nil
     ) -> [Stretch] {
         let barArea = MenuBarGeometry.menuBar(on: display)
         let barHeight = max(barArea.rect.height, MenuBarGeometry.leastBarHeight)
@@ -133,7 +134,11 @@ public enum PointerReveal {
             ]
         }
 
-        let allowsClickCollapse = !visibility.isShown(.alwaysHidden) || alwaysHiddenEmpty
+        // A click left of NookBar's items hides Hidden only while no item of Always hidden shows there: Always hidden is
+        // collapsed with its long pair, or holds nothing. Compact Always hidden may show items it does not count (R3.i of
+        // SPEC-FURL-2026-11-21-001); with `alwaysHiddenHoldsItems` unknown, an empty Always hidden holds nothing.
+        let holdsItems = alwaysHiddenHoldsItems ?? !alwaysHiddenEmpty
+        let allowsClickCollapse = (!visibility.isShown(.alwaysHidden) && !alwaysHiddenEmpty) || !holdsItems
         let clickBound: Double?
         if allowsClickCollapse {
             if hasLocalFrames {

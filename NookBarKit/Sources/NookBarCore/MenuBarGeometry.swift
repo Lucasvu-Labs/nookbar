@@ -222,7 +222,7 @@ public struct CollapsedLength: Equatable, Sendable {
     }
 
     /// The pair to collapse with while displays `widths` points wide are connected (R1 of SPEC-FURL-2026-11-20-001,
-    /// ADR-FURL-2026-11-20-001): the divider at the widest display's length, the extension at the narrowest's. Widths
+    /// ADR-FURL-2026-11-21-001): the divider at the widest display's length, the extension at the narrowest's. Widths
     /// that are not positive numbers are left out; with none left, the pair is `measuredWidth`'s.
     public func pair(forWidths widths: [Double]) -> CollapsedPair {
         let usable = widths.filter { $0.isFinite && $0 > 0 }
@@ -234,16 +234,30 @@ public struct CollapsedLength: Equatable, Sendable {
             narrowestWidth: narrowest, widestWidth: widest)
     }
 
+    /// The pair to collapse with while displays `widths` points wide are connected and NookBar's windows are on a display
+    /// `inUse` points wide (R1 of SPEC-FURL-2026-11-21-001): on the widest display both items take its length, since
+    /// MenuBarAgent draws its « on that bar for an uneven pair and never for an even one (finding 38); on a narrower one,
+    /// or with `inUse` unknown, the pair stays uneven, as `pair(forWidths:)` gives it.
+    public func pair(forWidths widths: [Double], inUse: Double?) -> CollapsedPair {
+        let pair = pair(forWidths: widths)
+        guard pair.isUneven, let inUse, inUse.isFinite, inUse.rounded() == pair.widestWidth.rounded() else {
+            return pair
+        }
+        return .even(pair.dividerLength, width: pair.widestWidth)
+    }
+
     /// Widths keyed to whole points, a width that is not a positive number as `measuredWidth`.
     private static func key(_ width: Double) -> Double {
         width.isFinite && width > 0 ? width.rounded() : DividerLength.measuredWidth
     }
 }
 
-/// The lengths a collapsed zone's divider and extension take (R1 of SPEC-FURL-2026-11-20-001,
-/// ADR-FURL-2026-11-20-001). Every display's menu bar lays out an item's one length in its own room: the extension,
-/// at the narrowest display's length, fits against the icon, and the divider, at the widest's, takes the items on its
-/// left out of view on every bar, so the lengths go by role, never by where an item sits.
+/// The lengths a collapsed zone's divider and extension take (R1 of SPEC-FURL-2026-11-20-001 and of
+/// SPEC-FURL-2026-11-21-001, ADR-FURL-2026-11-21-001): one length for both while NookBar's windows are on the widest
+/// display, or with one display; else an uneven pair. Every display's menu bar lays out an item's one length in its own
+/// room: the uneven pair's extension, at the narrowest display's length, fits against the icon, and its divider, at the
+/// widest's, takes the items on its left out of view on every bar, so the lengths go by role, never by where an item
+/// sits.
 public struct CollapsedPair: Equatable, Sendable {
     public var dividerLength: Double
     public var extensionLength: Double

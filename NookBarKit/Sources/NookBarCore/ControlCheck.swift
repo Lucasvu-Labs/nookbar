@@ -13,7 +13,7 @@ public struct ControlFrame: Equatable, Sendable {
 }
 
 /// What NookBar learns about its own items from AppKit, with no permission and nothing read from another app (HIDE-23,
-/// HIDE-31, ADR-FURL-2026-11-20-001).
+/// HIDE-31, ADR-FURL-2026-11-21-001).
 public enum ControlCheck {
     public enum Placement: Equatable, Sendable {
         /// An item is not created yet, or still at AppKit's placeholder: at x 0, or at the x of another item.
@@ -75,7 +75,7 @@ public enum ControlCheck {
         check(frames, visibility: visibility, expecting: nil)
     }
 
-    /// `check(_:visibility:)`, told what NookBar expects (R2 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-20-001).
+    /// `check(_:visibility:)`, told what NookBar expects (R2 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-21-001).
     /// A bar may keep an uneven collapsed pair's long item at its old place, reaching over its neighbour. On a display
     /// narrower than the widest that is the collapsed state, so the item is set aside; on the widest it is a real drop.
     /// Missing and placing are read first on every frame, the order on every frame but those items, and an overlap left

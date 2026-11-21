@@ -329,7 +329,8 @@ struct ZonesAcrossDisplaysTests {
             })
     }
 
-    // MARK: - SPEC-FURL-2026-11-20-001: one uneven pair for every connected display
+    // MARK: - SPEC-FURL-2026-11-20-001 and SPEC-FURL-2026-11-21-001: an even pair on the widest display, an uneven one
+    // on a narrower display
 
     /// The lengths of the always-hidden divider and extension, then the hidden divider and extension.
     private static func pairLengths(_ rig: Rig) -> [Double] {
@@ -338,10 +339,10 @@ struct ZonesAcrossDisplaysTests {
         }
     }
 
-    /// Whether the log holds none of the words P6 looks for after a display switch.
-    private static func quiet(_ events: [ZoneEvent]) -> Bool {
+    /// Whether the log holds none of the words P6 looks for after a display switch, but `allowed`.
+    private static func quiet(_ events: [ZoneEvent], but allowed: String? = nil) -> Bool {
         !events.map(\.logLine).contains { line in
-            ["(safety)", "still drawn", "dropped", "(relength)"].contains { line.contains($0) }
+            ["(safety)", "still drawn", "dropped", "(relength)"].filter { $0 != allowed }.contains { line.contains($0) }
         }
     }
 
@@ -375,18 +376,26 @@ struct ZonesAcrossDisplaysTests {
             event == .collapsed(rightAgainstIcon: false, leftOutOfView: true, length: 573, setAside: .hiddenExtension))
     }
 
-    @Test("R1.a: with the LG and the built-in display, each zone collapses at 1080 and 637 pt and hides on both bars")
-    func unevenPairHidesOnBothBars() async {
+    @Test(
+        "R1.a of SPEC-FURL-2026-11-21-001: with the LG in use and the built-in display connected, each zone collapses at 1080 pt on both items and hides on the LG's bar"
+    )
+    func lgInUseTakesAnEvenPair() async {
         let rig = Rig(zonesAtQuit: .collapsed, displays: .both())
         await rig.start()
-        #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+        #expect(Self.pairLengths(rig) == [1080, 1080, 1080, 1080])
+        #expect(!rig.controller.collapsedPair.isUneven)
         #expect(rig.bar.hides(.hidden, on: .lg))
-        #expect(rig.bar.hides(.hidden, on: .builtIn))
-        #expect(rig.events.all.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 637)))
+        #expect(rig.events.all.contains(.collapsed(rightAgainstIcon: true, leftOutOfView: true, length: 1080)))
+        #expect(
+            rig.events.all.map(\.logLine).contains {
+                $0.contains("collapsed length 1080 pt on a 2560 pt main display")
+            })
         #expect(Self.quiet(rig.events.all))
     }
 
-    @Test("R1.b, R2.a, R2.g: with the built-in display in use, the pair stays, both dividers set aside, none lowered")
+    @Test(
+        "R1.b, R2.a, R2.g; R1.b of SPEC-FURL-2026-11-21-001: with the built-in display in use, the pair stays uneven, both dividers set aside, none lowered"
+    )
     func builtInInUseKeepsThePair() async {
         let rig = Rig(zonesAtQuit: .collapsed, displays: .both(icon: ZoneDisplays.b))
         rig.bar.moveWindows(to: .builtIn)
@@ -403,41 +412,113 @@ struct ZonesAcrossDisplaysTests {
         #expect(Self.quiet(rig.events.all))
     }
 
-    @Test("R1.c: with Hidden shown and Always hidden collapsed, the always-hidden pair is 1080 and 637 pt")
+    @Test(
+        "R1.c; R1.a of SPEC-FURL-2026-11-21-001: with Hidden shown and Always hidden collapsed on the LG, the always-hidden pair is 1080 pt on both items"
+    )
     func alwaysHiddenPairWhileHiddenShows() async {
         let rig = Rig(zonesAtQuit: Self.hiddenShown, displays: .both())
         await rig.start()
         rig.controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
         #expect(await rig.settled())
-        #expect(Array(Self.pairLengths(rig)[0...1]) == [1080, 637])
+        #expect(Array(Self.pairLengths(rig)[0...1]) == [1080, 1080])
         #expect(rig.bar.hides(.alwaysHidden, on: .lg))
-        #expect(rig.bar.hides(.alwaysHidden, on: .builtIn))
     }
 
-    @Test("R4.a: switching the display in use sets no length, and P6's words never come up in the log")
-    func switchingDisplaysChangesNoLength() async {
+    @Test(
+        "R2.a, R2.b of SPEC-FURL-2026-11-21-001: switching the display in use re-lengths the collapsed zones to its pair, read out of order on the built-in bar, and never shows them for safety"
+    )
+    func switchingDisplaysRelengths() async {
         let displays = ZoneDisplays.both()
         let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
         await rig.start()
-        let before = rig.events.all.count
-        for (geometry, key) in [(FakeMenuBar.Geometry.builtIn, ZoneDisplays.b), (.lg, ZoneDisplays.a)] {
+        #expect(Self.pairLengths(rig) == [1080, 1080, 1080, 1080])
+        let switches: [(FakeMenuBar.Geometry, DisplayKey, [Double])] = [
+            (.builtIn, ZoneDisplays.b, [1080, 637, 1080, 637]), (.lg, ZoneDisplays.a, [1080, 1080, 1080, 1080]),
+        ]
+        for (geometry, key, lengths) in switches {
+            let before = rig.events.all.count
+            // The built-in bar misplaces NookBar's windows while both items of a pair are long (finding 37).
+            rig.bar.misplacesAbove = geometry == .builtIn ? 900 : nil
             displays.icon = key
             rig.bar.moveWindows(to: geometry)
-            try? await Task.sleep(for: .milliseconds(50))
+            #expect(await Self.wait { Self.pairLengths(rig) == lengths })
             #expect(await rig.settled())
-            #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(Self.causes(rig.events(after: before)) == [.relength])
             for _ in 0..<3 {
                 #expect(await Self.toggle(rig, to: Self.hiddenShown))
                 #expect(await Self.toggle(rig, to: .collapsed))
-                #expect(rig.bar.hides(.hidden, on: .lg))
-                #expect(rig.bar.hides(.hidden, on: .builtIn))
+                #expect(rig.bar.hides(.hidden, on: geometry))
             }
+            let after = rig.events(after: before)
+            #expect(!Self.causes(after).contains(.safety))
+            #expect(!after.contains(.problem(.outOfOrder)))
+            #expect(rig.controller.problem == nil)
+            // Review F18: P6's other words stay out of the log; only the re-length's comes up.
+            #expect(Self.quiet(after, but: "(relength)"))
         }
+    }
+
+    @Test(
+        "R2.d of SPEC-FURL-2026-11-21-001: a switch whose checks read NookBar's items as not placed, as the built-in bar read the long pair it dropped, re-lengths first and shows no zone for safety"
+    )
+    func notPlacedAfterTheSwitchRelengths() async {
+        let displays = ZoneDisplays.both()
+        let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
+        await rig.start()
+        #expect(Self.pairLengths(rig) == [1080, 1080, 1080, 1080])
+        let before = rig.events.all.count
+        rig.bar.misplacesAbove = 900
+        rig.bar.readsUnplacedUntilLengthSet = [
+            .hiddenDivider, .hiddenExtension, .alwaysHiddenDivider, .alwaysHiddenExtension,
+        ]
+        displays.icon = ZoneDisplays.b
+        rig.bar.moveWindows(to: .builtIn)
+        #expect(await Self.wait { Self.pairLengths(rig) == [1080, 637, 1080, 637] })
+        #expect(await rig.settled())
+        try? await Task.sleep(for: .milliseconds(50))
         let after = rig.events(after: before)
-        #expect(!Self.causes(after).contains(.relength))
-        #expect(!Self.causes(after).contains(.safety))
-        #expect(Self.quiet(after))
+        #expect(Self.causes(after) == [.relength])
+        #expect(!after.contains(.problem(.notPlaced)))
         #expect(rig.controller.problem == nil)
+        #expect(rig.controller.visibility == .collapsed)
+    }
+
+    @Test(
+        "D2 of SPEC-FURL-2026-11-21-001 (review F20): with the windows' display unknown after the LG, the pair is still the LG's even pair",
+        .tags(.negative))
+    func unknownWindowsDisplayKeepsTheLastPair() async throws {
+        let rig = Rig(zonesAtQuit: .collapsed, displays: .both())
+        await rig.start()
+        #expect(rig.controller.collapsedPair == .even(1080, width: 2560))
+        let icon = try #require(rig.bar.item(.icon))
+        icon.placed = false
+        #expect(icon.screenWidth == nil)
+        #expect(rig.controller.mainDisplayWidth == 2560)
+        #expect(rig.controller.collapsedPair == .even(1080, width: 2560))
+    }
+
+    @Test(
+        "R2.c of SPEC-FURL-2026-11-21-001: NookBar's items still out of order once re-lengthing stops, after one re-length or 3 in a row, show every zone for safety",
+        .tags(.negative))
+    func outOfOrderAfterTheRelengths() async {
+        for flips in [0, 3] {
+            let rig = Rig(zonesAtQuit: .collapsed, displays: .both())
+            await rig.start()
+            let before = rig.events.all.count
+            // Every pair reads out of order, as when macOS leaves NookBar's icon among another app's items; the windows
+            // flip to the other bar after each of the first `flips` settings.
+            rig.bar.misplacesAbove = 600
+            if flips > 0 {
+                rig.bar.flipsWidthOnPlace = (.lg, .builtIn)
+                rig.bar.flipsLeft = flips
+            }
+            rig.bar.moveWindows(to: .builtIn)
+            #expect(await Self.wait(seconds: 3) { Self.causes(rig.events(after: before)).contains(.safety) })
+            let relengths = [ZonesController.Cause](repeating: .relength, count: max(flips, 1))
+            #expect(Array(Self.causes(rig.events(after: before)).prefix(relengths.count + 1)) == relengths + [.safety])
+            #expect(rig.events(after: before).contains(.problem(.outOfOrder)))
+        }
     }
 
     @Test("R3.c: collapses with the divider set aside on the built-in bar never lower or run out", .tags(.negative))
@@ -454,8 +535,10 @@ struct ZonesAcrossDisplaysTests {
         #expect(rig.controller.problem == nil)
     }
 
-    @Test("R3.a: a real drop on the LG lowers the divider's length, not the extension's")
-    func realDropOnTheWidestLowersTheDivider() async {
+    @Test(
+        "R3.a; R1.a of SPEC-FURL-2026-11-21-001: a real drop on the LG lowers the LG's length, which both items of its even pair take"
+    )
+    func realDropOnTheWidestLowersTheEvenPair() async {
         let rig = Rig(zonesAtQuit: .allShown, displays: .both())
         await rig.start()
         rig.bar.cap = 1000
@@ -463,7 +546,7 @@ struct ZonesAcrossDisplaysTests {
         rig.finishSpring()
         #expect(await Self.wait { rig.events.all.contains(where: Self.lowered(to: 972)) })
         #expect(await Self.wait { rig.bar.item(.hiddenDivider)?.lengthValue == 972 })
-        #expect(rig.bar.item(.hiddenExtension)?.lengthValue == 637)
+        #expect(rig.bar.item(.hiddenExtension)?.lengthValue == 972)
     }
 
     @Test("R3.b: a real drop on the built-in bar lowers the extension's length, not the divider's")
@@ -479,7 +562,9 @@ struct ZonesAcrossDisplaysTests {
         #expect(rig.bar.item(.hiddenDivider)?.lengthValue == 1080)
     }
 
-    @Test("R4.b, R4.c: connecting the built-in display makes the pair uneven; unplugging the LG makes it 637 pt")
+    @Test(
+        "R4.b, R4.c; R1.a of SPEC-FURL-2026-11-21-001: connecting the built-in display while the LG is in use keeps the even pair; unplugging the LG makes it 637 pt"
+    )
     func displaySetChanges() async {
         let displays = ZoneDisplays([ZoneDisplays.mainA])
         let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
@@ -488,9 +573,9 @@ struct ZonesAcrossDisplaysTests {
         displays.connected = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
         rig.controller.displaysChanged()
         rig.finishSpring()
-        #expect(await Self.wait { rig.bar.item(.hiddenExtension)?.lengthValue == 637 })
         #expect(await rig.settled())
-        #expect(Self.pairLengths(rig) == [1080, 637, 1080, 637])
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(Self.pairLengths(rig) == [1080, 1080, 1080, 1080])
         let before = rig.events.all.count
         displays.connected = [ZoneDisplays.builtInB]
         displays.icon = ZoneDisplays.b
@@ -504,11 +589,15 @@ struct ZonesAcrossDisplaysTests {
         #expect(rig.controller.visibility == .collapsed)
     }
 
-    @Test("R4.d: a display connected while a change runs gets its pair at that change's check")
+    @Test(
+        "R4.d: a display connected while a change runs gets its pair at that change's check, the LG connected while the built-in display is in use"
+    )
     func displayChangeDuringAChange() async {
-        let displays = ZoneDisplays([ZoneDisplays.mainA])
+        let displays = ZoneDisplays([ZoneDisplays.builtInB])
         let rig = Rig(zonesAtQuit: .collapsed, displays: displays)
+        rig.bar.moveWindows(to: .builtIn)
         await rig.start()
+        #expect(Self.pairLengths(rig) == [637, 637, 637, 637])
         rig.controller.click(.toggleHidden)
         #expect(rig.controller.isChanging)
         displays.connected = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
@@ -516,8 +605,9 @@ struct ZonesAcrossDisplaysTests {
         rig.finishSpring()
         #expect(
             await Self.wait {
-                rig.bar.item(.alwaysHiddenExtension)?.lengthValue == 637 && !rig.controller.isChanging
+                rig.bar.item(.alwaysHiddenDivider)?.lengthValue == 1080 && !rig.controller.isChanging
             })
+        #expect(rig.bar.item(.alwaysHiddenExtension)?.lengthValue == 637)
         #expect(rig.controller.visibility == Self.hiddenShown)
     }
 }

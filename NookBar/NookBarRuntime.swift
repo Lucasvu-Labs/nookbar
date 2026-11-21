@@ -305,6 +305,10 @@ final class NookBarRuntime {
         layout.onEvent = { event in
             let layoutLine = event.logLine
             NookBarLog.layout.notice("\(layoutLine, privacy: .public)")
+            // R3.g, R3.h of SPEC-FURL-2026-11-21-001: a mode moves items without saving them; every item counts meanwhile.
+            if case .mode = event {
+                zones.savedArrangementChanged()
+            }
         }
         layout.onArranged = { reading in menuBar.take(arranged: reading) }
         zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
@@ -411,6 +415,9 @@ final class NookBarRuntime {
         zones.keepsHiddenOnAutoCollapse = { await secondaryBar.keepsHiddenShown() }
         // R1, R2 of SPEC-FURL-2026-11-20-003: Hidden held on the display in use while it has room, from the bar's full reading.
         zones.answersRoom = { key in await secondaryBar.roomAnswer(on: key) }
+        // R3 of SPEC-FURL-2026-11-21-001: Always hidden counts another app's named item only when the saved layout keeps
+        // it there.
+        zones.savedArrangement = { [weak layout] in layout?.savedArrangement }
 
         // Slice 7: global shortcuts through Carbon's hotkeys, with no key monitor (PERM-06); Quick Search over the
         // secondary bar's delegated clicks; Hidden shown from the pointer over NookBar's collapsed items (HIDE-03).
@@ -642,7 +649,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-20-001).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-21-001).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?
@@ -679,7 +686,7 @@ final class NookBarRuntime {
                 guard let pid = menuBarOwner(), menusEndCache.pid == pid else { return nil }
                 return menusEndCache.value
             },
-            alwaysHiddenEmpty: { zones.alwaysHiddenIsEmpty },
+            alwaysHiddenEmpty: { zones.alwaysHiddenIsEmpty }, alwaysHiddenHoldsItems: { zones.alwaysHiddenHoldsItems },
             monitor: MenuBarPointerMonitor(
                 isTagged: { SyntheticEvents.isTagged($0) }, displays: { Self.displayMetrics() }))
         self.pointerReveal = pointerReveal
@@ -710,6 +717,8 @@ final class NookBarRuntime {
         var lastActiveProfileID = profiles.active?.id
         layout.onProfilesChanged = { [weak pointerReveal, weak style] next in
             pointerReveal?.profileLocked = next?.active?.locked == true
+            // R3.h of SPEC-FURL-2026-11-21-001: Always hidden counts against the saved layout, so it counts again.
+            zones.savedArrangementChanged()
             let activeID = next?.active?.id
             if activeID != lastActiveProfileID {
                 lastActiveProfileID = activeID

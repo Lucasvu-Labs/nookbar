@@ -151,7 +151,7 @@ struct DisplayZonesTests {
     }
 
     @Test(
-        "R4.e: Hidden opened from the built-in display keeps one set of lengths, the uneven pair's, and A's record",
+        "R4.e: Hidden opened from the built-in display keeps one set of lengths, the pair of the display in use (R1.a of SPEC-FURL-2026-11-21-001), and A's record",
         .tags(.negative))
     func onePhysicalState() async {
         let store = FakeSettingsStore(
@@ -163,7 +163,7 @@ struct DisplayZonesTests {
         #expect(controller.displayRecords.record(for: a)?.zones == .collapsed)
         #expect(bar.items.count == 5)
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1080)
-        #expect(bar.item(.alwaysHiddenExtension)?.length == 637)
+        #expect(bar.item(.alwaysHiddenExtension)?.length == 1080)
     }
 
     @Test(
@@ -237,10 +237,7 @@ struct DisplayZonesTests {
             await wait {
                 events.all.contains(
                     .changed(
-                        hiddenShown, cause: .click,
-                        lengths: CollapsedPair(
-                            dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560),
-                        width: 2560,
+                        hiddenShown, cause: .click, lengths: .even(1080, width: 2560), width: 2560,
                         display: DisplayPosition(index: 2, count: 2), windows: DisplayPosition(index: 1, count: 2)))
             })
         #expect(!events.all.map(\.logLine).joined().contains(b.uuid))

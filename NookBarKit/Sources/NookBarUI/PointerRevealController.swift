@@ -153,6 +153,7 @@ public final class PointerRevealController {
     @ObservationIgnored private let displays: () -> [DisplayMetrics]
     @ObservationIgnored private let menusEnd: () -> Double?
     @ObservationIgnored private let alwaysHiddenEmpty: () -> Bool
+    @ObservationIgnored private let alwaysHiddenHoldsItems: (() -> Bool)?
     @ObservationIgnored public var onUserDragInMenuBar: (() -> Void)? {
         didSet {
             guard started else { return }
@@ -192,6 +193,7 @@ public final class PointerRevealController {
         settings: any SettingsStoring, frames: @escaping () -> [ControlItem: ControlFrame],
         visibility: @escaping () -> ZoneVisibility, displays: @escaping () -> [DisplayMetrics],
         menusEnd: @escaping () -> Double? = { nil }, alwaysHiddenEmpty: @escaping () -> Bool = { false },
+        alwaysHiddenHoldsItems: (() -> Bool)? = nil,
         onUserDragInMenuBar: (() -> Void)? = nil,
         monitor: any PointerMonitoring,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
@@ -203,6 +205,7 @@ public final class PointerRevealController {
         self.displays = displays
         self.menusEnd = menusEnd
         self.alwaysHiddenEmpty = alwaysHiddenEmpty
+        self.alwaysHiddenHoldsItems = alwaysHiddenHoldsItems
         self.onUserDragInMenuBar = onUserDragInMenuBar
         self.monitor = monitor
         self.now = now
@@ -406,7 +409,8 @@ public final class PointerRevealController {
         guard let hit = displayContaining(x: x, y: y) else { return nil }
         let stretches = PointerReveal.targets(
             frames: frames(), visibility: visibility(), display: hit, menusEnd: menusEnd(),
-            alwaysHiddenEmpty: alwaysHiddenEmpty(), mainDisplay: all.first)
+            alwaysHiddenEmpty: alwaysHiddenEmpty(), alwaysHiddenHoldsItems: alwaysHiddenHoldsItems?(),
+            mainDisplay: all.first)
         return PointerReveal.target(atX: x, y: y, in: stretches, display: hit)
     }
 

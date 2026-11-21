@@ -54,6 +54,28 @@ struct DividerLengthTests {
         #expect(lengths.pair(forWidths: [2560, 1920, 1512]) == pair)
     }
 
+    @Test("R1.a of SPEC-FURL-2026-11-21-001: with the 2560 pt display in use, the pair is even at its 1080 pt length")
+    func widestInUseIsEven() {
+        let lengths = CollapsedLength()
+        let pair = lengths.pair(forWidths: [2560, 1512], inUse: 2560)
+        #expect(pair == .even(1080, width: 2560))
+        #expect(!pair.isUneven)
+        #expect(pair.logText(windowsWidth: 2560) == "collapsed length 1080 pt on a 2560 pt main display")
+        #expect(lengths.pair(forWidths: [1512, 2560], inUse: 2560.3) == .even(1080, width: 2560))
+    }
+
+    @Test(
+        "R1.b, R1.c of SPEC-FURL-2026-11-21-001: a narrower display in use keeps the uneven pair, one display an even one",
+        .tags(.negative))
+    func narrowerInUseStaysUneven() {
+        let lengths = CollapsedLength()
+        let uneven = CollapsedPair(dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560)
+        #expect(lengths.pair(forWidths: [2560, 1512], inUse: 1512) == uneven)
+        #expect(lengths.pair(forWidths: [2560, 1512], inUse: nil) == uneven)
+        #expect(lengths.pair(forWidths: [1512], inUse: 1512) == .even(637, width: 1512))
+        #expect(lengths.pair(forWidths: [2560], inUse: 2560) == .even(1080, width: 2560))
+    }
+
     @Test("R1.d: one display, or displays with equal lengths, give an even pair", .tags(.negative))
     func evenPairForOneWidth() {
         let lengths = CollapsedLength()
