@@ -311,6 +311,8 @@ final class NookBarRuntime {
             }
         }
         layout.onArranged = { reading in menuBar.take(arranged: reading) }
+        // R3 of SPEC-FURL-2026-11-21-006: after a Space change, a reading for a notch move waiting to be tried again.
+        layout.onWantsReading = { menuBar.note(.spaceChanged) }
         zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
 
         // The secondary bar and the user's own items (slice 6): spacers, groups and widgets from layout.json, made

@@ -303,6 +303,37 @@ struct ScanScheduleTests {
         #expect(schedule.nextWake == nil)
     }
 
+    @Test(
+        "a Space change while a notch move waits to be tried again scans once, and with the same set no settle scan follows (R3 of SPEC-FURL-2026-11-21-006)"
+    )
+    func spaceChangedScan() {
+        #expect(ScanTrigger.spaceChanged.rawValue == "space-changed")
+        var schedule = ScanSchedule()
+        _ = schedule.note(.launch, at: t)
+        _ = schedule.finished(reading(at: t), at: t)
+        #expect(schedule.due(at: at(seconds: 25)) == .settle)
+        _ = schedule.finished(reading(at: at(seconds: 25)), at: at(seconds: 25))
+        #expect(schedule.note(.spaceChanged, at: at(seconds: 60)) == .spaceChanged)
+        let finish = schedule.finished(reading(at: at(seconds: 60)), at: at(seconds: 60))
+        #expect(finish.next == nil)
+        #expect(schedule.nextWake == nil)
+    }
+
+    @Test(
+        "a Space change starts no scan while scanning is paused, and does not end the pause (R3 of SPEC-FURL-2026-11-21-006)",
+        .tags(.negative))
+    func spaceChangedWhilePaused() {
+        var schedule = ScanSchedule()
+        _ = schedule.note(.launch, at: t)
+        _ = schedule.finished(.noReply, at: at(seconds: 1))
+        _ = schedule.finished(.noReply, at: at(seconds: 2))
+        _ = schedule.note(.appsChanged(launched: false), at: at(seconds: 3))
+        _ = schedule.due(at: at(seconds: 3.5))
+        #expect(schedule.finished(.noReply, at: at(seconds: 4)).beganPause)
+        #expect(schedule.note(.spaceChanged, at: at(seconds: 5)) == nil)
+        #expect(schedule.isPaused)
+    }
+
     @Test("userDrag triggers an immediate scan unless paused (SPEC-5 R5)")
     func userDragScans() {
         #expect(ScanTrigger.userDrag.rawValue == "user-drag")

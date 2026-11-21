@@ -1881,6 +1881,7 @@
     private final class MemoryConditions: DragConditionsReading {
         var onSpaceChange: (() -> Void)?
         var missionControlOpen: Bool { false }
+        var mainMenuBarOnScreen: Bool { true }
 
         func conditions() -> DragConditions { DragConditions() }
     }

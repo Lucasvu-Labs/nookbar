@@ -200,4 +200,270 @@ struct NotchRunTests {
         #expect(rig.dragger.drags.isEmpty)
         #expect(lines(rig) == ["Notch check: no icon in the reading"])
     }
+
+    // MARK: SPEC-FURL-2026-11-21-006: a notch move the main menu bar hid from its reading
+
+    /// A notch run whose drop the main menu bar hides from for 60 s: it ends unread, with the layout unsettled.
+    private func unreadNotchRun(_ rig: LayoutRig) async {
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(
+            rig.controller.lastArrangement
+                == LastArrangement(kind: .notch, result: .failed(.blocked(.menuBarHidden), drags: 1)))
+        #expect(rig.controller.isUnsettled)
+        rig.dragger.afterDrop = nil
+    }
+
+    @Test(
+        "R2.a of SPEC-FURL-2026-11-21-006: a notch move the main menu bar hid from its reading is tried again once the bar shows, saved first in Hidden, and the flag clears"
+    )
+    func unreadMoveIsTriedAgain() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        rig.mainMenuBar.show()
+        rig.note(.hold([.recordingPaused]))
+        #expect(await rig.settle { !rig.controller.isUnsettled })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .notch, result: .done(drags: 0)))
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.saved?.hidden == [key("a"), key("h")])
+        #expect(rig.saved?.visible == [key("b")])
+        #expect(rig.events.contains(.resumed(.matched)))
+        // The next reading finds nothing under the notch and the flag off.
+        rig.note(.record)
+        await rig.settle()
+        #expect(rig.dragger.drags.count == 1)
+        #expect(!rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "R2.b of SPEC-FURL-2026-11-21-006: a notch move refused before every zone shows, as the main menu bar was hidden, counts as one of its runs and is tried again at a later reading"
+    )
+    func refusedMoveIsTriedAgain() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        rig.conditions.current = DragConditions(mainMenuBarOnScreen: false)
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(
+            rig.controller.lastArrangement == LastArrangement(kind: .notch, result: .refused(.blocked(.menuBarHidden))))
+        #expect(rig.dragger.drags.isEmpty)
+        rig.conditions.current = DragConditions()
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.dragger.drags.count == 1 })
+        #expect(await rig.settle { rig.saved?.hidden == [key("a"), key("h")] })
+    }
+
+    @Test(
+        "R2.c of SPEC-FURL-2026-11-21-006: Stop while a notch move waits for the main menu bar is final: no try once the bar shows, and the flag stays",
+        .tags(.negative))
+    func stopWhileWaitingForTheBarEndsTheTries() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        let controller = rig.controller
+        menuBar.onLook = { hidden in
+            if hidden {
+                controller.cancel()
+            }
+        }
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .notch, result: .failed(.cancelled, drags: 1)))
+        menuBar.onLook = nil
+        rig.dragger.afterDrop = nil
+        menuBar.show()
+        rig.note(.hold([.recordingPaused]))
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.controller.lastArrangement?.result == .failed(.cancelled, drags: 1))
+        #expect(rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "R2.d of SPEC-FURL-2026-11-21-006: an import that replaces the profiles while Restore is refused drops the move waiting to be tried again, even under the same profile ID: no notch run, and the flag stays",
+        .tags(.negative))
+    func importDropsTheRetry() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        // A layout the bar does not match (h in Always Hidden), under the profile ID in use, so that only the import's
+        // drop keeps the move from being tried again (review F4).
+        let importedLayout = Arrangement(
+            visible: [key("a"), key("b")], hidden: [], alwaysHidden: [key("x"), key("h")])
+        let imported = ProfileSet.recording(importedLayout, into: nil, newID: LayoutRig.everydayID)
+        let last = rig.controller.lastArrangement
+        rig.conditions.current = DragConditions(mainMenuBarOnScreen: false)
+        rig.controller.replaceProfiles(imported)
+        await rig.settle()
+        rig.mainMenuBar.show()
+        rig.conditions.current = DragConditions()
+        rig.note(.hold([.recordingPaused]))
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        // No run came, so nothing was written into the imported layout.
+        #expect(rig.controller.lastArrangement == last)
+        #expect(rig.saved == importedLayout)
+        #expect(rig.dragger.drags.count == 1)
+        #expect(rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "INV3 of SPEC-FURL-2026-11-21-006 (review F4): a move waiting to be tried again is not run once another profile is in use, so nothing is written into that profile",
+        .tags(.negative))
+    func anotherProfileInUseDropsTheRetry() async {
+        let rig = LayoutRig(
+            profiles: ProfileSample.set(work: ProfileSample.allAlwaysHidden), settings: settings(),
+            displays: [Self.notched])
+        await unreadNotchRun(rig)
+        let last = rig.controller.lastArrangement
+        rig.controller.updateProfiles { $0.activeProfile = ProfileSample.workID }
+        rig.mainMenuBar.show()
+        rig.note(.hold([.recordingPaused]))
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        #expect(rig.controller.lastArrangement == last)
+        #expect(rig.store.profiles?.profile(ProfileSample.workID)?.arrangement == ProfileSample.allAlwaysHidden)
+        #expect(rig.dragger.drags.count == 1)
+    }
+
+    @Test(
+        "R2.g of SPEC-FURL-2026-11-21-006: a retry that finds the main menu bar hidden again before it reads is kept and tried again at a later reading, and the flag clears"
+    )
+    func retryHiddenAgainIsTriedAgain() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        // The reading says the bar shows, but the bar is still hidden when the retry reads it.
+        rig.note(.hold([.recordingPaused]))
+        #expect(await rig.settle { rig.controller.lastArrangement?.result == .refused(.blocked(.menuBarHidden)) })
+        #expect(rig.controller.isUnsettled)
+        rig.mainMenuBar.show()
+        rig.note(.hold([.recordingPaused]))
+        #expect(await rig.settle { !rig.controller.isUnsettled })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .notch, result: .done(drags: 0)))
+        #expect(rig.saved?.hidden == [key("a"), key("h")])
+        #expect(rig.dragger.drags.count == 1)
+    }
+
+    @Test(
+        "R2.e of SPEC-FURL-2026-11-21-006: a Clean Setup the main menu bar hid from its reading is not tried again once the bar shows, and the flag stays",
+        .tags(.negative))
+    func cleanSetupIsNotTriedAgain() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        #expect(rig.controller.startCleanSetup() == nil)
+        #expect(await rig.settle { rig.controller.lastArrangement != nil })
+        #expect(rig.controller.lastArrangement?.kind == .cleanSetup)
+        #expect(rig.controller.isUnsettled)
+        let drags = rig.dragger.drags.count
+        rig.dragger.afterDrop = nil
+        menuBar.show()
+        rig.note(.hold([.recordingPaused]))
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        #expect(rig.dragger.drags.count == drags)
+        #expect(rig.controller.isUnsettled)
+    }
+
+    @Test(
+        "R2.f of SPEC-FURL-2026-11-21-006: a notch move that ends unread in three runs of a session is not tried again",
+        .tags(.negative))
+    func threeUnreadRunsEndTheTries() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        rig.bar.ignoresDrags = true
+        let menuBar = rig.mainMenuBar
+        rig.dragger.afterDrop = { await menuBar.hide(for: .seconds(60)) }
+        var counts: [Int] = []
+        for reading in 1...4 {
+            let before = rig.dragger.drags.count
+            menuBar.show()
+            rig.note(.hold([.unsettled]))
+            if reading <= 3 {
+                #expect(await rig.settle { rig.dragger.drags.count > before })
+            } else {
+                try? await Task.sleep(for: .milliseconds(50))
+                await rig.settle()
+            }
+            counts.append(rig.dragger.drags.count)
+        }
+        // The drags never land, so a full reading finds the bar as saved and clears the flag between runs (HIDE-22).
+        #expect(counts == [1, 2, 3, 3])
+    }
+
+    /// The readings the layout asks for after a Space change (R3 of SPEC-FURL-2026-11-21-006).
+    private final class Asked {
+        var count = 0
+    }
+
+    @Test(
+        "R3.a of SPEC-FURL-2026-11-21-006: a Space change while a notch move waits to be tried again asks for one reading once the Space settled with the main menu bar shown; a newer change replaces the wait"
+    )
+    func spaceChangeAsksForAReading() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        let asked = Asked()
+        rig.controller.onWantsReading = { asked.count += 1 }
+        rig.mainMenuBar.show()
+        rig.controller.spaceChanged()
+        rig.controller.spaceChanged()
+        let end = Date().addingTimeInterval(2)
+        while asked.count == 0, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(asked.count == 1)
+        #expect(rig.time.sleeps.contains(DragSafety.spaceSettle))
+    }
+
+    @Test(
+        "R3.b of SPEC-FURL-2026-11-21-006: with no notch move waiting, a Space change asks for no reading",
+        .tags(.negative))
+    func spaceChangeWithNothingWaiting() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        let asked = Asked()
+        rig.controller.onWantsReading = { asked.count += 1 }
+        rig.controller.spaceChanged()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(asked.count == 0)
+        #expect(rig.dragger.releases == 1)
+    }
+
+    @Test(
+        "R3.c of SPEC-FURL-2026-11-21-006: a Space change after which the main menu bar stays hidden asks for no reading",
+        .tags(.negative))
+    func spaceChangeWithTheBarHidden() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        let asked = Asked()
+        rig.controller.onWantsReading = { asked.count += 1 }
+        let looks = rig.mainMenuBar.looks
+        rig.controller.spaceChanged()
+        // The look ran: it waited for the Space to settle and read the bar, which was still hidden (review F4).
+        let end = Date().addingTimeInterval(2)
+        while rig.mainMenuBar.looks == looks, Date() < end {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(rig.time.sleeps.contains(DragSafety.spaceSettle))
+        #expect(rig.mainMenuBar.looks > looks)
+        #expect(asked.count == 0)
+    }
+
+    @Test(
+        "R3 of SPEC-FURL-2026-11-21-006 (review F3): a Space change asks for no reading for a move that could not run, as with Keep items right of the notch turned off",
+        .tags(.negative))
+    func spaceChangeWithTheSettingOff() async {
+        let rig = LayoutRig(settings: settings(), displays: [Self.notched])
+        await unreadNotchRun(rig)
+        var changed = rig.settings.settings
+        changed.menuBar.moveFromNotch = false
+        rig.settings.update(changed)
+        let asked = Asked()
+        rig.controller.onWantsReading = { asked.count += 1 }
+        rig.mainMenuBar.show()
+        rig.controller.spaceChanged()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(asked.count == 0)
+    }
 }
