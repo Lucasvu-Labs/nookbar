@@ -185,6 +185,131 @@ struct SecondaryBarControllerTests {
         #expect(rig.zones.displays == [BarFixture.keyB])
     }
 
+    @Test(
+        "R2.a, R5.a of SPEC-FURL-2026-11-22-003: Hidden 640 pt from the LG's right edge opens the bar on the built-in display"
+    )
+    func clickBesideTheNotchOpensTheBar() async {
+        let rig = TwoDisplays()
+        var events: [BarEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.controller.noteReading(
+            BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(rig.controller.isOpen(on: BarFixture.keyB))
+        #expect(rig.zones.clicks.isEmpty)
+        #expect(events.contains(.openedForRoom))
+        #expect(
+            events.map(\.logLine).contains(
+                "Room to show hidden from display 2 of 2: leftmost x 3432, needs x 3456.5: does not fit"))
+    }
+
+    @Test(
+        "R2.b of SPEC-FURL-2026-11-22-003: Hidden 600 pt from the LG's right edge still opens in the built-in bar",
+        .tags(.negative))
+    func clickClearOfTheNotchOpensTheZone() async {
+        let rig = TwoDisplays()
+        rig.controller.noteReading(
+            BarFixture.reading(BarFixture.items(hiddenStart: 1960)), mainMenuBarOnScreen: true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(rig.zones.clicks == [.toggleHidden])
+        #expect(!rig.controller.isOpen)
+    }
+
+    @Test("R2.c of SPEC-FURL-2026-11-22-003: the hold finds no room on the built-in display within 48 pt of the notch")
+    func roomAnswerBesideTheNotch() async {
+        let controller = roomController()
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyB) == RoomAnswer(hasRoom: false, basis: .reading))
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1960)), mainMenuBarOnScreen: true)
+        #expect(await controller.roomAnswer(on: BarFixture.keyB) == RoomAnswer(hasRoom: true, basis: .reading))
+    }
+
+    @Test("R2.d, R5.b of SPEC-FURL-2026-11-22-003: with no menus' end the built-in display's notch alone opens the bar")
+    func clickWithoutMenusEndJudgesTheNotch() async {
+        let zones = FakeZoneClicker()
+        let controller = roomController(menusEnd: nil, zones: zones)
+        var events: [BarEvent] = []
+        controller.onEvent = { events.append($0) }
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        await controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(controller.isOpen(on: BarFixture.keyB))
+        #expect(zones.clicks.isEmpty)
+        #expect(
+            events.map(\.logLine).contains(
+                "Room to show hidden from display 2 of 2: leftmost x 3432, needs x 3456.5, notch only: does not fit"))
+    }
+
+    @Test(
+        "R2.e of SPEC-FURL-2026-11-22-003: with no menus' end a display without a notch opens Hidden as before",
+        .tags(.negative))
+    func clickWithoutMenusEndOnTheLG() async {
+        let zones = FakeZoneClicker()
+        let controller = roomController(menusEnd: nil, zones: zones)
+        controller.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        await controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorA)
+        #expect(zones.clicks == [.toggleHidden])
+        #expect(!controller.isOpen)
+    }
+
+    @Test("R5.c of SPEC-FURL-2026-11-22-003: a click that cannot judge the room says why and opens Hidden as before")
+    func clickRoomNotJudged() async {
+        let noReadingZones = FakeZoneClicker()
+        let noReading = roomController(zones: noReadingZones)
+        var events: [BarEvent] = []
+        noReading.onEvent = { events.append($0) }
+        await noReading.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(noReadingZones.clicks == [.toggleHidden])
+        #expect(
+            events.map(\.logLine).contains("Room to show hidden from display 2 of 2: not judged (no full reading)"))
+        let noMenus = roomController(menusEnd: nil)
+        noMenus.onEvent = { events.append($0) }
+        noMenus.noteReading(BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        await noMenus.iconClicked(.toggleHidden, anchor: BarFixture.anchorA)
+        #expect(events.map(\.logLine).contains("Room to show hidden from display 1 of 2: not judged (no menus end)"))
+        let untrusted = roomController(accessibility: false)
+        untrusted.onEvent = { events.append($0) }
+        await untrusted.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(
+            events.map(\.logLine).contains("Room to show hidden from display 2 of 2: not judged (no accessibility)"))
+    }
+
+    @Test(
+        "R5.d of SPEC-FURL-2026-11-22-003: with Always open Secondary Bar on, a click writes no room line",
+        .tags(.negative))
+    func alwaysShowWritesNoRoomLine() async {
+        let rig = TwoDisplays()
+        var events: [BarEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.controller.alwaysShow = true
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchorB)
+        #expect(rig.controller.isOpen(on: BarFixture.keyB))
+        #expect(!events.map(\.logLine).contains { $0.hasPrefix("Room to show") })
+    }
+
+    @Test("R5.e of SPEC-FURL-2026-11-22-003: an Option-click names both zones in its room line")
+    func optionClickRoomLine() async {
+        let rig = TwoDisplays()
+        var events: [BarEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.controller.noteReading(
+            BarFixture.reading(BarFixture.items(hiddenStart: 1920)), mainMenuBarOnScreen: true)
+        await rig.controller.iconClicked(.toggleAlwaysHidden, anchor: BarFixture.anchorB)
+        #expect(
+            events.map(\.logLine).contains(
+                "Room to show always-hidden and hidden from display 2 of 2: leftmost x 3382, needs x 3456.5: does not fit"
+            ))
+    }
+
+    @Test("R5.f of SPEC-FURL-2026-11-22-003: a click on a display NookBar has no key for names no display")
+    func roomLineWithoutADisplay() async {
+        let rig = Rig(menusEnd: 700)
+        var events: [BarEvent] = []
+        rig.controller.onEvent = { events.append($0) }
+        rig.noteFullReading(hiddenStart: 650)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor)
+        #expect(events.map(\.logLine).contains("Room to show hidden: leftmost x 650, needs x 708: does not fit"))
+    }
+
     @Test("opening the bar tells Quick Search to close (slice 7, R1)")
     func opensClosesQuickSearch() {
         let rig = Rig()

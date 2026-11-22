@@ -169,9 +169,10 @@ public enum BarMembers {
 }
 
 /// Whether the items a click would show fit between the app menus (or the notch) and the screen's right edge (HIDE-05,
-/// HIDE-06, R8, R9).
+/// HIDE-06, R8, R9): 8 pt right of the menus and 48 pt right of a notch (R1 of SPEC-FURL-2026-11-22-003).
 public enum RoomCheck {
-    /// How far right of the app menus' end the leftmost item must start.
+    /// How far right of the app menus' end the leftmost item must start. Beside a notch it takes
+    /// `NotchCheck.clearance` instead.
     public static let margin = 8.0
     /// The widest main display HIDE-05 leaves alone.
     public static let wideDisplay = 2560.0
@@ -197,23 +198,45 @@ public enum RoomCheck {
         zones: Set<Zone>, in reading: MenuBarReading, menusEnd: Double, on target: DisplayMetrics,
         displays: [DisplayMetrics]
     ) -> Bool? {
+        verdict(zones: zones, in: reading, menusEnd: menusEnd, on: target, displays: displays)?.fits
+    }
+
+    /// Where the leftmost item in `zones` starts on `target`, placed at the same distance from its right edge as `reading`
+    /// found it (`NotchCheck.span`), and where it needs to start, as `fits(leftmostX:menusEnd:notch:)` puts it with
+    /// `menusEnd` projected from its own display's left edge. With no `menusEnd`, a display with a notch is judged by
+    /// the notch alone (R2, R5 of SPEC-FURL-2026-11-22-003). Nil when the zones hold no item, the reading lacks
+    /// NookBar's dividers, or neither the menus' end nor a notch is known.
+    public static func verdict(
+        zones: Set<Zone>, in reading: MenuBarReading, menusEnd: Double?, on target: DisplayMetrics,
+        displays: [DisplayMetrics]
+    ) -> RoomVerdict? {
         guard let frame = leftmostFrame(of: zones, in: reading) else { return nil }
         let holder = MenuBarGeometry.display(holding: frame, in: displays) ?? displays.first
         let projectedLeftmost = holder.map { NotchCheck.span(of: frame, from: $0, on: target).lowerBound } ?? frame.minX
-        let source = displays.first { menusEnd >= $0.frame.minX && menusEnd <= $0.frame.maxX } ?? displays.first
-        let projectedMenusEnd: Double =
-            if let source, source.frame != target.frame {
-                target.frame.minX + (menusEnd - source.frame.minX)
-            } else {
-                menusEnd
-            }
-        return fits(
-            leftmostX: projectedLeftmost, menusEnd: projectedMenusEnd, notch: MenuBarGeometry.notchSpan(of: target))
+        let projectedMenusEnd = menusEnd.map { end in
+            let source = displays.first { end >= $0.frame.minX && end <= $0.frame.maxX } ?? displays.first
+            guard let source, source.frame != target.frame else { return end }
+            return target.frame.minX + (end - source.frame.minX)
+        }
+        guard let needed = neededX(menusEnd: projectedMenusEnd, notch: MenuBarGeometry.notchSpan(of: target)) else {
+            return nil
+        }
+        return RoomVerdict(leftmostX: projectedLeftmost, neededX: needed, notchOnly: projectedMenusEnd == nil)
     }
 
-    /// Whether everything from `leftmostX` rightwards fits right of `menusEnd` and of the notch, with `margin`.
+    /// Whether everything from `leftmostX` rightwards fits: `margin` right of `menusEnd` and, beside a notch,
+    /// `NotchCheck.clearance` right of its right edge (R1 of SPEC-FURL-2026-11-22-003).
     public static func fits(leftmostX: Double, menusEnd: Double, notch: ClosedRange<Double>? = nil) -> Bool {
-        leftmostX >= max(menusEnd, notch?.upperBound ?? menusEnd) + margin
+        neededX(menusEnd: menusEnd, notch: notch).map { leftmostX >= $0 } ?? true
+    }
+
+    /// Where the leftmost item must start: `margin` right of `menusEnd` when it is known, and `NotchCheck.clearance` right
+    /// of a notch; nil with neither.
+    static func neededX(menusEnd: Double?, notch: ClosedRange<Double>?) -> Double? {
+        let rightOfMenus = menusEnd.map { $0 + margin }
+        // ADR-FURL-2026-11-22-002: the 48 pt beside a notch hold MenuBarAgent's » and Switchboard's wings.
+        let rightOfNotch = notch.map { $0.upperBound + NotchCheck.clearance }
+        return [rightOfMenus, rightOfNotch].compactMap { $0 }.max()
     }
 
     /// HIDE-05 (R9): auto-collapse leaves Hidden shown on a main display wider than `wideDisplay` where Visible and
@@ -249,6 +272,39 @@ public struct RoomAnswer: Equatable, Sendable {
     public init(hasRoom: Bool, basis: Basis) {
         self.hasRoom = hasRoom
         self.basis = basis
+    }
+}
+
+/// What the room check found for the zones a click would show (R2, R5 of SPEC-FURL-2026-11-22-003): where their leftmost
+/// item starts on the click's display, where it needs to start, and whether the notch alone decided it, as the front
+/// app's menus' end was unknown.
+public struct RoomVerdict: Equatable, Sendable {
+    public var leftmostX: Double
+    public var neededX: Double
+    public var notchOnly: Bool
+
+    public init(leftmostX: Double, neededX: Double, notchOnly: Bool) {
+        self.leftmostX = leftmostX
+        self.neededX = neededX
+        self.notchOnly = notchOnly
+    }
+
+    /// Whether the items fit.
+    public var fits: Bool { leftmostX >= neededX }
+}
+
+/// The room a click found before it opens the zones or the secondary bar (R5 of SPEC-FURL-2026-11-22-003): a verdict, or
+/// why there is none.
+public enum RoomOutcome: Equatable, Sendable {
+    case judged(RoomVerdict)
+    case notJudged(Unjudged)
+
+    /// Why a click's room was not judged, in the words the log uses.
+    public enum Unjudged: String, Equatable, Sendable {
+        case noAccessibility = "no accessibility"
+        case noFullReading = "no full reading"
+        case noItems = "no items"
+        case noMenusEnd = "no menus end"
     }
 }
 
@@ -290,7 +346,8 @@ public enum DelegatedClick {
 
     /// The centre of `key`'s frame in `reading` and the display whose menu bar holds it, when the item has a frame with
     /// area whose centre is on the menu bar of one of `displays`, whose left edge is right of the front app's menus there,
-    /// and which does not overlap that display's notch (R1 of SPEC-FURL-2026-11-19-004, ADR-FURL-2026-11-19-002).
+    /// and which does not overlap that display's notch (R1 of SPEC-FURL-2026-11-19-004, ADR-FURL-2026-11-19-002) or the
+    /// `NotchCheck.clearance` on either side of it (R3 of SPEC-FURL-2026-11-22-003).
     /// `menusEnd` is a global x with no display: the first display compares it as read, as it always did; another
     /// display compares it when it lies on that display, and otherwise takes its notch's right edge as the menus' end,
     /// or, with no notch, the item as under the menus.
@@ -323,7 +380,11 @@ public enum DelegatedClick {
         } else {
             return .failure(.underMenus)
         }
-        if let notch, frame.minX < notch.upperBound, frame.maxX > notch.lowerBound {
+        // ADR-FURL-2026-11-22-002: Switchboard's wings and MenuBarAgent's » take up to 48 pt beside a notch, so a click
+        // there could land on them.
+        if let notch, frame.minX < notch.upperBound + NotchCheck.clearance,
+            frame.maxX > notch.lowerBound - NotchCheck.clearance
+        {
             return .failure(.underNotch)
         }
         return .success(Place(point: centre, display: holder))

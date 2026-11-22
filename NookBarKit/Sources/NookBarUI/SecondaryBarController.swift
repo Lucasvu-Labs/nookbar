@@ -201,6 +201,9 @@ public enum BarEvent: Equatable, Sendable {
     case closed(SecondaryBarController.CloseReason)
     /// A click on the icon opened the bar instead of the zones, as their items do not fit (R8).
     case openedForRoom
+    /// The room a click that would show `zones` found on the display at `display`, when known, before it opens them or
+    /// the bar (R5 of SPEC-FURL-2026-11-22-003).
+    case roomJudged(zones: Set<Zone>, display: DisplayPosition?, outcome: RoomOutcome)
     case clicked(ClickResult, readings: Int)
     case pictures(Int)
     case madeOwnItems(spacers: Int, groups: Int, widgets: Int)
@@ -216,6 +219,9 @@ public enum BarEvent: Equatable, Sendable {
             "Closed the secondary bar: \(reason.rawValue)"
         case .openedForRoom:
             "A click on NookBar's icon opened the secondary bar: the items it would show do not fit"
+        case .roomJudged(let zones, let display, let outcome):
+            "Room to show " + Self.names(of: zones) + (display.map { " from " + $0.text } ?? "") + ": "
+                + Self.text(of: outcome)
         case .clicked(let result, let readings):
             "Delegated click: \(result.logName) after \(readings) readings"
         case .pictures(let count):
@@ -227,6 +233,30 @@ public enum BarEvent: Equatable, Sendable {
         case .memberRefused(let refusal):
             "Did not add an item to a group: \(refusal.rawValue)"
         }
+    }
+}
+
+extension BarEvent {
+    /// The zones in their order on the bar, by their case names (R5 of SPEC-FURL-2026-11-22-003).
+    private static func names(of zones: Set<Zone>) -> String {
+        [Zone.alwaysHidden, .hidden, .visible].filter(zones.contains).map(\.rawValue).joined(separator: " and ")
+    }
+
+    /// A click's room in numbers and case names only (DIAG-03).
+    private static func text(of outcome: RoomOutcome) -> String {
+        switch outcome {
+        case .judged(let verdict):
+            "leftmost x \(points(verdict.leftmostX)), needs x \(points(verdict.neededX))"
+                + (verdict.notchOnly ? ", notch only" : "") + ": " + (verdict.fits ? "fits" : "does not fit")
+        case .notJudged(let reason):
+            "not judged (\(reason.rawValue))"
+        }
+    }
+
+    /// A length in points as the log writes it, in its shortest form (`%g`, up to six significant digits): 3432 or
+    /// 3456.5.
+    private static func points(_ value: Double) -> String {
+        String(format: "%g", value)
     }
 }
 
@@ -570,7 +600,8 @@ public final class SecondaryBarController {
     /// A click on NookBar's icon, the Show/Hide widget, or a pointer-reveal gesture (HIDE-06, R8, SPEC-006 R3/R4):
     /// with the bar open, closes it; while a zone would collapse, collapses it normally; with `alwaysShow`, opens
     /// Secondary Bar directly; otherwise projects the item frame & menusEnd onto `anchor`'s display before checking its
-    /// own notch.
+    /// own notch, 48 pt clear of it, and logs what it found before it opens the zones or the bar (R2, R5 of
+    /// SPEC-FURL-2026-11-22-003).
     public func iconClicked(_ action: IconClick.Action, anchor: BarAnchor?, fromHover: Bool = false) async {
         // HIDE-09 (R4, R5 of slice 10): the click came from the display it anchors on, whose bar it closes when open.
         let slot = anchor.map(slot(of:)) ?? Slot(display: nil)
@@ -594,24 +625,39 @@ public final class SecondaryBarController {
                 } ?? anchor.display
             } ?? allDisplays.first
         let counted = takingRoom(shown)
-        guard accessibilityGranted(),
-            let reading = lastFullReading,
-            let targetDisplay,
-            RoomCheck.leftmostFrame(of: counted, in: reading) != nil,
-            let owner = menuBarOwner(),
-            let end = (try? await performMenusEnd(scanner, owner)) ?? nil,
-            let fits = RoomCheck.fits(
-                zones: counted, in: reading, menusEnd: end, on: targetDisplay, displays: allDisplays)
-        else {
+        // R5 of SPEC-FURL-2026-11-22-003: what the room check found, or why it found nothing, goes to the log first.
+        let outcome = await roomOutcome(of: counted, on: targetDisplay, displays: allDisplays)
+        onEvent?(
+            .roomJudged(
+                zones: shown, display: DisplayPosition.of(targetDisplay?.key, in: allDisplays), outcome: outcome))
+        guard case .judged(let verdict) = outcome, !verdict.fits else {
             zones.click(action, from: slot.display)
             return
         }
-        if fits {
-            zones.click(action, from: slot.display)
-        } else {
-            onEvent?(.openedForRoom)
-            open(.zones(shown), anchor: anchor, openedByHover: fromHover)
+        onEvent?(.openedForRoom)
+        open(.zones(shown), anchor: anchor, openedByHover: fromHover)
+    }
+
+    /// The room `counted`'s items have on `target`, or why it is not judged (R2, R5 of SPEC-FURL-2026-11-22-003). A
+    /// verdict needs Accessibility, a full reading that places an item of those zones and, on a display without a notch,
+    /// the end of the front app's menus from NookBarScanner; with no menus' end a display with a notch is judged by its
+    /// notch alone.
+    private func roomOutcome(of counted: Set<Zone>, on target: DisplayMetrics?, displays: [DisplayMetrics]) async
+        -> RoomOutcome
+    {
+        guard accessibilityGranted() else { return .notJudged(.noAccessibility) }
+        guard let reading = lastFullReading else { return .notJudged(.noFullReading) }
+        guard let target, RoomCheck.leftmostFrame(of: counted, in: reading) != nil else { return .notJudged(.noItems) }
+        var end: Double?
+        if let owner = menuBarOwner() {
+            end = (try? await performMenusEnd(scanner, owner)) ?? nil
         }
+        guard
+            let verdict = RoomCheck.verdict(zones: counted, in: reading, menusEnd: end, on: target, displays: displays)
+        else {
+            return .notJudged(.noMenusEnd)
+        }
+        return .judged(verdict)
     }
 
     /// The zones whose items take room when `shown` shows (R3.i of SPEC-FURL-2026-11-21-001): compact Always hidden shows

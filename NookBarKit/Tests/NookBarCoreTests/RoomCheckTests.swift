@@ -37,7 +37,28 @@ struct RoomCheckTests {
     @Test("an item left of the notch's right edge has no room, whatever the menus")
     func notch() {
         #expect(!RoomCheck.fits(leftmostX: 3300, menusEnd: 3000, notch: 3223.5...3408.5))
-        #expect(RoomCheck.fits(leftmostX: 3420, menusEnd: 3000, notch: 3223.5...3408.5))
+        #expect(RoomCheck.fits(leftmostX: 3500, menusEnd: 3000, notch: 3223.5...3408.5))
+    }
+
+    @Test("R1.a, R1.b of SPEC-FURL-2026-11-22-003: beside a notch the leftmost item needs 48 pt, not 8")
+    func notchClearance() {
+        let notch = 3223.5...3408.5
+        #expect(!RoomCheck.fits(leftmostX: 3420, menusEnd: 3000, notch: notch))
+        #expect(!RoomCheck.fits(leftmostX: 3456, menusEnd: 3000, notch: notch))
+        #expect(RoomCheck.fits(leftmostX: 3456.5, menusEnd: 3000, notch: notch))
+    }
+
+    @Test("R1.c of SPEC-FURL-2026-11-22-003: menus that end right of the notch keep their own 8 pt", .tags(.negative))
+    func menusPastTheNotch() {
+        let notch = 3223.5...3408.5
+        #expect(!RoomCheck.fits(leftmostX: 3466, menusEnd: 3460, notch: notch))
+        #expect(RoomCheck.fits(leftmostX: 3468, menusEnd: 3460, notch: notch))
+    }
+
+    @Test("R1.d of SPEC-FURL-2026-11-22-003: without a notch, 8 pt past the menus is enough", .tags(.negative))
+    func noNotch() {
+        #expect(RoomCheck.fits(leftmostX: 708, menusEnd: 700, notch: nil))
+        #expect(!RoomCheck.fits(leftmostX: 707, menusEnd: 700, notch: nil))
     }
 
     @Test("auto-collapse keeps Hidden shown on a 3440 pt main display where it fits (R9.a)")
@@ -117,5 +138,28 @@ struct RoomCheckTests {
         #expect(
             RoomCheck.fits(zones: [.hidden], in: wideItems, menusEnd: 600, on: notchedBuiltIn, displays: displays)
                 == true)
+    }
+
+    @Test("R2.d of SPEC-FURL-2026-11-22-003: with no menus' end the notch alone judges a notched display")
+    func verdictWithoutMenusEnd() {
+        // Hidden's item at x 1920 on the 2560 pt display lies 640 pt from its right edge: x 3432 on the built-in one.
+        let reading = Fixture.reading([
+            Fixture.control(.alwaysHiddenDivider, x: 1900),
+            Fixture.control(.alwaysHiddenExtension, x: 1910),
+            Fixture.item("com.example.h1", x: 1920, width: 30, app: "H1"),
+            Fixture.control(.hiddenDivider, x: 1960),
+            Fixture.control(.hiddenExtension, x: 1970),
+            Fixture.control(.icon, x: 1990),
+        ])
+        let displays = [Self.external, Self.builtIn]
+        #expect(
+            RoomCheck.verdict(zones: [.hidden], in: reading, menusEnd: nil, on: Self.builtIn, displays: displays)
+                == RoomVerdict(leftmostX: 3432, neededX: 3456.5, notchOnly: true))
+        #expect(
+            RoomCheck.verdict(zones: [.hidden], in: reading, menusEnd: 700, on: Self.builtIn, displays: displays)
+                == RoomVerdict(leftmostX: 3432, neededX: 3456.5, notchOnly: false))
+        #expect(
+            RoomCheck.verdict(zones: [.hidden], in: reading, menusEnd: nil, on: Self.external, displays: displays)
+                == nil)
     }
 }
