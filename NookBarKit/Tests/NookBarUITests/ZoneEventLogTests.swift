@@ -65,14 +65,6 @@ struct ZoneEventLogTests {
         )
     }
 
-    @Test("R3.a of SPEC-FURL-2026-11-21-009: an unjudged collapse on a narrower bar says the whole pair is set aside")
-    func pairSetAsideLine() {
-        #expect(
-            ZoneEvent.pairSetAside.logLine
-                == "Collapsed: the hidden pair is set aside on a display narrower than the widest; the items on its left may show there"
-        )
-    }
-
     @Test(
         "R4.b of SPEC-FURL-2026-11-19-003: with the windows' display unknown, the line reads as before",
         .tags(.negative))

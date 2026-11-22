@@ -651,7 +651,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-21-003).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-22-001).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?

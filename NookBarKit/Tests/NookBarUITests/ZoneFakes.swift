@@ -22,9 +22,6 @@ final class FakeMenuBar {
     var flipsWidthOnPlace: (Geometry, Geometry)?
     /// How many more `placePending()` calls flip the width while `flipsWidthOnPlace` is set; nil flips on every one.
     var flipsLeft: Int?
-    /// NookBar's items that read as not placed, at x 0, until NookBar next sets a length, as the built-in display's bar
-    /// read a 1080/1080 pair it dropped while NookBar's windows were on it (finding 38); their places stay as laid out.
-    var readsUnplacedUntilLengthSet: Set<ControlItem> = []
     /// Whether new items wait for `placePending()` before AppKit places them.
     var placesLater = false
     /// Items `placePending()` leaves unplaced, as AppKit may leave an item that does not fit.
@@ -290,7 +287,6 @@ final class FakeStatusItem: StatusItemHosting {
         set {
             lengthValue = newValue
             lengths.append(newValue)
-            bar?.readsUnplacedUntilLengthSet.removeAll()
             bar?.layout()
         }
     }
@@ -305,12 +301,7 @@ final class FakeStatusItem: StatusItemHosting {
     }
 
     var controlFrame: ControlFrame {
-        if bar?.readsUnplacedUntilLengthSet.contains(control) == true {
-            return ControlFrame(
-                frame: ScreenRect(x: 0, y: frame.minY, width: frame.width, height: frame.height), drawn: true,
-                visible: visibleValue)
-        }
-        return ControlFrame(frame: frame, drawn: drawn, visible: visibleValue)
+        ControlFrame(frame: frame, drawn: drawn, visible: visibleValue)
     }
 
     var screenWidth: Double? {

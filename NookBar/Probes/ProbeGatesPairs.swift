@@ -5,8 +5,9 @@
 
     /// G11 (SPEC-FURL-2026-11-19-005): which lengths of NookBar's collapsed Hidden pair hide the items on its left on the
     /// menu bar of every display at once, whichever display is in use. NookBar's items have one length each, and each
-    /// display's menu bar lays them out in its own room (finding 37); G10 measured the main display's bar only. Since
-    /// SPEC-FURL-2026-11-20-001 it measures NookBar's own uneven pair (C0, Pb, H) beside G11's three uneven pairs.
+    /// display's menu bar lays them out in its own room (finding 37); G10 measured the main display's bar only. It
+    /// measures NookBar's own pair (C0, Pb, H), the spanning pair since SPEC-FURL-2026-11-22-002, beside G11's other
+    /// pairs.
     ///
     /// With two displays it makes G10's five items, the icon drawn as G7's red square, and the helper's blue item left of
     /// them, then measures two phases, one with each display in use, and makes the display in use at the start the one
@@ -296,7 +297,10 @@
 
         /// The samples of R7 of SPEC-FURL-2026-11-20-001: NookBar's own pair for the connected displays with Always
         /// hidden empty (C0), holding items (Pb) and with Hidden shown (H), then G11's three uneven Hidden pairs, the
-        /// Always hidden pair shown in those (D3).
+        /// Always hidden pair shown in those (D3). Then R1 of SPEC-FURL-2026-11-22-001: right items the built-in bar
+        /// keeps (700 pt or less) with a 1200 pt left item, whose total near 1900 pt drew no « on the LG in runs 2 and 3
+        /// (S950, S1000), on Hidden alone and on both pairs (C11b), and the even pair NookBar used under
+        /// SPEC-FURL-2026-11-21-009 (E0).
         static func candidates(
             for bars: [Bar]
         ) -> [(name: String, lengths: RoomProbes.Lengths, visibility: ZoneVisibility)] {
@@ -304,6 +308,11 @@
                 RoomProbes.Lengths(
                     hiddenDivider: CGFloat(left), hiddenExtension: CGFloat(right), alwaysHiddenDivider: 1,
                     alwaysHiddenExtension: 0)
+            }
+            func both(right: Double, left: Double) -> RoomProbes.Lengths {
+                RoomProbes.Lengths(
+                    hiddenDivider: CGFloat(left), hiddenExtension: CGFloat(right), alwaysHiddenDivider: CGFloat(left),
+                    alwaysHiddenExtension: CGFloat(right))
             }
             var hiddenShown = ZoneVisibility.collapsed
             hiddenShown.show(.hidden)
@@ -313,12 +322,16 @@
                 ("H", product(for: bars, visibility: hiddenShown, alwaysHiddenEmpty: false), hiddenShown),
                 ("C1", hidden(right: 637, left: 1080), .collapsed), ("C2", hidden(right: 1080, left: 637), .collapsed),
                 ("C10", hidden(right: 637, left: 1150), .collapsed),
+                ("C11", hidden(right: 700, left: 1200), .collapsed), ("C11b", both(right: 700, left: 1200), .collapsed),
+                ("C12", hidden(right: 690, left: 1200), .collapsed),
+                ("C13", hidden(right: 680, left: 1200), .collapsed),
+                ("C14", hidden(right: 650, left: 1200), .collapsed),
+                ("E0", hidden(right: 1080, left: 1080), .collapsed),
             ]
         }
 
-        /// The uneven pair's lengths for `visibility` with `bars` connected, from NookBar's layout code (D8 of
-        /// SPEC-FURL-2026-11-20-001). NookBar collapsed with it on a narrower display until SPEC-FURL-2026-11-21-009;
-        /// G11 keeps it as the reference that hides on both bars (D7 there).
+        /// NookBar's lengths for `visibility` with `bars` connected, from its own layout code, so that a run after a fix
+        /// checks it (D8 of SPEC-FURL-2026-11-20-001): the spanning pair since SPEC-FURL-2026-11-22-002 (D4 there).
         static func product(
             for bars: [Bar], visibility: ZoneVisibility, alwaysHiddenEmpty: Bool
         ) -> RoomProbes.Lengths {
@@ -736,18 +749,18 @@
             if product.allSatisfy(passing.contains), switchKeepsIcon != false {
                 result.verdict = .yes
                 result.reason =
-                    "The uneven pair hides the items on both bars with either display in use"
+                    "NookBar's pair hides the items on both bars with either display in use"
                     + (switchKeepsIcon == nil ? ", no switch back measured" : "") + others
             } else if product.allSatisfy(hiding.contains) {
                 result.verdict = .partial
                 result.reason =
-                    "The uneven pair hides the items on both bars, but "
+                    "NookBar's pair hides the items on both bars, but "
                     + (switchKeepsIcon == false ? "the switch back moved the icon" : "moves the icon or reads wrong")
                     + others
             } else {
                 result.verdict = .no
                 result.reason =
-                    "The uneven pair leaves items in view: "
+                    "NookBar's pair leaves items in view: "
                     + product.filter { !hiding.contains($0) }.joined(separator: ", ") + others
             }
         }

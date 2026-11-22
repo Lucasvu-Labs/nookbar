@@ -43,31 +43,40 @@ struct DividerLengthTests {
         #expect(!lengths.isExhausted(forWidth: 1512))
     }
 
-    @Test("R1.a of SPEC-FURL-2026-11-20-001: displays 2560 and 1512 pt wide give a 1080 pt divider, a 637 pt extension")
-    func pairForDisplaySet() {
+    @Test(
+        "R1.a of SPEC-FURL-2026-11-22-002: displays 2560 and 1512 pt wide give the spanning pair, a 1200 pt divider and a 700 pt extension"
+    )
+    func spanningPairForDisplaySet() {
         let lengths = CollapsedLength()
         let pair = lengths.pair(forWidths: [2560, 1512])
         #expect(
-            pair == CollapsedPair(dividerLength: 1080, extensionLength: 637, narrowestWidth: 1512, widestWidth: 2560))
+            pair == CollapsedPair(dividerLength: 1200, extensionLength: 700, narrowestWidth: 1512, widestWidth: 2560))
         #expect(pair.isUneven)
         #expect(lengths.pair(forWidths: [1512, 2560]) == pair)
         #expect(lengths.pair(forWidths: [2560, 1920, 1512]) == pair)
+        #expect(
+            pair.logText(windowsWidth: 1512)
+                == "collapsed lengths: divider 1200 pt, extension 700 pt, for displays 1512 to 2560 pt wide; windows on a 1512 pt display"
+        )
     }
 
     @Test(
-        "R1.a, R1.c of SPEC-FURL-2026-11-21-009: with two or more displays the pair is even at the widest display's length, whichever display is in use; with one, that display's"
+        "R1 of SPEC-FURL-2026-11-22-002: a display keeps an item up to its ceiling rounded down to 10 pt, 700 pt on 1512 pt"
     )
-    func evenPairForEveryDisplaySet() {
-        let lengths = CollapsedLength()
-        #expect(lengths.evenPair(forWidths: [2560, 1512]) == .even(1080, width: 2560))
-        #expect(lengths.evenPair(forWidths: [1512, 2560]) == .even(1080, width: 2560))
-        #expect(lengths.evenPair(forWidths: [2560, 1920, 1512]) == .even(1080, width: 2560))
-        #expect(
-            lengths.evenPair(forWidths: [2560, 1512]).logText(windowsWidth: 1512)
-                == "collapsed length 1080 pt on a 1512 pt main display")
-        // R1.c: one display keeps its own length.
-        #expect(lengths.evenPair(forWidths: [1512]) == .even(637, width: 1512))
-        #expect(lengths.evenPair(forWidths: [.nan, 0]) == .even(1080, width: 2560))
+    func keptLength() {
+        #expect(DividerLength.kept(forWidth: 1512) == 700)
+        #expect(DividerLength.kept(forWidth: 2560) == 1200)
+        #expect(DividerLength.kept(forWidth: 1920) == 900)
+        #expect(DividerLength.kept(forWidth: 1728) == 810)
+    }
+
+    @Test("R3.a of SPEC-FURL-2026-11-22-002: G11's product layout collapses Hidden with the spanning pair")
+    func productLayoutTakesTheSpanningPair() {
+        let states = ZoneLayout.states(
+            visibility: .collapsed, collapsed: CollapsedLength().pair(forWidths: [2560, 1512]), lines: true,
+            alwaysHiddenHasItems: false, alwaysHiddenEmpty: true)
+        #expect(states[.hiddenDivider]?.length == 1200)
+        #expect(states[.hiddenExtension]?.length == 700)
     }
 
     @Test("R1.d: one display, or displays with equal lengths, give an even pair", .tags(.negative))
@@ -76,21 +85,24 @@ struct DividerLengthTests {
         #expect(lengths.pair(forWidths: [2560]) == .even(1080, width: 2560))
         #expect(lengths.pair(forWidths: [1512]) == .even(637, width: 1512))
         #expect(!lengths.pair(forWidths: [2560, 2560]).isUneven)
+        // Both widths at the 1200 pt ceiling: the spanning pair comes out even (SPEC-FURL-2026-11-22-002).
         let wide = lengths.pair(forWidths: [3440, 2560])
-        #expect(wide.dividerLength == 1080)
+        #expect(wide.dividerLength == 1200)
         #expect(!wide.isUneven)
         #expect(lengths.pair(forWidths: []) == .even(1080, width: 2560))
         #expect(lengths.pair(forWidths: [0, .nan]) == .even(1080, width: 2560))
     }
 
-    @Test("R3.a, R3.b: each width lowers on its own, and a drop spends the width serving the windows' display")
+    @Test(
+        "R3.a, R3.b of SPEC-FURL-2026-11-20-001, INV3 of SPEC-FURL-2026-11-22-002: each width lowers its own item, and a drop spends the width serving the windows' display"
+    )
     func eachWidthLowersOnItsOwn() {
         var lengths = CollapsedLength()
         _ = lengths.noteDropped(forWidth: 2560)
-        #expect(lengths.pair(forWidths: [2560, 1512]).dividerLength == 972)
-        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 637)
+        #expect(lengths.pair(forWidths: [2560, 1512]).dividerLength == 1080)
+        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 700)
         _ = lengths.noteDropped(forWidth: 1512)
-        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 573)
+        #expect(lengths.pair(forWidths: [2560, 1512]).extensionLength == 630)
         let pair = CollapsedLength().pair(forWidths: [2560, 1512])
         #expect(pair.servingWidth(windows: 1512) == 1512)
         #expect(pair.servingWidth(windows: 2560) == 2560)
