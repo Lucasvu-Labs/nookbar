@@ -250,14 +250,9 @@ struct ControlCheckTests {
         #expect(
             ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting(narrowerBar: false))
                 == dropped)
-        // An even pair sets aside no single item: on a narrower bar it is not judged at all (R2.a of
-        // SPEC-FURL-2026-11-21-009), and on the widest bar its left item is a drop.
+        // An even pair sets aside no item, on a narrower bar or the widest (R2 of SPEC-FURL-2026-11-22-002).
         #expect(
-            ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting(extension: 1080)).placement
-                == .unjudged)
-        #expect(
-            ControlCheck.check(
-                setAsideFrames, visibility: .collapsed, expecting: expecting(extension: 1080, narrowerBar: false))
+            ControlCheck.check(setAsideFrames, visibility: .collapsed, expecting: expecting(extension: 1080))
                 == dropped)
         // R2.c: the short item over the icon.
         var short = setAsideFrames
@@ -295,10 +290,10 @@ struct ControlCheckTests {
                 == ControlCheck.Report(placement: .inOrder))
     }
 
-    // MARK: - The widest display's even pair on a narrower display's bar (SPEC-FURL-2026-11-21-009)
+    // MARK: - An even pair on a narrower display's bar (SPEC-FURL-2026-11-22-002)
 
-    /// The built-in display's bar with the LG's 1080 pt even pair collapsed: both hidden items kept at their old place,
-    /// drawn and reaching over their neighbours, as that bar keeps a long item (finding 39); Always hidden compact.
+    /// The built-in display's bar with an even 1080 pt pair collapsed: both hidden items kept at their old place, drawn
+    /// and reaching over their neighbours; Always hidden compact.
     private var evenKeptFrames: [ControlItem: ControlFrame] {
         [
             .alwaysHiddenDivider: frame(3549, 17, drawn: false), .alwaysHiddenExtension: frame(3566, 16, drawn: false),
@@ -307,60 +302,45 @@ struct ControlCheckTests {
     }
 
     @Test(
-        "R2.a of SPEC-FURL-2026-11-21-009: on a narrower bar an even pair collapsed long is unjudged, kept, misplaced or unplaced"
-    )
-    func evenPairOnANarrowerBarIsUnjudged() {
-        let even = expecting(extension: 1080)
-        #expect(
-            ControlCheck.check(evenKeptFrames, visibility: .collapsed, expecting: even)
-                == ControlCheck.Report(
-                    placement: .unjudged, hiddenMayShow: true, setAside: [.hiddenDivider, .hiddenExtension]))
-        // Out of order, as the 1080 pt pair read on the built-in bar at 11:22:34 (finding 37).
-        var misplaced = evenKeptFrames
-        misplaced[.alwaysHiddenDivider] = frame(3700, 17)
-        #expect(ControlCheck.check(misplaced, visibility: .collapsed, expecting: even).placement == .unjudged)
-        // Unplaced, as a pair the bar in use dropped (finding 38).
-        var unplaced = evenKeptFrames
-        unplaced[.hiddenExtension] = frame(0, 1096)
-        #expect(ControlCheck.check(unplaced, visibility: .collapsed, expecting: even).placement == .unjudged)
-        // Always hidden collapsed long too: its pair comes first, each divider before its extension.
-        #expect(
-            ControlCheck.check(
-                evenKeptFrames, visibility: .collapsed,
-                expecting: expecting(extension: 1080, alwaysHidden: (1080, 1080))
-            ).setAside == [.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenExtension])
-    }
-
-    @Test(
-        "R2.b, R2.d, R2.f of SPEC-FURL-2026-11-21-009: the even pair is judged on the widest bar and with every zone shown, and an item turned off or not made reads as before",
+        "R2 of SPEC-FURL-2026-11-22-002: an even pair is judged on every bar, its kept items a drop, and an item turned off or not made comes first",
         .tags(.negative))
-    func evenPairJudgedElsewhere() {
-        let even = expecting(extension: 1080)
-        // R2.b: the same frames on the widest display's bar are a drop of the left item.
+    func evenPairJudgedOnEveryBar() {
         let dropped = ControlCheck.Report(placement: .inOrder, dropped: .hiddenDivider)
+        #expect(
+            ControlCheck.check(evenKeptFrames, visibility: .collapsed, expecting: expecting(extension: 1080))
+                == dropped)
         #expect(
             ControlCheck.check(
                 evenKeptFrames, visibility: .collapsed, expecting: expecting(extension: 1080, narrowerBar: false))
                 == dropped)
         #expect(ControlCheck.check(evenKeptFrames, visibility: .collapsed, expecting: nil) == dropped)
-        // R2.d: an item turned off, and an item not made, come first.
         var off = evenKeptFrames
         off[.hiddenExtension] = frame(3607, 1096, visible: false)
         #expect(
-            ControlCheck.check(off, visibility: .collapsed, expecting: even).placement == .missing(.hiddenExtension))
+            ControlCheck.check(off, visibility: .collapsed, expecting: expecting(extension: 1080)).placement
+                == .missing(.hiddenExtension))
         var notMade = evenKeptFrames
         notMade[.hiddenExtension] = nil
-        #expect(ControlCheck.check(notMade, visibility: .collapsed, expecting: even).placement == .placing)
-        // R2.f: with every zone shown no long pair is collapsed, so a narrower bar's frames out of order read so.
-        let shownLengths = ControlCheck.Expectation(
-            lengths: [.alwaysHiddenDivider: 1, .alwaysHiddenExtension: 0, .hiddenDivider: 1, .hiddenExtension: 0],
-            narrowerBar: true)
-        var swapped = shown
-        swapped[.alwaysHiddenDivider] = frame(1965, 17)
-        swapped[.hiddenDivider] = frame(1932, 17)
-        #expect(ControlCheck.check(swapped, visibility: .allShown, expecting: shownLengths).placement == .outOfOrder)
         #expect(
-            ControlCheck.check(shown, visibility: .allShown, expecting: shownLengths)
-                == ControlCheck.Report(placement: .inOrder))
+            ControlCheck.check(notMade, visibility: .collapsed, expecting: expecting(extension: 1080)).placement
+                == .placing)
+    }
+
+    @Test(
+        "R2.a of SPEC-FURL-2026-11-22-002: on a narrower bar the spanning pair's 1200 pt divider kept at its old place is set aside"
+    )
+    func spanningDividerSetAsideOnANarrowerBar() {
+        var frames = setAsideFrames
+        frames[.hiddenDivider] = frame(3582, 1216)
+        frames[.hiddenExtension] = frame(3607, 716, drawn: false)
+        let spanning = expecting(divider: 1200, extension: 700)
+        #expect(
+            ControlCheck.check(frames, visibility: .collapsed, expecting: spanning)
+                == ControlCheck.Report(placement: .inOrder, setAside: [.hiddenDivider]))
+        // R2.c: the same frames on the widest bar are a real drop.
+        #expect(
+            ControlCheck.check(
+                frames, visibility: .collapsed, expecting: expecting(divider: 1200, extension: 700, narrowerBar: false))
+                == ControlCheck.Report(placement: .inOrder, dropped: .hiddenDivider))
     }
 }

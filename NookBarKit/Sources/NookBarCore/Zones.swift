@@ -9,7 +9,7 @@ public enum Zone: String, Codable, CaseIterable, Sendable {
 /// NookBar's own items in the menu bar, from left to right. The bar reads: always-hidden items, the always-hidden
 /// divider and its extension, hidden items, the hidden divider and its extension, NookBar's icon, visible items. An
 /// extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no longer
-/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-21-003).
+/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-22-001).
 public enum ControlItem: String, CaseIterable, Sendable {
     case alwaysHiddenDivider = "always-hidden-divider"
     case alwaysHiddenExtension = "always-hidden-extension"

@@ -57,7 +57,7 @@ public enum ItemDrag {
         switch move.after {
         case .item, .control(.icon):
             guard let anchor = anchorIndex(move.after, in: identities) else { return nil }
-            // ADR-FURL-2026-11-21-003: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
+            // ADR-FURL-2026-11-22-001: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
             if from < anchor, anchor + 1 < identities.count,
                 ControlItem(identities[anchor + 1])?.zone == nil
             {
