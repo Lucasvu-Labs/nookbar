@@ -595,7 +595,7 @@ public final class ZonesController {
         lengths.pair(forWidths: displayWidths(for: width))
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-22-001): every
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-22-002): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
     /// `width`, or the display NookBar's windows are on, as before.
     private func displayWidths(for width: Double?) -> [Double] {

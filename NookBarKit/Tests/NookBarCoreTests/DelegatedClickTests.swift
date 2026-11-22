@@ -64,23 +64,33 @@ struct DelegatedClickTests {
                 displays: displays, menusEnd: 1510) == .failure(.underMenus))
     }
 
+    /// The built-in display alone, its notch from x 663.5 to 848.5.
+    private static let builtInOnly = [
+        DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 1512, height: 950), safeAreaTop: 32,
+            auxiliaryTopLeftArea: ScreenRect(x: 0, y: 950, width: 663.5, height: 32),
+            auxiliaryTopRightArea: ScreenRect(x: 848.5, y: 950, width: 663.5, height: 32))
+    ]
+
     @Test("an item behind the notch gets no click", .tags(.negative))
     func underTheNotch() {
-        let notched = [
-            DisplayMetrics(
-                frame: ScreenRect(x: 0, y: 0, width: 1512, height: 982),
-                visibleFrame: ScreenRect(x: 0, y: 0, width: 1512, height: 950), safeAreaTop: 32,
-                auxiliaryTopLeftArea: ScreenRect(x: 0, y: 950, width: 663.5, height: 32),
-                auxiliaryTopRightArea: ScreenRect(x: 848.5, y: 950, width: 663.5, height: 32))
-        ]
         #expect(
             DelegatedClick.target(
                 of: Fixture.key("h1"), in: reading(h1: ScreenRect(x: 700, y: 3, width: 24, height: 24)),
-                displays: notched, menusEnd: 300) == .failure(.underNotch))
+                displays: Self.builtInOnly, menusEnd: 300) == .failure(.underNotch))
         #expect(
             DelegatedClick.target(
                 of: Fixture.key("h1"), in: reading(h1: ScreenRect(x: 900, y: 3, width: 24, height: 24)),
-                displays: notched, menusEnd: 300) == .success(ScreenPoint(x: 912, y: 15)))
+                displays: Self.builtInOnly, menusEnd: 300) == .success(ScreenPoint(x: 912, y: 15)))
+    }
+
+    @Test("R3.b of SPEC-FURL-2026-11-22-003: an item within 48 pt left of the notch gets no click")
+    func leftOfTheNotch() {
+        #expect(
+            DelegatedClick.target(
+                of: Fixture.key("h1"), in: reading(h1: ScreenRect(x: 620, y: 3, width: 24, height: 24)),
+                displays: Self.builtInOnly, menusEnd: 300) == .failure(.underNotch))
     }
 }
 
@@ -139,6 +149,35 @@ struct DelegatedClickOnAnyDisplayTests {
         #expect(
             DelegatedClick.target(of: Fixture.key("h1"), in: h1(atX: 3500), displays: notched, menusEnd: 3000)
                 == .success(ScreenPoint(x: 3512, y: 473)))
+    }
+
+    @Test(
+        "R3.a, R3.c of SPEC-FURL-2026-11-22-003: an item within 48 pt right of the notch gets no click, one past it does"
+    )
+    func besideTheNotch() {
+        #expect(
+            DelegatedClick.target(of: Fixture.key("h1"), in: h1(atX: 3420), displays: notched, menusEnd: 3000)
+                == .failure(.underNotch))
+        #expect(
+            DelegatedClick.target(of: Fixture.key("h1"), in: h1(atX: 3460), displays: notched, menusEnd: 3000)
+                == .success(ScreenPoint(x: 3472, y: 473)))
+    }
+
+    @Test("R3.d of SPEC-FURL-2026-11-22-003: on a display without a notch the same item is clicked", .tags(.negative))
+    func besideNoNotch() {
+        #expect(
+            DelegatedClick.target(of: Fixture.key("h1"), in: h1(atX: 3420), displays: plain, menusEnd: 3000)
+                == .success(ScreenPoint(x: 3432, y: 473)))
+    }
+
+    @Test("R3.e of SPEC-FURL-2026-11-22-003: the icon rule gets no frame within 48 pt of the notch")
+    func noPictureBesideTheNotch() {
+        let beside = ScreenRect(x: 3420, y: 461, width: 24, height: 24)
+        #expect(
+            IconCheck.frame(of: Fixture.key("h1"), in: reading(h1: beside), displays: notched, menusEnd: nil) == nil)
+        let clear = ScreenRect(x: 3500, y: 461, width: 24, height: 24)
+        #expect(
+            IconCheck.frame(of: Fixture.key("h1"), in: reading(h1: clear), displays: notched, menusEnd: nil) == clear)
     }
 
     @Test("R1.c: points on no bar get no click, as before", .tags(.negative))

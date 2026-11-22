@@ -21,7 +21,7 @@ public final class EventDragger: ItemDragging, ItemClicking {
         let afterUp: Duration?
     }
 
-    // ADR-FURL-2026-11-22-001: .snappy holds 180 ms at start + 80 ms at target + 25 ms post-release settle; .held fallback adds 100 ms + 30 ms.
+    // ADR-FURL-2026-11-22-002: .snappy holds 180 ms at start + 80 ms at target + 25 ms post-release settle; .held fallback adds 100 ms + 30 ms.
     private static func timing(for pace: DragPace) -> PaceTiming {
         switch pace {
         case .quick:
