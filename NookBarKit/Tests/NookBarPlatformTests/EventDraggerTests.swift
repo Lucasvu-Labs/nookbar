@@ -94,7 +94,7 @@ struct EventDraggerTests {
         try await EventDragger(system: fake.system).drag(from: start, to: end, pace: .held)
         #expect(fake.events.count == 24)
         #expect(fake.sleeps.withLock { $0 } == 24)
-        // Built apart with its type: Xcode 26's compiler, which CI runs, is slow on `+` between untyped literals.
+        // Built apart with its type: Xcode 26's compiler is slow on `+` between untyped literals.
         let sweep: [Duration] = Array(repeating: .milliseconds(25), count: 20)
         let expected: [Duration] =
             [.milliseconds(30), .milliseconds(300)] + sweep + [.milliseconds(100), .milliseconds(30)]

@@ -286,7 +286,7 @@ public struct MenuBarReading: Equatable, Sendable {
         let outcomes = ScanOutcome.allCases.compactMap { outcome in
             apps(outcome) > 0 ? "\(outcome.rawValue) \(apps(outcome))" : nil
         }
-        // Typed one part at a time: Xcode 26's compiler, which CI runs, gave up on the whole array literal.
+        // Typed one part at a time: Xcode 26's compiler gave up on the whole array literal.
         let itemWord = items.count == 1 ? "item" : "items"
         let completeness = isComplete ? "complete" : "partial"
         let read: String =
