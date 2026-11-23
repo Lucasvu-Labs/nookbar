@@ -5,12 +5,12 @@
 #   1. takes a launch line that says complete (R1.a);
 #   2. takes the complete retry logged right after a launch line its deadline cut short (R1.b), also past lines that
 #      are no scan and past the last reading of a run of arranging (R1.g);
-#   3. keeps the launch line when the retry is partial too (R1.c), when the launch scan had no app not reached and so
-#      no retry (R1.d), or when the next scan has another trigger (R1.e), so that smoke's check for ", complete;"
-#      fails on it;
-#   4. says to look again (exit 1) while a launch line with an app not reached has no scan after it but the last
-#      reading of a run of arranging (R1.f), and before any launch line, and settles (exit 0) at once on a launch line
-#      with no app not reached (R1.d).
+#   3. keeps the launch line when the retry is partial too (R1.c, R3.c), when the next scan is not a retry (R1.d, R3.d),
+#      or when the next scan has another trigger (R1.e), so that smoke's check for ", complete;" fails on it;
+#   4. says to look again (exit 1) while a launch line with an app not reached (R1.f) or an app timed out (R3.b of
+#      SPEC-FURL-2026-11-22-005) has no scan after it but the last reading of a run of arranging, and before any launch
+#      line, and settles (exit 0) at once on a launch line with neither;
+#   5. takes the complete retry after a launch line with an app timed out (R3.a), which NookBar now retries too.
 #   make launch-reading-check
 set -euo pipefail
 cd -P "$(dirname "$0")/.."
@@ -40,6 +40,7 @@ complete_launch="$(scan 18:04:41.993 launch 408 complete "read 11, no-extras-bar
 cut_launch="$(scan 18:02:38.351 launch 521 partial "read 11, no-extras-bar 38, not-reached 1")"
 cut_twice_launch="$(scan 16:32:05.517 launch 523 partial "read 9, no-extras-bar 39, not-reached 2")"
 stalled_launch="$(scan 18:02:17.912 launch 496 partial "read 11, no-extras-bar 38, timed-out 1")"
+failed_launch="$(scan 18:02:17.912 launch 488 partial "read 11, no-extras-bar 38, failed 1")"
 complete_retry="$(scan 18:02:38.401 retry 32 complete "read 11, no-extras-bar 39")"
 partial_retry="$(scan 16:32:05.761 retry 243 partial "read 10, no-extras-bar 40, timed-out 1")"
 complete_settle="$(scan 18:03:03.410 settle 41 complete "read 11, no-extras-bar 39")"
@@ -61,9 +62,15 @@ expect "R1.b: the complete retry after a launch line cut short, past a line that
   <<<"$(lines "$cut_launch" "$(other 18:02:38.360)" "$complete_retry" "$complete_settle")"
 expect "R1.c: a partial retry keeps the launch line" 0 "$cut_twice_launch" \
   <<<"$(lines "$cut_twice_launch" "$partial_retry")"
-expect "R1.d: a launch line with no app not reached has no retry; a later scan does not stand for it" 0 \
+expect "R3.d: a later scan that is no retry does not stand for a launch line with an app timed out" 0 \
   "$stalled_launch" <<<"$(lines "$stalled_launch" "$complete_settle")"
-expect "R1.d: a launch line with no app not reached settles at once" 0 "$stalled_launch" <<<"$stalled_launch"
+expect "R3.b: a launch line with an app timed out and no scan after it waits for its retry" 1 "$stalled_launch" \
+  <<<"$stalled_launch"
+expect "R3.a: the complete retry after a launch line with an app timed out" 0 "$complete_retry" \
+  <<<"$(lines "$stalled_launch" "$(other 18:02:18.000)" "$complete_retry")"
+expect "R3.c: a partial retry keeps a launch line with an app timed out" 0 "$stalled_launch" \
+  <<<"$(lines "$stalled_launch" "$partial_retry")"
+expect "a launch line with no app not reached or timed out settles at once" 0 "$failed_launch" <<<"$failed_launch"
 expect "R1.e: a scan of another trigger after the launch line ends the look" 0 "$cut_launch" \
   <<<"$(lines "$cut_launch" "$complete_apps" "$complete_retry")"
 expect "R1.f: a launch line cut short with no scan after it waits for its retry" 1 "$cut_launch" <<<"$cut_launch"

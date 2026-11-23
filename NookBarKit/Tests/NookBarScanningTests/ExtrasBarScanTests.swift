@@ -67,9 +67,11 @@ private final class FakeAccessibility: AccessibilityReading {
 struct ExtrasBarScanTests {
     private let clock = FakeClock()
 
+    /// One app at a time: the fake clock adds up every call's cost one after another, as a single reader spends it. The
+    /// reads of several apps at once are in `ExtrasBarScanTests.FourAtOnce`, in real time.
     private func scan(_ accessibility: FakeAccessibility, _ pids: [Int32]) -> ScanReply {
         let clock = clock
-        return ExtrasBarScan(reader: accessibility, now: { clock.instant }).scan(pids)
+        return ExtrasBarScan(reader: accessibility, now: { clock.instant }, readsAtOnce: 1).scan(pids)
     }
 
     private func item(_ title: String? = nil, x: Double = 0) -> ElementAttributes {

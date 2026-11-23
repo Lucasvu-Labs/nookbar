@@ -10,7 +10,7 @@ public enum ScanTrigger: String, CaseIterable, Sendable {
     case accessibilityGranted = "accessibility-granted"
     /// 25 s after a reading, so that HIDE-19 decides on a bar that has settled.
     case settle
-    /// The one retry of a scan that got no reply, or a reply cut short by the deadline.
+    /// The one retry of a scan that got no reply, a reply cut short by the deadline, or one with an app timed out.
     case retry
     /// Every zone finished showing at the user's request (R10), NookBar's items were found out of order with every
     /// zone shown, or Settings › Menu Bar came to show without a full reading (SPEC-FURL-2026-11-19-001), so that
@@ -228,7 +228,9 @@ public struct ScanSchedule: Sendable {
                 lastSignature = reading.signature
                 itemSetChangedAt = reading.readAt
             }
-            if reading.apps(.notReached) > 0, repeated == nil {
+            // An app's first answer to a new NookBarScanner may come after the timeout: the retry finds it ready
+            // (SPEC-FURL-2026-11-22-005).
+            if reading.apps(.notReached) > 0 || reading.apps(.timedOut) > 0, repeated == nil {
                 return Finish(next: startRetry(of: origin), beganPause: false)
             }
             // A settle scan that came due during this scan and waits gives way when this reading sets the settle
