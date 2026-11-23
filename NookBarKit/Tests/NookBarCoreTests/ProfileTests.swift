@@ -5,10 +5,10 @@ import Testing
 /// The saved layout: `profiles.json`'s profiles, the one in use, and what a saved reading does to it (R2, R3, D1).
 @Suite("Profiles")
 struct ProfileTests {
-    private let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    private let id = unwrapped(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
 
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     @Test("the first saved reading makes one profile, Everyday, with its keys left to right in each zone")

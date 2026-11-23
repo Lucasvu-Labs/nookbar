@@ -5,7 +5,7 @@ import Testing
 /// The rule log, the rows' states and the diagnostics line of slice 9 (R1, R7, R8).
 @Suite("Rule log")
 struct RuleLogTests {
-    let rule = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+    let rule = unwrapped(UUID(uuidString: "00000000-0000-4000-8000-000000000001"))
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     func entry(_ secondsAgo: Double, _ outcome: RuleOutcome = .showedZone(.hidden, seconds: 10)) -> RuleLogEntry {

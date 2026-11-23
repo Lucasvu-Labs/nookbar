@@ -5,7 +5,7 @@ import Testing
 @Suite("Configuration backup")
 struct BackupTests {
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     @Test(

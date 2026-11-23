@@ -51,15 +51,16 @@ struct SecondaryBarPanelTests {
     }
 
     private static func solidPNG(width: Int, height: Int, alpha: CGFloat = 1) -> Data {
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let rep = unwrapped(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         NSColor.white.withAlphaComponent(alpha).setFill()
         NSRect(x: 0, y: 0, width: width, height: height).fill()
         NSGraphicsContext.restoreGraphicsState()
-        return rep.representation(using: .png, properties: [:])!
+        return unwrapped(rep.representation(using: .png, properties: [:]))
     }
 
     @Test("three members: the panel's size is their row's, under its item 34 pt from the top (R1, R1.d)")

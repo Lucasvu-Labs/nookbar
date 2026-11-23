@@ -4,7 +4,7 @@ import Testing
 
 @Suite("NookBar's own items")
 struct OwnItemsTests {
-    private let id = UUID(uuidString: "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172")!
+    private let id = unwrapped(UUID(uuidString: "6B1E0C2A-4F4D-4E0B-9C5A-2D3E4F506172"))
 
     private func key(_ text: String) -> ItemKey {
         guard let key = ItemKey(text: text) else { preconditionFailure(text) }

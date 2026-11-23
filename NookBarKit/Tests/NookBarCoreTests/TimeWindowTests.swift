@@ -7,13 +7,13 @@ struct TimeWindowTests {
     /// A Gregorian calendar in Hanoi's time zone, which has no summer time.
     static let hanoi: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        calendar.timeZone = unwrapped(TimeZone(identifier: "Asia/Ho_Chi_Minh"))
         return calendar
     }()
 
     /// 2026-11-09 is a Monday.
     static func date(_ day: Int, _ hour: Int, _ minute: Int = 0, calendar: Calendar = hanoi) -> Date {
-        calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+        unwrapped(calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute)))
     }
 
     let weekdays = TimeWindow(startMinute: 9 * 60, endMinute: 17 * 60, weekdays: [2, 3, 4, 5, 6])

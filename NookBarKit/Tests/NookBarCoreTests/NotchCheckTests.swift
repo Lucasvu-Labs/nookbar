@@ -32,7 +32,7 @@ struct NotchCheckTests {
     )
 
     private func key(_ name: String) -> ItemKey {
-        ItemKey(bundleIdentifier: "com.example." + name)!
+        unwrapped(ItemKey(bundleIdentifier: "com.example." + name))
     }
 
     /// An item at `x`, `y` 4 on the main display's menu bar, or 367 on that of the built-in display beside it.

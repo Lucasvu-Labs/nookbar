@@ -15,7 +15,7 @@ struct RulesFileTests {
     }
 
     private let office = Rule(
-        id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, name: "Office",
+        id: unwrapped(UUID(uuidString: "00000000-0000-4000-8000-000000000001")), name: "Office",
         trigger: .wifiJoined(networkName: "Office"), action: .showZone(.hidden, seconds: 10))
 
     @Test("with no rules.json there is no rule; a save writes it, 0600 with schemaVersion 1, and it reads back (R1.a)")

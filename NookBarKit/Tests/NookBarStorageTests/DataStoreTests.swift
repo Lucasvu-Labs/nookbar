@@ -56,7 +56,7 @@ struct DataStoreTests {
     private static let moment = Date(timeIntervalSince1970: 1_794_046_500)
 
     private func store(_ folder: borrowing TemporaryFolder) -> DataStore {
-        DataStore(folder: folder.data, now: { Self.moment }, timeZone: TimeZone(identifier: "UTC")!)
+        DataStore(folder: folder.data, now: { Self.moment }, timeZone: unwrapped(TimeZone(identifier: "UTC")))
     }
 
     @Test("a first save makes a 0700 folder and a 0600 settings.json with schemaVersion 1 and every field")

@@ -37,7 +37,7 @@ struct MenuBarPicturesTests {
     }
 
     private let bar = ScreenRect(x: 0, y: 0, width: 2560, height: 30)
-    private let key = ItemKey(text: "com.example.a")!
+    private let key = unwrapped(ItemKey(text: "com.example.a"))
 
     @Test("a 22 × 24 pt item on a 2× display gives a 44 × 48 px PNG, from one capture of the menu bar (R2.a)")
     func picture() async throws {

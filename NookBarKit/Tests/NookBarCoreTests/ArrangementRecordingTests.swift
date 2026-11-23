@@ -12,7 +12,7 @@ struct ArrangementRecordingTests {
     private let icon = ItemIdentity.own(ControlItem.icon.identifier)
 
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     private func item(_ name: String) -> ItemIdentity {

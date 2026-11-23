@@ -7,7 +7,7 @@ import Testing
 @Suite("Profile rules")
 struct ProfileRulesTests {
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     private func id(_ last: UInt8) -> UUID {

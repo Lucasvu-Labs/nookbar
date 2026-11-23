@@ -6,7 +6,7 @@ import Testing
 @Suite("Reveal leases")
 struct RevealLeasesTests {
     let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-    let stats = ItemKey(text: "com.example.stats")!
+    let stats = unwrapped(ItemKey(text: "com.example.stats"))
 
     @Test("two rules on one zone share a lease that ends at the later end (R6.a)")
     func merge() {

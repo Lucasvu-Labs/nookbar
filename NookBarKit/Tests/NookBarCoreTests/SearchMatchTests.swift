@@ -6,7 +6,8 @@ import Testing
 struct SearchMatchTests {
     private func row(_ name: String, app: String = "App", fields: [String]? = nil) -> SearchRow {
         let key =
-            ItemKey(text: "com.example." + name.filter(\.isLetter).lowercased()) ?? ItemKey(text: "com.example.x")!
+            ItemKey(text: "com.example." + name.filter(\.isLetter).lowercased())
+            ?? unwrapped(ItemKey(text: "com.example.x"))
         return SearchRow(key: key, name: name, appName: app, zone: .visible, fields: fields ?? [name, app])
     }
 
