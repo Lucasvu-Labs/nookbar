@@ -94,10 +94,11 @@ struct EventDraggerTests {
         try await EventDragger(system: fake.system).drag(from: start, to: end, pace: .held)
         #expect(fake.events.count == 24)
         #expect(fake.sleeps.withLock { $0 } == 24)
-        #expect(
-            fake.sleepDurations.withLock { $0 }
-                == [.milliseconds(30), .milliseconds(300)] + Array(repeating: .milliseconds(25), count: 20)
-                + [.milliseconds(100), .milliseconds(30)])
+        // Built apart with its type: Xcode 26's compiler, which CI runs, is slow on `+` between untyped literals.
+        let sweep: [Duration] = Array(repeating: .milliseconds(25), count: 20)
+        let expected: [Duration] =
+            [.milliseconds(30), .milliseconds(300)] + sweep + [.milliseconds(100), .milliseconds(30)]
+        #expect(fake.sleepDurations.withLock { $0 } == expected)
     }
 
     @Test(
@@ -122,10 +123,10 @@ struct EventDraggerTests {
             events.last
                 == Posted(
                     type: .mouseMoved, point: ScreenPoint(x: 500, y: 700), command: false, tag: SyntheticEvent.tag))
-        #expect(
-            fake.sleepDurations.withLock { $0 }
-                == [.milliseconds(25), .milliseconds(180)] + Array(repeating: .milliseconds(10), count: 16)
-                + [.milliseconds(80), .milliseconds(25)])
+        let sweep: [Duration] = Array(repeating: .milliseconds(10), count: 16)
+        let expected: [Duration] =
+            [.milliseconds(25), .milliseconds(180)] + sweep + [.milliseconds(80), .milliseconds(25)]
+        #expect(fake.sleepDurations.withLock { $0 } == expected)
     }
 
     @Test(
