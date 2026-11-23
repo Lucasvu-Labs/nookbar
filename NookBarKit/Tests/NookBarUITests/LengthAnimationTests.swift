@@ -204,13 +204,23 @@ struct DisplayLinkTickerTests {
         var all: [Double] = []
     }
 
-    @Test("with no display link a 30 Hz timer still calls back, in order, until stopped")
+    private func wait(seconds: Double = 2, until condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    @Test("with no display link the fallback timer still calls back, in order, until stopped")
     func timerWithoutDisplayLink() async {
         let ticker = DisplayLinkTicker(screen: { nil })
         let times = Times()
         ticker.start { times.all.append($0) }
-        try? await Task.sleep(for: .milliseconds(300))
-        #expect(times.all.count >= 5)
+        // At 30 Hz five calls take about 170 ms, but the rate is not checked: on GitHub's macOS runner on 2026-11-23,
+        // its main thread busy with other tests, 300 ms gave three.
+        #expect(await wait(seconds: 5) { times.all.count >= 5 })
         #expect(times.all == times.all.sorted())
         ticker.stop()
         let count = times.all.count
