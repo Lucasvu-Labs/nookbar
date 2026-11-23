@@ -154,8 +154,8 @@ struct StyleOverlayTests {
         #expect(glass.style == .clear)
         #expect(srgb(glass.tintColor?.cgColor) == [0.2, 0.4, 0.8, 0.5])
         #expect(glass.cornerRadius == 15)
-        // `effectIsInteractive` is in the macOS 27 SDK only, whose AppKit is version 2775; CI builds with Xcode 26's macOS
-        // 26 SDK, whose Swift is already 6.3, so the SDK's AppKit version decides and not the compiler's.
+        // `effectIsInteractive` is in the macOS 27 SDK only, whose AppKit is version 2775. Xcode 26's macOS 26 SDK
+        // lacks it and its Swift is already 6.3, so the SDK's AppKit version decides and not the compiler's.
         #if canImport(AppKit, _version: 2700)
             if #available(macOS 27, *) {
                 #expect(!glass.effectIsInteractive)

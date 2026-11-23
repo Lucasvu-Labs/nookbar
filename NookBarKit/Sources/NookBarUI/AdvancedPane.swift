@@ -107,7 +107,7 @@ public final class BackupModel {
     }
 
     public func exportBackup(to url: URL) {
-        // Typed apart: Xcode 26's compiler, which CI runs, is slow on the `??` inside the call.
+        // Typed apart: Xcode 26's compiler is slow on the `??` inside the call.
         let profiles: ProfileSet = layout.profiles ?? ProfileSet(profiles: [])
         let ruleSet = RuleSet(rules: rules.rules)
         let snapshot = BackupSnapshot(

@@ -218,8 +218,9 @@ struct DisplayLinkTickerTests {
         let ticker = DisplayLinkTicker(screen: { nil })
         let times = Times()
         ticker.start { times.all.append($0) }
-        // At 30 Hz five calls take about 170 ms, but the rate is not checked: on GitHub's macOS runner on 2026-11-23,
-        // its main thread busy with other tests, 300 ms gave three.
+        // At 30 Hz five calls take about 170 ms, but the rate is not checked: GitHub's macOS runner ends short waits
+        // late. There on 2026-11-23, with no other test running, 300 ms gave three calls, and the 5 ms waits of
+        // ExtrasBarScanAtOnceTests' R1.b took about 35 ms.
         #expect(await wait(seconds: 5) { times.all.count >= 5 })
         #expect(times.all == times.all.sorted())
         ticker.stop()

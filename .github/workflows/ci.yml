@@ -19,18 +19,27 @@ jobs:
   verify:
     # macOS minutes count ten times against the organization's free allowance, so the job is lint, one test run,
     # which also builds the app and NookBarScanner, the String Catalog check on that build and the agent config check.
-    runs-on: macos-26
+    # The job builds with the Xcode that .xcode-version names, the one the owner builds and ships with, never the newest
+    # on the runner; GitHub's xcode-27 image has Xcode 27.0, 27.1 and 27.2 on macOS 27, so the label follows the major
+    # version of that file (ADR-FURL-2026-11-23-001).
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The newest Xcode 26 or 27 on the runner; the Makefile uses DEVELOPER_DIR when it is set.
+      # The Makefile keeps a DEVELOPER_DIR that is set. make xcode-check stops the job when the runner lacks that Xcode,
+      # and this step's log lists the ones it has. Only a version number reaches GITHUB_ENV.
       - name: Select Xcode
         run: |
-          xcode="$(ls -d /Applications/Xcode_2[67]*.app 2>/dev/null | sort -V | tail -n 1)"
-          if [ -n "$xcode" ]; then echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
-      - run: xcodebuild -version
+          ls -d /Applications/Xcode*.app
+          version="$(cat .xcode-version)"
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::.xcode-version holds no Xcode version number"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=/Applications/Xcode_$version.app/Contents/Developer" >> "$GITHUB_ENV"
+      - run: make xcode-check
       - run: make lint
       - run: make test
       - run: make strings-in-sync

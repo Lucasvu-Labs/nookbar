@@ -36,7 +36,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - When a guard denies a call, never work around it: give the owner the command in a fenced `bash` block.
 
 ## Toolchain
-- Xcode 27.1 at `/Applications/Xcode.app`; the Makefile sets `DEVELOPER_DIR` because `xcode-select` may point at the Command Line Tools. Swift 6 language mode with `swift-tools-version: 6.2`, so that CI's Xcode 26 reads the package; deployment target macOS 26.0.
+- Xcode 27.1 at `/Applications/Xcode.app`, CI's too (ADR-FURL-2026-11-23-001); the Makefile sets `DEVELOPER_DIR` because `xcode-select` may point at the Command Line Tools. Swift 6 language mode with `swift-tools-version: 6.2`; deployment target macOS 26.0.
 - Upcoming features `NonisolatedNonsendingByDefault`, `InferIsolatedConformances` and `MemberImportVisibility` everywhere; NookBarUI and the app target default to the main actor. Warnings are errors.
 - Signing (ADR-FURL-2026-11-13-002): `Config/Signing.xcconfig` signs both targets, Debug and Release, ad hoc unless the uncommitted `Config/Local.xcconfig` names the owner's Apple Development identity and team; Release is universal, Hardened Runtime on. Copy it into worktrees; never commit or print it.
 - `xcrun swift-format` with `.swift-format` (`make lint` strict, `make format`). No new dependency, package, framework or tool without the owner's word.

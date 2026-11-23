@@ -181,8 +181,8 @@ final class ManualClock: RuleClock {
         state = Mutex(State(now: now))
     }
 
-    // Nonisolated, as RuleClock asks: Xcode 26's Swift 6.3, which CI runs, otherwise infers main-actor isolation from
-    // the conformance and refuses the call from `advance(by:)`.
+    // Nonisolated, as RuleClock asks: Xcode 26's Swift 6.3 otherwise infers main-actor isolation from the conformance
+    // and refuses the call from `advance(by:)`.
     nonisolated func now() -> Date {
         state.withLock(\.now)
     }

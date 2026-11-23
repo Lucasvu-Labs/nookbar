@@ -31,10 +31,12 @@ DATA_DIR := $(HOME)/Library/Application Support/$(APP_ID)
 LOG_PREDICATE := subsystem == "$(APP_ID)"
 LAST ?= 30m
 AGK ?= $(HOME)/.agent-kit/bin/agk
+# The Xcode CI runs, which this Mac must build with too (ADR-FURL-2026-11-23-001).
+XCODE_VERSION = $(shell cat .xcode-version)
 
 .PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
 	test-one test-log-check launch-reading-check \
-	coverage lint format \
+	coverage xcode-check lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
 
@@ -43,6 +45,8 @@ help:
 	@echo "  make build              Debug build of NookBar.app with NookBarScanner (Config/Signing.xcconfig signs it)"
 	@echo "  make release            Release build: universal, Hardened Runtime, signed as Debug is (Config/Signing.xcconfig)"
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
+	@echo "  make xcode-check        Check that Xcode is the version .xcode-version names, the one CI runs; lint and test"
+	@echo "                          run it first"
 	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
 	@echo "  make test-log-check     The log checks of build, test, release, test-one and package-test, on saved logs"
@@ -102,7 +106,7 @@ release:
 	@$(LOG_OPEN) $(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build $(LOG_KEEP) \
 		$(LOG_WARNINGS) exit $$status
 
-test:
+test: xcode-check
 	@$(LOG_OPEN) $(XCODEBUILD) -destination '$(DESTINATION)' test $(LOG_KEEP) $(LOG_WARNINGS) exit $$status
 
 # SwiftPM exits 0 when FILTER matches no test, so a typo would pass, and when a test process ends early with exit 0,
@@ -127,7 +131,20 @@ coverage:
 	xcrun llvm-cov report $$objects -instr-profile "$$bin/codecov/default.profdata" \
 		-ignore-filename-regex '(/Tests/|/\.build/)' -show-region-summary=false -show-branch-summary=false
 
-lint:
+# CI runs the Xcode that .xcode-version names, the one this Mac builds with (ADR-FURL-2026-11-23-001): lint and test,
+# whose results depend on swift-format, the compiler and the SDK, stop first when the Xcode here is another one. The full
+# path keeps the stand-in xcodebuild that make test-log-check puts on PATH from answering for the real one.
+xcode-check:
+	@found="$$("$(DEVELOPER_DIR)/usr/bin/xcodebuild" -version 2>/dev/null | sed -n '1s/^Xcode //p')"; \
+	if [[ -z "$$found" || "$$found" != "$(XCODE_VERSION)" ]]; then \
+		echo "CI runs Xcode $(XCODE_VERSION), the version .xcode-version names, but $(DEVELOPER_DIR) holds Xcode" \
+			"$${found:-none}: select Xcode $(XCODE_VERSION), or change .xcode-version and CI's runner together" \
+			"(ADR-FURL-2026-11-23-001)." >&2; \
+		exit 1; \
+	fi; \
+	echo "Xcode $$found, the version CI runs."
+
+lint: xcode-check
 	xcrun swift-format lint --strict --recursive --parallel $(SOURCES)
 
 format:
