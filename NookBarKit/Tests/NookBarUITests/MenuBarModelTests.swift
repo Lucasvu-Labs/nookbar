@@ -333,6 +333,31 @@ struct MenuBarModelTests {
         #expect(model.lastComplete?.scan.items.count == MenuBarFixture.named.items.count)
     }
 
+    /// A launch scan in which Example Stats answered only after the timeout, as an app's first answer to a new
+    /// NookBarScanner can: its two items are missing (R2 of SPEC-FURL-2026-11-22-005).
+    private static let timedOut = MenuBarScan(
+        trusted: true,
+        apps: MenuBarFixture.targets.enumerated().map { index, target in
+            AppScan(target: target, outcome: index == 3 ? .timedOut : .read)
+        },
+        items: MenuBarFixture.named.items.filter {
+            $0.reading.bundleIdentifier != MenuBarFixture.targets[3].bundleIdentifier
+        },
+        duration: .milliseconds(200))
+
+    @Test("R2.d of SPEC-FURL-2026-11-22-005: a launch scan with an app timed out ends the launch with its retry")
+    func launchWithAnAppTimedOutEndsWithItsRetry() async {
+        let scanner = FakeScanner([.success(Self.timedOut), .success(MenuBarFixture.named)])
+        let model = MenuBarModel.fake(scanner: scanner)
+        var endedAfterScans: [Int] = []
+        model.onLaunchScanEnded = { endedAfterScans.append(scanner.scans.count) }
+        model.note(.launch)
+        #expect(await wait { endedAfterScans.count == 1 })
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(endedAfterScans == [2])
+        #expect(model.lastComplete?.scan.items.count == MenuBarFixture.named.items.count)
+    }
+
     @Test(
         "R9.b of SPEC-FURL-2026-11-20-003: a complete launch scan, or one with no reply, ends the launch at once",
         .tags(.negative))

@@ -76,10 +76,10 @@
 #      overlay covering a menu bar; SIGTERM closes them as it quits; another such copy is killed with kill -9, and the
 #      next copy, with no style, counts no window of a NookBar at the menu level (slice 11, R1, R2, R7, R9, INV1).
 # A copy's launch reading, which steps 9, 10, 11 and 15 check, is its launch scan when that is complete, or else the
-# retry NookBar logs right after a launch scan that NookBarScanner's 500 ms deadline cut short, when that one is
-# complete; with neither complete, it is the launch scan, which step 9 fails (scripts/launch-reading.sh,
-# SPEC-FURL-2026-11-20-004). Step 11's copy collapses its zones only after that reading: NookBar ends the launch with
-# the retry of a launch scan the deadline cut short (R9 of SPEC-FURL-2026-11-20-003).
+# retry NookBar logs right after a launch scan that NookBarScanner's 500 ms deadline cut short, or in which
+# an app timed out, when that one is complete; with neither complete, it is the launch scan, which step 9 fails
+# (scripts/launch-reading.sh, SPEC-FURL-2026-11-20-004, SPEC-FURL-2026-11-22-005). Step 11's copy collapses its zones
+# only after that reading: NookBar ends the launch with the retry of such a launch scan (R9 of SPEC-FURL-2026-11-20-003).
 # Every copy after the first starts with -NookBarOnboarding skip (Debug only), but the one the restart helper opens.
 # Every copy starts with -NookBarDrags record (Debug only), so that no copy posts an event at another app's item.
 # Every copy gets a data folder of its own under the temporary directory (-NookBarDataFolder, Debug only), and the

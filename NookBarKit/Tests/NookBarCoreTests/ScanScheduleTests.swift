@@ -184,14 +184,44 @@ struct ScanScheduleTests {
         #expect(!schedule.isPaused)
     }
 
-    @Test("a reply cut short by the deadline is retried once; one with only hung apps is not")
+    @Test("a reply cut short by the deadline, or with an app timed out, is retried once; the retry is not")
     func retriesCutShortReplies() {
         var schedule = ScanSchedule()
         _ = schedule.note(.launch, at: t)
         #expect(schedule.finished(reading(at: t, outcome: .notReached), at: t).next == .retry)
         #expect(schedule.finished(reading(at: at(seconds: 1), outcome: .notReached), at: at(seconds: 1)).next == nil)
         #expect(schedule.note(.readAgain, at: at(seconds: 2)) == .readAgain)
-        #expect(schedule.finished(reading(at: at(seconds: 2), outcome: .timedOut), at: at(seconds: 2)).next == nil)
+        #expect(schedule.finished(reading(at: at(seconds: 2), outcome: .timedOut), at: at(seconds: 2)).next == .retry)
+    }
+
+    @Test("R2.a of SPEC-FURL-2026-11-22-005: a launch reply whose only gap is an app timed out is retried at once")
+    func retriesALaunchWithAnAppTimedOut() {
+        var schedule = ScanSchedule()
+        #expect(schedule.note(.launch, at: t) == .launch)
+        #expect(
+            schedule.finished(reading(at: t, outcome: .timedOut), at: t)
+                == ScanSchedule.Finish(next: .retry, beganPause: false))
+        #expect(schedule.isScanning)
+    }
+
+    @Test("R2.b of SPEC-FURL-2026-11-22-005: a retry with an app still timed out is not retried", .tags(.negative))
+    func doesNotRetryARetryWithAnAppTimedOut() {
+        var schedule = ScanSchedule()
+        _ = schedule.note(.launch, at: t)
+        #expect(schedule.finished(reading(at: t, outcome: .timedOut), at: t).next == .retry)
+        let later = at(milliseconds: 200)
+        #expect(schedule.finished(reading(at: later, outcome: .timedOut), at: later).next == nil)
+        #expect(!schedule.isScanning)
+    }
+
+    @Test(
+        "R2.c of SPEC-FURL-2026-11-22-005: a reply with an app that failed or refused is not retried", .tags(.negative))
+    func doesNotRetryAFailedApp() {
+        for outcome in [ScanOutcome.failed, .refused] {
+            var schedule = ScanSchedule()
+            _ = schedule.note(.launch, at: t)
+            #expect(schedule.finished(reading(at: t, outcome: outcome), at: t).next == nil)
+        }
     }
 
     @Test("after three failures in a row NookBar stops scanning on its own until an app opens", .tags(.negative))

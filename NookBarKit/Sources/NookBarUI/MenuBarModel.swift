@@ -250,8 +250,9 @@ public final class MenuBarModel {
             }
         }
         // The scan that ended began after the launch was noted, or a pause dropped the launch's scan that waited. A launch
-        // scan that answered but that the deadline cut short ends the launch with its retry, which still reads every zone
-        // shown, so that NookBar has a full reading from launch (R9 of SPEC-FURL-2026-11-20-003).
+        // scan that answered but that the deadline cut short, or in which an app timed out, ends the launch with its
+        // retry, which still reads every zone shown, so that NookBar has a full reading from launch (R9 of
+        // SPEC-FURL-2026-11-20-003, R2 of SPEC-FURL-2026-11-22-005).
         var answered = false
         if case .success = result {
             answered = true
