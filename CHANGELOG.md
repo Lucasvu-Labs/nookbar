@@ -4,6 +4,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-23
+
+The fixes from the owner's checks on two displays since 0.1.0: the zones on both menu bars, room beside the MacBook's notch, Quick Search and the secondary bar, and a launch reading that completes.
+
 ### Added
 
 - `make launch-reading-check` checks, on saved log lines and with nothing opened, which reading of a copy's launch `make smoke` takes. (`SPEC-FURL-2026-11-20-004`)
