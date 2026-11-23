@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite("Own items file")
 struct OwnItemsFileTests {
-    private let id = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!
+    private let id = unwrapped(UUID(uuidString: "00000000-0000-0000-0000-000000000006"))
 
     private func store(_ folder: borrowing TemporaryFolder) throws -> DataStore {
         let store = DataStore(folder: folder.data)
@@ -23,7 +23,7 @@ struct OwnItemsFileTests {
             groups: [
                 ItemGroup(
                     id: id, name: "Work",
-                    members: [GroupMember(key: ItemKey(text: "com.example.a")!, previousZone: .visible)])
+                    members: [GroupMember(key: unwrapped(ItemKey(text: "com.example.a")), previousZone: .visible)])
             ],
             widgets: [Widget(id: id, symbol: "bolt", badge: "Go", action: .secondaryBar)])
     }

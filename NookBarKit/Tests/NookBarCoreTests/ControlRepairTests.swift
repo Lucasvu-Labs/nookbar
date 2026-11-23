@@ -5,7 +5,7 @@ import Testing
 @Suite("Control repair")
 struct ControlRepairTests {
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     private func reading(

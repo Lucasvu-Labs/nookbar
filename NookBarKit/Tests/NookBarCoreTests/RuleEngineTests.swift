@@ -10,7 +10,7 @@ struct RuleEngineTests {
 
     func rule(_ trigger: RuleTrigger, enabled: Bool = true, id: Int = 1) -> Rule {
         Rule(
-            id: UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", id))!, name: "Rule \(id)",
+            id: unwrapped(UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", id))), name: "Rule \(id)",
             isEnabled: enabled, trigger: trigger, action: .showZone(.hidden, seconds: 10))
     }
 

@@ -16,8 +16,10 @@ struct ProfilesFileTests {
 
     private func layout() -> ProfileSet {
         ProfileSet.recording(
-            Arrangement(visible: [ItemKey(text: "com.example.a")!], hidden: [ItemKey(text: "com.example.h")!]),
-            into: nil, newID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
+            Arrangement(
+                visible: [unwrapped(ItemKey(text: "com.example.a"))],
+                hidden: [unwrapped(ItemKey(text: "com.example.h"))]),
+            into: nil, newID: unwrapped(UUID(uuidString: "00000000-0000-0000-0000-000000000001")))
     }
 
     private func mode(_ folder: borrowing TemporaryFolder, _ name: String) -> mode_t? {

@@ -370,7 +370,7 @@ struct MenuBarReadingTests {
     }
 
     private static func key(_ bundle: String, _ name: String? = nil) -> ItemKey {
-        ItemKey(bundleIdentifier: bundle, name: name)!
+        unwrapped(ItemKey(bundleIdentifier: bundle, name: name))
     }
 
     @Test("R3.a: a named item the saved layout does not know does not keep Always hidden holding items")

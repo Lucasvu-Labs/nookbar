@@ -5,8 +5,8 @@ import Testing
 /// HIDE-09 (R3, R4, R7 of SPEC-FURL-2026-11-10-001): what NookBar remembers of each display, by its UUID.
 @Suite("Display records")
 struct DisplayRecordsTests {
-    private let a = DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000A")!
-    private let b = DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000B")!
+    private let a = unwrapped(DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000A"))
+    private let b = unwrapped(DisplayKey(uuid: "5A1E0000-0000-4000-8000-00000000000B"))
 
     private var hiddenShown: ZoneVisibility {
         var visibility = ZoneVisibility.collapsed
@@ -15,7 +15,7 @@ struct DisplayRecordsTests {
     }
 
     private func key(_ index: Int) -> DisplayKey {
-        DisplayKey(uuid: String(format: "00000000-0000-0000-0000-%012d", index))!
+        unwrapped(DisplayKey(uuid: String(format: "00000000-0000-0000-0000-%012d", index)))
     }
 
     @Test("a display's UUID is kept in upper case, and text that is not a UUID is no key")

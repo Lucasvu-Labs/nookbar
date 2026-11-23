@@ -4,8 +4,8 @@ import Testing
 
 @Suite("Style settings")
 struct StyleSettingsTests {
-    private let studio = DisplayKey(uuid: "37D8832A-2D66-4A47-9B5A-7F0C2B5E8E01")!
-    private let builtIn = DisplayKey(uuid: "39EC9B15-6C3B-4F8E-A2D4-1B9E0C7D5A22")!
+    private let studio = unwrapped(DisplayKey(uuid: "37D8832A-2D66-4A47-9B5A-7F0C2B5E8E01"))
+    private let builtIn = unwrapped(DisplayKey(uuid: "39EC9B15-6C3B-4F8E-A2D4-1B9E0C7D5A22"))
     private let red = MenuBarStyle(fill: .solid(StyleColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 0.9)))
     private let gradient = MenuBarStyle(
         fill: .gradient(StyleColor(red: 0, green: 0, blue: 0), StyleColor(red: 1, green: 1, blue: 1)))

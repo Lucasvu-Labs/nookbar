@@ -6,7 +6,7 @@ import Testing
 @Suite("Profile transfer")
 struct ProfileTransferTests {
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     /// IDs 1, 2, 3… in turn.

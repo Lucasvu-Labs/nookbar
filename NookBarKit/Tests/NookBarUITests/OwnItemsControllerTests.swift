@@ -35,9 +35,9 @@ struct OwnItemsControllerTests {
         }
     }
 
-    private let spacerID = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
-    private let groupID = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
-    private let widgetID = UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!
+    private let spacerID = unwrapped(UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+    private let groupID = unwrapped(UUID(uuidString: "00000000-0000-0000-0000-00000000000B"))
+    private let widgetID = unwrapped(UUID(uuidString: "00000000-0000-0000-0000-00000000000C"))
 
     private func stored() -> OwnItems {
         OwnItems(

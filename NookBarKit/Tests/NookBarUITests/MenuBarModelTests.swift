@@ -673,38 +673,43 @@ struct FullReadingRequestTests {
         var lease: UUID?
         var looksUnderLease = 0
         var log: [String] = []
-        var model: MenuBarModel!
-        var request: FullReadingRequest!
-
-        init() {
-            model = MenuBarModel.fake(time: time, zonesShown: { [unowned self] in self.shown })
+        // Lazy, so that their closures can capture the rig with no implicitly unwrapped optional, which Xcode 26's
+        // swift-format flags; init still makes both, the model first.
+        lazy var model: MenuBarModel = {
+            let model = MenuBarModel.fake(time: time, zonesShown: { [unowned self] in self.shown })
             model.onScan = { [unowned self] trigger, reading, _, _ in
                 guard trigger != .settle else { return }
                 self.log.append("scan \(trigger.rawValue) shown \(reading.zonesShown)")
             }
-            request = FullReadingRequest(
-                hasFullReading: { [unowned self] in self.full },
-                canRead: { [unowned self] in self.canRead },
-                everyZoneShown: { [unowned self] in
-                    if self.lease != nil {
-                        self.looksUnderLease += 1
-                    }
-                    return self.shown
-                },
-                beginLease: { [unowned self] in
-                    let id = UUID()
-                    self.lease = id
-                    self.log.append("lease")
-                    return id
-                },
-                endLease: { [unowned self] id in
-                    self.log.append("end")
-                    if self.lease == id {
-                        self.lease = nil
-                    }
-                },
-                readAndWait: { [unowned self] in await self.model.noteAndWait(.zonesShown) },
-                sleep: { [time] in try await time.sleep($0) })
+            return model
+        }()
+        lazy var request = FullReadingRequest(
+            hasFullReading: { [unowned self] in self.full },
+            canRead: { [unowned self] in self.canRead },
+            everyZoneShown: { [unowned self] in
+                if self.lease != nil {
+                    self.looksUnderLease += 1
+                }
+                return self.shown
+            },
+            beginLease: { [unowned self] in
+                let id = UUID()
+                self.lease = id
+                self.log.append("lease")
+                return id
+            },
+            endLease: { [unowned self] id in
+                self.log.append("end")
+                if self.lease == id {
+                    self.lease = nil
+                }
+            },
+            readAndWait: { [unowned self] in await self.model.noteAndWait(.zonesShown) },
+            sleep: { [time] in try await time.sleep($0) })
+
+        init() {
+            _ = model
+            _ = request
         }
 
         var shown: Bool {

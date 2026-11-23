@@ -33,7 +33,7 @@ struct ItemDragTests {
     ]
 
     private func key(_ name: String) -> ItemKey {
-        ItemKey(text: "com.example." + name)!
+        unwrapped(ItemKey(text: "com.example." + name))
     }
 
     private func reading(_ entries: [Entry]) -> MenuBarReading {
@@ -80,7 +80,7 @@ struct ItemDragTests {
         order.removeAll { $0 == dragged }
         guard let under = order.first(where: { span($0).contains(points.end.x) }) else { return [] }
         let place =
-            order.firstIndex(of: under)!
+            unwrapped(order.firstIndex(of: under))
             + (points.end.x >= (span(under).lowerBound + span(under).upperBound) / 2 ? 1 : 0)
         order.insert(dragged, at: place)
         return order.map { reading.identities[$0] }
@@ -89,8 +89,9 @@ struct ItemDragTests {
     /// Whether each divider still touches its extension in `identities`.
     private func pairsTouch(_ identities: [ItemIdentity]) -> Bool {
         [Zone.alwaysHidden, .hidden].allSatisfy { zone in
-            guard let divider = identities.firstIndex(of: .own(ControlItem.divider(of: zone)!.identifier)),
-                let extensionIndex = identities.firstIndex(of: .own(ControlItem.extensionItem(of: zone)!.identifier))
+            guard let divider = identities.firstIndex(of: .own(unwrapped(ControlItem.divider(of: zone)).identifier)),
+                let extensionIndex = identities.firstIndex(
+                    of: .own(unwrapped(ControlItem.extensionItem(of: zone)).identifier))
             else { return false }
             return abs(divider - extensionIndex) == 1
         }
