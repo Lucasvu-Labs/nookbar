@@ -107,11 +107,11 @@ public final class BackupModel {
     }
 
     public func exportBackup(to url: URL) {
+        // Typed apart: Xcode 26's compiler, which CI runs, is slow on the `??` inside the call.
+        let profiles: ProfileSet = layout.profiles ?? ProfileSet(profiles: [])
+        let ruleSet = RuleSet(rules: rules.rules)
         let snapshot = BackupSnapshot(
-            settings: settingsStore.settings,
-            profiles: layout.profiles ?? ProfileSet(profiles: []),
-            ownItems: ownItems.items,
-            rules: RuleSet(rules: rules.rules))
+            settings: settingsStore.settings, profiles: profiles, ownItems: ownItems.items, rules: ruleSet)
         do {
             let data = try NookBarBackup.export(snapshot)
             try files.write(data, to: url)

@@ -286,15 +286,20 @@ public struct MenuBarReading: Equatable, Sendable {
         let outcomes = ScanOutcome.allCases.compactMap { outcome in
             apps(outcome) > 0 ? "\(outcome.rawValue) \(apps(outcome))" : nil
         }
-        var parts = [
-            "\(items.count) \(items.count == 1 ? "item" : "items") from \(apps(.read)) of \(scan.apps.count) apps in "
-                + "\(milliseconds) ms, \(isComplete ? "complete" : "partial")",
+        // Typed one part at a time: Xcode 26's compiler, which CI runs, gave up on the whole array literal.
+        let itemWord = items.count == 1 ? "item" : "items"
+        let completeness = isComplete ? "complete" : "partial"
+        let read: String =
+            "\(items.count) \(itemWord) from \(apps(.read)) of \(scan.apps.count) apps in \(milliseconds) ms, "
+            + completeness
+        let named: String =
             "\(counts.stable) of \(counts.nameable) named, \(counts.system) system, \(counts.temporary) by position, "
-                + "\(counts.own) NookBar's",
+            + "\(counts.own) NookBar's"
+        let zones: String =
             zoneCounts.map { "zones: \($0.alwaysHidden) always hidden, \($0.hidden) hidden, \($0.visible) visible" }
-                ?? "zones: unknown",
-            "outcomes: " + (outcomes.isEmpty ? "none" : outcomes.joined(separator: ", ")),
-        ]
+            ?? "zones: unknown"
+        let outcomeList: String = outcomes.isEmpty ? "none" : outcomes.joined(separator: ", ")
+        var parts: [String] = [read, named, zones, "outcomes: " + outcomeList]
         if scan.droppedElements > 0 {
             parts.append("\(scan.droppedElements) elements dropped")
         }

@@ -161,7 +161,8 @@ struct AutoCollapserTests {
         collapser.onCollapse = { collapses += 1 }
         collapser.start(after: .seconds(5))
         #expect(await wait { time.sleeps.count >= 3 })
-        #expect(Array(time.sleeps.prefix(3)) == [.seconds(5), .seconds(2), .seconds(2)])
+        let firstSleeps: [Duration] = [.seconds(5), .seconds(2), .seconds(2)]
+        #expect(Array(time.sleeps.prefix(3)) == firstSleeps)
         pointer.inMenuBar = false
         menuOpen = true
         let asked = time.sleeps.count
