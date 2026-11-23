@@ -6,7 +6,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [0.2.0] - 2026-11-23
 
-The fixes from the owner's checks on two displays since 0.1.0: the zones on both menu bars, room beside the MacBook's notch, Quick Search and the secondary bar, and a launch reading that completes.
+Fixes for two displays since 0.1.0: hidden items stay out of view on both menu bars and clear of a MacBook's notch, Quick Search and the secondary bar open sooner, and NookBar reads every app's items when it starts.
 
 ### Added
 
