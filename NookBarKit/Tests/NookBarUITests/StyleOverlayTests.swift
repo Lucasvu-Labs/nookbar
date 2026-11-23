@@ -154,9 +154,12 @@ struct StyleOverlayTests {
         #expect(glass.style == .clear)
         #expect(srgb(glass.tintColor?.cgColor) == [0.2, 0.4, 0.8, 0.5])
         #expect(glass.cornerRadius == 15)
-        if #available(macOS 27, *) {
-            #expect(!glass.effectIsInteractive)
-        }
+        // `effectIsInteractive` is in the macOS 27 SDK only (Xcode 27, Swift 6.3); CI builds with Xcode 26's SDK.
+        #if compiler(>=6.3)
+            if #available(macOS 27, *) {
+                #expect(!glass.effectIsInteractive)
+            }
+        #endif
     }
 
     @Test("Q4: the overlay takes the bar's look, dark or light")
