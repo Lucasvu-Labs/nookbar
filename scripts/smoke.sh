@@ -22,14 +22,16 @@
 #      again after the copy that handed over opened and quit, and after kill -9 of NookBarScanner the next scan, which
 #      the -NookBarSecondCopy copy's launch brings, got its reply from a new NookBarScanner process (SCAN-01, SCAN-03,
 #      SCAN-08); no copy wrote a data file besides settings.json and session.lock;
-#   9. the first copy placed its five items left to right (the always-hidden divider and extension, either way round,
-#      then the hidden pair, then the icon), its complete launch reading found its five items and no item of another app left of its
-#      dividers (it stops with exit 2 when NookBarScanner is not trusted, since that check needs the reading), no menu
-#      was open at launch, and with no zone collapsed yet it kept every zone shown (slice 4, R1, R6, INV5);
+#   9. the first copy placed its six items, the five that order the zones left to right (the always-hidden divider and
+#      extension, either way round, then the hidden pair, then the icon) and the hidden pair's filler wherever macOS
+#      put it (a copy that records its drags never moves it between the pair; R4 of SPEC-FURL-2026-11-24-004), its
+#      complete launch reading found its six items and no item of another app left of its dividers (it stops with
+#      exit 2 when NookBarScanner is not trusted, since that check needs the reading), no menu was open at launch, and
+#      with no zone collapsed yet it kept every zone shown (slice 4, R1, R6, INV5);
 #  10. a copy started with -NookBarCollapseAfterLaunch YES collapses both zones; after kill -9 the next copy keeps
-#      every zone shown, marks the layout unsettled, and its launch reading finds five items of NookBar's and the same
+#      every zone shown, marks the layout unsettled, and its launch reading finds six items of NookBar's and the same
 #      items of other apps as the first copy's (HIDE-17, R8); SIGHUP and SIGINT quit the copies they reach within 2 s
-#      with their five items removed and session.lock gone (HIDE-16, R7);
+#      with their six items removed and session.lock gone (HIDE-16, R7);
 #  11. a copy that collapsed and quit normally is followed by one that collapses back as saved, with the right item of
 #      the hidden pair against the icon and its left item out of view on a 2560 pt main display (R3, R7, R8), or, with
 #      two displays of different widths, the spanning pair (SPEC-FURL-2026-11-22-002), its right item against the icon
@@ -47,8 +49,8 @@
 #      once the bar had been the same for 25 s, and logged NookBar's items as Accessibility frames them; after kill -9
 #      the next copy found the bar as saved and cleared the unsettled layout (R3, R4, Q15);
 #  15. a copy in a data folder of its own whose layout.json holds a spacer, a group and a widget makes all three after
-#      its five items, its launch reading names them NookBar's own when the menu bar has room for them, SIGTERM removes
-#      all 8 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5);
+#      its six items, its launch reading names them NookBar's own when the menu bar has room for them, SIGTERM removes
+#      all 9 items, and it leaves layout.json as it was; no copy posted a delegated click (slice 6, R5, BAR-16, INV5);
 #  16. a copy in a data folder of its own started with -NookBarHotkeyBench 30 (Debug only) sends itself 30 synthetic
 #      presses of Quick Search's shortcut, then 30 of a shortcut for Hidden that only the bench holds, to its own event
 #      target: Quick Search opened as the key window while another app stayed frontmost, each action's p95 from the
@@ -337,25 +339,30 @@ if ! grep -qF "scanner trusted" <<<"$scan_line"; then
 fi
 grep -qF ", complete;" <<<"$scan_line" ||
   fail "the launch reading of $first was not complete: ${scan_line#*] Scan }; latest retry: $(last_scan "$first" retry)"
-grep -qF ", 5 NookBar's" <<<"$scan_line" ||
-  fail "process $first did not find its icon, dividers and extensions by their identifiers: ${scan_line#*] Scan }"
+grep -qF ", 6 NookBar's" <<<"$scan_line" ||
+  fail "process $first did not find its icon, dividers, extensions and filler by their identifiers: ${scan_line#*] Scan }"
 grep -qF "; zones: 0 always hidden, 0 hidden, " <<<"$scan_line" ||
   fail "an item is left of the Debug build's dividers, or the zones are unknown: ${scan_line#*] Scan }"
-ok "process $first read the menu bar through NookBarScanner and found its icon, dividers and extensions, with no other item left of them: ${scan_line#*] Scan }"
+ok "process $first read the menu bar through NookBarScanner and found its icon, dividers, extensions and filler, with no other item left of them: ${scan_line#*] Scan }"
 
-logged "$first" "Placed NookBar's 5 items: always-hidden-divider at " ||
+logged "$first" "Placed NookBar's 6 items: always-hidden-divider at " ||
   fail "process $first did not log where it placed its items"
-placed="$(log_text "$first" "Placed NookBar's 5 items")"
-grep -qE "always-hidden-divider at -?[0-9]+, always-hidden-extension at -?[0-9]+, hidden-divider at -?[0-9]+, hidden-extension at -?[0-9]+, icon at -?[0-9]+" <<<"$placed" ||
+placed="$(log_text "$first" "Placed NookBar's 6 items")"
+grep -qE "always-hidden-divider at -?[0-9]+, always-hidden-extension at -?[0-9]+, hidden-divider at -?[0-9]+, hidden-filler at -?[0-9]+, hidden-extension at -?[0-9]+, icon at -?[0-9]+" <<<"$placed" ||
   fail "process $first placed its items in another order: ${placed#*] }"
 xs="$(grep -oE ' at -?[0-9]+' <<<"$placed" | awk '{ print $2 }' | tr '\n' ' ')"
 # Each pair may sit either way round; the always-hidden pair comes before the hidden pair, and both before the icon.
-awk '{ if (!($1 < $3 && $1 < $4 && $2 < $3 && $2 < $4 && $3 < $5 && $4 < $5)) exit 1 }' <<<"$xs" ||
+# The hidden pair's filler, the fourth x, is not judged: it sits between that pair's items on a Mac that never ran
+# NookBar, and wherever macOS put it on one that knew five items, until a copy that posts its drags moves it there
+# (R4, R5.c of SPEC-FURL-2026-11-24-004).
+awk '{ if (!($1 < $3 && $1 < $5 && $2 < $3 && $2 < $5 && $3 < $6 && $5 < $6)) exit 1 }' <<<"$xs" ||
   fail "process $first's items are not left to right: $xs"
+filler_place="$(awk '{ lo = $3 < $5 ? $3 : $5; hi = $3 < $5 ? $5 : $3
+  print (lo < $4 && $4 < hi) ? "between the hidden pair" : "not between the hidden pair" }' <<<"$xs")"
 logged "$first" "A menu is open at launch: false" || fail "process $first saw a menu open at launch, or did not check"
 logged "$first" "Restored the zones as saved: hidden shown, always hidden shown" ||
   fail "process $first did not keep every zone shown on a first launch"
-ok "process $first placed its five items left to right ($xs), saw no menu open, and kept every zone shown"
+ok "process $first placed its six items, five left to right and the filler $filler_place ($xs), saw no menu open, and kept every zone shown"
 first_scan="$scan_line"
 frames="$(log_text "$first" "Accessibility frames of NookBar's items")"
 [[ -n "$frames" ]] || fail "process $first did not log NookBar's items as Accessibility frames them"
@@ -432,9 +439,9 @@ ok "a copy started with -NookBarSecondCopy YES ($second) ran next to $first and 
 
 kill -TERM "$first"
 wait_for_count 0 20 || fail "process $first did not quit within 2 s of SIGTERM"
-logged "$first" "Removed NookBar's 5 status items" || fail "process $first did not log that it removed its items"
+logged "$first" "Removed NookBar's 6 status items" || fail "process $first did not log that it removed its items"
 [[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after process $first quit"
-ok "SIGTERM quit $first within 2 s, after it removed its five items and session.lock"
+ok "SIGTERM quit $first within 2 s, after it removed its six items and session.lock"
 
 # The number of items of other apps in a launch scan's line: every item but NookBar's and the system items, which
 # come and go as the microphone or a playing video uses them.
@@ -462,17 +469,17 @@ logged "$after" "Kept every zone shown: the previous session ended abnormally" |
 logged "$after" "Restored the zones as saved" && fail "process $after collapsed its zones after an unclean session"
 logged "$after" "Scan launch:" || fail "process $after did not read the menu bar once launching ended"
 after_scan="$(launch_reading "$after")"
-grep -qF ", 5 NookBar's" <<<"$after_scan" ||
+grep -qF ", 6 NookBar's" <<<"$after_scan" ||
   fail "an item of process $crashed was left, or process $after's were not found: ${after_scan#*] Scan }"
 [[ "$(others_in "$after_scan")" == "$(others_in "$first_scan")" ]] ||
   fail "process $after read $(others_in "$after_scan") items of other apps, the first copy $(others_in "$first_scan"): an item may be out of view: ${after_scan#*] Scan }"
-ok "after kill -9 of $crashed with its zones collapsed, $after kept every zone shown and read its 5 items and the same $(others_in "$after_scan") items of other apps"
+ok "after kill -9 of $crashed with its zones collapsed, $after kept every zone shown and read its 6 items and the same $(others_in "$after_scan") items of other apps"
 logged "$after" "Layout matches the saved one; recording resumes" ||
   fail "process $after did not find the bar as saved and clear the unsettled layout (R4.b)"
 kill -HUP "$after"
 wait_for_count 0 20 || fail "process $after did not quit within 2 s of SIGHUP"
 logged "$after" "Received SIGHUP; quitting" || fail "process $after did not log SIGHUP"
-logged "$after" "Removed NookBar's 5 status items" || fail "process $after did not remove its items on SIGHUP"
+logged "$after" "Removed NookBar's 6 status items" || fail "process $after did not remove its items on SIGHUP"
 [[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after SIGHUP quit process $after"
 [[ "$(json_value "$DATA/settings.json" layoutUnsettled)" == false ]] ||
   fail "settings.json still marks the layout unsettled after process $after found the bar as saved"
@@ -484,9 +491,9 @@ logged "$clean" "Restored the zones as saved: hidden collapsed, always hidden co
 kill -INT "$clean"
 wait_for_count 0 20 || fail "process $clean did not quit within 2 s of SIGINT"
 logged "$clean" "Received SIGINT; quitting" || fail "process $clean did not log SIGINT"
-logged "$clean" "Removed NookBar's 5 status items" || fail "process $clean did not remove its items on SIGINT"
+logged "$clean" "Removed NookBar's 6 status items" || fail "process $clean did not remove its items on SIGINT"
 [[ ! -e "$DATA/session.lock" ]] || fail "session.lock is still there after SIGINT quit process $clean"
-ok "SIGHUP quit $after and SIGINT quit $clean within 2 s, each after removing its five items and session.lock"
+ok "SIGHUP quit $after and SIGINT quit $clean within 2 s, each after removing its six items and session.lock"
 # Slice 10 (HIDE-09, R3, R4.d): the record of the display that shows the icon, by its UUID, with the zones collapsed;
 # zonesAtQuit then says every zone shown, so that only the record can collapse the next copy.
 DISPLAY_UUID="$(json_value "$DATA/settings.json" menuBar.displays.0.display)"
@@ -513,7 +520,7 @@ logged "$restorer" "Restored the zones as saved: hidden collapsed, always hidden
   fail "process $restorer did not collapse back as $clean left the zones"
 logged "$restorer" "Kept every zone shown" && fail "process $restorer took a normal quit for an unclean session"
 restorer_scan="$(launch_reading "$restorer")"
-grep -qF ", 5 NookBar's" <<<"$restorer_scan" ||
+grep -qF ", 6 NookBar's" <<<"$restorer_scan" ||
   fail "an item of process $clean was left after it quit: ${restorer_scan#*] Scan }"
 logged "$restorer" "Collapsed: the hidden pair" || fail "process $restorer did not check its collapse"
 # The restore's own check is the copy's first collapse line: a later one may follow a move of its windows to another
@@ -651,7 +658,7 @@ kill -TERM "$restarted"
 wait_for_count 0 20 || fail "process $restarted did not quit within 2 s of SIGTERM"
 
 # Slice 6 (R5, BAR-16): the user's own items come from layout.json in a data folder of their own, so that the steps
-# above, which count NookBar's five items, are left as they were.
+# above, which count NookBar's six items, are left as they were.
 OWN_DATA="$DATA_ROOT/own"
 mkdir -m 700 "$OWN_DATA"
 cat >"$OWN_DATA/layout.json" <<'JSON'
@@ -667,18 +674,18 @@ logged "$own" "Made NookBar's own items: 1 spacers, 1 groups, 1 widgets" ||
   fail "process $own did not make the spacer, the group's button and the widget of its layout.json"
 logged "$own" "Scan launch:" || fail "process $own did not read the menu bar once launching ended"
 own_scan="$(launch_reading "$own")"
-if grep -qF ", 8 NookBar's" <<<"$own_scan"; then
-  own_found="all 8 items as NookBar's own"
+if grep -qF ", 9 NookBar's" <<<"$own_scan"; then
+  own_found="all 9 items as NookBar's own"
 else
   # macOS puts new items at the left end, which a crowded menu bar leaves out of view (finding 23).
   own_found="$(grep -oE '[0-9]+ NookBar.s' <<<"$own_scan" || echo "an unknown number of") items as NookBar's own; the others had no room"
 fi
 kill -TERM "$own"
 wait_for_count 0 20 || fail "process $own did not quit within 2 s of SIGTERM"
-logged "$own" "Removed NookBar's 5 status items and 3 own items" ||
-  fail "process $own did not log that it removed its five items and its three own items"
+logged "$own" "Removed NookBar's 6 status items and 3 own items" ||
+  fail "process $own did not log that it removed its six items and its three own items"
 [[ "$(shasum "$OWN_DATA/layout.json")" == "$layout_before" ]] || fail "process $own rewrote layout.json"
-ok "process $own made a spacer, a group's button and a widget from layout.json, its launch scan read $own_found, and SIGTERM removed all 8 items"
+ok "process $own made a spacer, a group's button and a widget from layout.json, its launch scan read $own_found, and SIGTERM removed all 9 items"
 
 # Slice 7 (R1, R7, R9): the hotkey bench, in a data folder of its own, so that its shortcut for Hidden and the zones it
 # moves touch no step above. Its events go to its own event target: no key leaves the process.

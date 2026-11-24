@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where NookBar lays its press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-001). While the mouse is
+/// Where NookBar lays its press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-003). While the mouse is
 /// held on a status item, macOS 27 draws a pressed capsule over the item's whole window, whatever the item's button
 /// does, so the long item that fills a collapsed zone's empty stretch greys from end to end (finding 42). A shield is a
 /// transparent window of NookBar's own, one level above the menu bar, that takes the press first.
@@ -29,10 +29,10 @@ public enum PressShield {
     /// The longest NookBar makes a divider or extension while its zone shows: a lined divider or an arrow, 9 pt.
     public static let longestShown = max(DividerLength.shown, DividerLength.lined, DividerLength.arrow)
 
-    /// How far left of its window a shield reaches when its item is the only long one drawn on its bar. macOS takes a
-    /// press up to 3.5 pt left of the item's window as the item's, half the 7 pt gap to MenuBarAgent's « (measured on
-    /// 2026-11-24: a press 3 pt left of the window greyed the item, one 4 pt left did not), so the shield goes one whole
-    /// point further and still ends 3 pt short of the «.
+    /// How far left of its window the leftmost shield on a bar reaches while one item of a pair is drawn there. macOS
+    /// takes a press up to 3.5 pt left of the item's window as the item's, half the 7 pt gap to MenuBarAgent's «
+    /// (measured on 2026-11-24: a press 3 pt left of the window greyed the item, one 4 pt left did not), so the shield
+    /// goes one whole point further and still ends 3 pt short of the «.
     public static let reach = 4.0
 
     /// The shield of each divider or extension that needs one, in AppKit's screen coordinates (R1, R2). None unless the
@@ -46,11 +46,16 @@ public enum PressShield {
     /// gets none, set aside yet or not: that bar keeps it at an old place and never lays it out (findings 39 and 41), so
     /// its frame there is not where the bar shows it, even before a check has said so (review F1). The icon itself never
     /// gets one.
+    ///
+    /// The Hidden zone's filler gets a shield of its own, whatever its length, while it is drawn against the left edge
+    /// of an extension that has one: its window is part of the same empty stretch, and takes a press at 0 pt too (R7 of
+    /// SPEC-FURL-2026-11-24-004). The reach then goes to the leftmost shield on the bar, and a filler never counts as
+    /// "another long item": with one item of a pair drawn there, nothing else is in view on its left.
     public static func rects(for facts: Facts, displays: [DisplayMetrics]) -> [ControlItem: ScreenRect] {
         guard facts.settled else { return [:] }
         let widest = displays.map { $0.frame.width.rounded() }.max() ?? 0
         var found: [(control: ControlItem, bar: ScreenRect, left: Double, right: Double)] = []
-        for (control, item) in facts.frames where control.zone != nil {
+        for (control, item) in facts.frames where control.zone != nil && !control.isFiller {
             guard let length = facts.lengths[control], length > longestShown, !facts.setAside.contains(control),
                 item.drawn, item.visible, item.frame.width > 0, item.frame.minX != 0,
                 let display = display(holding: item.frame, in: displays)
@@ -72,10 +77,24 @@ public enum PressShield {
             guard right > left else { continue }
             found.append((control, bar, left, right))
         }
+        // A filler against a shielded extension's window extends the stretch to its own left edge.
+        for zone in Zone.allCases {
+            guard let filler = ControlItem.filler(of: zone), let extensionItem = ControlItem.extensionItem(of: zone),
+                let beside = found.first(where: { $0.control == extensionItem }),
+                let extensionFrame = facts.frames[extensionItem]?.frame, let item = facts.frames[filler],
+                !facts.setAside.contains(filler), item.drawn, item.visible, item.frame.width > 0,
+                item.frame.minX != 0, abs(item.frame.maxX - extensionFrame.minX) <= ControlCheck.tolerance
+            else { continue }
+            let left = max(item.frame.minX, beside.bar.minX)
+            guard beside.left > left else { continue }
+            found.append((filler, beside.bar, left, beside.left))
+        }
         var rects: [ControlItem: ScreenRect] = [:]
         for shield in found {
-            let alone = found.filter { $0.bar == shield.bar }.count == 1
-            let left = alone ? max(shield.left - reach, shield.bar.minX) : shield.left
+            let onBar = found.filter { $0.bar == shield.bar }
+            let alone = onBar.filter { !$0.control.isFiller }.count == 1
+            let leftmost = onBar.allSatisfy { $0.left >= shield.left }
+            let left = alone && leftmost ? max(shield.left - reach, shield.bar.minX) : shield.left
             rects[shield.control] = ScreenRect(
                 x: left, y: shield.bar.minY, width: shield.right - left, height: shield.bar.height)
         }

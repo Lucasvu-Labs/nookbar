@@ -205,7 +205,7 @@ public protocol LoginItemManaging {
     func openSystemSettings()
 }
 
-/// How a drag moves (S0, G2, ADR-FURL-2026-11-22-002): `quick` (120 ms after 30 ms settle), `snappy` for pass 1
+/// How a drag moves (S0, G2, ADR-FURL-2026-11-24-002): `quick` (120 ms after 30 ms settle), `snappy` for pass 1
 /// (25 ms settle, 180 ms ⌘ hold, 16 moves in 160 ms, 80 ms target dwell, 25 ms post-up = 470 ms), or `held` like a
 /// hand (30 ms settle, 300 ms ⌘ hold, 20 moves in 500 ms, 100 ms target dwell, 30 ms post-up = 960 ms).
 public enum DragPace: String, Sendable {

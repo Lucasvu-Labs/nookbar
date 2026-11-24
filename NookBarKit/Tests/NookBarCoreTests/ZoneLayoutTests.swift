@@ -72,12 +72,13 @@ struct ZoneLayoutTests {
         }
     }
 
-    @Test("every zone collapsed: each divider and its extension are 1080 pt and show, with no line")
+    @Test("every zone collapsed: each pair is 1080 pt and shows with no line, and the filler is 0 pt unless given one")
     func collapsed() {
         let long = ControlState(length: 1080, line: nil)
         #expect(
             states(.collapsed) == [
                 .alwaysHiddenDivider: long, .alwaysHiddenExtension: long, .hiddenDivider: long, .hiddenExtension: long,
+                .hiddenFiller: ControlState(length: 0, line: nil),
             ])
     }
 

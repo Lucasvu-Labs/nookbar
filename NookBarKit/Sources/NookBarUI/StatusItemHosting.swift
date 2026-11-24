@@ -35,6 +35,7 @@ public final class StatusBarItem: StatusItemHosting {
             case .alwaysHiddenDivider: "NookBarAlwaysHiddenDivider"
             case .alwaysHiddenExtension: "NookBarAlwaysHiddenExtension"
             case .hiddenDivider: "NookBarHiddenDivider"
+            case .hiddenFiller: "NookBarHiddenFiller"
             case .hiddenExtension: "NookBarHiddenExtension"
             case .icon: "NookBarStatusItem"
             }

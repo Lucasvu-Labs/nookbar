@@ -27,11 +27,11 @@ fail() {
 # A scan line of process 48264 as NookBar logs it: $1 the time, $2 the trigger, $3 the milliseconds, $4 complete or
 # partial, $5 the outcomes.
 scan() {
-  echo "2026-11-20 $1 Df NookBar[48264:e7b2c0] [com.lucasvu-labs.nookbar:scanner] Scan $2: 17 items from 11 of 50 apps in $3 ms, $4; 9 of 9 named, 3 system, 0 by position, 5 NookBar's; zones: 0 always hidden, 0 hidden, 12 visible; outcomes: $5; scanner trusted; main menu bar on screen; layout hold: unsettled"
+  echo "2026-11-20 $1 Df NookBar[48264:e7b2c0] [com.lucasvu-labs.nookbar:scanner] Scan $2: 18 items from 11 of 50 apps in $3 ms, $4; 9 of 9 named, 3 system, 0 by position, 6 NookBar's; zones: 0 always hidden, 0 hidden, 12 visible; outcomes: $5; scanner trusted; main menu bar on screen; layout hold: unsettled"
 }
 # A line of the same process that is no scan.
 other() {
-  echo "2026-11-20 $1 Df NookBar[48264:e7b2c0] [com.lucasvu-labs.nookbar:layout] Placed NookBar's 5 items: always-hidden-divider at 1749, always-hidden-extension at 1756, hidden-divider at 1763, hidden-extension at 1770, icon at 1777"
+  echo "2026-11-20 $1 Df NookBar[48264:e7b2c0] [com.lucasvu-labs.nookbar:layout] Placed NookBar's 6 items: always-hidden-divider at 1742, always-hidden-extension at 1749, hidden-divider at 1756, hidden-filler at 1763, hidden-extension at 1770, icon at 1777"
 }
 # Its arguments, one per line.
 lines() { printf '%s\n' "$@"; }

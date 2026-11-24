@@ -1736,8 +1736,9 @@
         func remove() {}
     }
 
-    /// A menu bar like a Mac's, with no real app in it: NookBar's icon, dividers and extensions, apps named by their
-    /// bundles, an app with two named items, one with two unnamed items, and Control Center's clock, which is locked.
+    /// A menu bar like a Mac's, with no real app in it: NookBar's icon, dividers, extensions and the Hidden zone's
+    /// filler, apps named by their bundles, an app with two named items, one with two unnamed items, and Control
+    /// Center's clock, which is locked.
     private enum MenuBarSample {
         static let targets = [
             ScanTarget(processIdentifier: 1, bundleIdentifier: "com.lucasvu-labs.nookbar", name: "NookBar"),
@@ -1766,10 +1767,11 @@
                 AppScan(target: target, outcome: index == 6 ? .noExtrasBar : .read)
             },
             items: [
-                item(4, x: 1820), item(4, x: 1850),
-                item(0, x: 1872, identifier: ControlItem.alwaysHiddenDivider.identifier),
-                item(0, x: 1879, identifier: ControlItem.alwaysHiddenExtension.identifier),
-                item(0, x: 1886, identifier: ControlItem.hiddenDivider.identifier),
+                item(4, x: 1813), item(4, x: 1843),
+                item(0, x: 1865, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item(0, x: 1872, identifier: ControlItem.alwaysHiddenExtension.identifier),
+                item(0, x: 1879, identifier: ControlItem.hiddenDivider.identifier),
+                item(0, x: 1886, identifier: ControlItem.hiddenFiller.identifier),
                 item(0, x: 1893, identifier: ControlItem.hiddenExtension.identifier),
                 item(0, x: 1900, identifier: ControlItem.icon.identifier),
                 item(1, x: 1930), item(2, x: 1960),
@@ -1785,11 +1787,12 @@
             trusted: true,
             apps: targets.map { AppScan(target: $0, outcome: .read) },
             items: [
-                item(4, x: 1780),
-                item(0, x: 1810, identifier: ControlItem.alwaysHiddenDivider.identifier),
-                item(0, x: 1827, identifier: ControlItem.alwaysHiddenExtension.identifier),
-                item(2, x: 1843),
-                item(0, x: 1867, identifier: ControlItem.hiddenDivider.identifier),
+                item(4, x: 1764),
+                item(0, x: 1794, identifier: ControlItem.alwaysHiddenDivider.identifier),
+                item(0, x: 1811, identifier: ControlItem.alwaysHiddenExtension.identifier),
+                item(2, x: 1827),
+                item(0, x: 1851, identifier: ControlItem.hiddenDivider.identifier),
+                item(0, x: 1867, identifier: ControlItem.hiddenFiller.identifier),
                 item(0, x: 1884, identifier: ControlItem.hiddenExtension.identifier),
                 item(0, x: 1900, identifier: ControlItem.icon.identifier),
                 item(1, x: 1930), item(3, x: 1960, width: 88, title: "CPU"), item(3, x: 2054, title: "Memory"),

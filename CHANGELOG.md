@@ -4,9 +4,14 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+### Changed
+
+- NookBar has a sixth item of its own in the menu bar: a filler between Hidden's divider and its extension. While Hidden shows it is a blank 16 pt beside NookBar's icon, next to the extension's gap, and Settings › Menu Bar lists it as "NookBar's item". The first time this version runs, NookBar shows every zone and ⌘-drags the filler into place once, if it may drag for you; until then, and on a Mac where it may not, it hides as before. (`SPEC-FURL-2026-11-24-004`, `ADR-FURL-2026-11-24-002`)
+
 ### Fixed
 
-- Holding the mouse down on the empty part of the menu bar beside NookBar's icon, where it keeps hidden items, no longer greys that whole stretch on the display you are using. macOS draws that grey over any menu bar item you press, so NookBar now lays a transparent window of its own over the stretch, which takes the press first. Hover, clicks and scrolling there work as before. A ⌘-drag that starts on the empty stretch no longer moves NookBar's long divider: show the zone first, then ⌘-drag the divider. (`ADR-FURL-2026-11-24-001`, `SPEC-FURL-2026-11-24-002`)
+- With a wide display beside a MacBook's, macOS no longer draws its « left of the empty stretch on the wide display's menu bar while Hidden is collapsed and you use that display. The « came when NookBar's icon sat far enough right for the long divider to fit beside the front app's name. NookBar now lengthens the filler until the divider would start at that display's left edge (117 pt for an icon at x 2097), and sets it again when the icon moves more than 40 pt. With one display, with displays of one width, and while you use the MacBook's display, the filler stays at 0 pt and nothing changes. (`SPEC-FURL-2026-11-24-004`, `ADR-FURL-2026-11-24-002`)
+- Holding the mouse down on the empty part of the menu bar beside NookBar's icon, where it keeps hidden items, no longer greys that whole stretch on the display you are using. macOS draws that grey over any menu bar item you press, so NookBar now lays transparent windows of its own over the stretch, the filler's part included, which take the press first. Hover, clicks and scrolling there work as before. A ⌘-drag that starts on the empty stretch no longer moves NookBar's long divider: show the zone first, then ⌘-drag the divider. (`ADR-FURL-2026-11-24-003`, `SPEC-FURL-2026-11-24-002`, `SPEC-FURL-2026-11-24-004`)
 
 ## [0.2.0] - 2026-11-23
 

@@ -80,8 +80,8 @@ struct ZoneEventLogTests {
         var hiddenShown = ZoneVisibility.collapsed
         hiddenShown.show(.hidden)
         #expect(
-            ZoneEvent.placed(ControlItem.allCases, xs: [1922, 1939, 1955, 1972, 1988]).logLine
-                == "Placed NookBar's 5 items: always-hidden-divider at 1922, always-hidden-extension at 1939, hidden-divider at 1955, hidden-extension at 1972, icon at 1988"
+            ZoneEvent.placed(ControlItem.allCases, xs: [1906, 1923, 1939, 1956, 1972, 1988]).logLine
+                == "Placed NookBar's 6 items: always-hidden-divider at 1906, always-hidden-extension at 1923, hidden-divider at 1939, hidden-filler at 1956, hidden-extension at 1972, icon at 1988"
         )
         #expect(
             ZoneEvent.changed(hiddenShown, cause: .click, lengths: .even(1080, width: 2560), width: 2560).logLine
@@ -167,7 +167,7 @@ struct ZoneEventLogTests {
         ]
         #expect(
             ZoneEvent.seen(frames).logLine
-                == "AppKit shows NookBar's items: always-hidden-divider at 1946, 1 pt, drawn; always-hidden-extension at 1930, 16 pt, not drawn; hidden-divider at 1987, 9 pt, drawn; hidden-extension turned off; icon not made"
+                == "AppKit shows NookBar's items: always-hidden-divider at 1946, 1 pt, drawn; always-hidden-extension at 1930, 16 pt, not drawn; hidden-divider at 1987, 9 pt, drawn; hidden-filler not made; hidden-extension turned off; icon not made"
         )
     }
 

@@ -234,7 +234,7 @@ public enum RoomCheck {
     /// of a notch; nil with neither.
     static func neededX(menusEnd: Double?, notch: ClosedRange<Double>?) -> Double? {
         let rightOfMenus = menusEnd.map { $0 + margin }
-        // ADR-FURL-2026-11-22-002: the 48 pt beside a notch hold MenuBarAgent's » and Switchboard's wings.
+        // ADR-FURL-2026-11-24-002: the 48 pt beside a notch hold MenuBarAgent's » and Switchboard's wings.
         let rightOfNotch = notch.map { $0.upperBound + NotchCheck.clearance }
         return [rightOfMenus, rightOfNotch].compactMap { $0 }.max()
     }
@@ -380,7 +380,7 @@ public enum DelegatedClick {
         } else {
             return .failure(.underMenus)
         }
-        // ADR-FURL-2026-11-22-002: Switchboard's wings and MenuBarAgent's » take up to 48 pt beside a notch, so a click
+        // ADR-FURL-2026-11-24-002: Switchboard's wings and MenuBarAgent's » take up to 48 pt beside a notch, so a click
         // there could land on them.
         if let notch, frame.minX < notch.upperBound + NotchCheck.clearance,
             frame.maxX > notch.lowerBound - NotchCheck.clearance

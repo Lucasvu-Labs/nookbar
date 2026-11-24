@@ -728,7 +728,8 @@ extension MenuBarRow.Kind {
         case .nookBar(.alwaysHiddenDivider): String(localized: "NookBar's divider for Always Hidden", bundle: .module)
         case .nookBar(.alwaysHiddenExtension):
             String(localized: "NookBar's extension for Always Hidden", bundle: .module)
-        case .nookBar(nil): String(localized: "NookBar's item", bundle: .module)
+        // The filler has no text of its own: it is one more of NookBar's items here (SPEC-FURL-2026-11-24-004).
+        case .nookBar(.hiddenFiller), .nookBar(nil): String(localized: "NookBar's item", bundle: .module)
         case .named: String(localized: "Named", bundle: .module)
         case .system: String(localized: "System item", bundle: .module)
         case .unnamed: String(localized: "Known only by its place", bundle: .module)

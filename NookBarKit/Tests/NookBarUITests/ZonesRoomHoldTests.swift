@@ -6,7 +6,7 @@ import Testing
 
 /// Hidden held shown on the display NookBar's windows are on while it has room for every Visible and Hidden item, and
 /// back to the user's choice on one without, as with the 2560 pt LG and the 1512 pt built-in display with its notch
-/// (R1, R3, R7 of SPEC-FURL-2026-11-20-003, ADR-FURL-2026-11-22-002).
+/// (R1, R3, R7 of SPEC-FURL-2026-11-20-003, ADR-FURL-2026-11-24-002).
 @Suite("Zones: Hidden held where it fits")
 struct ZonesRoomHoldTests {
     typealias Rig = ZonesWhileBarMovesTests.Rig
