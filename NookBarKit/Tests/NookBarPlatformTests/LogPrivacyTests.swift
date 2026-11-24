@@ -22,6 +22,7 @@ struct LogPrivacyTests {
         "scanLine":
             "MenuBarReading.logLine: counts and case names only, never a name, title or bundle (MenuBarReadingTests)",
         "zoneLine": "ZoneEvent.logLine: ControlItem case names and numbers only (ZoneEventLogTests)",
+        "shieldLine": "PressShield.logLine: ControlItem case names and whole points only (PressShieldTests)",
         "barLine":
             "BarEvent.logLine: counts and case names only, never a key, a name or a bundle (SecondaryBarEventLogTests)",
         "layoutLine":

@@ -127,6 +127,7 @@ final class NookBarRuntime {
     private let shortcuts: ShortcutsController
     private let quickSearch: QuickSearchController
     private let pointerReveal: PointerRevealController
+    private let pressShield: PressShieldController
     private let userDragSync: UserDragSync
     private let fullReading: FullReadingRequest
     private let profiles: ProfilesController
@@ -716,6 +717,24 @@ final class NookBarRuntime {
             zones.click(.toggleHidden, from: BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key)
         }
         pointerReveal.profileLocked = profiles.active?.locked == true
+        // HIDE-35, ADR-FURL-2026-11-24-001: a transparent panel of NookBar's, one level above the menu bar, over each
+        // long drawn item of a collapsed pair, so that a press on the empty stretch reaches NookBar and macOS draws no
+        // pressed capsule across it. The pointer's gestures still come through pointerReveal's monitors.
+        let pressShield = PressShieldController(
+            facts: { zones.pressShieldFacts }, displays: { Self.displayMetrics() },
+            makeShield: { PressShieldPanel(level: windows.menuLevel + 1) })
+        self.pressShield = pressShield
+        // R3.b: one line when the shielded items change; a shield that only follows its item's window is not logged
+        // again, as a ⌘-drag in the bar moves that window many times.
+        var shieldedItems: Set<ControlItem> = []
+        pressShield.onChange = { rects in
+            let items = Set(rects.keys)
+            guard items != shieldedItems else { return }
+            shieldedItems = items
+            let shieldLine = PressShield.logLine(rects)
+            NookBarLog.zones.notice("\(shieldLine, privacy: .public)")
+        }
+        zones.onPressShieldFactsChange = { [weak pressShield] in pressShield?.update() }
         var lastActiveProfileID = profiles.active?.id
         layout.onProfilesChanged = { [weak pointerReveal, weak style] next in
             pointerReveal?.profileLocked = next?.active?.locked == true
@@ -934,6 +953,7 @@ final class NookBarRuntime {
                     refreshMenusEnd(true)
                 }
                 zones.displaysChanged()
+                pressShield.update()
                 secondaryBar.close(.displaysChanged)
                 quickSearch.close(.displaysChanged)
             }
@@ -960,6 +980,8 @@ final class NookBarRuntime {
         ) { _ in
             MainActor.assumeIsolated {
                 style.spaceChanged()
+                // R2.g, R2.h of SPEC-FURL-2026-11-24-002: a Space whose menu bar is away gets no press shield.
+                pressShield.update()
                 if style.settings.layoutMode == .splitBar {
                     refreshMenusEnd(true)
                 }
@@ -968,7 +990,10 @@ final class NookBarRuntime {
         wakes = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { style.rebuild(.wake) }
+            MainActor.assumeIsolated {
+                style.rebuild(.wake)
+                pressShield.update()
+            }
         }
         accessibilityOptions = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
@@ -1035,6 +1060,8 @@ final class NookBarRuntime {
         shortcuts.stop()
         quickSearch.close(.quit)
         pointerReveal.stop()
+        // R3.c of SPEC-FURL-2026-11-24-002: the press shields close before NookBar's items go.
+        pressShield.stop()
         userDragSync.stop()
         fullReading.stop()
         menuBar.stop()
