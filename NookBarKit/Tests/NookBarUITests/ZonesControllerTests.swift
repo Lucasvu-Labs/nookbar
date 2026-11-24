@@ -954,6 +954,55 @@ struct ZonesControllerTests {
         #expect(StatusBarItem.armedZone(for: nil, on: .hiddenExtension) == nil)
     }
 
+    // MARK: - SPEC-FURL-2026-11-24-002: what the press shields read
+
+    @Test(
+        "R3.a, R3.b of SPEC-FURL-2026-11-24-002: pressShieldFacts tell as a change begins, before a length is written, and once it has settled"
+    )
+    func pressShieldFactsFollowAChange() async throws {
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let hiddenExtension = try #require(bar.item(.hiddenExtension))
+        #expect(controller.pressShieldFacts.settled)
+        #expect(controller.pressShieldFacts.lengths[.hiddenExtension] == 0)
+        #expect(PressShield.rects(for: controller.pressShieldFacts, displays: [ZoneDisplays.mainA]).isEmpty)
+        var tells: [(settled: Bool, length: Double)] = []
+        controller.onPressShieldFactsChange = {
+            tells.append((controller.pressShieldFacts.settled, hiddenExtension.lengthValue))
+        }
+        controller.click(.toggleHidden)
+        #expect(tells.first?.settled == false)
+        #expect(tells.first?.length == 0)
+        #expect(await wait { !controller.visibility.isShown(.hidden) && !controller.isChanging })
+        #expect(tells.last?.settled == true)
+        let facts = controller.pressShieldFacts
+        #expect(facts.settled)
+        #expect(facts.lengths[.hiddenExtension] == 1080)
+        #expect(facts.frames[.hiddenExtension]?.drawn == true)
+        #expect(facts.frames[.hiddenDivider]?.drawn == false)
+        #expect(facts.setAside.isEmpty)
+        #expect(
+            PressShield.rects(for: facts, displays: [ZoneDisplays.mainA])
+                == [.hiddenExtension: ScreenRect(x: 898, y: 1410, width: 1100, height: 30)])
+    }
+
+    @Test(
+        "R3.d of SPEC-FURL-2026-11-24-002: a window that moves under a held mouse button tells the press shield at once"
+    )
+    func pressShieldHearsAMoveUnderAHeldButton() async throws {
+        let pointer = FakePointer()
+        let (controller, bar, _) = await ready(
+            store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), pointer: pointer)
+        #expect(controller.pressShieldFacts.frames[.hiddenExtension]?.frame.minX == 902)
+        var tells = 0
+        controller.onPressShieldFactsChange = { tells += 1 }
+        pointer.buttonDown = true
+        bar.slide(.hiddenExtension, toX: 868)
+        #expect(tells == 1)
+        #expect(controller.pressShieldFacts.settled)
+        #expect(controller.pressShieldFacts.frames[.hiddenExtension]?.frame.minX == 868)
+        pointer.buttonDown = false
+    }
+
     @Test(
         "the shared click target drops a mouse event NookBar posted, and passes a press with no mouse event behind it")
     func clickTargetDropsTaggedMouseOnly() throws {

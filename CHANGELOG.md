@@ -4,6 +4,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+### Fixed
+
+- Holding the mouse down on the empty part of the menu bar beside NookBar's icon, where it keeps hidden items, no longer greys that whole stretch on the display you are using. macOS draws that grey over any menu bar item you press, so NookBar now lays a transparent window of its own over the stretch, which takes the press first. Hover, clicks and scrolling there work as before. A ⌘-drag that starts on the empty stretch no longer moves NookBar's long divider: show the zone first, then ⌘-drag the divider. (`ADR-FURL-2026-11-24-001`, `SPEC-FURL-2026-11-24-002`)
+
 ## [0.2.0] - 2026-11-23
 
 Fixes for two displays since 0.1.0: hidden items stay out of view on both menu bars and clear of a MacBook's notch, Quick Search and the secondary bar open sooner, and NookBar reads every app's items when it starts.
