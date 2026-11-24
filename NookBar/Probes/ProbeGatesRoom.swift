@@ -40,6 +40,8 @@
             var hiddenExtension: CGFloat
             var alwaysHiddenDivider: CGFloat
             var alwaysHiddenExtension: CGFloat
+            /// G13's third item, between the Hidden extension and the icon; the other gates make no such item.
+            var filler: CGFloat = 0
 
             /// Every zone shown, as slice 4 sets it: dividers 1 pt, extensions 0 pt.
             static let shown = Lengths(
@@ -140,17 +142,21 @@
             return result
         }
 
-        /// The five items, right to left, each left of the one before, made again once if it is not (as G1 does).
-        static func makeItems(_ run: ProbeRun, into result: inout ProbeResult) async -> [String: NSStatusItem]? {
+        /// The items titled `titles`, right to left, each left of the one before, made again once if it is not (as G1
+        /// does): the five of `order` unless a gate names its own, as G13 does with its third item. The icon takes its
+        /// own length, a divider 1 pt and every other item 0 pt.
+        static func makeItems(
+            _ run: ProbeRun, into result: inout ProbeResult, titles: [String] = order.map(\.title)
+        ) async -> [String: NSStatusItem]? {
             var items: [String: NSStatusItem] = [:]
             var madeAgain: [String] = []
             var previous: String?
-            for (control, title) in order {
+            for title in titles {
                 let length: CGFloat =
-                    switch control {
-                    case .icon: NSStatusItem.variableLength
-                    case .hiddenDivider, .alwaysHiddenDivider: 1
-                    case .hiddenExtension, .alwaysHiddenExtension: 0
+                    switch title {
+                    case "I": NSStatusItem.variableLength
+                    case "HD", "AD": 1
+                    default: 0
                     }
                 var item = run.statusItem(title: title, length: length)
                 await ProbeEvents.waitForOwnItems([identifier(title)])
@@ -193,6 +199,7 @@
             items["HE"]?.length = lengths.hiddenExtension
             items["AD"]?.length = lengths.alwaysHiddenDivider
             items["AE"]?.length = lengths.alwaysHiddenExtension
+            items["F"]?.length = lengths.filler
         }
 
         /// One app: the held states, the just-fits state and the spring, stopping as `interrupted` when another app
