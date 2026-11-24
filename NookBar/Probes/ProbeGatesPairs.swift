@@ -125,6 +125,14 @@
             let items: [String: NSStatusItem]
             let bars: [Bar]
             let marker: URL
+            /// The gate the session measures for, which the asking window and the pictures of a switch are named after.
+            let gate: String
+            /// How long the owner has for one click after a prompt, which a gate may shorten for its last prompt, and how
+            /// long the gate may run.
+            var promptWait: Duration
+            let deadline: Duration
+            /// Whether a prompt also plays a sound; G11's prompts are silent, as they were when it was measured.
+            let promptSound: Bool
             let clock = ContinuousClock()
             let started: ContinuousClock.Instant
             var prompts = 0
@@ -133,15 +141,23 @@
             /// Each bar's picture with every zone shown in the phase under way.
             var calibration: [Int: BarReading] = [:]
 
-            init(run: ProbeRun, items: [String: NSStatusItem], bars: [Bar], marker: URL) {
+            init(
+                run: ProbeRun, items: [String: NSStatusItem], bars: [Bar], marker: URL, gate: String = "G11",
+                promptWait: Duration = PairProbes.promptWait, deadline: Duration = PairProbes.deadline,
+                promptSound: Bool = false
+            ) {
                 self.run = run
                 self.items = items
                 self.bars = bars
                 self.marker = marker
+                self.gate = gate
+                self.promptWait = promptWait
+                self.deadline = deadline
+                self.promptSound = promptSound
                 started = clock.now
             }
 
-            var timedOut: Bool { clock.now - started > PairProbes.deadline }
+            var timedOut: Bool { clock.now - started > deadline }
         }
 
         static func pairs(_ run: ProbeRun) async -> ProbeResult {
@@ -251,7 +267,7 @@
         }
 
         /// Whether `condition` holds within `limit`, read every 50 ms.
-        private static func waitUntil(_ limit: Duration, _ condition: () -> Bool) async -> Bool {
+        static func waitUntil(_ limit: Duration, _ condition: () -> Bool) async -> Bool {
             let clock = ContinuousClock()
             let start = clock.now
             while clock.now - start < limit {
@@ -360,11 +376,11 @@
         }
 
         /// Each bar's picture after the switch back: whether the blue square is gone and the red one in place.
-        private static func barsAfterSwitch(_ session: Session) async -> [String: Any] {
+        static func barsAfterSwitch(_ session: Session) async -> [String: Any] {
             var bars: [String: Any] = [:]
             for bar in session.bars {
                 guard let image = try? await SCScreenshotManager.captureImage(in: bar.rect) else { continue }
-                let file = "G11-switch-display\(bar.index).png"
+                let file = "\(session.gate)-switch-display\(bar.index).png"
                 try? ReadingProbes.png(image)?.write(to: session.run.folder.appending(path: file))
                 let (red, blue) = squares(in: image, width: Double(bar.rect.width))
                 bars["display\(bar.index)"] =
@@ -412,7 +428,7 @@
 
         /// R2 on one bar: the blue square gone, the red one in place, and whether the pair took no room there: the blue
         /// square back within `droppedMargin` of its gap to the red one with every zone shown.
-        private static func reading(red: Square?, blue: Square?, against calibration: BarReading?) -> BarReading {
+        static func reading(red: Square?, blue: Square?, against calibration: BarReading?) -> BarReading {
             let redInPlace =
                 if let red, let before = calibration?.red {
                     abs(red.span.lowerBound - before.span.lowerBound) <= inPlace
@@ -428,7 +444,7 @@
         }
 
         /// AppKit's frames of the five windows, as NookBar reads its own items: drawn when not covered, on when visible.
-        private static func controlFrames(_ items: [String: NSStatusItem]) -> [ControlItem: ControlFrame] {
+        static func controlFrames(_ items: [String: NSStatusItem]) -> [ControlItem: ControlFrame] {
             var frames: [ControlItem: ControlFrame] = [:]
             for (control, title) in RoomProbes.order {
                 guard let item = items[title] else { continue }
@@ -566,13 +582,13 @@
             }
         }
 
-        private static func screenNumber(_ window: NSWindow?) -> UInt32? {
+        static func screenNumber(_ window: NSWindow?) -> UInt32? {
             (window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         }
 
         /// Whether the icon's window is on `bar`'s display and Accessibility puts the icon on that menu bar: NookBar
         /// follows its icon's window too (`iconDisplay`), and items too long for a bar never land on it (2026-11-20).
-        private static func iconOn(_ bar: Bar, _ session: Session) -> Bool {
+        static func iconOn(_ bar: Bar, _ session: Session) -> Bool {
             guard screenNumber(session.items["I"]?.button?.window) == bar.number,
                 let icon = ProbeEvents.ownFrames()[RoomProbes.identifier("I")]
             else { return false }
@@ -580,7 +596,7 @@
         }
 
         /// Whether the five windows are on `bar`'s display and Accessibility puts the icon on its menu bar.
-        private static func onBar(_ bar: Bar, _ session: Session) -> Bool {
+        static func onBar(_ bar: Bar, _ session: Session) -> Bool {
             let windows = RoomProbes.order.map { session.items[$0.title]?.button?.window }
             guard windows.allSatisfy({ screenNumber($0) == bar.number }),
                 let icon = ProbeEvents.ownFrames()[RoomProbes.identifier("I")]
@@ -593,7 +609,7 @@
         /// Makes `bar`'s display the one in use with one click of the owner's on that display, until the icon is on its
         /// bar three reads in a row (D2). The first run found that the probe's own key panel, and its own window
         /// with the probe made active, move nothing: the probe has no menu bar of its own (2026-11-20).
-        private static func makeInUse(
+        static func makeInUse(
             _ bar: Bar, _ session: Session, expecting lengths: RoomProbes.Lengths? = nil
         ) async -> (record: [String: Any], moved: Bool) {
             guard session.prompts < maximumPrompts else { return (["prompts": "used up"], false) }
@@ -607,20 +623,23 @@
             }
             // The owner may not watch the terminal: the ask shows on that display too.
             session.promptWindow?.close()
-            session.promptWindow = askingWindow(on: bar.screen)
-            let move = await waitForMove(to: bar, session, limit: promptWait, expecting: lengths)
+            session.promptWindow = askingWindow(on: bar.screen, gate: session.gate)
+            // The owner may look away while a phase runs: a sound says that the click is wanted now (run 2 of G13 on
+            // 2026-11-24 lost its second phase to a prompt nobody saw).
+            if session.promptSound { NSSound(named: NSSound.Name("Glass"))?.play() }
+            let move = await waitForMove(to: bar, session, limit: session.promptWait, expecting: lengths)
             return (move.record.merging(["trigger": "owner-click"]) { $1 }, move.moved)
         }
 
         /// A window in the middle of `screen` that asks the owner for one click on that display's desktop or another
         /// app's window. Clicks go through it, so that the click lands on what is below and makes that display the one in
         /// use; the probe posts nothing (INV1, D2).
-        private static func askingWindow(on screen: NSScreen) -> NSWindow {
+        private static func askingWindow(on screen: NSScreen, gate: String) -> NSWindow {
             let visible = screen.visibleFrame
             let frame = NSRect(x: visible.midX - 260, y: visible.midY - 55, width: 520, height: 110)
             let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.title = "NookBar probe G11"
+            window.title = "NookBar probe \(gate)"
             window.level = .floating
             window.ignoresMouseEvents = true
             let label = NSTextField(
@@ -697,7 +716,7 @@
             )
         }
 
-        private static func seconds(_ duration: Duration) -> Double {
+        static func seconds(_ duration: Duration) -> Double {
             Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         }
 
