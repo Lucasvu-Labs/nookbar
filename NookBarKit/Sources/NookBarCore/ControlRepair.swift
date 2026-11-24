@@ -1,7 +1,9 @@
 import Foundation
 
-/// Plans the minimum tagged `⌘`-drags needed to return NookBar's five control items to canonical touching order
-/// left of NookBar's icon (`alwaysHiddenDivider`, `alwaysHiddenExtension`, ..., `hiddenDivider`, `hiddenExtension`, `icon`).
+/// Plans the minimum tagged `⌘`-drags needed to return NookBar's control items to canonical touching order left of
+/// NookBar's icon (`alwaysHiddenDivider`, `alwaysHiddenExtension`, ..., `hiddenDivider`, `hiddenFiller`,
+/// `hiddenExtension`, `icon`). The filler is moved when the reading lists it and never asked for
+/// (SPEC-FURL-2026-11-24-004): without it the hidden divider goes against the hidden extension, as before.
 public enum ControlRepair {
     public struct PlannedMove: Equatable, Sendable {
         public var control: ControlItem
@@ -23,12 +25,14 @@ public enum ControlRepair {
         anchorHiddenPairToIcon: Bool = true
     ) -> PlannedMove? {
         var indices: [ControlItem: Int] = [:]
-        for control in ControlItem.allCases {
+        for control in ControlItem.required {
             guard let idx = reading.identities.firstIndex(of: .own(control.identifier)) else {
                 return nil
             }
             indices[control] = idx
         }
+        let filler = reading.identities.firstIndex(of: .own(ControlItem.hiddenFiller.identifier))
+        indices[.hiddenFiller] = filler
         guard let ahDiv = indices[.alwaysHiddenDivider],
             let ahExt = indices[.alwaysHiddenExtension],
             let hDiv = indices[.hiddenDivider],
@@ -65,7 +69,14 @@ public enum ControlRepair {
         if anchorHiddenPairToIcon, hExt != icon - 1 {
             return drag(.hiddenExtension, against: .icon, beforeAnchor: true)
         }
-        if hDiv != hExt - 1 {
+        if let filler {
+            if filler != hExt - 1 {
+                return drag(.hiddenFiller, against: .hiddenExtension, beforeAnchor: true)
+            }
+            if hDiv != filler - 1 {
+                return drag(.hiddenDivider, against: .hiddenFiller, beforeAnchor: true)
+            }
+        } else if hDiv != hExt - 1 {
             return drag(.hiddenDivider, against: .hiddenExtension, beforeAnchor: true)
         }
         if ahExt >= hDiv {
@@ -78,6 +89,15 @@ public enum ControlRepair {
             return drag(.alwaysHiddenExtension, against: .alwaysHiddenDivider, beforeAnchor: false)
         }
         return nil
+    }
+
+    /// Whether `reading` lists the Hidden zone's filler anywhere but right before that zone's extension, so that a
+    /// repair would move it (R5 of SPEC-FURL-2026-11-24-004); false while the reading lacks either.
+    public static func fillerMisplaced(in reading: MenuBarReading) -> Bool {
+        guard let filler = reading.identities.firstIndex(of: .own(ControlItem.hiddenFiller.identifier)),
+            let hiddenExtension = reading.identities.firstIndex(of: .own(ControlItem.hiddenExtension.identifier))
+        else { return false }
+        return filler != hiddenExtension - 1
     }
 
     public static func landed(_ move: PlannedMove, in reading: MenuBarReading) -> Bool {

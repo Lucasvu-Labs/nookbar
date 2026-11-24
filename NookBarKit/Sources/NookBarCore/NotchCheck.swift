@@ -7,7 +7,7 @@ public enum NotchCheck {
     /// beside the notch, as the built-in display showed them on 2026-11-20 (R4 of SPEC-FURL-2026-11-20-003), where
     /// Switchboard's wings also sit, 48 pt at most on each side. Three rules use it: the room right of the notch for
     /// Visible (HIDE-08), the room for the zones a click shows or the hold keeps (HIDE-05, HIDE-06), and the band on
-    /// each side of the notch where NookBar never clicks for the user (BAR-03); ADR-FURL-2026-11-22-002.
+    /// each side of the notch where NookBar never clicks for the user (BAR-03); ADR-FURL-2026-11-24-002.
     public static let clearance = 48.0
 
     /// What one check found.

@@ -248,9 +248,10 @@ final class NookBarRuntime {
         let zones = ZonesController(
             icon: statusItem.host,
             makeItem: { control in
+                // An extension and the filler start at 0 pt, as they are while their zone shows; a divider at 1 pt.
                 StatusBarItem(
-                    control, length: control.isExtension ? 0 : DividerLength.shown, nameSuffix: nameSuffix,
-                    isTagged: { SyntheticEvents.isTagged($0) })
+                    control, length: control.isExtension || control.isFiller ? 0 : DividerLength.shown,
+                    nameSuffix: nameSuffix, isTagged: { SyntheticEvents.isTagged($0) })
             },
             store: settingsFile,
             windows: windows,
@@ -317,7 +318,7 @@ final class NookBarRuntime {
         zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
 
         // The secondary bar and the user's own items (slice 6): spacers, groups and widgets from layout.json, made
-        // after NookBar's five; delegated clicks through EventDragger after a lease of the item's zone.
+        // after NookBar's six; delegated clicks through EventDragger after a lease of the item's zone.
         let ownItemsFile = OwnItemsFile(store: store) { error in
             NookBarLog.bar.error("Could not save layout.json: \(NookBarLog.describe(error), privacy: .public)")
         }
@@ -652,7 +653,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-22-002).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-24-002).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?
@@ -717,7 +718,7 @@ final class NookBarRuntime {
             zones.click(.toggleHidden, from: BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key)
         }
         pointerReveal.profileLocked = profiles.active?.locked == true
-        // HIDE-35, ADR-FURL-2026-11-24-001: a transparent panel of NookBar's, one level above the menu bar, over each
+        // HIDE-35, ADR-FURL-2026-11-24-003: a transparent panel of NookBar's, one level above the menu bar, over each
         // long drawn item of a collapsed pair, so that a press on the empty stretch reaches NookBar and macOS draws no
         // pressed capsule across it. The pointer's gestures still come through pointerReveal's monitors.
         let pressShield = PressShieldController(
@@ -1008,7 +1009,7 @@ final class NookBarRuntime {
             // Slice 11: the style's overlays come first, off the launch path, after the status item (PERF-04).
             style.start()
             await zones.start()
-            // The user's own items come after NookBar's five, so that the zones' items keep their order (R5).
+            // The user's own items come after NookBar's six, so that the zones' items keep their order (R5).
             await ownItems.start()
             // SEARCH-10: the shortcuts register at launch; the pointer's monitors start only for a gesture that is on.
             // A profile's shortcut whose profile is gone goes first, unless profiles.json could not be read (R8.e).
@@ -1044,7 +1045,7 @@ final class NookBarRuntime {
     }
 
     /// Quitting (HIDE-16, HIDE-34): a drag under way is released, the zones the user chose are kept, `session.lock` goes,
-    /// and NookBar's five items leave the menu bar, so no item stays out of view because of NookBar.
+    /// and NookBar's six items leave the menu bar, so no item stays out of view because of NookBar.
     func stop() {
         // R5.e, R6.e of slice 9: no source, timer or check is left, every check's process group is killed and every
         // hold ends, before the zones go.
@@ -1072,7 +1073,8 @@ final class NookBarRuntime {
         ownItems.removeAll()
         zones.removeAll()
         statusItem.remove()
-        NookBarLog.app.notice("Removed NookBar's 5 status items and \(own) own items; quitting")
+        let controls = ControlItem.allCases.count
+        NookBarLog.app.notice("Removed NookBar's \(controls) status items and \(own) own items; quitting")
     }
 
     /// Region of NookBar's own display whose hidden items just collapsed out of view (`Spec V2` R1).

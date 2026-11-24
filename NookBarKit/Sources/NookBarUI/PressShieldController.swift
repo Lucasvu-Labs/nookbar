@@ -11,7 +11,7 @@ public protocol PressShieldHosting: AnyObject {
     func close()
 }
 
-/// NookBar's press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-001): one transparent panel over
+/// NookBar's press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-003): one transparent panel over
 /// each long, drawn divider or extension, so that a press on a collapsed zone's empty stretch reaches NookBar and macOS
 /// draws no pressed capsule across it. `PressShield.rects` says where; `update()` lays them as told, each time
 /// `ZonesController` says its items may have changed and on display changes, Space changes and wake.
@@ -69,7 +69,7 @@ public final class PressShieldController {
     }
 }
 
-/// A press shield (D1 of SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-001): a borderless, non-activating, fully
+/// A press shield (D1 of SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-003): a borderless, non-activating, fully
 /// transparent panel that takes the mouse and nothing else. It never becomes key or main, joins every Space, stays put
 /// in Mission Control and has no full-screen role, so a full-screen app's Space never shows it (R2.h). Its level, the
 /// main menu's plus one, puts it in front of the Window Server's Menubar window: at the main menu level a press went to

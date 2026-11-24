@@ -199,8 +199,8 @@ public enum ArrangementPlanner {
                     slots.append(.item(ItemKey.ownItem(kind, id: id)))
                     continue
                 }
-                // An extension sits against its divider and never moves; the dividers mark the zones.
-                guard let control = ControlItem(identity), !control.isExtension else { continue }
+                // An extension, and the filler, sit against their divider and never move; the dividers mark the zones.
+                guard let control = ControlItem(identity), !control.isExtension, !control.isFiller else { continue }
                 slots.append(.control(control))
             case .system: continue
             }

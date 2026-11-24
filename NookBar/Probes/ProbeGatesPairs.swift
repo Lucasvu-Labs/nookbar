@@ -7,7 +7,8 @@
     /// menu bar of every display at once, whichever display is in use. NookBar's items have one length each, and each
     /// display's menu bar lays them out in its own room (finding 37); G10 measured the main display's bar only. It
     /// measures NookBar's own pair (C0, Pb, H), the spanning pair since SPEC-FURL-2026-11-22-002, beside G11's other
-    /// pairs.
+    /// pairs. Since SPEC-FURL-2026-11-24-004 NookBar puts a filler between that pair's two items while its windows are
+    /// on the widest display: G11's samples are the pair alone, and G13 measures the pair with the filler.
     ///
     /// With two displays it makes G10's five items, the icon drawn as G7's red square, and the helper's blue item left of
     /// them, then measures two phases, one with each display in use, and makes the display in use at the start the one
@@ -443,7 +444,8 @@
             return BarReading(red: red, blue: blue, blueGone: blue == nil, redInPlace: redInPlace, dropped: dropped)
         }
 
-        /// AppKit's frames of the five windows, as NookBar reads its own items: drawn when not covered, on when visible.
+        /// AppKit's frames of the windows of the items a gate made, five or with G13's filler six, as NookBar reads its
+        /// own items: drawn when not covered, on when visible.
         static func controlFrames(_ items: [String: NSStatusItem]) -> [ControlItem: ControlFrame] {
             var frames: [ControlItem: ControlFrame] = [:]
             for (control, title) in RoomProbes.order {
@@ -595,9 +597,10 @@
             return bar.rect.contains(CGPoint(x: icon.midX, y: icon.midY))
         }
 
-        /// Whether the five windows are on `bar`'s display and Accessibility puts the icon on its menu bar.
+        /// Whether the windows of the items the gate made are on `bar`'s display and Accessibility puts the icon on its
+        /// menu bar.
         static func onBar(_ bar: Bar, _ session: Session) -> Bool {
-            let windows = RoomProbes.order.map { session.items[$0.title]?.button?.window }
+            let windows = session.items.values.map { $0.button?.window }
             guard windows.allSatisfy({ screenNumber($0) == bar.number }),
                 let icon = ProbeEvents.ownFrames()[RoomProbes.identifier("I")]
             else { return false }

@@ -246,7 +246,7 @@ public struct CollapsedLength: Equatable, Sendable {
     }
 
     /// The pair NookBar collapses with while displays `widths` points wide are connected (R1 of SPEC-FURL-2026-11-22-002,
-    /// ADR-FURL-2026-11-22-002). With widths that differ, to the whole point, the spanning pair: the divider at the widest
+    /// ADR-FURL-2026-11-24-002). With widths that differ, to the whole point, the spanning pair: the divider at the widest
     /// display's ceiling and the extension at the length the narrowest display's bar keeps, 1200 and 700 pt for displays
     /// 2560 and 1512 pt wide. It hid the items on both bars with no MenuBarAgent « on either, whichever display was in
     /// use, in G11 runs 7 and 8. With one width, both items at its working length, as before. Widths that are not
@@ -271,7 +271,7 @@ public struct CollapsedLength: Equatable, Sendable {
 }
 
 /// The lengths a collapsed zone's divider and extension take (R1 of SPEC-FURL-2026-11-20-001 and of
-/// SPEC-FURL-2026-11-22-002, ADR-FURL-2026-11-22-002): one length for both with one display, or else the spanning pair.
+/// SPEC-FURL-2026-11-22-002, ADR-FURL-2026-11-24-002): one length for both with one display, or else the spanning pair.
 /// Every display's menu bar lays out an item's one length in its own room: the spanning pair's extension, short enough
 /// for the narrowest display's bar to keep, fits against the icon, and its divider, at the widest display's ceiling,
 /// takes the items on its left out of view on every bar, so the lengths go by role, never by where an item sits.

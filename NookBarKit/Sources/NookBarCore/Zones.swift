@@ -7,21 +7,27 @@ public enum Zone: String, Codable, CaseIterable, Sendable {
 }
 
 /// NookBar's own items in the menu bar, from left to right. The bar reads: always-hidden items, the always-hidden
-/// divider and its extension, hidden items, the hidden divider and its extension, NookBar's icon, visible items. An
-/// extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no longer
-/// fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-22-002).
+/// divider and its extension, hidden items, the hidden divider, its filler and its extension, NookBar's icon, visible
+/// items. An extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no
+/// longer fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-24-002). The Hidden
+/// zone's filler sits between that zone's divider and extension and adds the length that keeps MenuBarAgent's « away
+/// (SPEC-FURL-2026-11-24-004): NookBar hides without it whenever it is not in place.
 public enum ControlItem: String, CaseIterable, Sendable {
     case alwaysHiddenDivider = "always-hidden-divider"
     case alwaysHiddenExtension = "always-hidden-extension"
     case hiddenDivider = "hidden-divider"
+    case hiddenFiller = "hidden-filler"
     case hiddenExtension = "hidden-extension"
     case icon
 
     /// Right to left: the order NookBar creates its items in, each once AppKit has placed the one before, so that each
-    /// new item lands left of the one before (R1).
+    /// new item lands left of the one before (R1): the filler after the hidden extension and before the hidden divider.
     public static let creationOrder: [ControlItem] = [
-        .icon, .hiddenExtension, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
+        .icon, .hiddenExtension, .hiddenFiller, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
     ]
+
+    /// The items NookBar cannot hide without: every one but a filler (R4 of SPEC-FURL-2026-11-24-004).
+    public static let required: [ControlItem] = allCases.filter { !$0.isFiller }
 
     /// The accessibility identifier NookBar sets on the item, by which a reading finds it (BAR-16).
     public var identifier: String {
@@ -32,7 +38,7 @@ public enum ControlItem: String, CaseIterable, Sendable {
     public var zone: Zone? {
         switch self {
         case .alwaysHiddenDivider, .alwaysHiddenExtension: .alwaysHidden
-        case .hiddenDivider, .hiddenExtension: .hidden
+        case .hiddenDivider, .hiddenFiller, .hiddenExtension: .hidden
         case .icon: nil
         }
     }
@@ -40,6 +46,16 @@ public enum ControlItem: String, CaseIterable, Sendable {
     /// Whether the item is an extension, which shows only while its zone is collapsed.
     public var isExtension: Bool {
         self == .alwaysHiddenExtension || self == .hiddenExtension
+    }
+
+    /// Whether the item is a filler: length NookBar adds between a collapsed zone's divider and extension.
+    public var isFiller: Bool {
+        self == .hiddenFiller
+    }
+
+    /// The filler between `zone`'s divider and extension: Hidden's, nil for the other zones.
+    public static func filler(of zone: Zone) -> ControlItem? {
+        zone == .hidden ? .hiddenFiller : nil
     }
 
     /// The divider that closes `zone`, nil for Visible.

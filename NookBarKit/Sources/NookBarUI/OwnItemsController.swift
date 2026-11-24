@@ -67,7 +67,7 @@ public struct GroupCandidate: Equatable, Identifiable, Sendable {
 }
 
 /// The user's spacers, groups and widgets (BAR-05, BAR-06, BAR-07, BAR-11, BAR-16, R5, R6, R10): it makes their status
-/// items from `layout.json` after NookBar's own five, keeps the file, titles each group's button with its present members,
+/// items from `layout.json` after NookBar's own six, keeps the file, titles each group's button with its present members,
 /// moves members in and out of Hidden through the arrangement, and removes every item when NookBar quits.
 @Observable
 public final class OwnItemsController {

@@ -61,8 +61,11 @@ struct ZonesControllerTests {
         var events: [ZoneEvent] = []
         controller.onEvent = { events.append($0) }
         await controller.start()
-        #expect(bar.made == [.icon, .hiddenExtension, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider])
-        #expect(bar.madeAfterPlacement == [true, true, true, true, true])
+        #expect(
+            bar.made == [
+                .icon, .hiddenExtension, .hiddenFiller, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
+            ])
+        #expect(bar.madeAfterPlacement == [true, true, true, true, true, true])
         #expect(bar.items.map(\.control) == ControlItem.allCases)
         #expect(controller.isPlaced)
         #expect(controller.visibility == .allShown)
@@ -98,7 +101,7 @@ struct ZonesControllerTests {
         await Task.detached {
             await controller.start()
         }.value
-        #expect(threads == [true, true, true, true])
+        #expect(threads == [true, true, true, true, true])
         #expect(controller.isPlaced)
         // As the composition root starts it: a task made on the main actor, with more to do after the start.
         let other = FakeMenuBar()
@@ -119,7 +122,7 @@ struct ZonesControllerTests {
             after.append(onMainThread())
             second.noteLaunchScanEnded()
         }.value
-        #expect(later == [true, true, true, true])
+        #expect(later == [true, true, true, true, true])
         #expect(after == [true])
     }
 
@@ -147,8 +150,8 @@ struct ZonesControllerTests {
             reduceMotion: { true }, ticker: FakeTicker(), uncleanStart: false,
             sleep: { try await Task.sleep(for: $0) })
         await controller.start()
-        #expect(threads == [true, true, true, true])
-        #expect(bar.madeAfterPlacement == [true, true, true, true, true])
+        #expect(threads == [true, true, true, true, true])
+        #expect(bar.madeAfterPlacement == [true, true, true, true, true, true])
         #expect(controller.isPlaced)
     }
 
@@ -369,7 +372,7 @@ struct ZonesControllerTests {
             if case .seen(let frames) = event { frames } else { nil }
         }
         #expect(seen.count == 1)
-        #expect(seen.first?.count == 5)
+        #expect(seen.first?.count == 6)
         #expect(seen.first?[.hiddenExtension]?.visible == true)
         #expect(controller.visibility == .allShown)
         #expect(bar.item(.hiddenDivider)?.lengths.contains(1080) == false)
@@ -662,7 +665,7 @@ struct ZonesControllerTests {
         let (controller, _) = ZonesController.fake()
         #expect(!controller.canArrange)
         let (outOfOrder, bar, _) = await ready()
-        bar.move(bar.item(.alwaysHiddenDivider)!, to: 4)
+        bar.move(bar.item(.alwaysHiddenDivider)!, to: 5)
         #expect(await wait { outOfOrder.problem == .outOfOrder })
         #expect(!outOfOrder.canArrange)
     }
@@ -671,7 +674,7 @@ struct ZonesControllerTests {
     func ownSpans() async {
         let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
         let spans = controller.ownSpans
-        #expect(spans.count == 5)
+        #expect(spans.count == 6)
         for control in ControlItem.allCases {
             let frame = bar.item(control)!.frame
             #expect(spans[control] == frame.minX...frame.maxX)
@@ -731,7 +734,7 @@ struct ZonesControllerTests {
             told += 1
             shownWhenTold.append(controller.everyZoneShown)
         }
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         #expect(await wait { told == 1 })
         #expect(shownWhenTold == [true])
         #expect(controller.problem == .outOfOrder)
@@ -744,7 +747,7 @@ struct ZonesControllerTests {
         let (controller, bar, _) = await ready()
         var told = 0
         controller.onEveryZoneShown = { told += 1 }
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         #expect(await wait { told == 1 })
         controller.click(.toggleHidden)
         controller.click(.toggleHidden)
@@ -766,7 +769,7 @@ struct ZonesControllerTests {
             }
         }
         pointer.heldFor = 5
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         #expect(controller.problem == nil)
         #expect(controller.visibility == .collapsed)
         #expect(await wait { controller.problem == .outOfOrder })
@@ -782,7 +785,7 @@ struct ZonesControllerTests {
         let (controller, bar, events) = await ready(pointer: pointer)
         pointer.heldFor = 3
         let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
-        bar.move(alwaysHidden, to: 4)
+        bar.move(alwaysHidden, to: 5)
         #expect(await wait { pointer.buttonReads >= 2 })
         bar.move(alwaysHidden, to: 0)
         #expect(await wait { pointer.heldFor == 0 && pointer.buttonReads >= 5 })
@@ -812,7 +815,7 @@ struct ZonesControllerTests {
             Task { @MainActor in bar.slide(.icon, toX: iconX) }
         }
         pointer.buttonDown = true
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         #expect(await wait { controller.problem == .outOfOrder })
         #expect(await wait { controller.everyZoneShown })
         #expect(readsWhenFlagged.count == 1)
@@ -830,7 +833,7 @@ struct ZonesControllerTests {
         #expect(await wait { controller.everyZoneShown })
         pointer.heldFor = 50
         let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
-        bar.move(alwaysHidden, to: 4)
+        bar.move(alwaysHidden, to: 5)
         controller.endLease(lease)
         #expect(!events.contains(.problem(.outOfOrder)))
         #expect(controller.visibility == .allShown)
@@ -853,7 +856,7 @@ struct ZonesControllerTests {
             }
         }
         pointer.heldFor = 20
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         controller.click(.toggleHidden)
         #expect(await wait { controller.problem == .outOfOrder })
         #expect(readsWhenFlagged.count == 1)
@@ -867,7 +870,7 @@ struct ZonesControllerTests {
         let hiddenDivider = try #require(bar.item(.hiddenDivider))
         #expect(hiddenDivider.line == nil)
         pointer.heldFor = 20
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         controller.click(.toggleAlwaysHidden)
         #expect(await wait { controller.problem == .outOfOrder && controller.everyZoneShown })
         #expect(await wait { hiddenDivider.line == .solid })
@@ -980,9 +983,13 @@ struct ZonesControllerTests {
         #expect(facts.frames[.hiddenExtension]?.drawn == true)
         #expect(facts.frames[.hiddenDivider]?.drawn == false)
         #expect(facts.setAside.isEmpty)
+        // The extension's shield, and left of it the idle filler's with the 4 pt reach: the same stretch as before
+        // the filler, 16 pt longer (R7 of SPEC-FURL-2026-11-24-004).
         #expect(
-            PressShield.rects(for: facts, displays: [ZoneDisplays.mainA])
-                == [.hiddenExtension: ScreenRect(x: 898, y: 1410, width: 1100, height: 30)])
+            PressShield.rects(for: facts, displays: [ZoneDisplays.mainA]) == [
+                .hiddenExtension: ScreenRect(x: 902, y: 1410, width: 1096, height: 30),
+                .hiddenFiller: ScreenRect(x: 882, y: 1410, width: 20, height: 30),
+            ])
     }
 
     @Test(
@@ -1086,7 +1093,7 @@ struct ZonesControllerTests {
         controller.onEveryZoneShown = { told += 1 }
         controller.beginArranging()
         #expect(await wait { controller.everyZoneShown })
-        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 4)
+        bar.move(try #require(bar.item(.alwaysHiddenDivider)), to: 5)
         #expect(await wait { controller.problem == .outOfOrder })
         try? await Task.sleep(for: .milliseconds(50))
         #expect(told == 0)
@@ -1102,11 +1109,11 @@ struct ZonesControllerTests {
         var told = 0
         controller.onEveryZoneShown = { told += 1 }
         let alwaysHidden = try #require(bar.item(.alwaysHiddenDivider))
-        bar.move(alwaysHidden, to: 4)
+        bar.move(alwaysHidden, to: 5)
         #expect(await wait { told == 1 })
         bar.move(alwaysHidden, to: 0)
         #expect(await wait { controller.problem == nil })
-        bar.move(alwaysHidden, to: 4)
+        bar.move(alwaysHidden, to: 5)
         #expect(await wait { told == 2 })
         try? await Task.sleep(for: .milliseconds(50))
         #expect(told == 2)

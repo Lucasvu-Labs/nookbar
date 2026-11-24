@@ -57,7 +57,7 @@ public enum ItemDrag {
         switch move.after {
         case .item, .control(.icon):
             guard let anchor = anchorIndex(move.after, in: identities) else { return nil }
-            // ADR-FURL-2026-11-22-002: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
+            // ADR-FURL-2026-11-24-002: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
             if from < anchor, anchor + 1 < identities.count,
                 ControlItem(identities[anchor + 1])?.zone == nil
             {
@@ -91,7 +91,16 @@ public enum ItemDrag {
                 let dividerIndex = identities.firstIndex(of: .own(divider.identifier)),
                 let extensionIndex = identities.firstIndex(of: .own(extensionItem.identifier))
             else { return true }
-            return abs(dividerIndex - extensionIndex) == 1
+            if abs(dividerIndex - extensionIndex) == 1 { return true }
+            // NookBar's filler may sit between the two, and nothing else: Hidden's own place for it, and either pair
+            // when macOS or a ⌘-drag put it there (R4, R6 of SPEC-FURL-2026-11-24-004).
+            return abs(dividerIndex - extensionIndex) == 2
+                && ControlItem.allCases.contains { item in
+                    guard item.isFiller, let index = identities.firstIndex(of: .own(item.identifier)) else {
+                        return false
+                    }
+                    return index > min(dividerIndex, extensionIndex) && index < max(dividerIndex, extensionIndex)
+                }
         }
         guard pairsIntact else { return false }
         let startScan: Int
@@ -108,7 +117,8 @@ public enum ItemDrag {
             case .stable:
                 LockedItems.isLocked(identity)
             case .own:
-                ControlItem(identity) == nil && identity.arrangementKey == nil
+                // A divider, an extension or the icon is another slot; the filler, wherever it sits, is none (R4).
+                (ControlItem(identity)?.isFiller ?? true) && identity.arrangementKey == nil
             case .temporary:
                 false
             }

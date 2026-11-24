@@ -161,7 +161,7 @@ struct DisplayZonesTests {
         #expect(await wait { controller.visibility == hiddenShown && !controller.isChanging })
         #expect(controller.displayRecords.record(for: b)?.zones == hiddenShown)
         #expect(controller.displayRecords.record(for: a)?.zones == .collapsed)
-        #expect(bar.items.count == 5)
+        #expect(bar.items.count == 6)
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1200)
         #expect(bar.item(.alwaysHiddenExtension)?.length == 700)
     }

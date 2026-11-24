@@ -571,10 +571,11 @@ struct ZonesAcrossDisplaysTests {
         let rig = Rig(zonesAtQuit: .collapsed, displays: displays, pointer: pointer)
         await rig.start()
         let both = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
+        // On the wide bar the extension has its shield, and the filler on its left has one too.
         #expect(
             PressShield.rects(for: rig.controller.pressShieldFacts, displays: both).keys.sorted {
                 $0.rawValue < $1.rawValue
-            } == [.hiddenExtension])
+            } == [.hiddenExtension, .hiddenFiller])
         var laid: [[ControlItem: ScreenRect]] = []
         rig.controller.onPressShieldFactsChange = {
             laid.append(PressShield.rects(for: rig.controller.pressShieldFacts, displays: both))
