@@ -20,6 +20,11 @@ public enum ZoneEvent: Equatable, Sendable {
     case collapsed(rightAgainstIcon: Bool, leftOutOfView: Bool, length: Double, setAside: ControlItem? = nil)
     /// macOS dropped `item`; the next length, or nil when the lowerings ran out.
     case dropped(ControlItem, next: Double?)
+    /// The Hidden zone's filler took `length` for an icon whose window starts `iconX` points from its display's left
+    /// edge (R2 of SPEC-FURL-2026-11-24-004).
+    case fillerSet(length: Double, iconX: Double)
+    /// macOS dropped the filler, so it stays at 0 pt until NookBar starts again (R4.c).
+    case fillerOff
     case problem(ZonesController.Problem)
     /// Just before every zone shows for the order: the check that first read NookBar's items out of order, the width of
     /// the display their windows are on and the width their lengths were set for, each when known (R6 of
@@ -53,6 +58,10 @@ public enum ZoneEvent: Equatable, Sendable {
             return "Placed NookBar's \(order.count) items: " + places.joined(separator: ", ")
         case .placingTimedOut(let control):
             return "AppKit had not placed NookBar's \(control.rawValue) 1 s after it was made"
+        case .fillerSet(let length, let iconX):
+            return HiddenFiller.logLine(length: length, iconX: iconX)
+        case .fillerOff:
+            return "Filler: off after a drop"
         case .changed(let visibility, let cause, let lengths, let width, let display, let windows):
             return "Zones: \(zones(visibility)) (\(cause.rawValue))\(display.map { " from " + $0.text } ?? ""); "
                 + lengths.logText(windowsWidth: width) + (windows.map { "; items on " + $0.text } ?? "")
@@ -108,10 +117,10 @@ public enum ZoneEvent: Equatable, Sendable {
     }
 }
 
-/// NookBar's zones in the menu bar (HIDE-02, HIDE-04, HIDE-17, HIDE-23, HIDE-31): it makes the dividers and extensions
-/// one after another, sets their lengths for the zones that show, checks its own items through AppKit, lowers the
-/// length when macOS drops an item, stops hiding when its items are out of order, and keeps what Settings › Menu Bar
-/// shows. It needs no permission and reads nothing of another app.
+/// NookBar's zones in the menu bar (HIDE-02, HIDE-04, HIDE-17, HIDE-23, HIDE-31): it makes the dividers, the extensions
+/// and the Hidden zone's filler one after another, sets their lengths for the zones that show, checks its own items
+/// through AppKit, lowers the length when macOS drops an item, stops hiding when its items are out of order, and keeps
+/// what Settings › Menu Bar shows. It needs no permission and reads nothing of another app.
 @Observable
 public final class ZonesController {
     public enum Problem: Equatable, Sendable {
@@ -442,6 +451,9 @@ public final class ZonesController {
     @ObservationIgnored private var appliedWidth: Double?
     /// The pair the lengths now set were taken from (R2, R3 of SPEC-FURL-2026-11-20-001).
     @ObservationIgnored private var appliedPair: CollapsedPair?
+    /// macOS dropped the Hidden zone's filler once since NookBar started, so it stays at 0 pt (R4.c of
+    /// SPEC-FURL-2026-11-24-004).
+    @ObservationIgnored private var fillerOff = false
     /// The width of the display NookBar's windows were last seen on, kept while the icon's window reads unplaced.
     @ObservationIgnored private var lastWidth: Double?
     /// The cause of the change under way or last made, so that a re-length's check takes a second look (R1).
@@ -470,6 +482,9 @@ public final class ZonesController {
     /// The second look at NookBar's items after a window move read them out of order: macOS moves its windows one
     /// after another (finding 31).
     @ObservationIgnored private var orderCheck: Task<Void, Never>?
+    /// The look at the Hidden zone's filler that waits for NookBar's windows to be still (R3 of
+    /// SPEC-FURL-2026-11-24-004).
+    @ObservationIgnored private var fillerLook: Task<Void, Never>?
     /// The check that first read NookBar's items out of order since a check last read them in order or a change began,
     /// for the log line before every zone shows for the order (R6 of SPEC-FURL-2026-11-19-005).
     @ObservationIgnored private var orderSite: OrderCheck?
@@ -606,7 +621,7 @@ public final class ZonesController {
         lengths.pair(forWidths: displayWidths(for: width))
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-22-002): every
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-24-002): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
     /// `width`, or the display NookBar's windows are on, as before.
     private func displayWidths(for width: Double?) -> [Double] {
@@ -620,9 +635,9 @@ public final class ZonesController {
             rememberedDisplays: displayRecords.count)
     }
 
-    /// Makes the dividers and extensions one after another, each once AppKit has placed the one before, so that each
-    /// lands left of the one before (R1); then shows every zone, as every launch starts. It runs on the main actor in so
-    /// many words, as AppKit needs, whatever task starts it.
+    /// Makes the dividers, the extensions and the filler one after another, each once AppKit has placed the one before,
+    /// so that each lands left of the one before (R1); then shows every zone, as every launch starts. It runs on the
+    /// main actor in so many words, as AppKit needs, whatever task starts it.
     @MainActor
     public func start() async {
         connectedDisplays = displays()
@@ -647,7 +662,8 @@ public final class ZonesController {
                 waited += .milliseconds(25)
             }
             if item.controlFrame.frame.minX == 0 {
-                unplaced = true
+                // NookBar hides without its filler (R4 of SPEC-FURL-2026-11-24-004): the log says so, no flag does.
+                unplaced = unplaced || !control.isFiller
                 onEvent?(.placingTimedOut(control))
             }
         }
@@ -1192,7 +1208,7 @@ public final class ZonesController {
         askReadingForOrder()
     }
 
-    /// Takes the dividers and extensions out of the menu bar, as NookBar does when it quits (R7).
+    /// Takes the dividers, the extensions and the filler out of the menu bar, as NookBar does when it quits (R7).
     public func removeAll() {
         animation.cancel()
         collapser.cancel()
@@ -1211,6 +1227,7 @@ public final class ZonesController {
         roomCheck = nil
         settling?.cancel()
         orderCheck?.cancel()
+        fillerLook?.cancel()
         waitingCollapse = nil
         iconRoomCheck?.cancel()
         for control in ControlItem.allCases where control != .icon {
@@ -1533,11 +1550,86 @@ public final class ZonesController {
     }
 
     private func layoutStates(for target: ZoneVisibility, width: Double? = nil) -> [ControlItem: ControlState] {
-        ZoneLayout.states(
-            visibility: target, collapsed: pair(for: width),
+        let pair = pair(for: width)
+        return ZoneLayout.states(
+            visibility: target, collapsed: pair,
             lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
-            gap: store.settings.menuBar.dividerGap)
+            gap: store.settings.menuBar.dividerGap, fillerLength: fillerLength(for: target, pair: pair))
+    }
+
+    /// The Hidden zone's filler for `target` (R2 to R4 of SPEC-FURL-2026-11-24-004): 0 pt unless Hidden is collapsed,
+    /// the filler is in place against the hidden extension, macOS has not dropped it this session, and NookBar's
+    /// windows are on the widest of displays that differ in width. A zone that collapses now takes the length for where
+    /// the icon is; one that stays collapsed keeps its length while the divider's start stays within the band.
+    ///
+    /// A window that is not drawn says nothing new. Mission Control covers NookBar's windows and leaves the menu bar on
+    /// screen (finding 35), and a bar draws no item it has no room for: with the icon covered, or the filler itself
+    /// not drawn on the widest display, a zone that stays collapsed keeps the length it has, so the filler never goes
+    /// to 0 pt and back for a swipe into Mission Control. A filler that is drawn tells its place: a bar lays its items
+    /// out from the right, so one drawn beside an extension that is not sits right of it, out of place, and gets 0 pt.
+    private func fillerLength(for target: ZoneVisibility, pair: CollapsedPair) -> Double {
+        guard !target.isShown(.hidden), !fillerOff, let filler = items[.hiddenFiller] else { return 0 }
+        let staysCollapsed = (items[.hiddenDivider]?.length ?? 0) > DividerLength.lined
+        let kept = staysCollapsed ? filler.length : 0
+        guard let icon = items[.icon]?.controlFrame, icon.drawn, icon.visible else { return kept }
+        // On a display narrower than the widest, with one display or with displays of one width, there is no rule.
+        guard HiddenFiller.dividerStart(icon: icon.frame, displays: connectedDisplays, pair: pair, filler: 0) != nil
+        else { return 0 }
+        let frames = ownFrames
+        guard let fillerFrame = frames[.hiddenFiller], fillerFrame.drawn, fillerFrame.visible else { return kept }
+        guard ControlCheck.fillerInPlace(frames) else { return 0 }
+        return staysCollapsed
+            ? HiddenFiller.next(current: filler.length, icon: icon.frame, displays: connectedDisplays, pair: pair)
+            : HiddenFiller.length(icon: icon.frame, displays: connectedDisplays, pair: pair)
+    }
+
+    /// Says in the log that the filler takes `length`, when that is a length it does not have yet (R2.f).
+    private func noteFiller(_ length: Double) {
+        guard length > 0, let filler = items[.hiddenFiller], filler.length != length,
+            let icon = items[.icon]?.controlFrame
+        else { return }
+        onEvent?(.fillerSet(length: length, iconX: HiddenFiller.iconX(icon.frame, displays: connectedDisplays)))
+    }
+
+    /// Looks at the filler once NookBar's windows have been still for the settle time, each move starting the wait
+    /// again. macOS moves the windows one after another (finding 31): read in the middle of that, the filler is neither
+    /// against the extension nor clear of it, so only a still bar says whether it was dropped or where the icon now is.
+    private func lookAtFiller() {
+        guard !visibility.isShown(.hidden), items[.hiddenFiller] != nil else { return }
+        fillerLook?.cancel()
+        let sleep = sleep
+        let settleTime = settleTime
+        fillerLook = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: settleTime)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.fillerLook = nil
+            guard self.isPlaced, !self.isChanging, !self.animation.isRunning else { return }
+            let report = self.check()
+            // A drop of the pair's own is the next change's to handle, lengths and all.
+            guard report.placement == .inOrder, report.dropped == nil else { return }
+            self.tendFiller(report)
+        }
+    }
+
+    /// After a check on a still bar that read NookBar's items in order: turns a dropped filler off for the session, and
+    /// gives the filler the length its place and the icon's now ask for (R3, R4.c). The filler sits left of the hidden
+    /// extension, so a change of its length moves neither that item nor the icon.
+    private func tendFiller(_ report: ControlCheck.Report) {
+        guard let filler = items[.hiddenFiller] else { return }
+        if report.fillerDropped, !fillerOff {
+            fillerOff = true
+            onEvent?(.fillerOff)
+        }
+        let wanted = fillerLength(for: visibility, pair: appliedPair ?? collapsedPair)
+        guard wanted != filler.length else { return }
+        noteFiller(wanted)
+        filler.length = wanted
+        onPressShieldFactsChange?()
     }
 
     /// Sets each divider and extension to its length for `target` (R3, R11), takes off at once the lines `target` does
@@ -1553,6 +1645,7 @@ public final class ZonesController {
         appliedWidth = width
         appliedPair = pair(for: width)
         let states = layoutStates(for: target, width: width)
+        noteFiller(states[.hiddenFiller]?.length ?? 0)
         pendingAlwaysHiddenRefresh = false
         placingRetry?.cancel()
         placingRetry = nil
@@ -1719,6 +1812,7 @@ public final class ZonesController {
         }
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
+        tendFiller(report)
         if pendingAlwaysHiddenRefresh {
             pendingAlwaysHiddenRefresh = false
             let refreshed = layoutStates(for: visibility)
@@ -1763,8 +1857,18 @@ public final class ZonesController {
         let right = drawn.max { $0.1.frame.minX < $1.1.frame.minX }
         // The length the line names: the right item's, else the item left in the pair, else the extension's (D5).
         let named = right?.0 ?? (setAside == nil ? .hiddenExtension : pair.first?.0 ?? .hiddenExtension)
+        // The filler is NookBar's own: with it alone between that item and the icon, nothing of another app's is there
+        // (SPEC-FURL-2026-11-24-004), as when macOS put the extension left of its divider.
+        let againstIcon =
+            right.map { item in
+                let tolerance = ControlCheck.tolerance
+                if abs(item.1.frame.maxX - icon.frame.minX) <= tolerance { return true }
+                guard let filler = frames[.hiddenFiller], filler.drawn, filler.visible else { return false }
+                return abs(item.1.frame.maxX - filler.frame.minX) <= tolerance
+                    && abs(filler.frame.maxX - icon.frame.minX) <= tolerance
+            } ?? false
         return .collapsed(
-            rightAgainstIcon: right.map { abs($0.1.frame.maxX - icon.frame.minX) <= ControlCheck.tolerance } ?? false,
+            rightAgainstIcon: againstIcon,
             leftOutOfView: setAside == nil ? drawn.count < pair.count : drawn.isEmpty,
             length: lengths[named] ?? 0, setAside: setAside)
     }
@@ -1817,6 +1921,7 @@ public final class ZonesController {
                 return
             }
             noteIconRoom(report.iconWithoutRoom)
+            lookAtFiller()
             drawPendingLines()
             restoreIfReady()
             makeWaitingCollapse()

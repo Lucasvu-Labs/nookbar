@@ -43,7 +43,7 @@
                 await ProbeEvents.waitForOwnItems(helperNames.map(helperIdentifier))
                 let setup = ProbeEvents.ownFrames()
                 let helperFrames = helperNames.compactMap { setup[helperIdentifier($0)] }
-                let probeMinX = RoomProbes.order.compactMap { setup[RoomProbes.identifier($0.title)]?.minX }.min()
+                let probeMinX = RoomProbes.pairOrder.compactMap { setup[RoomProbes.identifier($0.title)]?.minX }.min()
                 guard helperFrames.count == helperNames.count, let icon = setup[RoomProbes.identifier("I")],
                     let probeMinX, helperFrames.allSatisfy({ $0.maxX <= probeMinX + 1 })
                 else {

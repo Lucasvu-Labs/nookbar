@@ -87,10 +87,12 @@ public enum PointerReveal {
         if let validMenusEnd {
             leftEdge = max(validMenusEnd + 4.0, notchRight ?? display.frame.minX)
         } else if hasLocalFrames {
+            // With Hidden collapsed the stretch starts at the leftmost of Hidden's own items in view: its extension,
+            // and the filler on its left (R8 of SPEC-FURL-2026-11-24-004).
             let fallbackFrames =
                 visibility.isShown(.hidden)
                 ? drawnOnDisplay.map(\.1.minX)
-                : drawnOnDisplay.filter { $0.0 == .hiddenDivider || $0.0 == .hiddenExtension }.map(\.1.minX)
+                : drawnOnDisplay.filter { $0.0.zone == .hidden }.map(\.1.minX)
             guard let firstLeft = fallbackFrames.min() ?? drawnOnDisplay.map(\.1.minX).min() else { return [] }
             leftEdge = max(firstLeft, notchRight ?? display.frame.minX)
         } else {

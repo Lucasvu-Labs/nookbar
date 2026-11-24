@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-24-001
-status: accepted
+status: superseded
 date: 2026-11-24
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/PressShield.swift", "NookBarKit/Sources/NookBarUI/PressShieldController.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBar/NookBarRuntime.swift"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-24-003
 refs: ["owner's go on 2026-11-24, after the measurement: Làm cửa sổ chắn", "owner option card 2026-11-24: Duyệt, nới 4 pt và tự kiểm tra", SPEC-FURL-2026-11-24-002, SPEC-FURL-2026-11-24-001, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-22-002, HIDE-03, HIDE-35]
 ---
 

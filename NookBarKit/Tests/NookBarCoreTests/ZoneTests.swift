@@ -35,11 +35,11 @@ struct ZoneTests {
         #expect(!visibility.isShown(.alwaysHidden))
     }
 
-    @Test("the bar reads, left to right: each divider with its extension on its right, then NookBar's icon")
+    @Test("the bar reads, left to right: each divider, Hidden's filler, each extension, then NookBar's icon")
     func controlOrder() {
         #expect(
             ControlItem.allCases == [
-                .alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenExtension, .icon,
+                .alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenFiller, .hiddenExtension, .icon,
             ])
         #expect(Zone.alwaysHidden.rawValue == "always-hidden")
     }
@@ -48,7 +48,7 @@ struct ZoneTests {
     func creationOrder() {
         #expect(
             ControlItem.creationOrder == [
-                .icon, .hiddenExtension, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
+                .icon, .hiddenExtension, .hiddenFiller, .hiddenDivider, .alwaysHiddenExtension, .alwaysHiddenDivider,
             ])
     }
 
@@ -57,11 +57,11 @@ struct ZoneTests {
         #expect(
             ControlItem.allCases.map(\.identifier) == [
                 "com.lucasvu-labs.nookbar.always-hidden-divider", "com.lucasvu-labs.nookbar.always-hidden-extension",
-                "com.lucasvu-labs.nookbar.hidden-divider", "com.lucasvu-labs.nookbar.hidden-extension",
-                "com.lucasvu-labs.nookbar.icon",
+                "com.lucasvu-labs.nookbar.hidden-divider", "com.lucasvu-labs.nookbar.hidden-filler",
+                "com.lucasvu-labs.nookbar.hidden-extension", "com.lucasvu-labs.nookbar.icon",
             ])
-        #expect(ControlItem.allCases.map(\.zone) == [.alwaysHidden, .alwaysHidden, .hidden, .hidden, nil])
-        #expect(ControlItem.allCases.map(\.isExtension) == [false, true, false, true, false])
+        #expect(ControlItem.allCases.map(\.zone) == [.alwaysHidden, .alwaysHidden, .hidden, .hidden, .hidden, nil])
+        #expect(ControlItem.allCases.map(\.isExtension) == [false, true, false, false, true, false])
         #expect(ControlItem.divider(of: .hidden) == .hiddenDivider)
         #expect(ControlItem.divider(of: .alwaysHidden) == .alwaysHiddenDivider)
         #expect(ControlItem.extensionItem(of: .hidden) == .hiddenExtension)

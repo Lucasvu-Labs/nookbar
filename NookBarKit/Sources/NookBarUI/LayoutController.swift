@@ -301,6 +301,8 @@ public final class LayoutController {
     @ObservationIgnored private var stopped = false
     /// Avoids retrying automatic control-order repair repeatedly while macOS keeps controls out of order.
     @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
+    /// NookBar moved its misplaced filler, or tried to, once since it started (R5 of SPEC-FURL-2026-11-24-004).
+    @ObservationIgnored private var fillerRepairAttempted = false
     /// When NookBar last repaired its items' order on its own, within `autoRepairWindow` (R5 of SPEC-FURL-2026-11-19-001).
     @ObservationIgnored private var autoRepairTimes: [ContinuousClock.Instant] = []
     /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10),
@@ -739,7 +741,7 @@ public final class LayoutController {
         }
     }
 
-    /// Repairs out-of-order dividers and extensions using tagged ⌘-drags.
+    /// Repairs out-of-order dividers and extensions, and a misplaced filler, using tagged ⌘-drags.
     public func repairControls() {
         guard !stopped else { return }
         guard canDrag else {
@@ -827,6 +829,17 @@ public final class LayoutController {
             !autoRepairAttemptedForOutOfOrder, mayRepairOnItsOwn()
         {
             autoRepairAttemptedForOutOfOrder = true
+            autoRepairTimes.append(now())
+            enqueue(.repairControls)
+        }
+        // R5 of SPEC-FURL-2026-11-24-004: the Hidden zone's filler anywhere but right before the hidden extension, as a
+        // new item is after an update, is moved there once a session, under the conditions of the repair above. NookBar
+        // hides without it meanwhile, so nothing reads out of order.
+        if !fillerRepairAttempted, zones.canArrange, reading.zonesShown, reading.isComplete, reading.ownItemsFound,
+            mainMenuBarOnScreen, ControlRepair.fillerMisplaced(in: reading), activity == .idle, runner == nil,
+            canDrag, !recordsDrags, mayRepairOnItsOwn()
+        {
+            fillerRepairAttempted = true
             autoRepairTimes.append(now())
             enqueue(.repairControls)
         }

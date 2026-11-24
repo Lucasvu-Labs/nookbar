@@ -7,7 +7,8 @@
     /// creation order, and the helper's blue item on their left: in each zone state, held; while both pairs grow along
     /// NookBar's spring; and at a length that just fills the room left of the Hidden extension. It measures the app in
     /// front, then each app the owner brings to the front within 45 s. It posts no event and activates no app (R3): only
-    /// the lengths of the probe's own items change.
+    /// the lengths of the probe's own items change. NookBar has had a sixth item, the Hidden zone's filler, since
+    /// SPEC-FURL-2026-11-24-004: G10, G11 and G12 make the five they measured, and G13 measures the filler.
     enum RoomProbes {
         /// The file `scripts/probes.sh` waits for before it asks the owner to bring other apps to the front (D4).
         static let watchingMarker = "G10-watching"
@@ -21,16 +22,22 @@
         /// The width AppKit adds around a status item's length in its window (finding 18).
         static let windowPadding: CGFloat = 16
 
-        /// The probe's stand-ins for NookBar's items, in `ControlItem.creationOrder`, with the title each carries.
+        /// The probe's stand-ins for NookBar's items, in `ControlItem.creationOrder`, with the title each carries: the
+        /// six G13 makes.
         static let order: [(control: ControlItem, title: String)] = ControlItem.creationOrder.map { control in
             switch control {
             case .icon: (control, "I")
             case .hiddenExtension: (control, "HE")
+            case .hiddenFiller: (control, "F")
             case .hiddenDivider: (control, "HD")
             case .alwaysHiddenExtension: (control, "AE")
             case .alwaysHiddenDivider: (control, "AD")
             }
         }
+
+        /// The five G10, G11 and G12 make, in the same order: NookBar's items without the Hidden zone's filler, as
+        /// those gates measured them.
+        static let pairOrder = order.filter { !$0.control.isFiller }
 
         static func identifier(_ title: String) -> String { "nookbar.probe." + title }
 
@@ -40,7 +47,7 @@
             var hiddenExtension: CGFloat
             var alwaysHiddenDivider: CGFloat
             var alwaysHiddenExtension: CGFloat
-            /// G13's third item, between the Hidden extension and the icon; the other gates make no such item.
+            /// The Hidden zone's filler, between its divider and its extension, which only G13 makes.
             var filler: CGFloat = 0
 
             /// Every zone shown, as slice 4 sets it: dividers 1 pt, extensions 0 pt.
@@ -111,7 +118,7 @@
                     "workingLength": Double(workingLength),
                     "margin": Double(margin),
                     "windowPadding": Double(windowPadding),
-                    "creationOrder": order.map(\.title),
+                    "creationOrder": pairOrder.map(\.title),
                     "madeAgain": result.measurements["madeAgain"] ?? [String](),
                     "helperMadeAgain": result.measurements["helperMadeAgain"] ?? false,
                 ]
@@ -143,10 +150,10 @@
         }
 
         /// The items titled `titles`, right to left, each left of the one before, made again once if it is not (as G1
-        /// does): the five of `order` unless a gate names its own, as G13 does with its third item. The icon takes its
-        /// own length, a divider 1 pt and every other item 0 pt.
+        /// does): the five of `pairOrder` unless a gate names its own, as G13 does with the six of `order`. The icon
+        /// takes its own length, a divider 1 pt and every other item 0 pt.
         static func makeItems(
-            _ run: ProbeRun, into result: inout ProbeResult, titles: [String] = order.map(\.title)
+            _ run: ProbeRun, into result: inout ProbeResult, titles: [String] = pairOrder.map(\.title)
         ) async -> [String: NSStatusItem]? {
             var items: [String: NSStatusItem] = [:]
             var madeAgain: [String] = []
@@ -184,10 +191,11 @@
             return left.minX < right.minX
         }
 
-        static func helperLeftOfAll() -> Bool {
+        /// Whether Accessibility puts the helper's item left of every item titled `titles`: the ones a gate made.
+        static func helperLeftOfAll(_ titles: [String] = pairOrder.map(\.title)) -> Bool {
             let frames = ProbeEvents.ownFrames()
             guard let helper = frames[ReadingProbes.helperItem] else { return false }
-            return order.allSatisfy { frames[identifier($0.title)].map { helper.minX < $0.minX } ?? false }
+            return titles.allSatisfy { frames[identifier($0)].map { helper.minX < $0.minX } ?? false }
         }
 
         private static func front() -> String? {
@@ -259,7 +267,7 @@
             var accessibility: [String: Any] = [:]
             var windows: [String: Any] = [:]
             var drawn: [String: Bool] = [:]
-            for (_, title) in order {
+            for (_, title) in pairOrder {
                 accessibility[title] = frames[identifier(title)].map(ProbeValues.rectangle) ?? NSNull()
                 let window = items[title]?.button?.window
                 windows[title] = window.map { [Double($0.frame.minX), Double($0.frame.width)] } ?? NSNull()

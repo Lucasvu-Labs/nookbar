@@ -196,7 +196,7 @@ public struct MenuBarReading: Equatable, Sendable {
         return counts
     }
 
-    /// Whether any item other than NookBar's five controls sits left of the always-hidden divider when every zone is
+    /// Whether any item other than NookBar's six controls sits left of the always-hidden divider when every zone is
     /// shown and both dividers sit in order; nil when collapsed or incomplete.
     public var hasAlwaysHiddenOccupants: Bool? {
         guard let indices = dividerIndices else { return nil }
@@ -204,7 +204,7 @@ public struct MenuBarReading: Equatable, Sendable {
     }
 
     /// Whether Always hidden holds items the owner keeps there (R3 of SPEC-FURL-2026-11-21-001), on the same readings as
-    /// `hasAlwaysHiddenOccupants`. Besides NookBar's five controls, an item left of the always-hidden divider counts with
+    /// `hasAlwaysHiddenOccupants`. Besides NookBar's six controls, an item left of the always-hidden divider counts with
     /// no saved layout; when it is a system, unnamed or locked item, or one of NookBar's own (spacer, group, widget); or
     /// when `saved` keeps it in Always hidden, by its own key, or, while its own key is in no zone, by the first key of
     /// the other form of its app, reading Visible, Hidden, then Always hidden, as `Arrangement.target(present:newItemZone:)`

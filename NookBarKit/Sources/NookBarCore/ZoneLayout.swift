@@ -17,17 +17,18 @@ public struct ControlState: Equatable, Sendable {
     }
 }
 
-/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-22-002):
+/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-24-002):
 /// a shown zone's divider is `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for
 /// Always hidden when that zone has items, else `DividerLength.shown`, and its extension stays on at 0 pt, a 16 pt gap,
 /// or with the Arrow gap `DividerLength.arrow` with its arrow (ADR-FURL-2026-11-19-001); a collapsed zone's divider and
 /// extension take `collapsed`'s lengths, with no mark, unless Always hidden is confirmed empty (`alwaysHiddenEmpty`),
-/// which keeps 0 pt and no arrow, since it has nothing to collapse.
+/// which keeps 0 pt and no arrow, since it has nothing to collapse. The Hidden zone's filler takes `fillerLength` while
+/// Hidden is collapsed and 0 pt while it shows (`HiddenFiller`).
 public enum ZoneLayout {
     /// The states with a collapsed zone's divider and extension at `collapsed`'s lengths.
     public static func states(
         visibility: ZoneVisibility, collapsed: CollapsedPair, lines: Bool, alwaysHiddenHasItems: Bool,
-        alwaysHiddenEmpty: Bool = false, gap: DividerGap = .blank
+        alwaysHiddenEmpty: Bool = false, gap: DividerGap = .blank, fillerLength: Double = 0
     ) -> [ControlItem: ControlState] {
         var states: [ControlItem: ControlState] = [:]
         for zone in [Zone.alwaysHidden, .hidden] {
@@ -52,6 +53,8 @@ public enum ZoneLayout {
                 states[extensionItem] = ControlState(length: collapsed.extensionLength)
             }
         }
+        // The filler has length only beside a collapsed Hidden pair (R3.c of SPEC-FURL-2026-11-24-004).
+        states[.hiddenFiller] = ControlState(length: visibility.isShown(.hidden) ? 0 : fillerLength)
         return states
     }
 }

@@ -3,17 +3,24 @@
     import NookBarCore
     import ScreenCaptureKit
 
-    /// G13 (SPEC-FURL-2026-11-24-003): whether a third item of NookBar's own, between the Hidden extension and the icon,
-    /// keeps MenuBarAgent's « off the widest display's menu bar while both bars still hide the items left of the pair.
-    /// MenuBarAgent draws the « when the first item that does not fit, the pair's divider, would fit beside the front
-    /// app's name (finding 43), and the spanning pair cannot grow: its divider is at the widest display's ceiling and its
-    /// extension at the length the narrowest bar keeps (ADR-FURL-2026-11-22-002). Length right of the divider moves the
-    /// place the divider would start at to the left, so G13 adds that length as an item of its own, F.
+    /// G13 (SPEC-FURL-2026-11-24-003, SPEC-FURL-2026-11-24-004): whether a third item of NookBar's own, right of the
+    /// Hidden divider, keeps MenuBarAgent's « off the widest display's menu bar while both bars still hide the items
+    /// left of the pair. MenuBarAgent draws the « when the first item that does not fit, the pair's divider, would fit
+    /// beside the front app's name (finding 43), and the spanning pair cannot grow: its divider is at the widest
+    /// display's ceiling and its extension at the length the narrowest bar keeps (ADR-FURL-2026-11-24-002). Length
+    /// right of the divider moves the place the divider would start at to the left, so G13 adds that length as an item
+    /// of its own, F.
     ///
-    /// With two displays of different widths and the widest in use, it makes G11's items with F between HE and I, then
+    /// F sits between the divider and the extension, as NookBar's own filler does (SPEC-FURL-2026-11-24-004): the probe
+    /// makes its six items in NookBar's creation order and works the samples out with NookBar's own rule,
+    /// `HiddenFiller`. The extension so stays against the icon and is still the first item a notched bar has no room
+    /// for. Runs 1 to 3 of 2026-11-24 had F between the extension and the icon (finding 44).
+    ///
+    /// With two displays of different widths and the widest in use, it makes G11's items with F among them, then
     /// measures the same samples twice, with each display in use, as G11 does: the owner's one click makes the other
-    /// display the one in use, and one more brings the first back with a sample collapsed. It posts no event and
-    /// activates no app (R4): only the lengths of its own items change.
+    /// display the one in use, and one more brings the first back with a sample collapsed. `G13-lg` measures the first
+    /// phase alone, with fewer samples and no click. It posts no event and activates no app (R4): only the lengths of
+    /// its own items change.
     enum FillerProbes {
         /// G13's own deadline, counted from the session's start (D3). The run takes about 10 s before that for its items
         /// and the helper, and up to 36 s after it for the restore check, so it ends inside the 180 s `scripts/probes.sh`
@@ -30,10 +37,11 @@
         /// The prompt for the way back waits at least this long; that switch is left out when less of the deadline is
         /// left.
         static let shortestWait = Duration.seconds(15)
-        /// The room MenuBarAgent's « takes left of the last item that fits: its 18 pt with 7 pt on each side (finding 43).
-        static let chevronSlot = 32.0
-        /// The probe's items in creation order, right to left: G11's five with F between the icon and HE (R1).
-        static let titles = ["I", "F", "HE", "HD", "AE", "AD"]
+        /// The probe's items in NookBar's creation order, right to left: G11's five with F between HE and HD.
+        static let titles = RoomProbes.order.map(\.title)
+        /// The samples `G13-lg` takes: nine in about 12 s, so that the phase ends before the screen capture indicator
+        /// comes, about 20 s into a run, and macOS lays the bar out anew (finding 44).
+        static let shortList: Set<String> = ["B0", "K+", "K0", "K-", "T600", "T340", "T200", "T120", "T40"]
         /// F's lengths with NookBar's own pair: the samples the verdict counts (R3).
         static let fillerLengths: [Double] = [20, 40, 80, 120, 160, 200, 260, 340, 450, 600]
         /// How far right of the front app's name the control K+ puts the place the divider would start at, and how far
@@ -80,8 +88,18 @@
             var shownIconX: Double?
         }
 
+        /// G13: both phases and the way back.
         static func filler(_ run: ProbeRun) async -> ProbeResult {
-            var result = ProbeResult(name: "G13", verdict: .error, reason: "")
+            await gate(run, name: "G13", onlyWidest: false)
+        }
+
+        /// `G13-lg`: the widest display's phase alone, with `shortList`'s samples and no click.
+        static func widestOnly(_ run: ProbeRun) async -> ProbeResult {
+            await gate(run, name: "G13-lg", onlyWidest: true)
+        }
+
+        private static func gate(_ run: ProbeRun, name: String, onlyWidest: Bool) async -> ProbeResult {
+            var result = ProbeResult(name: name, verdict: .error, reason: "")
             let marker = run.folder.appending(path: PairProbes.switchMarker)
             try? FileManager.default.removeItem(at: marker)
             run.onCleanup { try? FileManager.default.removeItem(at: marker) }
@@ -108,30 +126,32 @@
                 let helper = try await run.helper()
                 _ = try await helper.send("blueitem H")
                 await ProbeEvents.waitForOwnItems([ReadingProbes.helperItem])
-                if !RoomProbes.helperLeftOfAll() {
+                if !RoomProbes.helperLeftOfAll(titles) {
                     _ = try await helper.send("remove H")
                     _ = try await helper.send("blueitem H")
                     await ProbeEvents.waitForOwnItems([ReadingProbes.helperItem])
                 }
-                guard RoomProbes.helperLeftOfAll() else {
+                guard RoomProbes.helperLeftOfAll(titles) else {
                     result.reason = "Accessibility did not show the helper's item left of the probe's items"
                     return result
                 }
                 let session = PairProbes.Session(
-                    run: run, items: items, bars: bars, marker: marker, gate: "G13", promptWait: promptWait,
+                    run: run, items: items, bars: bars, marker: marker, gate: name, promptWait: promptWait,
                     deadline: deadline, promptSound: true)
                 // Held until the run's clean-up pops it, so that an asking window never outlives the run.
                 run.onCleanup { session.promptWindow?.close() }
                 // The samples are worked out on the widest display's bar, so the run starts there (R1.b).
-                guard onBar(widest, session) else {
+                guard PairProbes.onBar(widest, session) else {
                     result.reason =
                         "the probe's items are not on the widest display's menu bar; click a window on that display, "
                         + "then run G13 again"
                     return result
                 }
-                let measured = await measure(session, widest: widest, other: other)
+                let measured = await measure(session, widest: widest, other: other, onlyWidest: onlyWidest)
                 result.measurements.merge(measured.record) { _, new in new }
-                grade(&result, measured.outcomes, bars: bars, widest: widest.index, failure: measured.failure)
+                grade(
+                    &result, measured.outcomes, bars: bars, widest: widest.index, phases: onlyWidest ? 1 : 2,
+                    failure: measured.failure)
             } catch {
                 result.reason = "\(error)"
             }
@@ -160,11 +180,13 @@
             }
             var list = [Candidate(name: "B0", lengths: hidden(kept, filler: 0), visibility: .collapsed)]
             if let nameEnd {
-                // With F at 0 pt the divider would start at the icon, less three windows' padding, the « and the pair.
-                let fixed = divider + 3 * Double(RoomProbes.windowPadding) + chevronSlot
-                let wanted = (iconX - fixed - (nameEnd + controlOffset)).rounded(.down)
+                // Where the divider would start with F at 0 pt and an extension `right` points long, by NookBar's rule.
+                func dividerStart(extension right: Double) -> Double {
+                    HiddenFiller.dividerStart(iconX: iconX, dividerLength: divider, extensionLength: right, filler: 0)
+                }
+                let wanted = (dividerStart(extension: 0) - (nameEnd + controlOffset)).rounded(.down)
                 let right = min(kept, max(shortestControl, wanted))
-                let start = iconX - fixed - right
+                let start = dividerStart(extension: right)
                 list.append(Candidate(name: "K+", lengths: hidden(right, filler: 0), visibility: .collapsed))
                 list.append(
                     Candidate(
@@ -205,26 +227,25 @@
         }
 
         /// Where the Hidden divider's window would start if it fitted, for an icon whose window starts at `iconX`: left
-        /// of the windows of F and HE, the « and its own window (finding 43).
+        /// of the windows of F and HE, the « and its own window (finding 43), by NookBar's own rule.
         static func wouldStart(iconX: Double, _ lengths: RoomProbes.Lengths) -> Double {
-            let padding = Double(RoomProbes.windowPadding)
-            return iconX - (Double(lengths.filler) + padding) - (Double(lengths.hiddenExtension) + padding)
-                - chevronSlot
-                - (Double(lengths.hiddenDivider) + padding)
+            HiddenFiller.dividerStart(
+                iconX: iconX, dividerLength: Double(lengths.hiddenDivider),
+                extensionLength: Double(lengths.hiddenExtension), filler: Double(lengths.filler))
         }
 
         // MARK: - Phases
 
         /// Both phases, the widest display first, then the widest made the one in use again with `switchSample` collapsed.
         private static func measure(
-            _ session: PairProbes.Session, widest: PairProbes.Bar, other: PairProbes.Bar
+            _ session: PairProbes.Session, widest: PairProbes.Bar, other: PairProbes.Bar, onlyWidest: Bool
         ) async -> (record: [String: Any], outcomes: [Outcome], failure: String?) {
             var phases: [[String: Any]] = []
             var outcomes: [Outcome] = []
             var failure: String?
             var candidates: [Candidate] = []
             let pair = CollapsedLength().pair(forWidths: session.bars.map(\.width))
-            for bar in [widest, other] {
+            for bar in onlyWidest ? [widest] : [widest, other] {
                 var phase: [String: Any] = ["inUse": bar.index]
                 if bar.index != widest.index {
                     // Every zone shown for the switch, as in G11: long items left the icon among other apps' items.
@@ -244,7 +265,7 @@
                         break
                     }
                     RoomProbes.apply(PairProbes.shown, to: session.items)
-                    phase["allOnTarget"] = await PairProbes.waitUntil(.seconds(3)) { onBar(bar, session) }
+                    phase["allOnTarget"] = await PairProbes.waitUntil(.seconds(3)) { PairProbes.onBar(bar, session) }
                 }
                 guard PairProbes.iconOn(bar, session) else {
                     failure = "the display in use is not the \(bar.name)'s"
@@ -274,7 +295,8 @@
                     let iconX = iconMinX(on: bar, session)
                     let menus = frontMenus(on: bar)
                     candidates = Self.candidates(
-                        iconX: iconX, nameEnd: menus.nameEnd, divider: pair.dividerLength, kept: pair.extensionLength)
+                        iconX: iconX, nameEnd: menus.nameEnd, divider: pair.dividerLength, kept: pair.extensionLength
+                    ).filter { !onlyWidest || shortList.contains($0.name) }
                     let geometry: [String: Any] = [
                         "iconX": iconX, "nameEnd": menus.nameEnd ?? NSNull(), "menusEnd": menus.menusEnd ?? NSNull(),
                         "divider": pair.dividerLength, "kept": pair.extensionLength,
@@ -384,20 +406,22 @@
                 expecting: PairProbes.expectation(candidate.lengths, inUseWidth: inUse.width, session))
             let controllerClean = report.placement == .inOrder && report.dropped == nil
             let fillerWindow = session.items["F"]?.button?.window
-            let iconWindow = session.items["I"]?.button?.window
+            let extensionWindow = session.items["HE"]?.button?.window
             let fillerDrawn = fillerWindow?.occlusionState.contains(.visible) ?? false
+            let extensionDrawn = extensionWindow?.occlusionState.contains(.visible) ?? false
             let fillerGap = fillerWindow.flatMap { filler in
-                iconWindow.map { Double($0.frame.minX - filler.frame.maxX) }
+                extensionWindow.map { Double($0.frame.minX - filler.frame.maxX) }
             }
-            // F at rest or out of view tells nothing; drawn, it has to meet the icon (R3).
-            let fillerInPlace = !fillerDrawn || fillerGap.map { abs($0) <= PairProbes.inPlace } ?? false
+            // F or the extension out of view tells nothing; both drawn, F has to meet the extension's left edge (R3).
+            let fillerInPlace =
+                !fillerDrawn || !extensionDrawn || fillerGap.map { abs($0) <= PairProbes.inPlace } ?? false
             let buttons = agentButtons(session.bars)
             let new = newButtons(buttons, since: shownButtons)
             let menus = frontMenus(on: inUse)
             var bars: [Int: PairProbes.BarReading] = [:]
             for bar in session.bars {
                 guard let image = try? await SCScreenshotManager.captureImage(in: bar.rect) else { continue }
-                let file = "G13-\(inUse.index)-\(candidate.name)-display\(bar.index).png"
+                let file = "\(session.gate)-\(inUse.index)-\(candidate.name)-display\(bar.index).png"
                 try? ReadingProbes.png(image)?.write(to: session.run.folder.appending(path: file))
                 let (red, blue) = PairProbes.squares(in: image, width: Double(bar.rect.width))
                 bars[bar.index] = PairProbes.reading(red: red, blue: blue, against: session.calibration[bar.index])
@@ -417,7 +441,7 @@
                 "placement": "\(report.placement)", "dropped": report.dropped.map { $0.rawValue } ?? NSNull(),
                 "setAside": report.setAside.map(\.rawValue), "hiddenMayShow": report.hiddenMayShow,
                 "controllerClean": controllerClean, "fillerDrawn": fillerDrawn,
-                "fillerGapToIcon": fillerGap ?? NSNull(),
+                "fillerGapToExtension": fillerGap ?? NSNull(),
                 "helperListed": ProbeEvents.ownFrames()[ReadingProbes.helperItem] != nil, "buttons": buttons,
                 "agentItems": agentItems(session.bars),
                 "newButtonsOn": new, "hidesJudgedOn": judged, "nameEnd": menus.nameEnd ?? NSNull(),
@@ -459,11 +483,6 @@
         /// Where the icon's window starts, in points from `bar`'s left edge.
         private static func iconMinX(on bar: PairProbes.Bar, _ session: PairProbes.Session) -> Double {
             Double((session.items["I"]?.button?.window?.frame.minX ?? 0) - bar.rect.minX)
-        }
-
-        /// Whether the six windows are on `bar`'s display and Accessibility puts the icon on its menu bar.
-        private static func onBar(_ bar: PairProbes.Bar, _ session: PairProbes.Session) -> Bool {
-            PairProbes.onBar(bar, session) && PairProbes.screenNumber(session.items["F"]?.button?.window) == bar.number
         }
 
         // MARK: - Other apps' menus and buttons
@@ -550,7 +569,8 @@
         /// use, K+ called up a button on its bar and K- did not. Accessibility lists MenuBarAgent's buttons for the bar
         /// in use only (run 1 of 2026-11-24), so the other bar's « shows in its pictures alone.
         private static func grade(
-            _ result: inout ProbeResult, _ outcomes: [Outcome], bars: [PairProbes.Bar], widest: Int, failure: String?
+            _ result: inout ProbeResult, _ outcomes: [Outcome], bars: [PairProbes.Bar], widest: Int, phases: Int,
+            failure: String?
         ) {
             var order: [String] = []
             var byName: [String: [Outcome]] = [:]
@@ -561,8 +581,8 @@
             func passes(_ outcome: Outcome) -> Bool {
                 outcome.hides && outcome.redStays && outcome.newButtons.isEmpty && outcome.clean
             }
-            // A sample counts once both phases read it.
-            let complete = order.filter { byName[$0]?.count == 2 }
+            // A sample counts once every phase of the gate read it.
+            let complete = order.filter { byName[$0]?.count == phases }
             let graded = complete.filter { byName[$0]?.first?.graded == true }
             let passing = graded.filter { byName[$0]?.allSatisfy(passes) == true }
             let hiding = graded.filter { byName[$0]?.allSatisfy(\.hides) == true }

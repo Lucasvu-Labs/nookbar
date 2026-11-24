@@ -26,6 +26,14 @@ final class FakeMenuBar {
     var placesLater = false
     /// Items `placePending()` leaves unplaced, as AppKit may leave an item that does not fit.
     var holds: Set<ControlItem> = []
+    /// Items macOS drops whatever their length, as it drops one longer than `cap`: each keeps its old x with its width
+    /// and takes no room, so the items around it close up under its window.
+    var drops: Set<ControlItem> = []
+    /// While true every window reads as not drawn and keeps its frame, as NookBar's windows read under Mission Control,
+    /// which covers them and leaves the menu bar on screen (finding 35).
+    var covered = false {
+        didSet { layout() }
+    }
     /// The items left to right.
     private(set) var items: [FakeStatusItem] = []
     /// For each item made, whether every item made before it was placed by then.
@@ -233,6 +241,9 @@ final class FakeMenuBar {
         for item in items.reversed() {
             let before = (item.frame.minX, item.drawn)
             defer {
+                if covered {
+                    item.drawn = false
+                }
                 if item.frame.minX != before.0 || item.drawn != before.1 {
                     item.onChange?()
                 }
@@ -244,7 +255,7 @@ final class FakeMenuBar {
                 continue
             }
             let width = item.lengthValue + 16
-            if item.lengthValue > cap {
+            if item.lengthValue > cap || drops.contains(item.control) {
                 item.frame = ScreenRect(x: item.frame.minX, y: 1408, width: width, height: 33)
                 item.drawn = true
                 continue
