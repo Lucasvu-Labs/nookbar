@@ -374,6 +374,9 @@ public final class ZonesController {
     /// The display whose menu bar the pointer is on as an arrow is pressed, so that the press counts for it as the icon's
     /// click does (HIDE-09, review W5 of SPEC-FURL-2026-11-19-002); nil counts it for the icon's display.
     @ObservationIgnored public var pressDisplay: (() -> DisplayKey?)?
+    /// Called when `pressShieldFacts` may have changed: NookBar's items are placed, a change of the zones begins or ends,
+    /// or an item's window moves or is covered, also while a mouse button is held (R3 of SPEC-FURL-2026-11-24-002).
+    @ObservationIgnored public var onPressShieldFactsChange: (() -> Void)?
     /// Called when a user-triggered collapse clears active rule leases (`F2`/`A2`).
     @ObservationIgnored public var onRuleLeasesCleared: (() -> Void)?
     /// Called once each time every zone has finished showing at the user's request, so that NookBar reads the bar with
@@ -453,7 +456,15 @@ public final class ZonesController {
     @ObservationIgnored private var userOpened = false
     /// True from a change until its outcome is checked, so that the windows moving meanwhile are not taken for the
     /// user's ⌘-drags.
-    @ObservationIgnored private(set) var isChanging = false
+    @ObservationIgnored private(set) var isChanging = false {
+        didSet {
+            // R3.a of SPEC-FURL-2026-11-24-002: the press shields go as a change begins, before a length is written,
+            // and come back once it has ended.
+            if isChanging != oldValue {
+                onPressShieldFactsChange?()
+            }
+        }
+    }
     /// The check a change makes once the menu bar has settled; a later change drops it (finding 31).
     @ObservationIgnored private var settling: Task<Void, Never>?
     /// The second look at NookBar's items after a window move read them out of order: macOS moves its windows one
@@ -620,6 +631,9 @@ public final class ZonesController {
             let item = control == .icon ? icon : makeItem(control)
             items[control] = item
             item.onChange = { [weak self] in
+                // R3.d of SPEC-FURL-2026-11-24-002: before `itemChanged()`'s guards, so that a press shield follows its
+                // item's window at once, also while a change runs or a mouse button is held.
+                self?.onPressShieldFactsChange?()
                 self?.itemChanged()
             }
             if control.isExtension {
@@ -648,6 +662,7 @@ public final class ZonesController {
         // Every launch starts with Hidden shown, so a chevron starts turned (HIDE-28).
         onVisibilityChange?(visibility)
         isPlaced = true
+        onPressShieldFactsChange?()
         if unplaced {
             flag(.notPlaced)
         }
@@ -1118,6 +1133,18 @@ public final class ZonesController {
             frames[control] = item.controlFrame
         }
         return frames
+    }
+
+    /// What NookBar's press shields read of its own items (SPEC-FURL-2026-11-24-002): each item's frame and length,
+    /// whether the items are placed with no change under way, and the long items set aside. Those come from the check's
+    /// pure rule on the frames as they are now, not from the last check made, so that the list never lags a window
+    /// macOS has just moved, as under a held mouse button, when `itemChanged()` puts its own check off (review F1).
+    public var pressShieldFacts: PressShield.Facts {
+        let frames = ownFrames
+        let setAside = ControlCheck.check(frames, visibility: visibility, expecting: expectation()).setAside
+        return PressShield.Facts(
+            frames: frames, lengths: items.mapValues(\.length),
+            settled: isPlaced && !isChanging && !animation.isRunning, setAside: Set(setAside))
     }
 
     /// How many times NookBar wrote its items' lengths: each frame of a change's spring and each change made at once.

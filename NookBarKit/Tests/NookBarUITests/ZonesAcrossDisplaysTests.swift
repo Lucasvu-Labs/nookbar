@@ -546,6 +546,48 @@ struct ZonesAcrossDisplaysTests {
         #expect(Self.quiet(rig.events.all))
     }
 
+    @Test(
+        "R2.b of SPEC-FURL-2026-11-24-002: the dividers set aside on the built-in bar are in pressShieldFacts, and nothing there gets a shield",
+        .tags(.negative))
+    func pressShieldFactsNameTheSetAsideDividers() async {
+        let rig = Rig(zonesAtQuit: .collapsed, displays: .both(icon: ZoneDisplays.b))
+        rig.bar.moveWindows(to: .builtIn)
+        await rig.start()
+        let facts = rig.controller.pressShieldFacts
+        #expect(facts.settled)
+        // Both zones are collapsed, so the built-in bar keeps both long dividers at their old places (finding 39).
+        #expect(facts.setAside == [.alwaysHiddenDivider, .hiddenDivider])
+        #expect(facts.lengths[.hiddenDivider] == 1200)
+        #expect(facts.frames[.hiddenDivider]?.drawn == true)
+        #expect(PressShield.rects(for: facts, displays: [ZoneDisplays.mainA, ZoneDisplays.builtInB]).isEmpty)
+    }
+
+    @Test(
+        "R2.b, R3.d of SPEC-FURL-2026-11-24-002: windows that move to the narrower bar under a held button never get a shield there (review F1)",
+        .tags(.negative))
+    func pressShieldNeverCoversTheNarrowerBarUnderAHeldButton() async {
+        let pointer = FakePointer()
+        let displays = ZoneDisplays.both()
+        let rig = Rig(zonesAtQuit: .collapsed, displays: displays, pointer: pointer)
+        await rig.start()
+        let both = [ZoneDisplays.mainA, ZoneDisplays.builtInB]
+        #expect(
+            PressShield.rects(for: rig.controller.pressShieldFacts, displays: both).keys.sorted {
+                $0.rawValue < $1.rawValue
+            } == [.hiddenExtension])
+        var laid: [[ControlItem: ScreenRect]] = []
+        rig.controller.onPressShieldFactsChange = {
+            laid.append(PressShield.rects(for: rig.controller.pressShieldFacts, displays: both))
+        }
+        pointer.buttonDown = true
+        displays.icon = ZoneDisplays.b
+        rig.bar.moveWindows(to: .builtIn)
+        // The windows move one after another: at no step is anything laid, on either bar, while they are on their way.
+        #expect(laid.count >= 3)
+        #expect(laid.allSatisfy { $0.isEmpty })
+        pointer.buttonDown = false
+    }
+
     @Test("R1.b of SPEC-FURL-2026-11-22-002: moving the windows to the built-in bar and back sets no length")
     func movesBetweenDisplaysSetNoLength() async {
         let displays = ZoneDisplays.both()
