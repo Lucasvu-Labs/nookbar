@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-19-001
-status: accepted
+status: superseded
 date: 2026-11-19
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/ZoneLayout.swift", "NookBarKit/Sources/NookBarCore/NookBarSettings.swift", "NookBarKit/Sources/NookBarCore/MenuBarGeometry.swift", "NookBarKit/Sources/NookBarCore/Diagnostics.swift", "NookBarKit/Sources/NookBarUI/StatusItemHosting.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/PointerRevealController.swift", "NookBarKit/Sources/NookBarUI/OwnItemsController.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-24-004
 refs: ["owner option cards 2026-11-19: Đủ 3 kiểu (Recommended), Cả hai vùng (Recommended), then after the design workflow Để trống + Mũi tên (Recommended) and Giữ, chỉnh sau khi xem (Recommended)", SPEC-FURL-2026-11-19-002, ADR-FURL-2026-11-17-007, HIDE-03, HIDE-10, HIDE-23, HIDE-31, HIDE-32]
 ---
 

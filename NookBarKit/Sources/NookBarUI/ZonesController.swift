@@ -25,6 +25,8 @@ public enum ZoneEvent: Equatable, Sendable {
     case fillerSet(length: Double, iconX: Double)
     /// macOS dropped the filler, so it stays at 0 pt until NookBar starts again (R4.c).
     case fillerOff
+    /// AppKit kept its outer margin on a trimmed item, so margin trimming is off for the session (`SPEC-FURL-2026-11-24-005` R1.c).
+    case marginTrimOff
     case problem(ZonesController.Problem)
     /// Just before every zone shows for the order: the check that first read NookBar's items out of order, the width of
     /// the display their windows are on and the width their lengths were set for, each when known (R6 of
@@ -62,6 +64,8 @@ public enum ZoneEvent: Equatable, Sendable {
             return HiddenFiller.logLine(length: length, iconX: iconX)
         case .fillerOff:
             return "Filler: off after a drop"
+        case .marginTrimOff:
+            return "Margin trim: off (window kept its margin)"
         case .changed(let visibility, let cause, let lengths, let width, let display, let windows):
             return "Zones: \(zones(visibility)) (\(cause.rawValue))\(display.map { " from " + $0.text } ?? ""); "
                 + lengths.logText(windowsWidth: width) + (windows.map { "; items on " + $0.text } ?? "")
@@ -230,11 +234,18 @@ public final class ZonesController {
             return store.settings.menuBar.dividerLines
         }
         set {
-            guard newValue != store.settings.menuBar.dividerLines else { return }
+            guard newValue != store.settings.menuBar.dividerLines || store.settings.menuBar.dividerLinesChosen != true
+            else { return }
+            let changed = newValue != store.settings.menuBar.dividerLines
             withMutation(keyPath: \.dividerLines) {
-                updateSettings { $0.menuBar.dividerLines = newValue }
+                updateSettings {
+                    $0.menuBar.dividerLines = newValue
+                    $0.menuBar.dividerLinesChosen = true
+                }
             }
-            settingsChanged()
+            if changed {
+                settingsChanged()
+            }
         }
     }
 
@@ -454,6 +465,13 @@ public final class ZonesController {
     /// macOS dropped the Hidden zone's filler once since NookBar started, so it stays at 0 pt (R4.c of
     /// SPEC-FURL-2026-11-24-004).
     @ObservationIgnored private var fillerOff = false
+    @ObservationIgnored private let marginTrimmer: any ControlMarginTrimming
+    /// AppKit kept its 16 pt outer margin on a trimmed control item once since NookBar started, so margin trimming
+    /// stays off for the session (`SPEC-FURL-2026-11-24-005` R1.c).
+    @ObservationIgnored private var marginTrimDisabled = false
+    /// Non-blocking look at trimmed windows after `apply` sets them without going through `settle()`, as at launch or
+    /// when a setting changes (`SPEC-FURL-2026-11-24-005` R1.c, review F1).
+    @ObservationIgnored private var marginTrimLook: Task<Void, Never>?
     /// The width of the display NookBar's windows were last seen on, kept while the icon's window reads unplaced.
     @ObservationIgnored private var lastWidth: Double?
     /// The cause of the change under way or last made, so that a re-length's check takes a second look (R1).
@@ -510,6 +528,8 @@ public final class ZonesController {
     @ObservationIgnored private var iconRoomCheck: Task<Void, Never>?
     /// How many runs of arranging hold every zone shown (D9).
     @ObservationIgnored private var arrangingHolds = 0
+    /// Zone controls requested untrimmed for an empty-zone drop or control repair while `arrangingHolds > 0`.
+    @ObservationIgnored private var untrimmedControls: Set<ControlItem> = []
     /// The change asked for while a run held the zones, made once it ends.
     @ObservationIgnored private var heldChange: (target: ZoneVisibility, cause: Cause, display: DisplayKey?)?
     /// The display whose change of the zones came last, whose auto-collapse choice applies (HIDE-09, R4 of slice 10).
@@ -572,7 +592,8 @@ public final class ZonesController {
         displays: @escaping () -> [DisplayMetrics] = { [] },
         iconDisplay: @escaping () -> DisplayKey? = { nil },
         missionControlOpen: @escaping () -> Bool = { false },
-        mouseButtonDown: @escaping () -> Bool = { false }
+        mouseButtonDown: @escaping () -> Bool = { false },
+        marginTrimmer: any ControlMarginTrimming = UntrimmedControlMargins()
     ) {
         self.mouseButtonDown = mouseButtonDown
         self.icon = icon
@@ -589,6 +610,7 @@ public final class ZonesController {
         self.collapseAfterLaunch = collapseAfterLaunch
         self.settleTime = settleTime
         self.sleep = sleep
+        self.marginTrimmer = marginTrimmer
         chosen = store.settings.menuBar.zonesAtQuit
         animation = LengthAnimation(ticker: ticker, reduceMotion: reduceMotion)
         collapser = AutoCollapser(
@@ -621,7 +643,7 @@ public final class ZonesController {
         lengths.pair(forWidths: displayWidths(for: width))
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-24-002): every
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-25-002): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
     /// `width`, or the display NookBar's windows are on, as before.
     private func displayWidths(for width: Double?) -> [Double] {
@@ -1184,8 +1206,32 @@ public final class ZonesController {
         arrangingHolds += 1
         guard arrangingHolds == 1 else { return }
         collapser.cancel()
-        if isPlaced, visibility != .allShown {
+        guard isPlaced else { return }
+        if visibility != .allShown {
             move(to: .allShown, cause: .arranging, animated: true)
+        } else if needsStateRefresh(for: .allShown) {
+            beginChange()
+            apply(.allShown, animated: false) { [weak self] in
+                self?.settle()
+            }
+        }
+    }
+
+    /// Untrims only `controls` while `arrangingHolds > 0`, settling before reporting `everyZoneShown` (`SPEC-25-001` R3).
+    public func setUntrimmedControls(_ controls: Set<ControlItem>) {
+        guard arrangingHolds > 0 else {
+            untrimmedControls = []
+            return
+        }
+        let next = controls.intersection(ControlItem.zoneControls)
+        guard next != untrimmedControls else { return }
+        untrimmedControls = next
+        guard isPlaced else { return }
+        if visibility == .allShown, needsStateRefresh(for: .allShown) || isChanging {
+            beginChange()
+            apply(.allShown, animated: false) { [weak self] in
+                self?.settle()
+            }
         }
     }
 
@@ -1194,12 +1240,21 @@ public final class ZonesController {
         guard arrangingHolds > 0 else { return }
         arrangingHolds -= 1
         guard arrangingHolds == 0 else { return }
+        untrimmedControls = []
         restoreIfReady()
         let held = heldChange
         heldChange = nil
         change(
             to: held?.target ?? chosen, cause: held?.cause ?? .arranging, animated: held == nil,
             display: held?.display)
+        if isPlaced, !isChanging, needsStateRefresh(for: visibility) {
+            let waiting = waitingCollapse
+            beginChange()
+            waitingCollapse = waiting
+            apply(visibility, animated: false) { [weak self] in
+                self?.settle()
+            }
+        }
         // A zone the user opened before the run collapses on its own again after the delay (R6).
         if held == nil, userOpened, autoCollapses(for: triggerDisplay), visibility != .collapsed {
             collapser.start(after: .seconds(store.settings.menuBar.autoCollapseDelay))
@@ -1228,6 +1283,9 @@ public final class ZonesController {
         settling?.cancel()
         orderCheck?.cancel()
         fillerLook?.cancel()
+        marginTrimLook?.cancel()
+        marginTrimLook = nil
+        untrimmedControls = []
         waitingCollapse = nil
         iconRoomCheck?.cancel()
         for control in ControlItem.allCases where control != .icon {
@@ -1489,6 +1547,8 @@ public final class ZonesController {
         settling = nil
         orderCheck?.cancel()
         orderCheck = nil
+        marginTrimLook?.cancel()
+        marginTrimLook = nil
         orderSite = nil
         lookFinishesChange = false
         waitingCollapse = nil
@@ -1549,13 +1609,26 @@ public final class ZonesController {
         }
     }
 
+    private var marginTrimActive: Bool {
+        marginTrimmer.isAvailable && !marginTrimDisabled
+    }
+
+    private func needsStateRefresh(for target: ZoneVisibility) -> Bool {
+        let wanted = layoutStates(for: target)
+        return wanted.contains { control, state in
+            guard let item = items[control] else { return false }
+            return item.length != state.length || item.isTrimmed != state.trimmed
+        }
+    }
+
     private func layoutStates(for target: ZoneVisibility, width: Double? = nil) -> [ControlItem: ControlState] {
         let pair = pair(for: width)
         return ZoneLayout.states(
             visibility: target, collapsed: pair,
             lines: store.settings.menuBar.dividerLines,
             alwaysHiddenHasItems: alwaysHiddenHasItems, alwaysHiddenEmpty: alwaysHiddenEmpty,
-            gap: store.settings.menuBar.dividerGap, fillerLength: fillerLength(for: target, pair: pair))
+            gap: store.settings.menuBar.dividerGap, fillerLength: fillerLength(for: target, pair: pair),
+            trimMargins: marginTrimActive, untrimmedControls: arrangingHolds > 0 ? untrimmedControls : [])
     }
 
     /// The Hidden zone's filler for `target` (R2 to R4 of SPEC-FURL-2026-11-24-004): 0 pt unless Hidden is collapsed,
@@ -1620,7 +1693,7 @@ public final class ZonesController {
     /// gives the filler the length its place and the icon's now ask for (R3, R4.c). The filler sits left of the hidden
     /// extension, so a change of its length moves neither that item nor the icon.
     private func tendFiller(_ report: ControlCheck.Report) {
-        guard let filler = items[.hiddenFiller] else { return }
+        guard !visibility.isShown(.hidden), let filler = items[.hiddenFiller] else { return }
         if report.fillerDropped, !fillerOff {
             fillerOff = true
             onEvent?(.fillerOff)
@@ -1628,15 +1701,57 @@ public final class ZonesController {
         let wanted = fillerLength(for: visibility, pair: appliedPair ?? collapsedPair)
         guard wanted != filler.length else { return }
         noteFiller(wanted)
+        filler.setTrimmed(false)
         filler.length = wanted
         onPressShieldFactsChange?()
+    }
+
+    /// Non-blocking look at trimmed control windows after `apply` sets them without going through `settle()`, as at
+    /// launch or when a setting changes (`SPEC-FURL-2026-11-24-005` R1.c).
+    private func lookAtMarginTrim() {
+        guard marginTrimActive else { return }
+        marginTrimLook?.cancel()
+        let sleep = sleep
+        let settleTime = settleTime
+        marginTrimLook = Task { @MainActor [weak self] in
+            do {
+                try await pause(sleep, for: settleTime)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.marginTrimLook = nil
+            guard self.isPlaced, !self.isChanging, !self.animation.isRunning else { return }
+            _ = self.verifyMarginTrim()
+        }
+    }
+
+    /// If any placed, drawn trimmed control item still carries AppKit's outer margin (`width > length + 2 pt`), turns
+    /// margin trimming off for the session, logs `ZoneEvent.marginTrimOff` once, and reapplies untrimmed states at
+    /// once (`SPEC-FURL-2026-11-24-005` R1.c).
+    @discardableResult
+    private func verifyMarginTrim() -> Bool {
+        guard marginTrimActive else { return false }
+        let keptMargin = items.contains { control, item in
+            guard control != .icon, item.isTrimmed else { return false }
+            let seen = item.controlFrame
+            guard seen.visible, seen.drawn, seen.frame.minX != 0 else { return false }
+            return seen.frame.width > item.length + ControlCheck.tolerance
+        }
+        guard keptMargin else { return false }
+        marginTrimDisabled = true
+        onEvent?(.marginTrimOff)
+        apply(visibility, animated: false)
+        onPressShieldFactsChange?()
+        return true
     }
 
     /// Sets each divider and extension to its length for `target` (R3, R11), takes off at once the lines `target` does
     /// not draw, and draws the others (R4): at once when nothing will settle, as for a setting, a reading or the launch;
     /// else once the check after the change has run on a still bar, since macOS may still be sliding a divider's window
-    /// into place when the lengths are set (finding 31). It never turns an item off or on: an extension waits at 0 pt
-    /// while its zone shows (Q6), and an item the user turned off stays off.
+    /// into place when the lengths are set (finding 31). It never turns an item off or on: while trimmed, an unmarked
+    /// shown item sits at 1 pt with 0 pt outer margin; untrimmed, an extension and the filler wait at 0 pt, and an item
+    /// the user turned off stays off.
     private func apply(_ target: ZoneVisibility, animated: Bool, completion: (() -> Void)? = nil) {
         if let width = icon.screenWidth {
             lastWidth = width
@@ -1651,29 +1766,41 @@ public final class ZonesController {
         placingRetry = nil
         placingRetries = 0
         pendingLines = nil
-        var changes: [(item: any StatusItemHosting, length: Double)] = []
+        marginTrimLook?.cancel()
+        marginTrimLook = nil
+        var changes: [(item: any StatusItemHosting, state: ControlState)] = []
         for control in ControlItem.allCases {
             guard let state = states[control], let item = items[control] else { continue }
             if state.line == nil {
                 item.setLine(nil)
             }
-            changes.append((item: item, length: state.length))
+            if !state.trimmed {
+                // Untrim before setting 0 pt or running the spring so no step ever makes a 0 pt window (R1, R3).
+                item.setTrimmed(false)
+            }
+            changes.append((item: item, state: state))
         }
         let finish = { [weak self] in
             guard let self else { return }
+            for change in changes where change.state.trimmed {
+                change.item.setTrimmed(true)
+            }
             if let completion {
                 pendingLines = states
                 completion()
             } else {
                 drawLines(states)
+                if states.values.contains(where: \.trimmed) {
+                    lookAtMarginTrim()
+                }
             }
         }
         if animated {
-            animation.run(changes, completion: finish)
+            animation.run(changes.map { (item: $0.item, length: $0.state.length) }, completion: finish)
         } else {
             animation.cancel()
-            for change in changes where change.item.length != change.length {
-                change.item.length = change.length
+            for change in changes where change.item.length != change.state.length {
+                change.item.length = change.state.length
             }
             lengthFrames += 1
             finish()
@@ -1813,12 +1940,13 @@ public final class ZonesController {
         noteIconRoom(report.iconWithoutRoom)
         hiddenMayShow = report.hiddenMayShow
         tendFiller(report)
+        verifyMarginTrim()
         if pendingAlwaysHiddenRefresh {
             pendingAlwaysHiddenRefresh = false
             let refreshed = layoutStates(for: visibility)
             if refreshed.contains(where: { control, state in
                 guard let item = items[control] else { return false }
-                return item.length != state.length
+                return item.length != state.length || item.isTrimmed != state.trimmed
             }) {
                 pendingLines = nil
                 beginChange()

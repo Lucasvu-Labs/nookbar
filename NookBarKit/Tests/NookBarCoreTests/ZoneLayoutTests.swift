@@ -170,4 +170,85 @@ struct ZoneLayoutTests {
         #expect(empty[.hiddenDivider] == ControlState(length: 1080))
         #expect(empty[.hiddenExtension] == ControlState(length: 637))
     }
+
+    @Test(
+        "R2.a, R2.b, R2.c of SPEC-FURL-2026-11-24-005: trimmed shown controls use 1 pt unlined and 9 pt lined or arrow")
+    func trimmedShownStates() {
+        let pair = CollapsedPair(dividerLength: 1200, extensionLength: 700, narrowestWidth: 1512, widestWidth: 2560)
+        let unlined = ZoneLayout.states(
+            visibility: .allShown, collapsed: pair, lines: false, alwaysHiddenHasItems: true, gap: .blank,
+            trimMargins: true)
+        for control in [
+            ControlItem.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenFiller, .hiddenExtension,
+        ] {
+            #expect(unlined[control] == ControlState(length: 1, line: nil, trimmed: true))
+        }
+
+        let linedArrow = ZoneLayout.states(
+            visibility: .allShown, collapsed: pair, lines: true, alwaysHiddenHasItems: true, gap: .arrow,
+            trimMargins: true)
+        #expect(linedArrow[.alwaysHiddenDivider] == ControlState(length: 9, line: .dashed, trimmed: true))
+        #expect(linedArrow[.alwaysHiddenExtension] == ControlState(length: 9, line: .arrow, trimmed: true))
+        #expect(linedArrow[.hiddenDivider] == ControlState(length: 9, line: .solid, trimmed: true))
+        #expect(linedArrow[.hiddenFiller] == ControlState(length: 1, line: nil, trimmed: true))
+        #expect(linedArrow[.hiddenExtension] == ControlState(length: 9, line: .arrow, trimmed: true))
+
+        let collapsedEmptyAlways = ZoneLayout.states(
+            visibility: .collapsed, collapsed: pair, lines: true, alwaysHiddenHasItems: false, alwaysHiddenEmpty: true,
+            gap: .arrow, fillerLength: 117, trimMargins: true)
+        #expect(collapsedEmptyAlways[.alwaysHiddenDivider] == ControlState(length: 1, line: nil, trimmed: true))
+        #expect(collapsedEmptyAlways[.alwaysHiddenExtension] == ControlState(length: 1, line: nil, trimmed: true))
+        #expect(collapsedEmptyAlways[.hiddenDivider] == ControlState(length: 1200, line: nil, trimmed: false))
+        #expect(collapsedEmptyAlways[.hiddenFiller] == ControlState(length: 117, line: nil, trimmed: false))
+        #expect(collapsedEmptyAlways[.hiddenExtension] == ControlState(length: 700, line: nil, trimmed: false))
+    }
+
+    @Test(
+        "R1.b of SPEC-FURL-2026-11-25-001 and R2.d of SPEC-FURL-2026-11-24-005: selective untrimmedControls untrims only requested controls, and 1 pt windows pass checks",
+        .tags(.negative))
+    func selectiveUntrimmedControlsAndOnePointChecks() {
+        let pair = CollapsedPair(dividerLength: 1200, extensionLength: 700, narrowestWidth: 1512, widestWidth: 2560)
+        let partial = ZoneLayout.states(
+            visibility: .allShown, collapsed: pair, lines: false, alwaysHiddenHasItems: true, gap: .blank,
+            trimMargins: true, untrimmedControls: [.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider])
+        #expect(partial[.alwaysHiddenDivider] == ControlState(length: 1, line: nil, trimmed: false))
+        #expect(partial[.alwaysHiddenExtension] == ControlState(length: 0, line: nil, trimmed: false))
+        #expect(partial[.hiddenDivider] == ControlState(length: 1, line: nil, trimmed: false))
+        #expect(partial[.hiddenFiller] == ControlState(length: 1, line: nil, trimmed: true))
+        #expect(partial[.hiddenExtension] == ControlState(length: 1, line: nil, trimmed: true))
+
+        let full = ZoneLayout.states(
+            visibility: .allShown, collapsed: pair, lines: false, alwaysHiddenHasItems: true, gap: .blank,
+            trimMargins: true, untrimmedControls: ControlItem.zoneControls)
+        #expect(full[.alwaysHiddenDivider] == ControlState(length: 1, line: nil, trimmed: false))
+        #expect(full[.alwaysHiddenExtension] == ControlState(length: 0, line: nil, trimmed: false))
+        #expect(full[.hiddenDivider] == ControlState(length: 1, line: nil, trimmed: false))
+        #expect(full[.hiddenFiller] == ControlState(length: 0, line: nil, trimmed: false))
+        #expect(full[.hiddenExtension] == ControlState(length: 0, line: nil, trimmed: false))
+
+        let frames: [ControlItem: ControlFrame] = [
+            .alwaysHiddenDivider: ControlFrame(frame: ScreenRect(x: 1983, y: 1410, width: 1, height: 30)),
+            .alwaysHiddenExtension: ControlFrame(frame: ScreenRect(x: 1984, y: 1410, width: 1, height: 30)),
+            .hiddenDivider: ControlFrame(frame: ScreenRect(x: 1985, y: 1410, width: 1, height: 30)),
+            .hiddenFiller: ControlFrame(frame: ScreenRect(x: 1986, y: 1410, width: 1, height: 30)),
+            .hiddenExtension: ControlFrame(frame: ScreenRect(x: 1987, y: 1410, width: 1, height: 30)),
+            .icon: ControlFrame(frame: ScreenRect(x: 1988, y: 1410, width: 38, height: 30)),
+        ]
+        let report = ControlCheck.check(frames, visibility: .allShown)
+        #expect(report.placement == .inOrder)
+        #expect(report.fillerInPlace)
+        let display = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+        let shields = PressShield.rects(
+            for: PressShield.Facts(
+                frames: frames,
+                lengths: [
+                    .alwaysHiddenDivider: 1, .alwaysHiddenExtension: 1, .hiddenDivider: 1, .hiddenFiller: 1,
+                    .hiddenExtension: 1,
+                ],
+                settled: true, setAside: []),
+            displays: [display])
+        #expect(shields.isEmpty)
+    }
 }

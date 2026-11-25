@@ -245,13 +245,16 @@ final class NookBarRuntime {
         let launched = SingleCopyLaunch.startTime(of: getpid()).map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
         NookBarLog.app.notice("Added the status item \(launched) ms after the process started")
         let nameSuffix = Self.nameSuffix
+        let marginTrimmer = StatusItemMarginTrimmer()
         let zones = ZonesController(
             icon: statusItem.host,
             makeItem: { control in
-                // An extension and the filler start at 0 pt, as they are while their zone shows; a divider at 1 pt.
+                // An extension and the filler start at 0 pt and a divider at 1 pt until `start()` places them and
+                // applies trimmed shown states (`SPEC-FURL-2026-11-24-005`).
                 StatusBarItem(
                     control, length: control.isExtension || control.isFiller ? 0 : DividerLength.shown,
-                    nameSuffix: nameSuffix, isTagged: { SyntheticEvents.isTagged($0) })
+                    nameSuffix: nameSuffix, marginTrimmer: marginTrimmer,
+                    isTagged: { SyntheticEvents.isTagged($0) })
             },
             store: settingsFile,
             windows: windows,
@@ -263,7 +266,8 @@ final class NookBarRuntime {
             displays: { Self.displayMetrics() },
             iconDisplay: { Self.key(of: statusItem.host.anchor) },
             missionControlOpen: { dragGuard.missionControlOpen },
-            mouseButtonDown: { dragGuard.mouseButtonDown })
+            mouseButtonDown: { dragGuard.mouseButtonDown },
+            marginTrimmer: marginTrimmer)
         self.zones = zones
         zonesForReadings = zones
         zones.onIconStyleChange = { style in statusItem.setStyle(style) }
@@ -653,7 +657,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-24-002).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-25-002).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?

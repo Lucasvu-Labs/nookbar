@@ -29,7 +29,7 @@ struct DiagnosticsReportTests {
                 "Menu bar: not read yet",
                 "Layout: not decided yet",
                 "Zones: not set up yet",
-                "Hiding: icon nookbar, divider lines on, divider gap blank, collapse automatically on after 5 s",
+                "Hiding: icon nookbar, divider lines off, divider gap blank, collapse automatically on after 5 s",
                 "Layout unsettled: no",
                 "Saved layout: not set up yet",
                 "New items go to: hidden",

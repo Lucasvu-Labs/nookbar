@@ -1701,8 +1701,10 @@
         func layout() {
             var x = 2000.0
             for item in items.reversed() where item.isVisible {
-                x -= item.length + 16
-                item.frame = ScreenRect(x: x, y: 1408, width: item.length + 16, height: 33)
+                let padding = item.isTrimmed ? 0.0 : 16.0
+                let width = item.length + padding
+                x -= width
+                item.frame = ScreenRect(x: x, y: 1408, width: width, height: 33)
             }
         }
     }
@@ -1713,6 +1715,7 @@
         private weak var bar: MemoryBar?
         var frame = ScreenRect.zero
         var drawn = true
+        private(set) var isTrimmed = false
         var onChange: (() -> Void)?
 
         init(_ control: ControlItem, length: Double, bar: MemoryBar) {
@@ -1733,6 +1736,11 @@
         var screenWidth: Double? { 2560 }
         var onPress: (() -> Void)?
         func setLine(_ line: ControlState.Line?) {}
+        func setTrimmed(_ trimmed: Bool) {
+            guard control != .icon, isTrimmed != trimmed else { return }
+            isTrimmed = trimmed
+            bar?.layout()
+        }
         func remove() {}
     }
 
