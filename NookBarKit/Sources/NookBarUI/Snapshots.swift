@@ -91,15 +91,16 @@
             }
         }
 
-        /// The Arrow gap as the menu bar draws it (R2 of SPEC-FURL-2026-11-19-002): Hidden's divider with its solid line,
-        /// its extension's arrow and NookBar's chevron icon, 16 pt apart as the menu bar's margins leave them.
+        /// The Arrow gap as the menu bar draws it (R2 of SPEC-FURL-2026-11-19-002, U4 of SPEC-FURL-2026-11-24-005):
+        /// Hidden's divider with its solid line, its extension's arrow and NookBar's chevron icon sitting right beside
+        /// it once outer control margins are trimmed.
         public static func dividerGap(appearance: NSAppearance.Name) async -> Picture {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 220, height: 44), styleMask: [.titled], backing: .buffered,
                 defer: false)
             window.title = String(localized: "Gap beside the divider", bundle: .module)
             let stack = NSStackView()
-            stack.spacing = 16
+            stack.spacing = 2
             stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
             for line in [ControlState.Line.solid, .arrow] {
                 stack.addArrangedSubview(NSImageView(image: DividerLine.image(line)))

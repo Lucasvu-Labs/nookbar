@@ -53,7 +53,7 @@ struct NookBarSettingsTests {
                                      "screen-recording": {"asked": false, "seenGranted": false},
                                      "location": {"asked": false, "seenGranted": false},
                                      "bluetooth": {"asked": false, "seenGranted": false}},
-                     "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true,
+                     "menuBar": {"iconStyle": "nookbar", "dividerLines": false, "autoCollapse": true,
                                  "autoCollapseDelay": 5, "zonesAtQuit": {"hidden": true, "alwaysHidden": true},
                                  "newItemZone": "hidden", "revealOnHover": true, "revealOnClick": true,
                                  "revealOnScroll": true, "hoverDelay": 300, "iconHidden": false,
@@ -83,17 +83,49 @@ struct NookBarSettingsTests {
         #expect(settings.permissions == PermissionHistory())
     }
 
-    @Test("the menu bar settings default to the logo, lines, auto-collapse after 5 s and every zone shown until a quit")
+    @Test(
+        "the menu bar settings default to the logo, no lines, auto-collapse after 5 s and every zone shown until a quit"
+    )
     func menuBarDefaults() throws {
         let settings = try decode(#"{"schemaVersion": 1, "settingsWindow": {"section": "about"}}"#)
         #expect(settings.menuBar == MenuBarSettings())
         #expect(settings.menuBar.iconStyle == .nookBar)
-        #expect(settings.menuBar.dividerLines)
+        #expect(!settings.menuBar.dividerLines)
+        #expect(settings.menuBar.dividerLinesChosen == nil)
         #expect(settings.menuBar.autoCollapse)
         #expect(settings.menuBar.autoCollapseDelay == 5)
         #expect(settings.menuBar.zonesAtQuit == .allShown)
         #expect(settings.menuBar.newItemZone == .hidden)
         #expect(!settings.layoutUnsettled)
+    }
+
+    @Test(
+        "R4.a to R4.d of SPEC-FURL-2026-11-24-005: dividerLines defaults off and migrates unchosen true, while chosen values persist",
+        .tags(.negative))
+    func dividerLinesChosenMigrationAndBackup() throws {
+        let legacyTrue = try decode(#"{"menuBar": {"dividerLines": true}}"#)
+        #expect(!legacyTrue.menuBar.dividerLines)
+        #expect(legacyTrue.menuBar.dividerLinesChosen == nil)
+
+        let chosenTrue = try decode(#"{"menuBar": {"dividerLines": true, "dividerLinesChosen": true}}"#)
+        #expect(chosenTrue.menuBar.dividerLines)
+        #expect(chosenTrue.menuBar.dividerLinesChosen == true)
+
+        let chosenFalse = try decode(#"{"menuBar": {"dividerLines": false, "dividerLinesChosen": true}}"#)
+        #expect(!chosenFalse.menuBar.dividerLines)
+        #expect(chosenFalse.menuBar.dividerLinesChosen == true)
+
+        let directTrue = NookBarSettings(menuBar: MenuBarSettings(dividerLines: true))
+        #expect(directTrue.menuBar.dividerLinesChosen == true)
+        let encoded = try JSONEncoder().encode(directTrue)
+        let roundTripped = try JSONDecoder().decode(NookBarSettings.self, from: encoded)
+        #expect(roundTripped.menuBar.dividerLines)
+        #expect(roundTripped.menuBar.dividerLinesChosen == true)
+
+        let backupData = try NookBarBackup.export(BackupSnapshot(settings: directTrue))
+        let imported = try NookBarBackup.read(backupData).get()
+        #expect(imported.settings.menuBar.dividerLines)
+        #expect(imported.settings.menuBar.dividerLinesChosen == true)
     }
 
     @Test("a hand-edited menu bar reads safely: delay 999 is 60, an unknown icon is the logo", .tags(.negative))

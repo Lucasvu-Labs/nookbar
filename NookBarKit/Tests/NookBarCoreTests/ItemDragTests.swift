@@ -307,6 +307,50 @@ struct ItemDragTests {
         )
     }
 
+    @Test(
+        "SPEC-FURL-2026-11-25-001 R2.a, R2.b: untrimmedControls is empty when target zone has items or targets icon, and names only empty-zone boundary controls",
+        .tags(.negative))
+    func untrimmedControlsOnlyForEmptyZoneBoundaries() {
+        let populated = reading(Self.standard)
+        // R2.a: Hidden already has `h1`, Always hidden has `x`, Visible has `a`, `b`.
+        #expect(
+            ItemDrag.untrimmedControls(
+                for: ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider)), in: populated
+            ).isEmpty)
+        #expect(
+            ItemDrag.untrimmedControls(for: ItemMove(item: key("a"), after: .item(key("h1"))), in: populated).isEmpty)
+        #expect(
+            ItemDrag.untrimmedControls(for: ItemMove(item: key("h1"), after: .control(.icon)), in: populated).isEmpty)
+        #expect(ItemDrag.untrimmedControls(for: ItemMove(item: key("a"), after: nil), in: populated).isEmpty)
+        // Already landed move needs nothing.
+        #expect(
+            ItemDrag.untrimmedControls(
+                for: ItemMove(item: key("h1"), after: .control(.alwaysHiddenDivider)), in: populated
+            ).isEmpty)
+
+        // R2.b: Empty Hidden (`h1` removed) -> needs Always hidden pair + first item of Hidden pair, never `hiddenFiller`.
+        var emptyHiddenEntries = Self.standard
+        emptyHiddenEntries.remove(at: 3)
+        let emptyHidden = reading(emptyHiddenEntries)
+        #expect(
+            ItemDrag.untrimmedControls(
+                for: ItemMove(item: key("a"), after: .control(.alwaysHiddenDivider)), in: emptyHidden)
+                == [.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider])
+
+        // R2.b + F3: Empty Always hidden with misplaced `hiddenFiller` at index 0 -> includes `.hiddenFiller` too.
+        let fillerAtZero: [Entry] = [
+            .own(.hiddenFiller, x: 1829, width: 1),
+            .own(.alwaysHiddenDivider, x: 1830, width: 1), .own(.alwaysHiddenExtension, x: 1831, width: 1),
+            .item("h1", x: 1840, width: 24),
+            .own(.hiddenDivider, x: 1870, width: 1), .own(.hiddenExtension, x: 1871, width: 1),
+            .own(.icon, x: 1880, width: 24),
+            .item("a", x: 1920, width: 24),
+        ]
+        #expect(
+            ItemDrag.untrimmedControls(for: ItemMove(item: key("a"), after: nil), in: reading(fillerAtZero))
+                == [.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenFiller])
+    }
+
     /// A reading of `entries`' items in the order `order` names them, laid out again left to right.
     private func reading(order: [ItemIdentity], from entries: [Entry]) -> MenuBarReading {
         let original = reading(entries)

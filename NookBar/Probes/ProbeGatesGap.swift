@@ -4,7 +4,7 @@
     import ScreenCaptureKit
 
     /// G12 (SPEC-FURL-2026-11-21-002): whether NookBar could turn the Hidden zone's extension off while that zone shows,
-    /// and on again before it collapses, and find it back beside its divider every time, as ADR-FURL-2026-11-19-001 asks
+    /// and on again before it collapses, and find it back beside its divider every time, as ADR-FURL-2026-11-25-001 asks
     /// before the gap beside a shown zone's divider goes (findings 18 and 19). The probe makes NookBar's five items again,
     /// as G10 does, with three blue items of the helper on their left, then runs 50 cycles of showing and collapsing, and
     /// 10 more in which the helper adds and removes an item on the left while the extension is off. It posts no event and

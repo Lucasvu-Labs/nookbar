@@ -24,6 +24,8 @@ nonisolated struct UIBoundaryTests {
         // The rules' sources, runner and approvals are NookBarPlatform's adapters (slice 9, D4 to D7).
         "import CoreWLAN", "import CoreLocation", "import CoreBluetooth", "import IOBluetooth", "import Security",
         "import CryptoKit", "posix_spawn", "SecItem", "IOPS", "NSWorkspace.didWakeNotification",
+        // Status item margin trimming lives behind ControlMarginTrimming in NookBarPlatform (SPEC-FURL-2026-11-24-005 R5).
+        "_setInternalItemPadding", "_internalItemPadding",
     ]
 
     @Test("NookBarUI calls no system service directly")

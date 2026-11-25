@@ -21,8 +21,12 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
     var allowsControlDrags = false
     /// Drags after this many are ignored.
     var acceptedDrags = Int.max
+    /// When true, lays slots out right-to-left from `right` with 1 pt trimmed zone controls unless in `untrimmedControls`.
+    var trimsControls = false
+    var untrimmedControls: Set<ControlItem> = []
     private(set) var drops = 0
     let left = 1700.0
+    let right = 2400.0
 
     init(_ slots: [Slot]) {
         self.slots = slots
@@ -44,15 +48,31 @@ nonisolated final class FakeArrangeBar: @unchecked Sendable {
     /// How wide a slot is on screen.
     private func width(_ slot: Slot) -> Double {
         switch slot {
-        case .item: 24
-        case .own(.icon): 24
-        case .own(let control): control.isExtension ? 16 : 17
-        case .userOwn(_, _, let width): width
+        case .item:
+            return 24
+        case .own(.icon):
+            return trimsControls ? 38 : 24
+        case .own(let control):
+            if trimsControls, !untrimmedControls.contains(control) {
+                return 1
+            }
+            return (control.isExtension || control.isFiller) ? 16 : 17
+        case .userOwn(_, _, let width):
+            return width
         }
     }
 
     /// Each slot from its left edge to its right edge, left to right.
     func spans(of slots: [Slot]) -> [(slot: Slot, span: ClosedRange<Double>)] {
+        if trimsControls {
+            let total = slots.reduce(0.0) { $0 + width($1) }
+            var x = right - total
+            return slots.map { slot in
+                let w = width(slot)
+                defer { x += w }
+                return (slot, x...(x + w))
+            }
+        }
         var x = left
         return slots.map { slot in
             defer { x += width(slot) }
@@ -384,6 +404,7 @@ final class FakeZoneHolding: ZoneHolding {
     private var _isOutOfOrder = false
     private(set) var begins = 0
     private(set) var ends = 0
+    private(set) var untrimmedHistory: [Set<ControlItem>] = []
 
     init(_ bar: FakeArrangeBar) {
         self.bar = bar
@@ -422,6 +443,14 @@ final class FakeZoneHolding: ZoneHolding {
 
     func endArranging() {
         ends += 1
+        bar.untrimmedControls = []
+    }
+
+    func setUntrimmedControls(_ controls: Set<ControlItem>) {
+        let next = controls.subtracting([.icon])
+        guard next != bar.untrimmedControls else { return }
+        bar.untrimmedControls = next
+        untrimmedHistory.append(next)
     }
 }
 

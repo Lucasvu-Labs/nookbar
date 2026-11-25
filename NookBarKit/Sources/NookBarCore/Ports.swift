@@ -205,7 +205,7 @@ public protocol LoginItemManaging {
     func openSystemSettings()
 }
 
-/// How a drag moves (S0, G2, ADR-FURL-2026-11-24-002): `quick` (120 ms after 30 ms settle), `snappy` for pass 1
+/// How a drag moves (S0, G2, ADR-FURL-2026-11-25-002): `quick` (120 ms after 30 ms settle), `snappy` for pass 1
 /// (25 ms settle, 180 ms ⌘ hold, 16 moves in 160 ms, 80 ms target dwell, 25 ms post-up = 470 ms), or `held` like a
 /// hand (30 ms settle, 300 ms ⌘ hold, 20 moves in 500 ms, 100 ms target dwell, 30 ms post-up = 960 ms).
 public enum DragPace: String, Sendable {
@@ -507,4 +507,27 @@ public protocol RuleLogStoring: AnyObject {
     func update(_ log: RuleLog)
     /// Writes a change that is still waiting, as NookBar quits.
     func flush()
+}
+
+/// Trims AppKit's 16 pt outer margin off NookBar's five zone control items while their zone shows (`HIDE-21`,
+/// `SPEC-FURL-2026-11-24-005`).
+@MainActor
+public protocol ControlMarginTrimming: Sendable {
+    /// Whether the runtime exposes per-item margin trimming with the expected Objective-C signature.
+    var isAvailable: Bool { get }
+    /// Sets whether `item` trims AppKit's outer margin (`true`) or keeps AppKit's standard margin (`false`).
+    @discardableResult
+    func setTrimmed(_ trimmed: Bool, on item: AnyObject) -> Bool
+}
+
+/// The public-API fallback (`HIDE-21`): leaves AppKit's 16 pt margin on every status item.
+public struct UntrimmedControlMargins: ControlMarginTrimming {
+    public init() {}
+
+    public var isAvailable: Bool { false }
+
+    @discardableResult
+    public func setTrimmed(_ trimmed: Bool, on item: AnyObject) -> Bool {
+        false
+    }
 }
