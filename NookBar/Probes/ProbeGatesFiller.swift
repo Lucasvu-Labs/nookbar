@@ -7,7 +7,7 @@
     /// Hidden divider, keeps MenuBarAgent's « off the widest display's menu bar while both bars still hide the items
     /// left of the pair. MenuBarAgent draws the « when the first item that does not fit, the pair's divider, would fit
     /// beside the front app's name (finding 43), and the spanning pair cannot grow: its divider is at the widest
-    /// display's ceiling and its extension at the length the narrowest bar keeps (ADR-FURL-2026-11-24-002). Length
+    /// display's ceiling and its extension at the length the narrowest bar keeps (ADR-FURL-2026-11-25-002). Length
     /// right of the divider moves the place the divider would start at to the left, so G13 adds that length as an item
     /// of its own, F.
     ///

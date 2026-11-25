@@ -298,6 +298,7 @@ struct ZonesWhileBarMovesTests {
     func lineWaitsForTheCheck() async throws {
         let rig = Rig(zonesAtQuit: .collapsed)
         await rig.start()
+        rig.controller.dividerLines = true
         let hiddenDivider = try #require(rig.bar.item(.hiddenDivider))
         #expect(hiddenDivider.line == nil)
         rig.controller.click(.toggleHidden)
@@ -317,6 +318,7 @@ struct ZonesWhileBarMovesTests {
     func lineWithARealProblem() async throws {
         let rig = Rig(zonesAtQuit: .collapsed)
         await rig.start()
+        rig.controller.dividerLines = true
         // A ⌘-drag puts the icon left of the hidden extension while the zones are collapsed.
         let icon = try #require(rig.bar.item(.icon))
         rig.bar.move(icon, to: 3)

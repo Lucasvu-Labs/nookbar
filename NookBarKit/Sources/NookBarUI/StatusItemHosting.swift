@@ -18,6 +18,9 @@ public protocol StatusItemHosting: AnyObject {
     var onChange: (() -> Void)? { get set }
     /// Draws a divider's faint line, an extension's arrow, or nothing (HIDE-10, R2 of SPEC-FURL-2026-11-19-002).
     func setLine(_ line: ControlState.Line?)
+    /// Whether AppKit's 16 pt outer margin is trimmed off this item (`SPEC-FURL-2026-11-24-005`).
+    var isTrimmed: Bool { get }
+    func setTrimmed(_ trimmed: Bool)
     /// Called when the user presses an extension's arrow, only while the arrow is drawn (R3 of SPEC-FURL-2026-11-19-002).
     var onPress: (() -> Void)? { get set }
     func remove()
@@ -45,8 +48,10 @@ public final class StatusBarItem: StatusItemHosting {
     public let item: NSStatusItem
     public var onChange: (() -> Void)?
     public var onPress: (() -> Void)?
+    public private(set) var isTrimmed = false
     /// The control the item stands for; nil for the icon, which `StatusItemController` makes.
     private let control: ControlItem?
+    private let marginTrimmer: any ControlMarginTrimming
     private let clickTarget = StatusItemClickTarget()
     nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
     private var observedWindow: NSWindow?
@@ -56,11 +61,13 @@ public final class StatusBarItem: StatusItemHosting {
     /// only while it draws its arrow, and never one NookBar posted (`isTagged`, HIDE-29).
     public init(
         _ control: ControlItem, length: Double, nameSuffix: String,
+        marginTrimmer: any ControlMarginTrimming = UntrimmedControlMargins(),
         isTagged: @escaping (NSEvent) -> Bool
     ) {
         item = NSStatusBar.system.statusItem(withLength: length)
         item.autosaveName = Self.autosaveName(of: control, suffix: nameSuffix)
         self.control = control
+        self.marginTrimmer = marginTrimmer
         clickTarget.isTagged = isTagged
         clickTarget.onClick = { [weak self] in
             let event = NSApp.currentEvent
@@ -77,6 +84,7 @@ public final class StatusBarItem: StatusItemHosting {
     public init(icon item: NSStatusItem) {
         self.item = item
         control = nil
+        marginTrimmer = UntrimmedControlMargins()
     }
 
     public var length: Double {
@@ -128,6 +136,11 @@ public final class StatusBarItem: StatusItemHosting {
             button.toolTip = nil
             button.setAccessibilityLabel(String(localized: "NookBar divider", bundle: .module))
         }
+    }
+
+    public func setTrimmed(_ trimmed: Bool) {
+        guard control != nil, isTrimmed != trimmed, marginTrimmer.setTrimmed(trimmed, on: item) else { return }
+        isTrimmed = trimmed
     }
 
     /// The zone a press on the button collapses while it draws `line`: an extension's zone while it draws its arrow, else

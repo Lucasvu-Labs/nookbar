@@ -133,7 +133,7 @@ struct SettingsFileTests {
                              "screen-recording": {"asked": false, "seenGranted": false},
                              "location": {"asked": false, "seenGranted": false},
                              "bluetooth": {"asked": false, "seenGranted": false}},
-             "menuBar": {"iconStyle": "nookbar", "dividerLines": true, "autoCollapse": true, "autoCollapseDelay": 5,
+             "menuBar": {"iconStyle": "nookbar", "dividerLines": false, "autoCollapse": true, "autoCollapseDelay": 5,
                          "zonesAtQuit": {"hidden": true, "alwaysHidden": true}, "newItemZone": "hidden",
                          "revealOnHover": false, "revealOnClick": false, "revealOnScroll": false, "hoverDelay": 300,
                          "iconHidden": false, "moveFromNotch": false, "showsHiddenWithRoom": true,

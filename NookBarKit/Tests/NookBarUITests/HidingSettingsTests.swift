@@ -46,8 +46,16 @@ struct HidingSettingsTests {
         controller.iconStyle = .chevron
         #expect(store.settings.menuBar.iconStyle == .chevron)
         #expect(drawn == [.chevron])
+        #expect(controller.dividerLines == false)
+        #expect(store.settings.menuBar.dividerLinesChosen == nil)
+        controller.dividerLines = true
+        #expect(store.settings.menuBar.dividerLines == true)
+        #expect(store.settings.menuBar.dividerLinesChosen == true)
+        #expect(await wait { bar.item(.hiddenDivider)?.length == 9 })
+        #expect(bar.item(.hiddenDivider)?.line == .solid)
         controller.dividerLines = false
         #expect(store.settings.menuBar.dividerLines == false)
+        #expect(store.settings.menuBar.dividerLinesChosen == true)
         #expect(await wait { bar.item(.hiddenDivider)?.length == 1 })
         #expect(bar.item(.hiddenDivider)?.line == nil)
         controller.autoCollapse = true
@@ -106,7 +114,8 @@ struct HidingSettingsTests {
     func reset() async {
         var saved = NookBarSettings.zones()
         saved.menuBar.iconStyle = .sparkles
-        saved.menuBar.dividerLines = false
+        saved.menuBar.dividerLines = true
+        saved.menuBar.dividerLinesChosen = true
         saved.layoutUnsettled = true
         let store = FakeSettingsStore(saved)
         let zones = await ready(store: store)
@@ -118,10 +127,11 @@ struct HidingSettingsTests {
             about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(), zones: zones)
         model.confirmReset()
         #expect(store.settings.menuBar.iconStyle == .nookBar)
-        #expect(store.settings.menuBar.dividerLines)
+        #expect(!store.settings.menuBar.dividerLines)
+        #expect(store.settings.menuBar.dividerLinesChosen == nil)
         #expect(store.settings.layoutUnsettled)
         #expect(zones.iconStyle == .nookBar)
-        #expect(zones.dividerLines)
+        #expect(!zones.dividerLines)
         #expect(drawn == [.nookBar])
     }
 }

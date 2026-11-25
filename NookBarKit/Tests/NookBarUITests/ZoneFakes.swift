@@ -34,6 +34,11 @@ final class FakeMenuBar {
     var covered = false {
         didSet { layout() }
     }
+    /// Simulates a macOS build where `_setInternalItemPadding:` responds yet leaves the 16 pt window margin intact (R1.c).
+    var leavesWindowsWide = false {
+        didSet { layout() }
+    }
+    var marginTrimmer: any ControlMarginTrimming = UntrimmedControlMargins()
     /// The items left to right.
     private(set) var items: [FakeStatusItem] = []
     /// For each item made, whether every item made before it was placed by then.
@@ -249,12 +254,14 @@ final class FakeMenuBar {
                 }
             }
             guard item.visibleValue else { continue }
+            let padding = (item.isTrimmed && !leavesWindowsWide) ? 0.0 : 16.0
+            let width = item.lengthValue + padding
+            item.windowWidthsSeen.append(width)
             guard item.placed else {
-                item.frame = ScreenRect(x: 0, y: 1408, width: item.lengthValue + 16, height: 33)
+                item.frame = ScreenRect(x: 0, y: 1408, width: width, height: 33)
                 item.drawn = true
                 continue
             }
-            let width = item.lengthValue + 16
             if item.lengthValue > cap || drops.contains(item.control) {
                 item.frame = ScreenRect(x: item.frame.minX, y: 1408, width: width, height: 33)
                 item.drawn = true
@@ -282,7 +289,9 @@ final class FakeStatusItem: StatusItemHosting {
     var frame = ScreenRect.zero
     var drawn = false
     private(set) var line: ControlState.Line?
+    private(set) var isTrimmed = false
     private(set) var lengths: [Double] = []
+    var windowWidthsSeen: [Double] = []
     private(set) var removed = false
     /// How many times NookBar set `isVisible`; a test turning the item off sets `visibleValue` instead.
     private(set) var visibilitySets = 0
@@ -321,6 +330,13 @@ final class FakeStatusItem: StatusItemHosting {
 
     func setLine(_ line: ControlState.Line?) {
         self.line = line
+    }
+
+    func setTrimmed(_ trimmed: Bool) {
+        guard control != .icon, let bar, bar.marginTrimmer.setTrimmed(trimmed, on: self) else { return }
+        guard isTrimmed != trimmed else { return }
+        isTrimmed = trimmed
+        bar.layout()
     }
 
     var onPress: (() -> Void)?
@@ -386,12 +402,17 @@ extension NookBarSettings {
     /// held where it fits off unless a test is about it, so that the zones stay as each test sets them (INV3 of
     /// SPEC-FURL-2026-11-20-003).
     static func zones(
-        zonesAtQuit: ZoneVisibility = .collapsed, autoCollapse: Bool = false, showsHiddenWithRoom: Bool = false
+        zonesAtQuit: ZoneVisibility = .collapsed, autoCollapse: Bool = false, showsHiddenWithRoom: Bool = false,
+        dividerLines: Bool = false
     ) -> NookBarSettings {
         var settings = NookBarSettings.defaults
         settings.menuBar.zonesAtQuit = zonesAtQuit
         settings.menuBar.autoCollapse = autoCollapse
         settings.menuBar.showsHiddenWithRoom = showsHiddenWithRoom
+        if dividerLines {
+            settings.menuBar.dividerLines = true
+            settings.menuBar.dividerLinesChosen = true
+        }
         return settings
     }
 }
@@ -407,8 +428,11 @@ extension ZonesController {
         uncleanStart: Bool = false,
         time: FakeTime = FakeTime(),
         ticker: FakeTicker? = nil,
-        displays: ZoneDisplays? = nil
+        displays: ZoneDisplays? = nil,
+        marginTrimmer: (any ControlMarginTrimming)? = nil
     ) -> (ZonesController, FakeStatusItem) {
+        let trimmer = marginTrimmer ?? bar.marginTrimmer
+        bar.marginTrimmer = trimmer
         let icon = bar.makeIcon()
         let controller = ZonesController(
             icon: icon, makeItem: { bar.make($0) }, store: store, windows: windows,
@@ -419,8 +443,26 @@ extension ZonesController {
                 await bar.placePending()
             },
             displays: { displays?.connected ?? [] }, iconDisplay: { displays?.icon },
-            missionControlOpen: { windows.readMissionControl() }, mouseButtonDown: { pointer.readButton() })
+            missionControlOpen: { windows.readMissionControl() }, mouseButtonDown: { pointer.readButton() },
+            marginTrimmer: trimmer)
         return (controller, icon)
+    }
+}
+
+@MainActor
+final class FakeMarginTrimmer: ControlMarginTrimming {
+    var isAvailable: Bool
+    private(set) var calls: [Bool] = []
+
+    init(available: Bool = true) {
+        self.isAvailable = available
+    }
+
+    @discardableResult
+    func setTrimmed(_ trimmed: Bool, on item: AnyObject) -> Bool {
+        guard isAvailable else { return false }
+        calls.append(trimmed)
+        return true
     }
 }
 

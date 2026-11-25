@@ -74,7 +74,7 @@ struct ZonesControllerTests {
         #expect(bar.item(.hiddenExtension)?.length == 0)
         #expect(bar.item(.alwaysHiddenExtension)?.length == 0)
         #expect(bar.items.allSatisfy { $0.visibilitySets == 0 })
-        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.length == 1)
         #expect(icon.isVisible)
         let placed = try #require(events.first)
         guard case .placed(let order, let xs) = placed else {
@@ -266,7 +266,7 @@ struct ZonesControllerTests {
 
     @Test("a plain click shows Hidden and leaves Always hidden collapsed, with no permission needed")
     func clickShowsHidden() async {
-        let (controller, bar, _) = await ready()
+        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(dividerLines: true)))
         #expect(controller.visibility == .collapsed)
         controller.click(.toggleHidden)
         #expect(await wait { controller.visibility == hiddenShown })
@@ -395,7 +395,7 @@ struct ZonesControllerTests {
         #expect(await wait { stuck.problem == .lengthsExhausted })
         #expect(stuck.visibility == .allShown)
         #expect(stuckEvents.contains { if case .dropped(_, next: nil) = $0 { true } else { false } })
-        #expect(await wait { stuckBar.item(.hiddenDivider)?.length == 9 })
+        #expect(await wait { stuckBar.item(.hiddenDivider)?.length == 1 })
         stuck.click(.toggleHidden)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(stuck.visibility == .allShown)
@@ -427,7 +427,7 @@ struct ZonesControllerTests {
         #expect(controller.uncleanStart)
         #expect(store.settings.layoutUnsettled)
         #expect(events.contains(.keptShownAfterUncleanSession))
-        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.length == 1)
         controller.click(.toggleHidden)
         #expect(await wait { controller.visibility == .collapsed })
         #expect(!controller.uncleanStart)
@@ -461,7 +461,7 @@ struct ZonesControllerTests {
         controller.click(.toggleHidden)
         #expect(await wait { controller.problem == .outOfOrder })
         #expect(controller.visibility == .allShown)
-        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.length == 1)
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
         // The click stays the user's choice: once the divider is back, the zones collapse with no second click (R5.b of
         // SPEC-FURL-2026-11-19-005).
@@ -536,7 +536,8 @@ struct ZonesControllerTests {
 
     @Test("Always hidden draws its dashed line only once a reading with every zone shown found items in it")
     func dashedLine() async {
-        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let (controller, bar, _) = await ready(
+            store: FakeSettingsStore(.zones(zonesAtQuit: .allShown, dividerLines: true)))
         #expect(bar.item(.alwaysHiddenDivider)?.length == 1)
         #expect(bar.item(.alwaysHiddenDivider)?.line == nil)
         controller.noteReading(ZoneReadings.withAlwaysHiddenItem)
@@ -866,7 +867,8 @@ struct ZonesControllerTests {
     @Test("a settled check put off by a held button draws the divider lines once it flags after the release (F23)")
     func deferredCheckDrawsLines() async throws {
         let pointer = FakePointer()
-        let (controller, bar, _) = await ready(pointer: pointer)
+        let (controller, bar, _) = await ready(
+            store: FakeSettingsStore(.zones(dividerLines: true)), pointer: pointer)
         let hiddenDivider = try #require(bar.item(.hiddenDivider))
         #expect(hiddenDivider.line == nil)
         pointer.heldFor = 20
@@ -1314,7 +1316,7 @@ extension ZonesControllerTests {
         let bar = FakeMenuBar()
         let ticker = FakeTicker()
         let (controller, _) = ZonesController.fake(
-            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), ticker: ticker)
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed, dividerLines: true)), ticker: ticker)
         await controller.start()
         controller.noteLaunchScanEnded()
         #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
@@ -1344,7 +1346,7 @@ extension ZonesControllerTests {
     func alwaysHiddenEmptyAndTransition() async {
         let bar = FakeMenuBar()
         let (controller, _) = ZonesController.fake(
-            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .allShown, dividerLines: true)))
         await controller.start()
         controller.noteLaunchScanEnded()
         #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
@@ -1494,7 +1496,8 @@ extension ZonesControllerTests {
                     appName: "NookBar"),
             ])
         let reading = MenuBarReading(scan: scan, readAt: .now, readDate: Date(), zonesShown: true)
-        let (controller, bar, _) = await ready(store: FakeSettingsStore(.zones(zonesAtQuit: .allShown)))
+        let (controller, bar, _) = await ready(
+            store: FakeSettingsStore(.zones(zonesAtQuit: .allShown, dividerLines: true)))
         controller.noteReading(reading, mainMenuBarOnScreen: true)
         #expect(await wait { bar.item(.alwaysHiddenDivider)?.line == .dashed && !controller.isChanging })
         controller.click(.toggleHidden)
@@ -1527,7 +1530,7 @@ extension ZonesControllerTests {
     func placingRetryResolves() async throws {
         let bar = FakeMenuBar()
         let icon = bar.makeIcon()
-        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed))
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed, dividerLines: true))
         let time = FakeTime()
         var controller: ZonesController?
         var changingDuringRetry = false
@@ -1576,7 +1579,7 @@ extension ZonesControllerTests {
         let bar = FakeMenuBar()
         let time = FakeTime()
         let (controller, _, events) = await ready(
-            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed)), time: time)
+            bar: bar, store: FakeSettingsStore(.zones(zonesAtQuit: .collapsed, dividerLines: true)), time: time)
         #expect(controller.visibility == .collapsed)
 
         let hiddenDivider = try #require(bar.item(.hiddenDivider))
@@ -1633,10 +1636,10 @@ extension ZonesControllerTests {
         #expect(!ticker.isRunning)
         #expect(controller.visibility == hiddenShown)
         #expect(controller.lengthFrames == framesBeforeClick + 1)
-        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.length == 1)
         t += 1.0 / 60
         ticker.tick(t)
-        #expect(bar.item(.hiddenDivider)?.length == 9)
+        #expect(bar.item(.hiddenDivider)?.length == 1)
     }
 
     @Test("ZonesController exposes isOutOfOrder and clears stale problem when lookAgainAtOrder sees inOrder")

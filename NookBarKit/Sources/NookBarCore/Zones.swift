@@ -9,7 +9,7 @@ public enum Zone: String, Codable, CaseIterable, Sendable {
 /// NookBar's own items in the menu bar, from left to right. The bar reads: always-hidden items, the always-hidden
 /// divider and its extension, hidden items, the hidden divider, its filler and its extension, NookBar's icon, visible
 /// items. An extension shows only while its zone is collapsed: it and its divider are both long then, so the divider no
-/// longer fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-24-002). The Hidden
+/// longer fits and takes everything on its left out of view with it (HIDE-31, ADR-FURL-2026-11-25-002). The Hidden
 /// zone's filler sits between that zone's divider and extension and adds the length that keeps MenuBarAgent's « away
 /// (SPEC-FURL-2026-11-24-004): NookBar hides without it whenever it is not in place.
 public enum ControlItem: String, CaseIterable, Sendable {
@@ -28,6 +28,9 @@ public enum ControlItem: String, CaseIterable, Sendable {
 
     /// The items NookBar cannot hide without: every one but a filler (R4 of SPEC-FURL-2026-11-24-004).
     public static let required: [ControlItem] = allCases.filter { !$0.isFiller }
+
+    /// The five zone control items whose outer margins `StatusItemMarginTrimmer` manages (`icon` excluded).
+    public static let zoneControls: Set<ControlItem> = Set(allCases.filter { $0 != .icon })
 
     /// The accessibility identifier NookBar sets on the item, by which a reading finds it (BAR-16).
     public var identifier: String {

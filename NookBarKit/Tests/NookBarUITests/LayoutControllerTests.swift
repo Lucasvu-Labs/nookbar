@@ -1321,4 +1321,68 @@ struct LayoutControllerTests {
         rig.controller.removeOwnItemKey(groupKey)
         #expect(rig.controller.profiles?.profiles.allSatisfy { !$0.arrangement.contains(groupKey) } == true)
     }
+
+    @Test(
+        "SPEC-25-001 R3.a, R3.b, R3.c: Settings drags into populated Hidden never untrim controls, empty-Hidden drags untrim only boundary controls with refreshed readings, and ControlRepair untrims then retrims",
+        .tags(.negative))
+    func selectiveControlUntrimmingDuringArranging() async {
+        // R3.a: Populated Hidden (`h` already in Hidden) on right-anchored 1 pt-trimmed bar -> zero untrimming!
+        let populatedBar = FakeArrangeBar([
+            .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+            .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("a"), .item("b"),
+        ])
+        populatedBar.trimsControls = true
+        let populatedRig = LayoutRig(bar: populatedBar)
+        populatedRig.note(.record)
+        populatedRig.controller.move(key("a"), to: .hidden)
+        #expect(await populatedRig.settle { populatedRig.controller.lastArrangement != nil })
+        #expect(populatedRig.controller.lastArrangement == LastArrangement(kind: .settings, result: .done(drags: 1)))
+        #expect(populatedRig.saved?.hidden == [key("a"), key("h")])
+        #expect(populatedRig.zones.untrimmedHistory.isEmpty)
+        #expect(populatedBar.untrimmedControls.isEmpty)
+
+        // R3.b: Empty Hidden on right-anchored 1 pt-trimmed bar, moving `x` (from Always hidden, left of seam!) AND `a`
+        // (from Visible, right of seam!) into Hidden in one batch -> step 1 untrims seam + refreshes reading (catching
+        // 47 pt leftward shift of `x`), retrims + refreshes reading before step 2, and step 2 runs at 1 pt trimmed!
+        let emptyHiddenBar = FakeArrangeBar([
+            .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("a"), .item("b"),
+        ])
+        emptyHiddenBar.trimsControls = true
+        let emptySaved = Arrangement(visible: [key("a"), key("b")], hidden: [], alwaysHidden: [key("x")])
+        let emptyRig = LayoutRig(bar: emptyHiddenBar, saved: emptySaved)
+        emptyRig.note(.record)
+        emptyRig.controller.move(key("x"), to: .hidden)
+        emptyRig.controller.move(key("a"), to: .hidden)
+        #expect(await emptyRig.settle { emptyRig.controller.lastArrangement != nil })
+        #expect(emptyRig.controller.lastArrangement == LastArrangement(kind: .settings, result: .done(drags: 2)))
+        #expect(emptyRig.saved?.hidden == [key("a"), key("x")])
+        #expect(
+            emptyRig.zones.untrimmedHistory == [
+                [.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider],
+                [],
+            ])
+        #expect(emptyHiddenBar.untrimmedControls.isEmpty)
+
+        // R3.c: Out-of-order controls on right-anchored 1 pt-trimmed bar -> untrims all 5 zoneControls for repair,
+        // lands canonical order, and retrims to [] before finishing!
+        let brokenBar = FakeArrangeBar([
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .own(.hiddenDivider), .item("stray"),
+            .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("a"),
+        ])
+        brokenBar.trimsControls = true
+        brokenBar.allowsControlDrags = true
+        let repairRig = LayoutRig(bar: brokenBar, saved: nil)
+        repairRig.zones.reflectsBarOrder = true
+        repairRig.controller.repairControls()
+        #expect(await repairRig.settle { repairRig.controller.lastArrangement != nil })
+        #expect(repairRig.controller.lastArrangement?.kind == .repair)
+        if case .done = repairRig.controller.lastArrangement?.result {
+        } else {
+            Issue.record(
+                "Expected repair to finish .done, got \(String(describing: repairRig.controller.lastArrangement))")
+        }
+        #expect(repairRig.zones.untrimmedHistory == [ControlItem.zoneControls, []])
+        #expect(brokenBar.untrimmedControls.isEmpty)
+    }
 }

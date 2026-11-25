@@ -384,4 +384,181 @@ struct FillerZonesTests {
         #expect(untrusted.dragger.drags.isEmpty)
         #expect(untrusted.controller.lastArrangement == nil)
     }
+
+    // MARK: - SPEC-FURL-2026-11-24-005 (trimmed control margins while shown)
+
+    @Test(
+        "SPEC-005 R2.a, R3.a, U3, INV2, INV4: trimmed controls shrink to 1 pt when shown and untrim to 16 pt margins when collapsed"
+    )
+    func trimmedControlsShrinkWhenShownAndUntrimWhenCollapsed() async {
+        let bar = bar(iconX: 2097)
+        let trimmer = FakeMarginTrimmer(available: true)
+        bar.marginTrimmer = trimmer
+        let (controller, _) = await started(bar)
+
+        let controls: [ControlItem] = [
+            .alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider, .hiddenFiller, .hiddenExtension,
+        ]
+        for control in controls {
+            let item = bar.item(control)
+            #expect(item?.isTrimmed == true)
+            #expect(item?.lengthValue == 1)
+            #expect(item?.frame.width == 1)
+            #expect(item?.visibilitySets == 0)
+        }
+        #expect(bar.item(.hiddenDivider)?.frame.minX == 2094)
+        #expect(bar.item(.hiddenFiller)?.frame.minX == 2095)
+        #expect(bar.item(.hiddenExtension)?.frame.minX == 2096)
+        #expect(bar.item(.icon)?.isTrimmed == false)
+        #expect(bar.item(.icon)?.frame.width == 40)
+        #expect(bar.item(.icon)?.visibilitySets == 0)
+
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+
+        #expect(bar.item(.hiddenDivider)?.isTrimmed == false)
+        #expect(bar.item(.hiddenFiller)?.isTrimmed == false)
+        #expect(bar.item(.hiddenExtension)?.isTrimmed == false)
+        #expect(bar.item(.hiddenDivider)?.lengthValue == 1200)
+        #expect(bar.item(.hiddenFiller)?.lengthValue == 117)
+        #expect(bar.item(.hiddenExtension)?.lengthValue == 700)
+        #expect(bar.item(.hiddenFiller)?.frame == ScreenRect(x: 1248, y: 1408, width: 133, height: 33))
+        #expect(bar.item(.hiddenExtension)?.frame == ScreenRect(x: 1381, y: 1408, width: 716, height: 33))
+
+        for control in ControlItem.allCases {
+            #expect(bar.item(control)?.windowWidthsSeen.contains(0) == false)
+        }
+    }
+
+    @Test(
+        "SPEC-25-001 R1.a, R3: beginArranging keeps controls trimmed at 1 pt without animated flicker, selective setUntrimmedControls untrims only requested items, and endArranging retrims even when collapse is refused",
+        .tags(.negative))
+    func arrangingKeepsControlsTrimmedAndUntrimsSelectively() async {
+        let bar = bar(iconX: 2097)
+        bar.marginTrimmer = FakeMarginTrimmer(available: true)
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .collapsed))
+        let (controller, _) = ZonesController.fake(bar: bar, store: store, displays: .both())
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+
+        // Open Hidden first (`1 pt` trimmed), leaving Always hidden collapsed (`1200/700`).
+        controller.showHiddenItems()
+        #expect(
+            await wait {
+                controller.visibility.isShown(.hidden) && !controller.visibility.isShown(.alwaysHidden)
+                    && !controller.isChanging
+            })
+        #expect(bar.item(.hiddenDivider)?.frame.width == 1)
+        #expect(bar.item(.hiddenFiller)?.frame.width == 1)
+        #expect(bar.item(.hiddenExtension)?.frame.width == 1)
+        bar.item(.hiddenDivider)?.windowWidthsSeen.removeAll()
+        bar.item(.hiddenFiller)?.windowWidthsSeen.removeAll()
+        bar.item(.hiddenExtension)?.windowWidthsSeen.removeAll()
+
+        // R1.a: `beginArranging()` animates Always hidden open while Hidden is ALREADY open at 1 pt:
+        // Hidden's 3 items must stay 1 pt throughout (never flickering to 16 or 17 pt), and all 5 end at 1 pt!
+        controller.beginArranging()
+        controller.beginArranging()
+        #expect(await wait { controller.everyZoneShown })
+        for control in [ControlItem.hiddenDivider, .hiddenFiller, .hiddenExtension] {
+            #expect(bar.item(control)?.windowWidthsSeen.allSatisfy { $0 == 1 } == true)
+        }
+        for control in ControlItem.zoneControls {
+            #expect(bar.item(control)?.isTrimmed == true)
+            #expect(bar.item(control)?.frame.width == 1)
+        }
+
+        // Selective untrim during arranging untrims ONLY the requested items (`hiddenFiller` & `hiddenExtension` stay 1 pt).
+        controller.setUntrimmedControls([.alwaysHiddenDivider, .alwaysHiddenExtension, .hiddenDivider])
+        #expect(!controller.everyZoneShown)
+        #expect(bar.item(.hiddenDivider)?.isTrimmed == false)
+        #expect(bar.item(.hiddenDivider)?.frame.width == 17)
+        #expect(bar.item(.hiddenFiller)?.isTrimmed == true)
+        #expect(bar.item(.hiddenFiller)?.frame.width == 1)
+        #expect(bar.item(.hiddenExtension)?.isTrimmed == true)
+        #expect(bar.item(.hiddenExtension)?.frame.width == 1)
+        #expect(await wait { controller.everyZoneShown })
+
+        // First `endArranging()` keeps active untrim while nested hold remains.
+        controller.endArranging()
+        #expect(bar.item(.hiddenDivider)?.isTrimmed == false)
+
+        // Second `endArranging()` clears `untrimmedControls`, collapses Always hidden back to `chosen` (`hiddenShown`),
+        // and retrims `hiddenDivider` to 1 pt!
+        controller.endArranging()
+        #expect(
+            await wait {
+                controller.visibility.isShown(.hidden) && !controller.visibility.isShown(.alwaysHidden)
+                    && !controller.isChanging
+            })
+        #expect(bar.item(.hiddenDivider)?.isTrimmed == true)
+        #expect(bar.item(.hiddenDivider)?.frame.width == 1)
+
+        // Refused collapse (`problem == .outOfOrder`) + `ControlRepair` untrim: `endArranging()` still retrims all 5 to 1 pt!
+        if let alwaysHidden = bar.item(.alwaysHiddenDivider) {
+            bar.move(alwaysHidden, to: 3)
+        }
+        controller.showEveryZone()
+        #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
+        controller.hideItems()
+        #expect(await wait { controller.isOutOfOrder && controller.visibility == .allShown && !controller.isChanging })
+
+        controller.beginArranging()
+        controller.setUntrimmedControls(ControlItem.zoneControls)
+        #expect(await wait { !controller.isChanging && bar.item(.hiddenFiller)?.isTrimmed == false })
+        #expect(bar.item(.hiddenFiller)?.frame.width == 16)
+
+        controller.endArranging()
+        #expect(await wait { !controller.isChanging && bar.item(.hiddenFiller)?.isTrimmed == true })
+        #expect(controller.visibility == .allShown)
+        #expect(bar.item(.hiddenFiller)?.frame.width == 1)
+
+        for control in ControlItem.allCases {
+            #expect(bar.item(control)?.windowWidthsSeen.contains(0) == false)
+        }
+    }
+
+    @Test(
+        "SPEC-005 R1.b, R1.c: unavailable trimmer stays untrimmed, and wide windows at .allShown launch disable trim once",
+        .tags(.negative))
+    func disablesMarginTrimWhenWindowStaysWideAtLaunch() async {
+        // R1.b: trimmer unavailable.
+        let unavailableBar = bar(iconX: 2097)
+        unavailableBar.marginTrimmer = FakeMarginTrimmer(available: false)
+        let (_, unavailableEvents) = await started(unavailableBar)
+        #expect(unavailableBar.item(.hiddenDivider)?.isTrimmed == false)
+        #expect(unavailableBar.item(.hiddenDivider)?.lengthValue == 1)
+        #expect(unavailableBar.item(.hiddenFiller)?.isTrimmed == false)
+        #expect(unavailableBar.item(.hiddenFiller)?.lengthValue == 0)
+        #expect(!unavailableEvents.lines.contains("Margin trim: off (window kept its margin)"))
+
+        // R1.c: trimmer reports available, launch stays .allShown, but windows keep 16 pt margin.
+        let wideBar = bar(iconX: 2097)
+        wideBar.leavesWindowsWide = true
+        wideBar.marginTrimmer = FakeMarginTrimmer(available: true)
+        let store = FakeSettingsStore(.zones(zonesAtQuit: .allShown))
+        let (controller, _) = ZonesController.fake(bar: wideBar, store: store, displays: .both())
+        let events = EventLog()
+        controller.onEvent = { events.all.append($0) }
+        await controller.start()
+        controller.noteLaunchScanEnded()
+        #expect(controller.everyZoneShown)
+
+        #expect(
+            await wait {
+                events.lines.contains("Margin trim: off (window kept its margin)")
+                    && wideBar.item(.hiddenFiller)?.isTrimmed == false
+            })
+        #expect(wideBar.item(.hiddenFiller)?.lengthValue == 0)
+        #expect(wideBar.item(.hiddenExtension)?.lengthValue == 0)
+        #expect(events.lines.filter { $0 == "Margin trim: off (window kept its margin)" }.count == 1)
+
+        controller.hideItems()
+        #expect(await wait { controller.visibility == .collapsed && !controller.isChanging })
+        controller.showEveryZone()
+        #expect(await wait { controller.visibility == .allShown && !controller.isChanging })
+        #expect(wideBar.item(.hiddenFiller)?.isTrimmed == false)
+        #expect(events.lines.filter { $0 == "Margin trim: off (window kept its margin)" }.count == 1)
+    }
 }

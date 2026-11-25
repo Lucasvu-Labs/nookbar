@@ -50,6 +50,7 @@
             "G12": GapProbes.hideWhileShown,
             "G13": FillerProbes.filler,
             "G13-lg": FillerProbes.widestOnly,
+            "G14": MarginProbes.trimWhileShown,
         ]
 
         static func run() async {

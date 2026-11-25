@@ -57,7 +57,7 @@ public enum ItemDrag {
         switch move.after {
         case .item, .control(.icon):
             guard let anchor = anchorIndex(move.after, in: identities) else { return nil }
-            // ADR-FURL-2026-11-24-002: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
+            // ADR-FURL-2026-11-25-002: rightward moves clear past anchor's right edge into 0.25 of the next non-zone item (>= 8 pt).
             if from < anchor, anchor + 1 < identities.count,
                 ControlItem(identities[anchor + 1])?.zone == nil
             {
@@ -122,6 +122,27 @@ public enum ItemDrag {
             case .temporary:
                 false
             }
+        }
+    }
+
+    /// Which zone control items need untrimmed 16 pt outer margins before executing `move` in `reading`
+    /// (`SPEC-FURL-2026-11-25-001` R2): empty when `move` is already landed or drops onto `icon` or another app's item;
+    /// the Always hidden pair plus `firstControl` when `move.after == nil` and `identities[0]` is a zone control; and
+    /// the Always hidden pair plus `targetControl` when `move.after` closes Always hidden into an empty Hidden zone.
+    public static func untrimmedControls(for move: ItemMove, in reading: MenuBarReading) -> Set<ControlItem> {
+        let identities = reading.identities
+        guard !identities.isEmpty, !landed(move, in: reading) else { return [] }
+        switch move.after {
+        case .item, .control(.icon):
+            return []
+        case nil:
+            guard let first = ControlItem(identities[0]), ControlItem.zoneControls.contains(first) else { return [] }
+            return [.alwaysHiddenDivider, .alwaysHiddenExtension, first]
+        case .control:
+            guard let anchor = anchorIndex(move.after, in: identities), anchor + 1 < identities.count,
+                let target = ControlItem(identities[anchor + 1]), ControlItem.zoneControls.contains(target)
+            else { return [] }
+            return [.alwaysHiddenDivider, .alwaysHiddenExtension, target]
         }
     }
 

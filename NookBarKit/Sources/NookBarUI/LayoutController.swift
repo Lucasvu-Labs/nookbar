@@ -17,10 +17,13 @@ public protocol ZoneHolding: AnyObject {
     /// Shows every zone until `endArranging()`, keeping what the user asks meanwhile for after.
     func beginArranging()
     func endArranging()
+    /// Untrims only `controls` during an active arranging hold (`SPEC-FURL-2026-11-25-001` R3).
+    func setUntrimmedControls(_ controls: Set<ControlItem>)
 }
 
 extension ZoneHolding {
     public var isOutOfOrder: Bool { false }
+    public func setUntrimmedControls(_ controls: Set<ControlItem>) {}
 }
 
 /// Who asked for a profile (PROF-02, R2 of slice 8), as the log names it.
@@ -335,6 +338,8 @@ public final class LayoutController {
     @ObservationIgnored private var repairWaiters: [CheckedContinuation<Bool, Never>] = []
     /// Captures whether the last job ended by cancellation before `perform(_:)` resets `cancelRequested`.
     @ObservationIgnored private var lastRunCancelled = false
+    /// Which zone controls the active `arrange` pass currently holds untrimmed (`SPEC-FURL-2026-11-25-001` R3).
+    @ObservationIgnored private var activeUntrimmedControls: Set<ControlItem> = []
 
     public init(
         store: any LayoutStoring,
@@ -1589,20 +1594,60 @@ public final class LayoutController {
         }
     }
 
+    private enum UntrimOutcome {
+        case unchanged
+        case refreshed(MenuBarReading)
+        case failed(ArrangeReason)
+    }
+
+    private func resetUntrimmedControls() {
+        activeUntrimmedControls = []
+        zones.setUntrimmedControls([])
+    }
+
+    private func applyUntrimmedControls(
+        _ controls: Set<ControlItem>, refreshReading: Bool
+    ) async throws(ReadingWait) -> UntrimOutcome {
+        let next = controls.intersection(ControlItem.zoneControls)
+        guard next != activeUntrimmedControls else { return .unchanged }
+        activeUntrimmedControls = next
+        zones.setUntrimmedControls(next)
+        guard await waitForZones() else { return .failed(.zonesProblem) }
+        guard refreshReading else { return .unchanged }
+        guard let fresh = try await settledReading() else { return .failed(.menuBarMoving) }
+        return .refreshed(fresh)
+    }
+
     /// A run once every zone shows: a settled full reading, a repair of NookBar's controls while they are out of order,
     /// the plan, and up to two passes of drags (D3). Throws when Mission Control keeps it from a reading it trusts.
     private func arrange(
         _ job: ArrangeJob, drags: inout Int
     ) async throws(ReadingWait) -> (ArrangeResult, MenuBarReading?) {
+        resetUntrimmedControls()
+        defer { resetUntrimmedControls() }
         guard var reading = try await settledReading() else { return (.refused(.menuBarMoving), nil) }
         if reading.zonesShown, reading.isComplete, reading.ownItemsFound,
             (zones.isOutOfOrder || job == .repairControls)
         {
             guard canDrag else { return (.refused(.noAccessibility), reading) }
+            switch try await applyUntrimmedControls(ControlItem.zoneControls, refreshReading: true) {
+            case .refreshed(let refreshed):
+                reading = refreshed
+            case .unchanged:
+                break
+            case .failed(let reason):
+                return (outcome(reason, drags), reading)
+            }
             let (repairedReading, failure) = try await repairControlOrder(from: reading, drags: &drags)
             reading = repairedReading
             if let failure {
                 return (failure, reading)
+            }
+            switch try await applyUntrimmedControls([], refreshReading: false) {
+            case .refreshed, .unchanged:
+                break
+            case .failed(let reason):
+                return (outcome(reason, drags), reading)
             }
             if case .repairControls = job {
                 if let fresh = try await settledReading() {
@@ -1672,6 +1717,15 @@ public final class LayoutController {
             onEvent?(.planned(job.kind, moves: plan.count, pass: pass))
             guard !plan.isEmpty else { return (reached(reading), reading) }
             for (index, move) in plan.enumerated() {
+                let neededUntrimmed = ItemDrag.untrimmedControls(for: move, in: reading)
+                switch try await applyUntrimmedControls(neededUntrimmed, refreshReading: true) {
+                case .refreshed(let refreshed):
+                    reading = refreshed
+                case .unchanged:
+                    break
+                case .failed(let reason):
+                    return (outcome(reason, drags), reading)
+                }
                 // R5: every wait for a menu or the mouse before this drag, and after the dragger's own check, comes out
                 // of one `DragSafety.waitLimit` (R1 of SPEC-FURL-2026-11-13-003).
                 var waited = Duration.zero
@@ -1703,14 +1757,34 @@ public final class LayoutController {
                 if let failure = step.failure {
                     return (failure, step.errorReading ?? reading)
                 }
-                guard step.ran else { continue }
-                dragged.insert(move.item)
-                let limit = pace == .snappy ? Self.firstPassLandingLimit : Self.landingLimit
-                let (after, landed) = try await awaitLanding(limit: limit) { ItemDrag.landed(move, in: $0) }
-                if let after {
-                    reading = after
+                if step.ran {
+                    dragged.insert(move.item)
+                    let limit = pace == .snappy ? Self.firstPassLandingLimit : Self.landingLimit
+                    let (after, landed) = try await awaitLanding(limit: limit) { ItemDrag.landed(move, in: $0) }
+                    if let after {
+                        reading = after
+                    }
+                    if !activeUntrimmedControls.isEmpty {
+                        switch try await applyUntrimmedControls([], refreshReading: index + 1 < plan.count && landed) {
+                        case .refreshed(let refreshed):
+                            reading = refreshed
+                        case .unchanged:
+                            break
+                        case .failed(let reason):
+                            return (outcome(reason, drags), reading)
+                        }
+                    }
+                    guard landed else { break }
+                } else if !activeUntrimmedControls.isEmpty {
+                    switch try await applyUntrimmedControls([], refreshReading: index + 1 < plan.count) {
+                    case .refreshed(let refreshed):
+                        reading = refreshed
+                    case .unchanged:
+                        break
+                    case .failed(let reason):
+                        return (outcome(reason, drags), reading)
+                    }
                 }
-                guard landed else { break }
             }
             if let settled = try await settledReading() {
                 reading = settled
