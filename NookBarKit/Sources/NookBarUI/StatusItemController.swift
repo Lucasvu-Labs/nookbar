@@ -305,10 +305,43 @@ public final class StatusItemController: NSObject {
         chevron = Self.apply(style, to: button, logo: logo, expanded: expanded)
     }
 
-    /// Turns the chevron, if that is the style, as Hidden opens or closes (HIDE-28).
+    /// What the icon does as the zones change, from whether Hidden was shown, is shown now and Reduce Motion: whether the
+    /// chevron's turn animates, and whether the icon pulses (HIDE-28, R5 of SPEC-FURL-2026-11-28-001).
+    static func motion(wasExpanded: Bool, expanded: Bool, reduceMotion: Bool) -> (turnAnimated: Bool, pulse: Bool) {
+        (!reduceMotion, !reduceMotion && wasExpanded != expanded)
+    }
+
+    /// Turns the chevron (or pulses NookBar's logo / SF Symbol on a spring) as Hidden opens or closes (HIDE-28, R6).
     public func turn(expanded: Bool, reduceMotion: Bool) {
+        let motion = Self.motion(wasExpanded: self.expanded, expanded: expanded, reduceMotion: reduceMotion)
         self.expanded = expanded
-        chevron?.turn(expanded: expanded, reduceMotion: reduceMotion)
+        guard !isHidden else { return }
+        if let chevron {
+            chevron.turn(expanded: expanded, reduceMotion: !motion.turnAnimated, pulse: motion.pulse)
+        } else if motion.pulse, let button = item.button {
+            Self.pulse(button: button, reduceMotion: false)
+        }
+    }
+
+    static func pulse(button: NSButton, reduceMotion: Bool) {
+        button.wantsLayer = true
+        guard let layer = button.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.transform = CATransform3DIdentity
+        CATransaction.commit()
+        guard !reduceMotion else {
+            layer.removeAnimation(forKey: "pulse")
+            return
+        }
+        let spring = CASpringAnimation(keyPath: "transform")
+        spring.stiffness = 340
+        spring.damping = 20
+        spring.mass = 0.7
+        spring.fromValue = NSValue(caTransform3D: CATransform3D.centeredScale(0.84, in: button.bounds))
+        spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        spring.duration = spring.settlingDuration
+        layer.add(spring, forKey: "pulse")
     }
 
     /// Takes the item out of the menu bar, as NookBar does when it quits.
@@ -372,7 +405,7 @@ final class ChevronView: NSView {
 
     /// Turns to π when Hidden opens and back to 0 as it closes, with a `CASpringAnimation` of stiffness 250, damping 18
     /// and mass 0.8, or at once with Reduce Motion.
-    func turn(expanded: Bool, reduceMotion: Bool) {
+    func turn(expanded: Bool, reduceMotion: Bool, pulse: Bool = false) {
         let target = expanded ? Double.pi : 0
         let from = (symbol.presentation() ?? symbol).value(forKeyPath: "transform.rotation.z") as? Double ?? 0
         CATransaction.begin()
@@ -381,6 +414,7 @@ final class ChevronView: NSView {
         CATransaction.commit()
         guard !reduceMotion else {
             symbol.removeAnimation(forKey: "turn")
+            symbol.removeAnimation(forKey: "pulse")
             return
         }
         let spring = CASpringAnimation(keyPath: "transform.rotation.z")
@@ -391,5 +425,25 @@ final class ChevronView: NSView {
         spring.toValue = target
         spring.duration = spring.settlingDuration
         symbol.add(spring, forKey: "turn")
+        // The pulse only as Hidden opens or closes, not as another zone changes (R5 of SPEC-FURL-2026-11-28-001).
+        guard pulse else { return }
+        let bounce = CASpringAnimation(keyPath: "transform.scale")
+        bounce.stiffness = 320
+        bounce.damping = 20
+        bounce.mass = 0.7
+        bounce.fromValue = 0.90
+        bounce.toValue = 1.0
+        bounce.duration = bounce.settlingDuration
+        symbol.add(bounce, forKey: "pulse")
+    }
+}
+
+extension CATransform3D {
+    /// A scale by `scale` about the middle of `bounds`, for a layer whose anchor point AppKit keeps at its corner, as the
+    /// icon's pulse and Quick Search's opening use (ADR-FURL-2026-11-26-007).
+    static func centeredScale(_ scale: CGFloat, in bounds: CGRect) -> CATransform3D {
+        var transform = CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0)
+        transform = CATransform3DScale(transform, scale, scale, 1)
+        return CATransform3DTranslate(transform, -bounds.midX, -bounds.midY, 0)
     }
 }

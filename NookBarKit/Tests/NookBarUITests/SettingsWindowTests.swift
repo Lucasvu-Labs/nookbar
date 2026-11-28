@@ -37,13 +37,14 @@ struct SettingsWindowTests {
         return (controller ?? SettingsWindowController(model: model), model)
     }
 
-    @Test("the window can be resized and opens at its default size, 680 by 460, no smaller than 600 by 400")
+    @Test("the window can be resized and opens at its default size, 760 by 540, no smaller than 600 by 400 (R2)")
     func resizable() {
         let window = controller().0.makeWindow()
         #expect(window.styleMask.contains(.resizable))
-        #expect(window.contentLayoutRect.width >= 680)
-        #expect(window.contentLayoutRect.height >= 400)
-        #expect(window.contentMinSize.width >= 600)
+        #expect(SettingsWindowController.defaultSize == NSSize(width: 760, height: 540))
+        #expect(window.contentLayoutRect.width >= 760)
+        #expect(window.contentLayoutRect.height >= 500)
+        #expect(window.contentMinSize == NSSize(width: 600, height: 400))
     }
 
     @Test("closing the window ends its opening, so Menu Bar asks for a reading again next time (R2.b of 11-19-001)")
@@ -93,30 +94,86 @@ struct SettingsWindowTests {
     }
 
     @Test(
-        "the window's sidebar has a row for General, Menu Bar, Permissions and About, General selected, and follows the selection"
+        "SPEC-NOOKBAR-2026-11-26-001 R2: top workspace bar replaces the 11-item left sidebar List and Snapshots describes workspace + sub-sections"
     )
-    func sidebar() throws {
+    func workspaceHeaderReplacesSidebarList() throws {
         let (controller, model) = controller()
         model.open(at: nil)
         let window = controller.makeWindow()
         window.contentView?.layoutSubtreeIfNeeded()
-        // SwiftUI draws the rows' labels itself; the table it draws them in shows how many there are and which is
-        // selected.
-        let rows = try #require(Self.table(in: window.contentView))
-        #expect(rows.numberOfRows == 4)
-        #expect(rows.selectedRow == 0)
+        // No NavigationSplitView sidebar NSTableView remains in the top-workspace layout.
+        #expect(Self.table(in: window.contentView) == nil)
+        // The header's buttons follow the selection: a workspace with one section draws no pills (r1-app-tests-5).
+        model.select(.menuBar)
+        #expect(
+            model.workspaceButtons == [
+                SettingsHeaderButton(target: .studio, isSelected: true),
+                SettingsHeaderButton(target: .system, isSelected: false),
+            ])
+        #expect(model.sectionButtons.isEmpty)
         model.select(.about)
+        #expect(
+            model.workspaceButtons == [
+                SettingsHeaderButton(target: .studio, isSelected: false),
+                SettingsHeaderButton(target: .system, isSelected: true),
+            ])
+        #expect(
+            model.sectionButtons == [
+                SettingsHeaderButton(target: .general, isSelected: false),
+                SettingsHeaderButton(target: .permissions, isSelected: false),
+                SettingsHeaderButton(target: .about, isSelected: true),
+            ])
         window.contentView?.layoutSubtreeIfNeeded()
-        #expect(rows.selectedRow == 3)
-        let lines = Snapshots.describe(window, sidebar: model).split(separator: "\n").map(String.init)
+        let lines = Snapshots.describe(window, settings: model).split(separator: "\n").map(String.init)
         #expect(lines.first == "window: NookBar Settings")
-        #expect(lines.contains("sidebar: General"))
-        #expect(lines.contains("sidebar: Menu Bar"))
-        #expect(lines.contains("sidebar: Permissions"))
-        #expect(lines.contains("sidebar: About (selected)"))
+        #expect(lines.contains("workspace: Studio"))
+        #expect(lines.contains("workspace: System (selected)"))
+        #expect(lines.contains("section: General"))
+        #expect(lines.contains("section: Permissions"))
+        #expect(lines.contains("section: About (selected)"))
     }
 
-    /// The first table view under `view`: the one SwiftUI's sidebar `List` draws its rows in.
+    /// A key press as the window gets it.
+    private static func key(_ characters: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!
+    }
+
+    @Test("R6.a, R6.b: ⌃Tab and ⌃⇧Tab move between the current workspace's sections, wrapping inside it")
+    func controlTabMovesBetweenSections() {
+        let store = FakeSettingsStore()
+        let (controller, model) = controller(store)
+        model.open(at: .general)
+        let window = controller.makeWindow()
+        #expect(window.performKeyEquivalent(with: Self.key("\t", keyCode: 48, .control)))
+        #expect(model.selection == .permissions)
+        #expect(window.performKeyEquivalent(with: Self.key("\t", keyCode: 48, .control)))
+        #expect(model.selection == .about)
+        // R6.b (neg): from the last section of System, ⌃Tab wraps to its first, and never leaves the workspace.
+        #expect(window.performKeyEquivalent(with: Self.key("\t", keyCode: 48, .control)))
+        #expect(model.selection == .general)
+        #expect(model.workspace == .system)
+        #expect(window.performKeyEquivalent(with: Self.key("\u{19}", keyCode: 48, [.control, .shift])))
+        #expect(model.selection == .about)
+        #expect(store.settings.settingsWindow.section == .about)
+    }
+
+    @Test("R6: ⌘1 to ⌘4 pick a workspace; a workspace with no section here takes no key", .tags(.negative))
+    func commandDigitsPickWorkspaces() {
+        let (controller, model) = controller()
+        model.open(at: .about)
+        let window = controller.makeWindow()
+        #expect(window.performKeyEquivalent(with: Self.key("1", keyCode: 18, .command)))
+        #expect(model.selection == .menuBar)
+        #expect(window.performKeyEquivalent(with: Self.key("4", keyCode: 21, .command)))
+        #expect(model.workspace == .system)
+        // Look & Profiles has no section with this model.
+        #expect(!window.performKeyEquivalent(with: Self.key("2", keyCode: 19, .command)))
+        #expect(model.workspace == .system)
+    }
+
+    /// The first table view under `view`, if any: the workspace header draws none, as the old sidebar `List` did.
     private static func table(in view: NSView?) -> NSTableView? {
         guard let view else { return nil }
         if let table = view as? NSTableView {

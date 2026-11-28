@@ -456,7 +456,7 @@ struct AppearancePane: View {
     static func name(of preset: StylePreset) -> String {
         switch preset {
         case .macOSLook: String(localized: "macOS Look", bundle: .module)
-        case .liquidIndigo: String(localized: "Liquid Indigo", bundle: .module)
+        case .studioCobalt: String(localized: "Studio Cobalt", bundle: .module)
         case .obsidianSplit: String(localized: "Obsidian Split", bundle: .module)
         case .frostedPills: String(localized: "Frosted Pills", bundle: .module)
         case .notchStealth: String(localized: "Notch Stealth", bundle: .module)
@@ -542,9 +542,9 @@ private struct PresetCard: View {
             case .macOSLook:
                 barDots(leading: 2, trailing: 3)
                     .padding(.horizontal, 8)
-            case .liquidIndigo:
+            case .studioCobalt:
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color(red: 0.28, green: 0.30, blue: 0.68).opacity(0.72))
+                    .fill(Color(red: 0, green: 0.443, blue: 0.890).opacity(0.68))
                     .overlay(
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.75)
@@ -596,8 +596,8 @@ private struct PresetCard: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(red: 0.62, green: 0.22, blue: 0.36).opacity(0.86),
-                                Color(red: 0.22, green: 0.26, blue: 0.54).opacity(0.86),
+                                Color(red: 0.78, green: 0.36, blue: 0.14).opacity(0.88),
+                                Color(red: 0.54, green: 0.20, blue: 0.14).opacity(0.88),
                             ],
                             startPoint: .leading,
                             endPoint: .trailing)

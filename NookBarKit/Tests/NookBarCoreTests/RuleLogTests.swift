@@ -190,6 +190,25 @@ struct RuleStatusTests {
         #expect(ItemPlacement.of(Fixture.key("other"), in: twins) == .missing)
     }
 
+    @Test(
+        "RULE-15, R4.c: on macOS 26 a Control Center item known only by its position may be the rule's item, so the rule waits",
+        .tags(.negative))
+    func systemBundleItemsKnownByPositionWait() throws {
+        let named = Fixture.items.filter { $0.reading.bundleIdentifier != nil }
+        let items =
+            named + [
+                Fixture.item("com.apple.controlcenter", x: 900, identifier: "com.apple.menuextra.wifi"),
+                Fixture.item("com.apple.controlcenter", x: 930),
+            ]
+        let reading = MenuBarReading(
+            scan: MenuBarScan(trusted: true, apps: [], items: items), readAt: .now,
+            readDate: Date(timeIntervalSince1970: 1_800_000_000), macOS26: true)
+        let focus = try #require(
+            ItemKey(bundleIdentifier: "com.apple.controlcenter", name: "com.apple.menuextra.focus"))
+        #expect(ItemPlacement.of(focus, in: reading) == .unstable)
+        #expect(ItemPlacement.of(Fixture.key("other"), in: reading) == .missing)
+    }
+
     @Test("a reading without NookBar's dividers places nothing", .tags(.negative))
     func noDividers() {
         let bare = Fixture.reading(Fixture.items.filter { $0.reading.bundleIdentifier != Fixture.own })

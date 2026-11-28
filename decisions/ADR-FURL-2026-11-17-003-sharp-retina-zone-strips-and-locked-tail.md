@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-17-003
-status: accepted
+status: superseded
 date: 2026-11-17
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarPictures.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-26-001
 refs: ["owner option cards A1 and A2 2026-11-17: trailing Visible strip alignment with New items before locked tail, translucent 46 pt indigo strip theme, dimmed ~48% locked items without lock badge and blocked locked-tail drops", SPEC-FURL-2026-11-17-003, HIDE-01, HIDE-07, BAR-02, SETT-01, ADR-FURL-2026-11-17-001, ADR-FURL-2026-11-17-002]
 ---
 

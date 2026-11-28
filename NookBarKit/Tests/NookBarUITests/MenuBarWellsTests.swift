@@ -853,3 +853,62 @@ struct WellDropTargetTests {
         #expect(repairModel.showsRepairAction)
     }
 }
+
+@MainActor
+@Suite("Zone cards")
+struct ZoneCardTests {
+    @Test("R7: a zone card counts menu bar items only, never NookBar's spacers, groups, widgets or New items")
+    func cardsCountMenuBarItemsOnly() throws {
+        let key = try #require(ItemKey(bundleIdentifier: "com.example.a", name: "a"))
+        let counted: [WellChip.Kind] = [.item(key), .locked(key), .system(3)]
+        let ignored: [WellChip.Kind] = [.spacer(UUID()), .group(UUID()), .widget(UUID()), .newItems]
+        for kind in counted {
+            #expect(WellChip(kind: kind, appName: "A", itemName: "a").isMenuBarItem)
+        }
+        for kind in ignored {
+            #expect(!WellChip(kind: kind, appName: "A", itemName: "a").isMenuBarItem)
+        }
+    }
+
+    @Test("R7: the Visible card names the profile in use, with its lock")
+    func visibleCardNamesTheProfileInUse() {
+        let rig = LayoutRig(profiles: ProfileSample.set(work: Arrangement(visible: []), everydayLocked: true))
+        let model = ZoneWellsModel(layout: rig.controller, ownItems: nil)
+        #expect(model.activeProfile?.name == "Everyday")
+        #expect(model.activeProfile?.locked == true)
+    }
+
+    @Test(
+        "r3-c2-c3-app-display-accommodations-1: a drop strip's edge or track stands at 3:1 or more against the card in either appearance, 4.5:1 with Increase Contrast"
+    )
+    func stripEdgesStandOutFromTheCard() throws {
+        for darkAppearance in [false, true] {
+            var window: StyleColor?
+            NSAppearance(named: darkAppearance ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                if let color = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) {
+                    window = StyleColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
+                }
+            }
+            // The card: the primary colour at 3 % over the window.
+            let ink = darkAppearance ? 1.0 : 0.0
+            let card = StyleColor(red: ink, green: ink, blue: ink, alpha: 0.03).composited(over: try #require(window))
+            for darkTrack in [false, true] {
+                for increased in [false, true] {
+                    let tracks = WellStripColors.track(dark: darkTrack, targeted: false).map {
+                        $0.composited(over: card)
+                    }
+                    let edges = WellStripColors.edge(dark: darkTrack, increasedContrast: increased)
+                    #expect(tracks.count == 2 && edges.count == 2)
+                    for (track, edge) in zip(tracks, edges) {
+                        let boundary = max(
+                            edge.composited(over: track).contrast(with: card), track.contrast(with: card))
+                        #expect(
+                            boundary >= (increased ? 4.5 : 3),
+                            "dark appearance \(darkAppearance), dark track \(darkTrack), increased \(increased)")
+                    }
+                }
+            }
+        }
+        #expect(WellStripColors.edgeWidth(targeted: false, increasedContrast: true) >= 1.5)
+    }
+}

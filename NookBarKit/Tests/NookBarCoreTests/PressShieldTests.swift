@@ -273,4 +273,13 @@ struct PressShieldTests {
             PressShield.logLine(rects(two))
                 == "Press shield: on over hidden-divider at x 165, 1216 pt; hidden-extension at x 1381, 716 pt")
     }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-002 R3.a: windowLevel sits above statusWindow (26) on macOS 26 and at menuLevel + 1 (25) on macOS 27+"
+    )
+    func windowLevelPerOSVersion() {
+        #expect(PressShield.windowLevel(menuLevel: 24, statusLevel: 25, osMajorVersion: 26) == 26)
+        #expect(PressShield.windowLevel(menuLevel: 24, statusLevel: 25, osMajorVersion: 27) == 25)
+        #expect(PressShield.windowLevel(menuLevel: 24, statusLevel: 25, osMajorVersion: 28) == 25)
+    }
 }

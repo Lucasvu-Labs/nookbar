@@ -10,7 +10,7 @@ import Testing
 struct QuickSearchPanelTests {
     @Test("the panel is a borderless non-activating panel at the floating level that becomes key, on every Space (R1)")
     func panel() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         #expect(panel.styleMask.contains(.nonactivatingPanel))
         #expect(panel.level == .floating)
         #expect(panel.canBecomeKey)
@@ -20,23 +20,23 @@ struct QuickSearchPanelTests {
         #expect(!panel.hidesOnDeactivate)
     }
 
-    @Test("its frame is 560 pt wide, centred, its top 20 % of the display's height below the top (R1)")
+    @Test("its frame is 680 pt wide, centred, its top 20 % of the display's height below the top (R1, R5)")
     func frame() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
         panel.present(QuickSearchContent(), on: display)
         defer { panel.dismiss() }
         let frame = panel.frame
-        #expect(frame.width == 560)
+        #expect(frame.width == 680)
         #expect(frame.midX == 1280)
         #expect(abs(frame.maxY - 1152) < 0.5)
     }
 
     @Test("↑ ↓ move, Return clicks left, ⌥Return right, Escape closes (R3)")
     func keys() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         var moves: [Int] = []
         var clicks: [ClickButton] = []
         var closed: [QuickSearchController.CloseReason] = []
@@ -56,7 +56,7 @@ struct QuickSearchPanelTests {
 
     @Test("while an input method composes, Return and the arrows are the input method's (R3.e)", .tags(.negative))
     func composing() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         var clicks: [ClickButton] = []
         var moves: [Int] = []
         panel.onActivate = { clicks.append($0) }
@@ -76,7 +76,7 @@ struct QuickSearchPanelTests {
 
     @Test("typing goes on where it was: showing the ranked rows again never selects the query (R2)", .tags(.negative))
     func typingKeepsTheCaret() throws {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -93,7 +93,7 @@ struct QuickSearchPanelTests {
 
     @Test("closing the panel drops the query from its field (INV4)", .tags(.negative))
     func dismissForgets() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -105,7 +105,7 @@ struct QuickSearchPanelTests {
 
     @Test("the line above the rows says why there are none (R2.d, R4.d)")
     func messages() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -118,7 +118,7 @@ struct QuickSearchPanelTests {
 
     @Test("left and right arrows move selection only when the search field is empty (SPEC-005 R8)")
     func navigationArrowsRequireEmptyQuery() {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -182,20 +182,20 @@ struct QuickSearchPanelTests {
     }
 
     @Test(
-        "SPEC-003 R4.a: QuickSearchPanel uses NSGlassEffectView with 14 pt cornerRadius and hosts subviews in contentView"
+        "SPEC-NOOKBAR-2026-11-26-001 R5: QuickSearchPanel uses NSGlassEffectView with 16 pt cornerRadius and 680 pt width"
     )
     func usesGlassEffectBackdrop() throws {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
         panel.fill(QuickSearchContent(query: "wi"), on: display)
         let glass = try #require(panel.contentView as? NSGlassEffectView)
         #expect(glass.style == .regular)
-        #expect(glass.cornerRadius == 14)
+        #expect(glass.cornerRadius == 16)
         let container = try #require(glass.contentView)
         #expect(panel.field.isDescendant(of: container))
-        #expect(panel.frame.width == 560)
+        #expect(panel.frame.width == 680)
     }
 
     @Test("reopening with unchanged rows reuses row views and cached app icons for sub-40ms latency (SEARCH-08)")
@@ -233,7 +233,7 @@ struct QuickSearchPanelTests {
         "U2: ordering front without key does not start an inactive field-editor selection, and present places caret at end",
         .tags(.negative))
     func doesNotAutoSelectQueryOnOrderFrontOrPresent() throws {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -292,7 +292,7 @@ struct QuickSearchPanelTests {
 
     @Test("R2: QuickSearchFieldEditor handles ⌘A selectAll and standard Command editing key equivalents")
     func editingShortcutsInFieldEditor() throws {
-        let panel = QuickSearchPanel(appIcon: { _ in nil })
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
         let display = DisplayMetrics(
             frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
             visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -331,6 +331,143 @@ struct QuickSearchPanelTests {
                 == #selector(QuickSearchTestEditActions.redo(_:)))
         #expect(QuickSearchFieldEditor.editingSelector(for: try event(key: "a", flags: [.command, .option])) == nil)
     }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-001 R5.a: 2-pane QuickSearchPanel enforces 196 pt minimum body height, updates QuickSearchInspectorView on selection, hides nil zone/shortcut, and dispatches Open/Right-Click actions"
+    )
+    func twoPaneInspectorUpdatesAndDispatchesActions() {
+        let panel = QuickSearchPanel(appIcon: { _ in NSImage(size: NSSize(width: 16, height: 16)) })
+        let display = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
+        var clicks: [ClickButton] = []
+        panel.onActivate = { clicks.append($0) }
+
+        let rows = [
+            QuickSearchContent.Row(
+                key: BarFixture.key("wifi"), name: "Wi-Fi", appName: "Control Center", zone: .visible,
+                shortcut: "⌃⌥W", picture: nil),
+            QuickSearchContent.Row(
+                key: BarFixture.key("docker"), name: "Docker Desktop", appName: "Docker", zone: .hidden,
+                shortcut: nil, picture: nil),
+        ]
+        // Selection = 1 (second row: zone = .hidden, shortcut = nil), only 2 rows -> body height >= 196 pt.
+        panel.fill(QuickSearchContent(query: "", rows: rows, selection: 1), on: display)
+        #expect(!panel.inspector.isHidden)
+        #expect(panel.inspector.frame.width == 299)
+        #expect(panel.inspector.frame.height >= 196)
+        #expect(panel.inspector.titleField.stringValue == "Docker Desktop")
+        #expect(!panel.inspector.zoneRow.isHidden)
+        #expect(panel.inspector.zoneBadge.stringValue == Zone.hidden.title)
+        #expect(panel.inspector.shortcutRow.isHidden)
+
+        panel.inspector.rightClickButton.performClick(nil)
+        panel.inspector.openButton.performClick(nil)
+        #expect(clicks == [.right, .left])
+
+        // Empty rows hide the inspector and expand message across full width.
+        panel.fill(QuickSearchContent(query: "no-match", rows: []), on: display)
+        #expect(panel.inspector.isHidden)
+    }
+
+    @Test(
+        "r2-c1-app-visual-identity-a11y-4, -5, r3-c2-c3-app-display-accommodations-4: the inspector shows no bundle ID, reads Zone and Shortcut as label and value, keeps its icon from VoiceOver, and draws in its own appearance"
+    )
+    func inspectorTextAccessibilityAndAppearance() throws {
+        let inspector = QuickSearchInspectorView(frame: NSRect(x: 0, y: 0, width: 299, height: 220))
+        let currentIsDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        inspector.appearance = NSAppearance(named: currentIsDark ? .aqua : .darkAqua)
+        // An item without an Accessibility title is named after its app: no subtitle, never its bundle ID.
+        inspector.show(
+            QuickSearchContent.Row(
+                key: BarFixture.key("dropbox"), name: "Dropbox", appName: "Dropbox", zone: .hidden, shortcut: "⌃⌥D",
+                picture: nil),
+            appIcon: { _ in nil })
+        #expect(inspector.subtitleField.stringValue.isEmpty)
+        #expect(inspector.subtitleField.isHidden)
+
+        // VoiceOver reads each meta row as one element with its label and value.
+        #expect(inspector.zoneRow.isAccessibilityElement())
+        #expect(inspector.zoneRow.accessibilityLabel() == "Zone")
+        #expect(inspector.zoneRow.accessibilityValue() as? String == Zone.hidden.title)
+        #expect(inspector.shortcutRow.isAccessibilityElement())
+        #expect(inspector.shortcutRow.accessibilityLabel() == "Shortcut")
+        #expect(inspector.shortcutRow.accessibilityValue() as? String == "⌃⌥D")
+        // The icon repeats the title, so VoiceOver passes it by.
+        func all(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(all) }
+        let images = all(inspector).compactMap { $0 as? NSImageView }
+        #expect(!images.isEmpty)
+        #expect(images.allSatisfy { !$0.isAccessibilityElement() })
+
+        // Its surfaces resolve in its own appearance, not the one current when they are set: labelColor is white in
+        // Dark Mode and black in Light Mode.
+        let background = try #require(
+            inspector.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) })
+        #expect(currentIsDark ? background.redComponent < 0.5 : background.redComponent > 0.5)
+    }
+
+    @Test(
+        "R8: opening springs from 97 % about the middle, and the dismissal fades without asking to close or taking keys"
+    )
+    func openSpringAndDismissFade() throws {
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { false })
+        defer {
+            panel.finishDismiss(generation: panel.transitionGeneration)
+            panel.orderOut(nil)
+        }
+        var reasons: [QuickSearchController.CloseReason] = []
+        panel.onDismissRequest = { reasons.append($0) }
+        panel.present(QuickSearchContent(query: "temp"), on: Self.display)
+        let spring = try #require(panel.containerLayer?.animation(forKey: "openScale") as? CASpringAnimation)
+        let from = try #require((spring.fromValue as? NSValue)?.caTransform3DValue)
+        #expect(abs(from.m11 - 0.97) < 0.0001)
+        #expect(abs(from.m41 - 340.0 * (1.0 - 0.97)) < 0.0001)
+
+        panel.dismiss()
+        #expect(panel.field.stringValue.isEmpty)
+        #expect(panel.isVisible)
+        #expect(panel.ignoresMouseEvents)
+        #expect(!panel.canBecomeKey)
+        // The fade's own loss of key status asks nothing.
+        panel.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: panel))
+        #expect(reasons.isEmpty)
+    }
+
+    @Test("R8.a: opening again during the fade shows the panel whole, and the fade's late end does not close it")
+    func reopenDuringTheFade() {
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { false })
+        defer {
+            panel.finishDismiss(generation: panel.transitionGeneration)
+            panel.orderOut(nil)
+        }
+        panel.present(QuickSearchContent(query: "temp"), on: Self.display)
+        panel.dismiss()
+        let fading = panel.transitionGeneration
+        panel.present(QuickSearchContent(query: "again"), on: Self.display)
+        #expect(!panel.isDismissing)
+        #expect(!panel.ignoresMouseEvents)
+        #expect(panel.canBecomeKey)
+        panel.finishDismiss(generation: fading)
+        #expect(panel.isVisible)
+        // The end of the dismissal under way orders the panel out and leaves it whole for the next opening.
+        panel.dismiss()
+        panel.finishDismiss(generation: panel.transitionGeneration)
+        #expect(!panel.isVisible)
+        #expect(panel.alphaValue == 1)
+    }
+
+    @Test("R8: with Reduce Motion the panel goes at once", .tags(.negative))
+    func reduceMotionDismissesAtOnce() {
+        let panel = QuickSearchPanel(appIcon: { _ in nil }, reduceMotion: { true })
+        panel.present(QuickSearchContent(query: "temp"), on: Self.display)
+        panel.dismiss()
+        #expect(!panel.isVisible)
+        #expect(!panel.isDismissing)
+    }
+
+    private static let display = DisplayMetrics(
+        frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+        visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
 }
 
 @objc private protocol QuickSearchTestEditActions {

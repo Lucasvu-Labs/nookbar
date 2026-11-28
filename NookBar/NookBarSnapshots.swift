@@ -219,7 +219,7 @@
                 MenuBarStyle(
                     fill: .gradient(
                         StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6),
-                        StyleColor(red: 0.25, green: 0.2, blue: 0.35, alpha: 0.6)), cornerRadius: 15, shadow: true),
+                        StyleColor(red: 0.14, green: 0.28, blue: 0.46, alpha: 0.6)), cornerRadius: 15, shadow: true),
                 MenuBarStyle(fill: .material(.menu), borderWidth: 2),
                 MenuBarStyle(
                     fill: .glass(.clear, tint: StyleColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5)),
@@ -679,7 +679,7 @@
             break
         case .gradient, .covered:
             settings.appearance.shared = MenuBarStyle(
-                fill: .gradient(gray, StyleColor(red: 0.25, green: 0.2, blue: 0.35, alpha: 0.6)), cornerRadius: 12,
+                fill: .gradient(gray, StyleColor(red: 0.14, green: 0.28, blue: 0.46, alpha: 0.6)), cornerRadius: 12,
                 borderWidth: 1, shadow: true)
         case .warning:
             settings.appearance.shared = MenuBarStyle(fill: .solid(StyleColor(red: 1, green: 1, blue: 1, alpha: 0.5)))

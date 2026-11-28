@@ -1,7 +1,7 @@
 import Foundation
 
 /// An app NookBar asks NookBarScanner to read (SCAN-04): a running regular or accessory app, NookBar included. Its
-/// process ID addresses the app for one scan only; nothing is named or saved by it (ADR-FURL-2026-11-06-001).
+/// process ID addresses the app for one scan only; nothing is named or saved by it (ADR-FURL-2026-11-28-001).
 public struct ScanTarget: Equatable, Sendable {
     public var processIdentifier: Int32
     /// The app's bundle identifier; nil for a process without one, whose items are known only by position.
@@ -121,7 +121,11 @@ public struct MenuBarReading: Equatable, Sendable {
     /// knows from its own state (HIDE-31): a collapsed zone's items are out of view, so its reading misses them.
     public let zonesShown: Bool
 
-    public init(scan: MenuBarScan, readAt: ContinuousClock.Instant, readDate: Date, zonesShown: Bool = true) {
+    /// `macOS26` names Control Center's and SystemUIServer's items by macOS 26's rules (`ItemIdentity.identities`).
+    public init(
+        scan: MenuBarScan, readAt: ContinuousClock.Instant, readDate: Date, zonesShown: Bool = true,
+        macOS26: Bool = LockedItems.macOS26Rules
+    ) {
         self.scan = scan
         self.zonesShown = zonesShown
         // Left to right; items at the same x keep the scanner's order.
@@ -129,7 +133,7 @@ public struct MenuBarReading: Equatable, Sendable {
             .sorted { ($0.element.reading.frame.minX, $0.offset) < ($1.element.reading.frame.minX, $1.offset) }
             .map(\.element)
         self.items = items
-        self.identities = ItemIdentity.identities(of: items.map(\.reading))
+        self.identities = ItemIdentity.identities(of: items.map(\.reading), macOS26: macOS26)
         self.readAt = readAt
         self.readDate = readDate
     }

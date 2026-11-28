@@ -3,11 +3,11 @@ import NookBarCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Settings window (SETT-01, SETT-02): one resizable window with a sidebar, SwiftUI inside an AppKit window,
-/// because NookBar starts from `AppDelegate.main()` rather than a SwiftUI `App`, so that the single-copy check runs
-/// before anything else (ADR-WS-2026-10-23-001).
+/// The Settings window (`SETT-01`, `SETT-02`, `SPEC-NOOKBAR-2026-11-26-001` R2): one resizable Studio window with a
+/// 4-workspace top segmented bar, SwiftUI inside an AppKit window, because NookBar starts from `AppDelegate.main()`
+/// rather than a SwiftUI `App`, so that the single-copy check runs before anything else (ADR-WS-2026-10-23-001).
 public final class SettingsWindowController: NSObject, NSWindowDelegate {
-    static let defaultSize = NSSize(width: 680, height: 460)
+    static let defaultSize = NSSize(width: 760, height: 540)
     static let minimumSize = NSSize(
         width: SettingsWindowState.minimumWidth, height: SettingsWindowState.minimumHeight)
 
@@ -60,7 +60,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     func makeWindow() -> NSWindow {
         let content = NSHostingController(rootView: SettingsView(model: model))
         content.sizingOptions = []
-        let window = NSWindow(contentViewController: content)
+        let window = SettingsWindow(contentViewController: content)
+        window.keyCommand = { [weak model] event in model.map { Self.handle(event, model: $0) } ?? false }
         window.title = String(localized: "NookBar Settings", bundle: .module)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
@@ -77,6 +78,21 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         self.window = window
         return window
+    }
+
+    /// ⌘1 to ⌘4 pick a workspace, and ⌃Tab and ⌃⇧Tab move between its sections, with macOS's default keyboard settings
+    /// (R6 of SPEC-FURL-2026-11-28-001). A shortcut being recorded never gets here: the recorder's monitor takes it first.
+    static func handle(_ event: NSEvent, model: SettingsModel) -> Bool {
+        guard event.type == .keyDown else { return false }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.keyCode == 48, flags == .control || flags == [.control, .shift] {
+            model.selectSection(offset: flags.contains(.shift) ? -1 : 1)
+            return true
+        }
+        if flags == .command, let number = event.charactersIgnoringModifiers.flatMap({ Int($0) }) {
+            return model.selectWorkspace(number: number)
+        }
+        return false
     }
 
     /// After Reset All Settings: the default size, centered.
@@ -157,8 +173,38 @@ extension NSRect {
     }
 }
 
+/// The Settings window, which hands its key equivalents to `keyCommand` first (R6 of SPEC-FURL-2026-11-28-001).
+final class SettingsWindow: NSWindow {
+    var keyCommand: ((NSEvent) -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if keyCommand?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+extension SettingsWorkspace {
+    var title: String {
+        switch self {
+        case .studio: String(localized: "Studio", bundle: .module)
+        case .look: String(localized: "Look & Profiles", bundle: .module)
+        case .automation: String(localized: "Automation", bundle: .module)
+        case .system: String(localized: "System", bundle: .module)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .studio: "square.grid.2x2"
+        case .look: "paintbrush"
+        case .automation: "bolt.badge.clock"
+        case .system: "gearshape"
+        }
+    }
+}
+
 extension SettingsSection {
-    /// The sidebar's name for the section; only sections that are built show.
+    /// The sub-tab's name for the section; only sections that are built show.
     var title: String {
         switch self {
         case .general: String(localized: "General", bundle: .module)
@@ -196,70 +242,145 @@ struct SettingsView: View {
     @Bindable var model: SettingsModel
 
     var body: some View {
-        NavigationSplitView {
-            List(
-                selection: Binding(
-                    get: { model.selection },
-                    set: { section in
-                        if let section {
-                            model.select(section)
-                        }
-                    })
-            ) {
-                ForEach(model.sections, id: \.self) { section in
-                    Label(section.title, systemImage: section.symbol).tag(section)
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
-        } detail: {
-            switch model.selection {
-            case .menuBar:
-                MenuBarPane(
-                    model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout,
-                    wells: model.wells, secondaryBar: model.secondaryBar, pointerReveal: model.pointerReveal,
-                    appIcon: model.appIcon, menuBarIcon: model.menuBarIcon, openSection: { model.select($0) })
-            case .secondaryBar:
-                if let bar = model.secondaryBar, let ownItems = model.ownItems {
-                    SecondaryBarPane(
-                        bar: bar, ownItems: ownItems, permissions: model.permissions, appIcon: model.appIcon)
-                }
-            case .rules:
-                if let rules = model.rules {
-                    RulesPane(rules: rules, permissions: model.permissions, appIcon: model.appIcon)
-                }
-            case .profiles:
-                if let profiles = model.profiles {
-                    ProfilesPane(
-                        profiles: profiles, layout: profiles.layout, permissions: model.permissions,
-                        menuBar: model.menuBar, style: model.style, appIcon: model.appIcon,
-                        openSection: { model.select($0) })
-                }
-            case .appearance:
-                if let style = model.style {
-                    AppearancePane(style: style)
-                }
-            case .shortcuts:
-                if let shortcuts = model.shortcuts {
-                    ShortcutsPane(
-                        shortcuts: shortcuts, secondaryBar: model.secondaryBar, profiles: model.profiles,
-                        appIcon: model.appIcon)
-                }
-            case .widgets:
-                if let ownItems = model.ownItems {
-                    WidgetsPane(ownItems: ownItems)
-                }
-            case .advanced:
-                if let spacing = model.spacing {
-                    AdvancedPane(spacing: spacing, backup: model.backup)
-                }
-            case .permissions: PermissionsPane(model: model.permissions)
-            case .about: AboutPane(model: model.about)
-            default: GeneralPane(model: model)
-            }
+        VStack(spacing: 0) {
+            SettingsWorkspaceHeader(model: model)
+            Divider()
+            detailPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(
-            minWidth: SettingsWindowController.minimumSize.width, minHeight: SettingsWindowController.minimumSize.height
+            minWidth: SettingsWindowController.minimumSize.width,
+            minHeight: SettingsWindowController.minimumSize.height
         )
+    }
+
+    @ViewBuilder
+    private var detailPane: some View {
+        switch model.selection {
+        case .menuBar:
+            MenuBarPane(
+                model: model.menuBar, permissions: model.permissions, zones: model.zones, layout: model.layout,
+                wells: model.wells, secondaryBar: model.secondaryBar, pointerReveal: model.pointerReveal,
+                appIcon: model.appIcon, menuBarIcon: model.menuBarIcon, openSection: { model.select($0) })
+        case .secondaryBar:
+            if let bar = model.secondaryBar, let ownItems = model.ownItems {
+                SecondaryBarPane(
+                    bar: bar, ownItems: ownItems, permissions: model.permissions, appIcon: model.appIcon)
+            }
+        case .rules:
+            if let rules = model.rules {
+                RulesPane(rules: rules, permissions: model.permissions, appIcon: model.appIcon)
+            }
+        case .profiles:
+            if let profiles = model.profiles {
+                ProfilesPane(
+                    profiles: profiles, layout: profiles.layout, permissions: model.permissions,
+                    menuBar: model.menuBar, style: model.style, appIcon: model.appIcon,
+                    openSection: { model.select($0) })
+            }
+        case .appearance:
+            if let style = model.style {
+                AppearancePane(style: style)
+            }
+        case .shortcuts:
+            if let shortcuts = model.shortcuts {
+                ShortcutsPane(
+                    shortcuts: shortcuts, secondaryBar: model.secondaryBar, profiles: model.profiles,
+                    appIcon: model.appIcon)
+            }
+        case .widgets:
+            if let ownItems = model.ownItems {
+                WidgetsPane(ownItems: ownItems)
+            }
+        case .advanced:
+            if let spacing = model.spacing {
+                AdvancedPane(spacing: spacing, backup: model.backup)
+            }
+        case .permissions: PermissionsPane(model: model.permissions)
+        case .about: AboutPane(model: model.about)
+        default: GeneralPane(model: model)
+        }
+    }
+}
+
+/// Top 4-workspace segmented header + sub-section pill bar (`SPEC-NOOKBAR-2026-11-26-001` R2, `ADR-FURL-2026-11-26-004`).
+private struct SettingsWorkspaceHeader: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        let sectionButtons = model.sectionButtons
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(model.workspaceButtons, id: \.target) { button in
+                    let workspace = button.target
+                    let isSelected = button.isSelected
+                    Button {
+                        model.selectWorkspace(workspace)
+                    } label: {
+                        Label(workspace.title, systemImage: workspace.symbol)
+                            .font(.callout.weight(isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? Color.white : Color.primary.opacity(0.78))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(isSelected ? Color.accentColor : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .help(Text(verbatim: "⌘\((SettingsWorkspace.allCases.firstIndex(of: workspace) ?? 0) + 1)"))
+                }
+            }
+            .padding(4)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            // VoiceOver reads the workspaces as one group, each by its name, the current one selected (R6.c).
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Workspaces", bundle: .module))
+
+            if !sectionButtons.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(sectionButtons, id: \.target) { button in
+                        let section = button.target
+                        let isCurrent = button.isSelected
+                        Button {
+                            model.select(section)
+                        } label: {
+                            // The current pill reads in the primary colour on a tint, with a border that does not hang
+                            // on the accent's hue (R11 of SPEC-FURL-2026-11-28-001, r3-c2-c3-app-display-accommodations-2).
+                            Label(section.title, systemImage: section.symbol)
+                                .font(.caption.weight(isCurrent ? .semibold : .medium))
+                                .foregroundStyle(isCurrent ? Color.primary : Color.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule()
+                                        .fill(isCurrent ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.04))
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(
+                                            isCurrent ? Color.primary.opacity(0.45) : Color.primary.opacity(0.08),
+                                            lineWidth: isCurrent ? 1 : 0.75)
+                                )
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Sections", bundle: .module))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(Color.primary.opacity(0.02))
     }
 }
 

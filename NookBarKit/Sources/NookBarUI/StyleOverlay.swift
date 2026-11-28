@@ -55,14 +55,19 @@ public protocol StyleOverlayHosting: AnyObject {
 public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
     /// How long a change of look fades in (Q8).
     public static let fadeDuration = 0.25
+    /// How long matching capsule shapes morph when Hidden/Always Hidden zones expand or collapse (`R4.a`).
+    public static let morphDuration = 0.20
+    /// How long pill sets of differing counts cross-fade on hide/unhide (`R4`).
+    public static let itemsFadeDuration = 0.18
     /// The step a fade writes at once, as its first frame: one frame at 60 Hz (as `LengthAnimation` does).
     static let firstStep = 1.0 / 60
 
     private let makeTicker: () -> any FrameTicker
     private let container = NSView()
-    /// The look on screen, and the one fading in over it.
+    /// The look on screen, and the one fading in over it (or an in-place capsule geometry morph).
     private(set) var drawn: StyleLookView?
     private(set) var incoming: StyleLookView?
+    private var morph: (from: [ScreenRect], to: [ScreenRect], targetLook: OverlayLook)?
     private var ticker: (any FrameTicker)?
     private var fadeStart: Double?
     private var fadeDuration = StyleOverlayPanel.fadeDuration
@@ -94,7 +99,7 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
 
     public var overlayFrame: ScreenRect { ScreenRect(frame) }
     public var isShown: Bool { isVisible }
-    public var isTransitioning: Bool { incoming != nil }
+    public var isTransitioning: Bool { incoming != nil || morph != nil }
 
     public func place(_ frame: ScreenRect) {
         setFrame(NSRect(frame), display: false)
@@ -110,20 +115,57 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
         if appearance?.name != name {
             appearance = NSAppearance(named: name)
         }
+        guard animated, drawn != nil else {
+            if incoming == nil, morph == nil, drawn?.look == look {
+                return
+            }
+            stopFade()
+            replaceDrawn(with: add(look))
+            return
+        }
         if let incoming {
             guard incoming.look != look else { return }
             // A change during a fade ends that fade at its look, and fades on from there.
             endFade()
+        } else if let activeMorph = morph {
+            guard activeMorph.targetLook != look else { return }
+            // Interrupting a capsule morph continues from the drawn view's current mid-flight capsules without snapping
+            // a frame to the superseded target.
+            ticker?.stop()
+            ticker = nil
+            morph = nil
+            let ended = fadeEnded
+            fadeEnded = nil
+            ended?()
         } else if drawn?.look == look {
             return
         }
-        let view = add(look)
-        guard animated, drawn != nil else {
-            replaceDrawn(with: view)
+        guard let currentDrawn = drawn else {
+            replaceDrawn(with: add(look))
             return
         }
-        incoming = view
-        startFade(duration: Self.fadeDuration, ticker: makeTicker(), ended: nil)
+        if currentDrawn.look == look {
+            return
+        }
+        if Self.canMorph(from: currentDrawn.look, to: look),
+            let fromPills = currentDrawn.look.pills,
+            let toPills = look.pills
+        {
+            morph = (from: fromPills, to: toPills, targetLook: look)
+            incoming = nil
+            startMorph(duration: Self.morphDuration, ticker: makeTicker())
+            return
+        }
+        let onlyPillsChanged =
+            currentDrawn.look.style == look.style
+            && currentDrawn.look.barHeight == look.barHeight
+            && currentDrawn.look.darkBar == look.darkBar
+            && currentDrawn.look.blackoutNotch == look.blackoutNotch
+        incoming = add(look)
+        startFade(
+            duration: onlyPillsChanged ? Self.itemsFadeDuration : Self.fadeDuration,
+            ticker: makeTicker(),
+            ended: nil)
     }
 
     /// Ordered in transparent: the Window Server lists a window some 50 ms after it is ordered in, so the overlay paints
@@ -151,7 +193,7 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
     /// `make measure`'s fade (R6.b): from the drawn look to the same look with its fill a little more opaque, over
     /// `duration`, on `ticker`, returning once it ends. Nothing is saved.
     public func benchTransition(duration: Double, ticker: any FrameTicker) async {
-        if incoming != nil { endFade() }
+        if incoming != nil || morph != nil { endFade() }
         guard let drawn else { return }
         var look = drawn.look
         look.style.borderColor = StyleColor(
@@ -176,10 +218,56 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
         view.alphaValue = 1
         drawn = view
         incoming = nil
+        morph = nil
+    }
+
+    private static func canMorph(from current: OverlayLook, to next: OverlayLook) -> Bool {
+        guard current.style == next.style,
+            current.barHeight == next.barHeight,
+            current.darkBar == next.darkBar,
+            current.blackoutNotch == next.blackoutNotch,
+            let fromPills = current.pills,
+            let toPills = next.pills,
+            !fromPills.isEmpty,
+            fromPills.count == toPills.count
+        else { return false }
+        return fromPills != toPills
+    }
+
+    private static func interpolate(from: [ScreenRect], to: [ScreenRect], progress: Double) -> [ScreenRect] {
+        zip(from, to).map { start, end in
+            ScreenRect(
+                x: start.x + (end.x - start.x) * progress,
+                y: start.y + (end.y - start.y) * progress,
+                width: start.width + (end.width - start.width) * progress,
+                height: start.height + (end.height - start.height) * progress)
+        }
+    }
+
+    private static func easeOutCubic(_ t: Double) -> Double {
+        let clamped = min(max(t, 0), 1)
+        let inv = 1 - clamped
+        return 1 - inv * inv * inv
+    }
+
+    private func startMorph(duration: Double, ticker: any FrameTicker) {
+        self.ticker?.stop()
+        fadeDuration = max(duration, Self.firstStep)
+        fadeStart = nil
+        fadeEnded = nil
+        self.ticker = ticker
+        if let morph {
+            let initial = Self.easeOutCubic(Self.firstStep / fadeDuration)
+            drawn?.updatePills(Self.interpolate(from: morph.from, to: morph.to, progress: initial))
+        }
+        ticker.start { [weak self] time in
+            self?.frame(at: time)
+        }
     }
 
     /// Fades `incoming` in over `duration`: the first step at once, then one per frame of `ticker` (Q8).
     private func startFade(duration: Double, ticker: any FrameTicker, ended: (() -> Void)?) {
+        self.ticker?.stop()
         fadeDuration = max(duration, Self.firstStep)
         fadeStart = nil
         fadeEnded = ended
@@ -190,8 +278,8 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
         }
     }
 
-    /// The first frame stands for the step written at once; each later one sets the incoming look's opacity, and the
-    /// frame at or after the fade's duration ends it.
+    /// The first frame stands for the step written at once; each later one sets the incoming look's opacity (or morphs
+    /// capsule geometry in place), and the frame at or after the duration ends it.
     private func frame(at time: Double) {
         guard let start = fadeStart else {
             fadeStart = time - Self.firstStep
@@ -202,27 +290,36 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
             endFade()
             return
         }
-        incoming?.alphaValue = progress
+        if let morph {
+            let eased = Self.easeOutCubic(progress)
+            drawn?.updatePills(Self.interpolate(from: morph.from, to: morph.to, progress: eased))
+        } else {
+            incoming?.alphaValue = progress
+        }
     }
 
-    /// Ends the fade at its look.
+    /// Ends the fade or morph at its target look.
     private func endFade() {
         ticker?.stop()
         ticker = nil
         if let incoming {
             replaceDrawn(with: incoming)
+        } else if let activeMorph = morph {
+            morph = nil
+            drawn?.applyTargetLook(activeMorph.targetLook)
         }
         let ended = fadeEnded
         fadeEnded = nil
         ended?()
     }
 
-    /// Stops a fade where it is, as the overlay closes.
+    /// Stops a fade or morph where it is, as the overlay closes.
     private func stopFade() {
         ticker?.stop()
         ticker = nil
         incoming?.removeFromSuperview()
         incoming = nil
+        morph = nil
         let ended = fadeEnded
         fadeEnded = nil
         ended?()
@@ -232,7 +329,7 @@ public final class StyleOverlayPanel: NSPanel, StyleOverlayHosting {
 /// One look as layers and views (R3, R12 of slice 11): the bar at the top, with its fill, its radius and its border
 /// drawn inside it; the shadow, when on, in a layer masked to the part below the bar.
 final class StyleLookView: NSView {
-    let look: OverlayLook
+    private(set) var look: OverlayLook
     let barView = NSView()
     /// The shadow's host over the whole view, masked to the part below the bar.
     let shadowHost = CALayer()
@@ -279,6 +376,16 @@ final class StyleLookView: NSView {
 
     override func layout() {
         super.layout()
+        place()
+    }
+
+    func updatePills(_ pills: [ScreenRect]) {
+        look.pills = pills
+        place()
+    }
+
+    func applyTargetLook(_ target: OverlayLook) {
+        look = target
         place()
     }
 

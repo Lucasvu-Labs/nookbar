@@ -42,7 +42,7 @@
                 window.setContentSize(NSSize(width: window.contentLayoutRect.width, height: min(height, room)))
             }
             let taken = await showing(window, appearance: appearance) { window in
-                await picture(of: window, text: describe(window, sidebar: model), capture: capture)
+                await picture(of: window, text: describe(window, settings: model), capture: capture)
             }
             withExtendedLifetime(controller) {}
             return taken
@@ -196,7 +196,7 @@
         public static func quickSearch(
             _ content: QuickSearchContent, appIcon: @escaping (String) -> NSImage?, appearance: NSAppearance.Name
         ) async -> Picture {
-            let panel = QuickSearchPanel(appIcon: appIcon)
+            let panel = QuickSearchPanel(appIcon: appIcon, reduceMotion: { true })
             let display = DisplayMetrics(
                 frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
                 visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1410))
@@ -278,15 +278,18 @@
             .joined(separator: "\n")
         }
 
-        /// `describe(_:depth:)` of the Settings window with its sidebar's rows after the title. SwiftUI draws the rows
-        /// itself, out of AppKit's reach, so they come from the model the sidebar's `List` shows; a `cacheDisplay` PNG
-        /// draws the selected one as a dark block, since only the window server draws its Liquid Glass highlight.
-        public static func describe(_ window: NSWindow, sidebar model: SettingsModel) -> String {
+        /// `describe(_:depth:)` of the Settings window with its top workspaces and active sub-sections after the title.
+        public static func describe(_ window: NSWindow, settings model: SettingsModel) -> String {
             var lines = describe(window).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            let rows = model.sections.map { section in
-                "sidebar: " + section.title + (section == model.selection ? " (selected)" : "")
+            // The buttons the header draws, from the same list (r1-app-tests-5); section pills only when the workspace
+            // has more than one section (R7).
+            let workspaceRows = model.workspaceButtons.map { button in
+                "workspace: " + button.target.title + (button.isSelected ? " (selected)" : "")
             }
-            lines.insert(contentsOf: rows, at: min(1, lines.count))
+            let sectionRows = model.sectionButtons.map { button in
+                "section: " + button.target.title + (button.isSelected ? " (selected)" : "")
+            }
+            lines.insert(contentsOf: workspaceRows + sectionRows, at: min(1, lines.count))
             return lines.joined(separator: "\n")
         }
 

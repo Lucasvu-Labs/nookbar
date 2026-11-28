@@ -22,8 +22,8 @@
     "rootCode": "FURL",
     "dir": "decisions",
     "external": [
-      { "code": "WS", "dir": "../lucasvu-labs/decisions" },
-      { "code": "KIT", "dir": "../agent-kit/decisions" }
+      { "code": "WS", "dir": "../../lucasvu-labs/decisions" },
+      { "code": "KIT", "dir": "../../agent-kit/decisions" }
     ]
   },
   "search": {

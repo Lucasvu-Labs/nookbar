@@ -44,6 +44,15 @@ public struct WellChip: Equatable, Identifiable, Sendable {
         self.symbol = symbol
     }
 
+    /// Whether the chip stands for a menu bar item of an app or of macOS, not one of NookBar's spacers, groups or widgets
+    /// nor the New items marker: what a zone card counts (R7 of SPEC-FURL-2026-11-28-001).
+    public var isMenuBarItem: Bool {
+        switch kind {
+        case .item, .locked, .system: true
+        case .spacer, .group, .widget, .newItems: false
+        }
+    }
+
     public var arrangementKey: ItemKey? {
         switch kind {
         case .item(let key): key
@@ -180,6 +189,38 @@ public enum ZoneWellTheme {
     }
 }
 
+/// The drop strips' colours as values, so their contrast can be checked (r3-c2-c3-app-display-accommodations-1): the
+/// track from top to bottom, and its edge from top to bottom.
+enum WellStripColors {
+    static func track(dark: Bool, targeted: Bool) -> [StyleColor] {
+        if dark {
+            let alpha = targeted ? 1.0 : 0.95
+            return [
+                StyleColor(red: 0.153, green: 0.165, blue: 0.200, alpha: alpha),
+                StyleColor(red: 0.118, green: 0.129, blue: 0.157, alpha: alpha),
+            ]
+        }
+        return [
+            StyleColor(red: 0.973, green: 0.980, blue: 0.988, alpha: targeted ? 0.99 : 0.96),
+            StyleColor(red: 0.922, green: 0.933, blue: 0.961, alpha: targeted ? 0.98 : 0.94),
+        ]
+    }
+
+    /// The edge, at 3:1 or more against the card where the track alone is too close to it (WCAG 1.4.11), and near
+    /// opaque with Increase Contrast.
+    static func edge(dark: Bool, increasedContrast: Bool) -> [StyleColor] {
+        let ink = dark ? 1.0 : 0.0
+        let alpha = increasedContrast ? (dark ? 0.85 : 0.8) : 0.5
+        let edge = StyleColor(red: ink, green: ink, blue: ink, alpha: alpha)
+        return [edge, edge]
+    }
+
+    /// The edge's width in points: 1.5 with Increase Contrast, 2 while a drag is over the strip.
+    static func edgeWidth(targeted: Bool, increasedContrast: Bool) -> CGFloat {
+        targeted ? 2 : increasedContrast ? 1.5 : 1
+    }
+}
+
 /// The model of Settings › Menu Bar's zones (SPEC-FURL-2026-11-09-009 R1–R4): the chips of each zone from the last full
 /// reading and the edits waiting, and what a drop does.
 @Observable
@@ -189,6 +230,8 @@ public final class ZoneWellsModel {
     @ObservationIgnored public let dragSession = WellDragSession()
 
     @ObservationIgnored let layout: LayoutController
+    /// The profile in use, which the Visible card names with its lock (R7 of SPEC-FURL-2026-11-28-001).
+    var activeProfile: Profile? { layout.profiles?.active }
     @ObservationIgnored let ownItems: OwnItemsController?
     @ObservationIgnored public var profiles: ProfilesController?
     @ObservationIgnored public var clickItem: ((BarMember, ClickButton) -> Void)?

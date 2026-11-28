@@ -306,6 +306,21 @@ public final class LayoutController {
     @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
     /// NookBar moved its misplaced filler, or tried to, once since it started (R5 of SPEC-FURL-2026-11-24-004).
     @ObservationIgnored private var fillerRepairAttempted = false
+    /// NookBar tried to tuck items stranded between Hidden's extension and the icon since a full reading last showed that
+    /// gap with nothing it can move, so it does not try again in the same episode (R1.d of SPEC-FURL-2026-11-28-001).
+    @ObservationIgnored private var strandedTuckAttempted = false
+    /// The tuck queued on its own and not yet concluded, whose run records the bar it leaves (ADR-FURL-2026-11-26-005).
+    @ObservationIgnored private var strandedTuckQueued = false
+    /// Items the user ⌘-dragged into the gap between Hidden's extension and the icon this session, which a tuck may move
+    /// into Hidden; an item that reached the gap any other way keeps the zone its profile holds (R1, R1.g).
+    @ObservationIgnored private var userDroppedInGap: Set<ItemKey> = []
+    /// What the gap held in the last complete reading that could judge it, Hidden collapsed or not, so that a ⌘-drag
+    /// elsewhere in the bar does not mark items that were already there, as an app that relaunched into the gap leaves
+    /// its item (fx-41, review F1).
+    @ObservationIgnored private var lastGap: Set<ItemKey> = []
+    /// When NookBar tucked stranded items on its own within `autoRepairWindow`: a budget apart from `autoRepairTimes`, so
+    /// that tucks never hold back the repair of out-of-order controls (R1 of SPEC-FURL-2026-11-28-001).
+    @ObservationIgnored private var tuckTimes: [ContinuousClock.Instant] = []
     /// When NookBar last repaired its items' order on its own, within `autoRepairWindow` (R5 of SPEC-FURL-2026-11-19-001).
     @ObservationIgnored private var autoRepairTimes: [ContinuousClock.Instant] = []
     /// Items NookBar tried to move out from under a notch this session, which it does not try again (R2 of slice 10),
@@ -749,6 +764,7 @@ public final class LayoutController {
     /// Repairs out-of-order dividers and extensions, and a misplaced filler, using tagged ⌘-drags.
     public func repairControls() {
         guard !stopped else { return }
+        // A copy that records its drags runs the repair too: the recorder takes the drags instead of macOS.
         guard canDrag else {
             finish(.repair, .refused(.noAccessibility))
             return
@@ -816,10 +832,54 @@ public final class LayoutController {
         return autoRepairTimes.count < Self.autoRepairLimit
     }
 
+    /// Whether NookBar tucked stranded items on its own fewer than `autoRepairLimit` times in the last
+    /// `autoRepairWindow`, counted apart from the repairs of out-of-order controls (R1 of SPEC-FURL-2026-11-28-001).
+    private func mayTuckOnItsOwn() -> Bool {
+        let now = now()
+        tuckTimes.removeAll { $0.duration(to: now) >= Self.autoRepairWindow }
+        return tuckTimes.count < Self.autoRepairLimit
+    }
+
+    /// Notes what the gap between Hidden's extension and the icon holds: the items a user ⌘-drag left there, and the
+    /// end of a stranded episode once a full reading shows nothing there that NookBar can move (R1.d).
+    private func noteGap(_ stranded: [ItemKey], reading: MenuBarReading, mainMenuBarOnScreen: Bool, afterUserDrag: Bool)
+    {
+        if afterUserDrag {
+            // Only what the drag brought: the items the gap did not hold at the last reading that saw it (fx-41).
+            userDroppedInGap.formUnion(Set(stranded).subtracting(lastGap))
+        }
+        let judged = reading.isComplete && ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: reading) != nil
+        guard judged else { return }
+        // Any complete reading that sees the gap, a collapsed one included, says what it holds: the gap stays in view
+        // while Hidden collapses, so an app scan then sees an item its app's relaunch left there (review F1).
+        userDroppedInGap.formIntersection(stranded)
+        lastGap = Set(stranded)
+        // Only a full reading ends the episode: the tuck needs every zone shown to land (R1.d).
+        if stranded.isEmpty, reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) {
+            strandedTuckAttempted = false
+        }
+    }
+
+    /// The items NookBar can move that sit between Hidden's extension and the icon, which stay in view while Hidden
+    /// collapses (ADR-FURL-2026-11-26-005); system, locked and temporary items there are left alone (R1.h).
+    private func strandedItems(in reading: MenuBarReading) -> [ItemKey] {
+        (ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: reading) ?? []).compactMap(\.arrangementKey)
+    }
+
+    /// Whether a tuck may move every item in `stranded` into Hidden: each one the user ⌘-dragged there this session, or
+    /// one the profile in use keeps in Hidden. A new item is left to placement, which moves it to the zone chosen for
+    /// new items (R1, R1.f, R1.g of SPEC-FURL-2026-11-28-001).
+    private func mayTuck(_ stranded: [ItemKey]) -> Bool {
+        let hidden = Set(profiles?.active?.arrangement.hidden ?? [])
+        return stranded.allSatisfy { userDroppedInGap.contains($0) || hidden.contains($0) }
+    }
+
     /// Takes a reading of the menu bar with HIDE-19's decision on it (D3): clears the unsettled flag when a full reading
     /// matches the saved layout (R4), places new items (R2) and records the reading when the gate allows it (R3).
+    /// `afterUserDrag` says the reading followed the user's ⌘-drag in the menu bar (`ScanTrigger.userDrag`).
     public func noteReading(
-        _ reading: MenuBarReading, mainMenuBarOnScreen: Bool, decision: LayoutSaveGate.Decision
+        _ reading: MenuBarReading, mainMenuBarOnScreen: Bool, decision: LayoutSaveGate.Decision,
+        afterUserDrag: Bool = false
     ) {
         guard !isArranging, !stopped else { return }
         readingHasTemporaryItems = reading.identities.contains { identity in
@@ -827,6 +887,15 @@ public final class LayoutController {
         }
         logFramesOnce(reading)
         checkNotch(reading, mainMenuBarOnScreen: mainMenuBarOnScreen)
+        let stranded = strandedItems(in: reading)
+        noteGap(stranded, reading: reading, mainMenuBarOnScreen: mainMenuBarOnScreen, afterUserDrag: afterUserDrag)
+        // A tuck records the bar it leaves, so it waits for a reading HIDE-19 would record: none while the 25 s settle
+        // after an item-set change holds, or while items are known only by their place (fx-43, ADR-FURL-2026-11-28-001).
+        let recordable =
+            switch decision {
+            case .record: true
+            case .hold: false
+            }
         if zones.canArrange {
             autoRepairAttemptedForOutOfOrder = false
         } else if reading.zonesShown, reading.isComplete, reading.ownItemsFound, mainMenuBarOnScreen,
@@ -836,6 +905,7 @@ public final class LayoutController {
             autoRepairAttemptedForOutOfOrder = true
             autoRepairTimes.append(now())
             enqueue(.repairControls)
+            return
         }
         // R5 of SPEC-FURL-2026-11-24-004: the Hidden zone's filler anywhere but right before the hidden extension, as a
         // new item is after an update, is moved there once a session, under the conditions of the repair above. NookBar
@@ -847,6 +917,19 @@ public final class LayoutController {
             fillerRepairAttempted = true
             autoRepairTimes.append(now())
             enqueue(.repairControls)
+            return
+        } else if !strandedTuckAttempted, !stranded.isEmpty, zones.canArrange, reading.zonesShown, reading.isComplete,
+            reading.ownItemsFound, mainMenuBarOnScreen, activity == .idle, runner == nil, canDrag, !recordsDrags,
+            mode == nil, !isUnsettled, recordable, !activeIsLocked, mayTuck(stranded),
+            DragSafety.block(conditions.conditions()) == nil, mayTuckOnItsOwn()
+        {
+            // R1 of SPEC-FURL-2026-11-28-001: one tuck per stranded episode, on a full reading, while nothing else runs
+            // and the pointer, the menus and the layout are at rest; Hidden's pair then moves right of the items.
+            strandedTuckAttempted = true
+            strandedTuckQueued = true
+            tuckTimes.append(now())
+            enqueue(.repairControls)
+            return
         }
         guard reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen) else { return }
         lastFullReading = reading
@@ -1291,6 +1374,9 @@ public final class LayoutController {
         if case .notch(let keys) = job {
             notchRunEnded(keys, result, read: reading != nil)
         }
+        if job == .repairControls {
+            strandedTuckQueued = false
+        }
         runningJob = nil
         finish(job.kind, result)
         if case .switchTo = job {
@@ -1383,6 +1469,20 @@ public final class LayoutController {
         case (.focusMode, .done), (.cleanSetup, .done):
             if let mode = mode(of: job) {
                 enterMode(mode)
+            }
+        case (.repairControls, .done(let drags)) where drags > 0 && strandedTuckQueued:
+            // The run's own reading reaches no noteReading (it comes back as `.arranged`): it ends the stranded episode
+            // here when it shows the gap empty, so that the next item dragged there is tucked too (fx-42).
+            noteGap(strandedItems(in: reading), reading: reading, mainMenuBarOnScreen: true, afterUserDrag: false)
+            // A tuck moved the items the user put in the gap, or that the profile keeps in Hidden, into Hidden: the
+            // profile in use takes the bar it left, and new items stay unplaced so that placement still moves them to
+            // the zone chosen for new items (ADR-FURL-2026-11-26-005, R1.f of SPEC-FURL-2026-11-28-001). A bar that
+            // shows an item known only by its place records nothing: the planner reads no layout from it
+            // (ADR-FURL-2026-11-28-001).
+            if !isUnsettled, mode == nil, !activeIsLocked, profiles?.active != nil,
+                reading.isFull(mainMenuBarOnScreen: true)
+            {
+                record(reading, unplaced: newKeys(in: reading))
             }
         case (.repairControls, .failed):
             break
@@ -1626,8 +1726,10 @@ public final class LayoutController {
         resetUntrimmedControls()
         defer { resetUntrimmedControls() }
         guard var reading = try await settledReading() else { return (.refused(.menuBarMoving), nil) }
+        // Only out-of-order controls or a repair job move NookBar's controls here: a profile switch, Restore or placing
+        // plans items in the gap with the rest, never after a tuck of its own (R1.e of SPEC-FURL-2026-11-28-001).
         if reading.zonesShown, reading.isComplete, reading.ownItemsFound,
-            (zones.isOutOfOrder || job == .repairControls)
+            zones.isOutOfOrder || job == .repairControls
         {
             guard canDrag else { return (.refused(.noAccessibility), reading) }
             switch try await applyUntrimmedControls(ControlItem.zoneControls, refreshReading: true) {

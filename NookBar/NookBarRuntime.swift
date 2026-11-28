@@ -203,7 +203,10 @@ final class NookBarRuntime {
         self.scanner = scanner
         let runningApps = RunningApps()
         self.runningApps = runningApps
-        let windows = MenuBarWindows()
+        // The running system's major version: the macOS 26 fallbacks of the window list and the press shields' level
+        // depend on it (ADR-FURL-2026-11-26-006, R3 and R4 of SPEC-FURL-2026-11-28-001).
+        let osMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let windows = MenuBarWindows(osMajorVersion: osMajorVersion)
         // What keeps NookBar from dragging (HIDE-24); the zones read its Mission Control too, which covers NookBar's icon
         // while the menu bar stays on screen (T4 of SPEC-FURL-2026-11-13-002).
         let dragGuard = DragGuard(menuBar: windows)
@@ -443,7 +446,11 @@ final class NookBarRuntime {
             isRunning: { secondaryBar.running.contains($0) },
             delegator: delegator,
             display: { BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics()) },
-            presenter: { QuickSearchPanel(appIcon: { Self.appIcon($0) }) })
+            presenter: {
+                QuickSearchPanel(
+                    appIcon: { Self.appIcon($0) },
+                    reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion })
+            })
         self.quickSearch = quickSearch
         // Slice 8 (SPEC-FURL-2026-11-09-010): profiles, Focus Mode, Clean Setup and the Focus filter. Every switch is a
         // run of the layout controller, so only EventDragger posts its drags (ADR-FURL-2026-11-08-003).
@@ -560,6 +567,9 @@ final class NookBarRuntime {
             guard let scan = try? await scanner.scan(runningApps.scanTargets()) else { return nil }
             return MenuBarReading(scan: scan, readAt: .now, readDate: Date())
         }
+        // Any of NookBar's items drawn, the dividers too, so that the guard also holds while the user hides the icon
+        // (ADR-FURL-2026-11-26-005, R2 of SPEC-FURL-2026-11-28-001).
+        style.expectsOwnItemInReading = { [weak zones] in !(zones?.ownSpans.isEmpty ?? true) }
         style.measureBar = { strip in await capture.luminance(of: strip) }
         style.screenRecordingGranted = { permissions.state(of: .screenRecording) == .granted }
         let logZone = zones.onEvent
@@ -722,12 +732,18 @@ final class NookBarRuntime {
             zones.click(.toggleHidden, from: BarAnchor.display(under: Self.pointer(), in: Self.displayMetrics())?.key)
         }
         pointerReveal.profileLocked = profiles.active?.locked == true
-        // HIDE-35, ADR-FURL-2026-11-24-003: a transparent panel of NookBar's, one level above the menu bar, over each
+        // HIDE-35, ADR-FURL-2026-11-26-006: a transparent panel of NookBar's, one level above the menu/status bar, over each
         // long drawn item of a collapsed pair, so that a press on the empty stretch reaches NookBar and macOS draws no
         // pressed capsule across it. The pointer's gestures still come through pointerReveal's monitors.
         let pressShield = PressShieldController(
             facts: { zones.pressShieldFacts }, displays: { Self.displayMetrics() },
-            makeShield: { PressShieldPanel(level: windows.menuLevel + 1) })
+            makeShield: {
+                PressShieldPanel(
+                    level: PressShield.windowLevel(
+                        menuLevel: windows.menuLevel,
+                        statusLevel: Int(CGWindowLevelForKey(.statusWindow)),
+                        osMajorVersion: osMajorVersion))
+            })
         self.pressShield = pressShield
         // R3.b: one line when the shielded items change; a shield that only follows its item's window is not logged
         // again, as a ⌘-drag in the bar moves that window many times.
@@ -777,7 +793,8 @@ final class NookBarRuntime {
             zones.noteReading(reading, mainMenuBarOnScreen: onScreen)
             // A run's last reading went through the layout already.
             if trigger != .arranged {
-                layout.noteReading(reading, mainMenuBarOnScreen: onScreen, decision: decision)
+                layout.noteReading(
+                    reading, mainMenuBarOnScreen: onScreen, decision: decision, afterUserDrag: trigger == .userDrag)
             }
             secondaryBar.noteReading(reading, mainMenuBarOnScreen: onScreen)
             rules.noteReading(reading, mainMenuBarOnScreen: onScreen)

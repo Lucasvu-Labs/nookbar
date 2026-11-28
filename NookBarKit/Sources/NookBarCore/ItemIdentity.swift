@@ -2,7 +2,7 @@ import Foundation
 
 /// What Accessibility reports for one status item, as a scan reads it (HIDE-18). It holds no process ID and no window
 /// owner: since macOS 26 Control Center owns every status item window, and on macOS 27 the Window Server draws the bar
-/// (ADR-FURL-2026-11-06-001).
+/// (ADR-FURL-2026-11-28-001).
 public struct ItemReading: Equatable, Sendable {
     /// The bundle identifier of the app whose Accessibility lists the item, when macOS reports one.
     public var bundleIdentifier: String?
@@ -147,7 +147,7 @@ extension ItemKey: Codable {
 }
 
 /// A key for an item known only by its position. It is deliberately not `Codable`: a position changes whenever items
-/// move, so nothing may save it (ADR-FURL-2026-11-06-001).
+/// move, so nothing may save it (ADR-FURL-2026-11-28-001).
 public struct TemporaryItemKey: Hashable, Sendable {
     public let bundleIdentifier: String?
     /// The item's place among the items of its reading, from 0.
@@ -197,8 +197,12 @@ public enum ItemIdentity: Hashable, Sendable {
 
     /// The identities of a reading's items, in the reading's order. An app that lists one item is named by its
     /// identifier or else its bundle alone; an app that lists several by identifier, then description, then title; a
-    /// name two of its items share names neither.
-    public static func identities(of readings: [ItemReading]) -> [ItemIdentity] {
+    /// name two of its items share names neither (ADR-FURL-2026-11-28-001). With `macOS26`, Control Center's and
+    /// SystemUIServer's items past their only one are named by identifier alone, and one without a name of its own is
+    /// a locked `.system` item (R4 of SPEC-FURL-2026-11-28-001).
+    public static func identities(
+        of readings: [ItemReading], macOS26: Bool = LockedItems.macOS26Rules
+    ) -> [ItemIdentity] {
         var itemsPerApp: [String: Int] = [:]
         for reading in readings where ownIdentifier(of: reading) == nil {
             if let bundle = bundle(of: reading), bundle != systemHostBundleIdentifier {
@@ -206,7 +210,7 @@ public enum ItemIdentity: Hashable, Sendable {
             }
         }
         let named = readings.enumerated().map { position, reading in
-            identity(of: reading, at: position, appItems: itemsPerApp)
+            identity(of: reading, at: position, appItems: itemsPerApp, macOS26: macOS26)
         }
         var uses: [ItemKey: Int] = [:]
         for case .stable(let key) in named {
@@ -214,11 +218,18 @@ public enum ItemIdentity: Hashable, Sendable {
         }
         return named.enumerated().map { position, identity in
             guard case .stable(let key) = identity, uses[key, default: 0] > 1 else { return identity }
+            // macOS 26: an identifier Control Center or SystemUIServer gives two items names neither, and NookBar never
+            // moves an item it knows only by its position there (R4 of SPEC-FURL-2026-11-28-001).
+            if macOS26, LockedItems.bundles.contains(key.bundleIdentifier) {
+                return .system(position: position)
+            }
             return .temporary(TemporaryItemKey(bundleIdentifier: key.bundleIdentifier, position: position))
         }
     }
 
-    private static func identity(of reading: ItemReading, at position: Int, appItems: [String: Int]) -> ItemIdentity {
+    private static func identity(
+        of reading: ItemReading, at position: Int, appItems: [String: Int], macOS26: Bool
+    ) -> ItemIdentity {
         if let own = ownIdentifier(of: reading) {
             return .own(own)
         }
@@ -232,6 +243,12 @@ public enum ItemIdentity: Hashable, Sendable {
         let name: String?
         if appItems[bundle] == 1 {
             // The app's only item: its title and description may change, so the bundle alone names it.
+            name = identifier
+        } else if macOS26, LockedItems.bundles.contains(bundle) {
+            // macOS 26: Control Center and SystemUIServer items are named by their identifier alone, since their titles
+            // and descriptions are localized or change with the item's state; one without is known only by its
+            // position, and locked (R4 of SPEC-FURL-2026-11-28-001).
+            guard let identifier else { return .system(position: position) }
             name = identifier
         } else {
             name =

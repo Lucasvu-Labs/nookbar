@@ -94,9 +94,11 @@ struct MenuBarWindowsTests {
     @Test("STYLE-01: the menu level is read at run time, 24 on macOS 26 and 27")
     @MainActor
     func menuLevel() {
-        #expect(MenuBarWindows().menuLevel == 24)
+        #expect(
+            MenuBarWindows(osMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion).menuLevel == 24)
         // This Mac's window list can be read with no permission and holds each display's menu bar.
-        let windows = MenuBarWindows().menuLevelWindows()
+        let windows = MenuBarWindows(osMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+            .menuLevelWindows()
         #expect(windows != nil)
     }
 
@@ -127,5 +129,131 @@ struct MenuBarWindowsTests {
             MenuBarWindows.menuOpen(
                 in: thisMac + [ownPanel, normalWindow, popover], ownPID: 777, displays: displays, normalLevel: 0,
                 popUpLevel: 101))
+    }
+
+    /// macOS 26's status windows: Control Center's process (PID 400) hosts every status item; PID 500 is another app
+    /// that names its process "Control Center".
+    private static func bundle(_ pid: Int32) -> String? {
+        switch pid {
+        case 400: "com.apple.controlcenter"
+        case 401: "com.apple.systemuiserver"
+        case 500: "com.example.impostor"
+        default: nil
+        }
+    }
+
+    @Test(
+        "R3.a: on macOS 27 only the Window Server's menu bar window counts; Control Center's windows never do",
+        .tags(.negative))
+    func macOS27IgnoresControlCenterWindows() {
+        let ccFullBar = [
+            WindowFacts(
+                owner: "Control Center", ownerPID: 400, layer: 24,
+                bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30))
+        ]
+        let ccStatusOnly = [
+            WindowFacts(
+                owner: "Control Center", ownerPID: 400, layer: 25,
+                bounds: ScreenRect(x: 2410, y: 0, width: 96, height: 30))
+        ]
+        for windows in [ccFullBar, ccStatusOnly] {
+            #expect(
+                !MenuBarWindows.mainMenuBarShown(
+                    in: windows, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: false, topBarVisible: true,
+                    bundleOf: Self.bundle))
+        }
+        let rawStatusItem: [String: Any] = [
+            kCGWindowOwnerName as String: "Control Center",
+            kCGWindowOwnerPID as String: Int32(400),
+            kCGWindowNumber as String: 19,
+            kCGWindowLayer as String: 25,
+            kCGWindowBounds as String: ["X": 2410.0, "Y": 0.0, "Width": 96.0, "Height": 30.0],
+        ]
+        let rawWideCC = window("Control Center", pid: 400, number: 20, layer: 24, x: 0, height: 30)
+        #expect(
+            MenuBarWindows.menuLevelWindows(
+                in: [rawStatusItem, rawWideCC], ownProcess: 777, menuLevel: 24, macOS26Fallbacks: false,
+                bundleOf: Self.bundle) == [
+                    MenuLevelWindow(owner: .other, bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30))
+                ])
+    }
+
+    @Test("R4.a: on macOS 26 Control Center's windows count by its bundle ID, whatever the process's localized name")
+    func macOS26CountsControlCenterByBundle() {
+        let localized = [
+            WindowFacts(
+                owner: "Trung tâm điều khiển", ownerPID: 400, layer: 25,
+                bounds: ScreenRect(x: 2410, y: 0, width: 96, height: 30))
+        ]
+        #expect(
+            MenuBarWindows.mainMenuBarShown(
+                in: localized, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: true, topBarVisible: true,
+                bundleOf: Self.bundle))
+        // With the top strip not visible (auto-hide, full screen), a status item alone is not the bar, and a tall
+        // popover below the bar never counts.
+        #expect(
+            !MenuBarWindows.mainMenuBarShown(
+                in: localized, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: true, topBarVisible: false,
+                bundleOf: Self.bundle))
+        let popover = [
+            WindowFacts(
+                owner: "Trung tâm điều khiển", ownerPID: 400, layer: 25,
+                bounds: ScreenRect(x: 2200, y: 30, width: 320, height: 360))
+        ]
+        #expect(
+            !MenuBarWindows.mainMenuBarShown(
+                in: popover, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: true, topBarVisible: true,
+                bundleOf: Self.bundle))
+        let wideBar = [
+            WindowFacts(
+                owner: "Trung tâm điều khiển", ownerPID: 400, layer: 24,
+                bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30))
+        ]
+        #expect(
+            MenuBarWindows.mainMenuBarShown(
+                in: wideBar, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: true, bundleOf: Self.bundle))
+
+        let rawStatusItem: [String: Any] = [
+            kCGWindowOwnerName as String: "Trung tâm điều khiển",
+            kCGWindowOwnerPID as String: Int32(400),
+            kCGWindowNumber as String: 19,
+            kCGWindowLayer as String: 25,
+            kCGWindowBounds as String: ["X": 2410.0, "Y": 0.0, "Width": 96.0, "Height": 30.0],
+        ]
+        let rawOverlay = window("NookBar", pid: 777, number: 41, layer: 24, x: 0, height: 30)
+        #expect(
+            MenuBarWindows.menuLevelWindows(
+                in: [rawStatusItem, rawOverlay], ownProcess: 777, menuLevel: 24, macOS26Fallbacks: true,
+                bundleOf: Self.bundle) == [
+                    MenuLevelWindow(owner: .statusBarItem, bounds: ScreenRect(x: 2410, y: 0, width: 96, height: 30)),
+                    MenuLevelWindow(owner: .this(window: 41), bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
+                ])
+    }
+
+    @Test("R4.b: on macOS 26 another app that names its process Control Center is never the bar", .tags(.negative))
+    func macOS26IgnoresAnImpostorName() {
+        let impostor = [
+            WindowFacts(
+                owner: "Control Center", ownerPID: 500, layer: 25,
+                bounds: ScreenRect(x: 2410, y: 0, width: 96, height: 30)),
+            WindowFacts(
+                owner: "Control Center", ownerPID: 500, layer: 24,
+                bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30)),
+        ]
+        #expect(
+            !MenuBarWindows.mainMenuBarShown(
+                in: impostor, mainDisplay: main, menuLevel: 24, macOS26Fallbacks: true, topBarVisible: true,
+                bundleOf: Self.bundle))
+        let rawImpostor: [String: Any] = [
+            kCGWindowOwnerName as String: "Control Center",
+            kCGWindowOwnerPID as String: Int32(500),
+            kCGWindowNumber as String: 23,
+            kCGWindowLayer as String: 25,
+            kCGWindowBounds as String: ["X": 2410.0, "Y": 0.0, "Width": 96.0, "Height": 30.0],
+        ]
+        #expect(
+            MenuBarWindows.menuLevelWindows(
+                in: [rawImpostor], ownProcess: 777, menuLevel: 24, macOS26Fallbacks: true, bundleOf: Self.bundle
+            ).isEmpty)
     }
 }

@@ -179,7 +179,7 @@ strings-check: strings-in-sync
 
 # The agent kit's own check runs where the kit is installed; CI has no kit and checks the repository's part only.
 # scripts/check_decisions.py fails as decision-log --strict does, except on the WS and KIT references that a clone or
-# worktree away from ../lucasvu-labs and ../agent-kit cannot read.
+# worktree away from ../../lucasvu-labs and ../../agent-kit cannot read.
 ai-config-check:
 	@if [ -x "$(AGK)" ]; then "$(AGK)" check . && \
 		"$(AGK)" run decision-log check --json | python3 -I scripts/check_decisions.py; \

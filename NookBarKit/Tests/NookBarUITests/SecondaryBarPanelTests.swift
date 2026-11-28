@@ -109,9 +109,9 @@ struct SecondaryBarPanelTests {
                 BarContent.Cell(key: BarFixture.key("h1"), appName: "H1", width: 26, picture: lightPicture)
             ]),
             anchor: BarFixture.anchor)
-        #expect(panel.contentView?.layer?.cornerRadius == 12)
+        #expect(panel.contentView?.layer?.cornerRadius == 16)
         let lightCell = try #require(views(SecondaryBarCell.self, in: panel.contentView).first)
-        // Dark indigo backdrop matches light glyphs in Light Mode, so no extra per-cell box is painted.
+        // A dark slate backdrop matches light glyphs in Light Mode, so no extra per-cell box is painted.
         #expect(lightCell.layer?.backgroundColor == nil)
         #expect(!lightCell.trackingAreas.isEmpty)
 
@@ -149,7 +149,7 @@ struct SecondaryBarPanelTests {
         cellsInDarkStrip[0].mouseExited(with: event)
         #expect(cellsInDarkStrip[0].layer?.backgroundColor == nil)
 
-        // Predominantly dark glyphs select frosted light indigo backdrop (`darkBackdrop == false`), leaving dark glyphs
+        // Predominantly dark glyphs select a frosted light slate backdrop (`darkBackdrop == false`), leaving dark glyphs
         // box-free and reading labels in dark ink.
         _ = panel.layout(
             BarContent(cells: [
@@ -430,4 +430,89 @@ struct SecondaryBarPanelTests {
                 "translated",
             ])
     }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-001 R4.a, R1.b: the default Nook Shelf draws a neutral slate backdrop, not the old indigo, with 16 pt corners and a 1 pt separator before ItemGroup cells",
+        .tags(.negative))
+    func nookShelfNeutralGlassAndGroupSeparator() throws {
+        let panel = panel()
+        let groupID = UUID(uuidString: "00000000-0000-0000-0000-000000000099")!
+        let groupCell = BarContent.Cell(
+            key: ItemKey.ownItem(.group, id: groupID), appName: "Dev", width: 64,
+            sfSymbol: "folder", badgeText: "Dev 3")
+        _ = panel.layout(BarContent(cells: [cells[0], groupCell]), anchor: BarFixture.anchor)
+        #expect(panel.contentView?.layer?.cornerRadius == 16)
+        #expect(view("secondary-bar.group-separator", in: panel) != nil)
+
+        // The backdrop's tint as drawn (r1-app-tests-7, R9): each stop is a slate, its blue at most 0.1 above its red.
+        // The old indigo stops had blue 0.34 to 0.46 above red.
+        let tint = try #require(panel.contentView?.layer?.sublayers?.lazy.compactMap { $0 as? CAGradientLayer }.first)
+        let stops = try #require(tint.colors as? [CGColor])
+        #expect(stops.count == 2)
+        for stop in stops {
+            let rgb = try #require(NSColor(cgColor: stop)?.usingColorSpace(.sRGB))
+            #expect(rgb.blueComponent - rgb.redComponent <= 0.1)
+        }
+    }
+
+    @Test(
+        "R11 of SPEC-FURL-2026-11-28-001: on Studio Cobalt the shelf draws its blue nearly opaque under opaque white text, which keeps 4.5:1 over a light desktop"
+    )
+    func cobaltShelfKeepsItsTextReadable() throws {
+        let panel = panel()
+        _ = panel.layout(BarContent(cells: [], styleLook: StylePreset.studioCobalt.style), anchor: BarFixture.anchor)
+        let empty = try #require(view("secondary-bar.empty", in: panel) as? NSTextField)
+        let text = try #require(empty.textColor?.usingColorSpace(.sRGB))
+        #expect(text.alphaComponent == 1)
+        let tint = try #require(panel.contentView?.layer?.sublayers?.lazy.compactMap { $0 as? CAGradientLayer }.first)
+        let stops = try #require(tint.colors as? [CGColor])
+        #expect(!stops.isEmpty)
+        for stop in stops {
+            let rgb = try #require(NSColor(cgColor: stop)?.usingColorSpace(.sRGB))
+            let drawn = StyleColor(
+                red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent, alpha: rgb.alphaComponent)
+            let ink = StyleColor(red: text.redComponent, green: text.greenComponent, blue: text.blueComponent)
+            #expect(drawn.composited(over: .white).contrast(with: ink) >= 4.5)
+        }
+    }
+
+    @Test("R8.b: opening the shelf again during its fade keeps it, and the fade's late end does not close it")
+    func reopenDuringTheShelfFade() {
+        let shelf = panel(reduceMotion: false)
+        defer {
+            // Stops its click monitors and orders it out, whatever the test reached.
+            shelf.dismiss()
+            shelf.finishDismiss(generation: shelf.transitionGeneration)
+        }
+        shelf.present(BarContent(cells: cells), anchor: BarFixture.anchor)
+        shelf.dismiss()
+        #expect(shelf.isDismissing)
+        #expect(shelf.ignoresMouseEvents)
+        let fading = shelf.transitionGeneration
+        // A second dismiss() while it fades changes nothing.
+        shelf.dismiss()
+        #expect(shelf.transitionGeneration == fading)
+        shelf.present(BarContent(cells: cells), anchor: BarFixture.anchor)
+        #expect(!shelf.isDismissing)
+        #expect(!shelf.ignoresMouseEvents)
+        shelf.finishDismiss(generation: fading)
+        #expect(shelf.isVisible)
+        shelf.dismiss()
+        shelf.finishDismiss(generation: shelf.transitionGeneration)
+        #expect(!shelf.isVisible)
+        #expect(shelf.alphaValue == 1)
+    }
+
+    @Test("R8: while the shelf's frame animates to a new size, its cells keep their distance from its right edge")
+    func cellsKeepToTheRightEdgeWhileResizing() throws {
+        let shelf = panel(reduceMotion: true)
+        defer { shelf.dismiss() }
+        shelf.present(BarContent(cells: cells), anchor: BarFixture.anchor)
+        let content = try #require(shelf.contentView)
+        let last = try #require(content.subviews.compactMap { $0 as? SecondaryBarCell }.last)
+        let fromRight = content.bounds.maxX - last.frame.maxX
+        content.setFrameSize(NSSize(width: content.bounds.width - 40, height: content.bounds.height))
+        #expect(abs((content.bounds.maxX - last.frame.maxX) - fromRight) < 0.5)
+    }
+
 }

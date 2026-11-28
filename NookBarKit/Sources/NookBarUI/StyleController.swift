@@ -96,6 +96,9 @@ public final class StyleController {
     @ObservationIgnored private var itemFrames: [ScreenRect] = []
     /// Set when zones collapsed/expanded while `layoutMode == .fullBar`, so entering `.splitBar` or `.pills` refreshes (`U3`).
     @ObservationIgnored private var itemFramesStale = false
+    /// A zone showed or hid and no reading has been taken since: the next one, whoever asked for it, morphs the
+    /// capsules, so a scan that answers before the zone change's own read does not snap them (fx-47).
+    @ObservationIgnored private var zoneChangePending = false
     /// Frontmost app menu right edge in event coordinates (`SPEC-FURL-2026-11-18-002` R2).
     @ObservationIgnored private var currentMenusEnd: Double?
     /// Whether NookBarScanner could read the items in the last reading, nil before the first: without it pills draw
@@ -105,6 +108,15 @@ public final class StyleController {
     @ObservationIgnored public private(set) var pendingPillRead: Task<Void, Never>?
     /// A reading of the bar now, which the composition root gives: the pills' read after a zone change (R4.c).
     @ObservationIgnored public var readBar: (() async -> MenuBarReading?)?
+    /// Whether any of NookBar's items is drawn in the menu bar, which the composition root gives: a trusted reading
+    /// with none of them is then one macOS gave mid-transition or under a screenshot (ADR-FURL-2026-11-26-005).
+    @ObservationIgnored public var expectsOwnItemInReading: () -> Bool = { false }
+    /// How many times the pills read the bar again after one trusted reading without NookBar's items, before they
+    /// take such a reading (R2 of SPEC-FURL-2026-11-28-001, SCAN-08).
+    public static let mostReadsAgain = 3
+    /// The reads again in the current episode of readings without NookBar's items; only a reading that holds them ends
+    /// the episode, so readings from outside and zone changes never restart the count (R2.b).
+    @ObservationIgnored private var readsAgain = 0
     /// The bar's strip as Screen Recording sees it without NookBar's windows (R5): its mean luminance, or nil.
     @ObservationIgnored public var measureBar: ((ScreenRect) async -> Double?)?
     /// Screen Recording, read without a prompt (ADR-FURL-2026-11-16-001).
@@ -213,7 +225,9 @@ public final class StyleController {
             overlays[id] = nil
             forget(id)
         }
-        let animate = cause == .edit && !options.reduceMotion
+        // An edit fades or morphs, and so does a zone showing or hiding; a reading or an app switch with the style
+        // unchanged draws at once, with no display link (STYLE-07, R12 of SPEC-FURL-2026-11-28-001).
+        let animate = (cause == .edit || cause == .zones) && !options.reduceMotion
         for item in wanted {
             if var overlay = overlays[item.id] {
                 if overlay.frame != item.frame {
@@ -221,7 +235,12 @@ public final class StyleController {
                     overlay.frame = item.frame
                 }
                 if overlay.look != item.look {
-                    let fade = animate && overlay.host.isShown
+                    // Split Bar capsules that merge or split cannot morph, and a cross-fade would double their borders
+                    // and backdrops (ADR-FURL-2026-11-26-007): they are drawn at once (R12.c).
+                    let countChanged = overlay.look.pills?.count != item.look.pills?.count
+                    let fade =
+                        animate && overlay.host.isShown
+                        && !(cause == .zones && settings.layoutMode == .splitBar && countChanged)
                     overlay.host.apply(item.look, animated: fade)
                     overlay.look = item.look
                     count(fade: fade)
@@ -318,6 +337,7 @@ public final class StyleController {
 
     /// Changes the edited style, saves it and starts the overlays' change at once (R8.a).
     public func edit(_ change: (inout MenuBarStyle) -> Void) {
+        let wasPainting = settings.mayPaint
         var style = editedStyle
         change(&style)
         var appearance = settings
@@ -329,12 +349,13 @@ public final class StyleController {
         }
         save(appearance)
         rebuild(.edit)
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: !wasPainting && settings.mayPaint)
         refreshContrastSoon()
     }
 
     /// Styles per display on or off; off edits the shared style again (R4).
     public func setPerDisplay(_ on: Bool) {
+        let wasPainting = settings.mayPaint
         var appearance = settings
         appearance.perDisplay = on
         if !on {
@@ -342,7 +363,7 @@ public final class StyleController {
         }
         save(appearance)
         rebuild(.edit)
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: !wasPainting && settings.mayPaint)
         refreshContrastSoon()
     }
 
@@ -371,7 +392,7 @@ public final class StyleController {
         if settings.layoutMode == .splitBar {
             onSplitBarEnabled?()
         }
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: settings.layoutMode.usesItemFrames)
         rebuild(.reset)
         refreshContrastSoon()
     }
@@ -424,7 +445,28 @@ public final class StyleController {
     /// A reading of the bar (R4 of slice 14): its stable items' frames for the pills or split bar; the overlays draw
     /// them at once.
     public func itemsRead(_ reading: MenuBarReading, trusted: Bool) {
+        take(reading, trusted: trusted, afterZoneChange: false)
+    }
+
+    /// Takes a reading for the pills. A trusted reading without NookBar's items while they are drawn keeps the frames
+    /// and reads the bar again `pillSettle` later, at most `mostReadsAgain` times in an episode, each logged; after that
+    /// such readings are taken. Every other reading, an incomplete one too, is taken at once (R2 of
+    /// SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-26-005).
+    private func take(_ reading: MenuBarReading, trusted: Bool, afterZoneChange: Bool) {
+        let ownless =
+            trusted && expectsOwnItemInReading()
+            && !reading.identities.contains(where: { if case .own = $0 { true } else { false } })
+        if !ownless {
+            readsAgain = 0
+        } else if readsAgain < Self.mostReadsAgain, settings.layoutMode.usesItemFrames, settings.mayPaint {
+            readsAgain += 1
+            onEvent?(.pillsReadAgain(readsAgain, of: Self.mostReadsAgain))
+            schedulePillRead(after: Self.pillSettle, afterZoneChange: afterZoneChange)
+            return
+        }
         itemFramesStale = false
+        let morph = afterZoneChange || zoneChangePending
+        zoneChangePending = false
         let frames = StyleGeometry.pillFrames(in: reading)
         guard frames != itemFrames || trusted != itemsTrusted else { return }
         itemFrames = frames
@@ -432,7 +474,7 @@ public final class StyleController {
             itemsTrusted = trusted
         }
         if settings.layoutMode.usesItemFrames {
-            rebuild(.items)
+            rebuild(morph ? .zones : .items)
         }
     }
 
@@ -456,26 +498,33 @@ public final class StyleController {
             return
         }
         itemFramesStale = false
+        zoneChangePending = true
         if let collapsed {
             let pruned = itemFrames.filter { frame in
                 !(collapsed.xRange.contains(frame.midX) && frame.minX < collapsed.beforeX - 4)
             }
             if pruned != itemFrames {
                 itemFrames = pruned
-                rebuild(.items)
+                rebuild(.zones)
             }
         }
-        schedulePillRead(after: Self.pillSettle)
+        schedulePillRead(after: Self.pillSettle, afterZoneChange: true)
     }
 
-    private func refreshStaleItemFramesIfNeeded() {
-        guard settings.layoutMode.usesItemFrames, itemFramesStale else { return }
-        itemFramesStale = false
-        itemFrames = []
-        schedulePillRead(after: .zero)
+    /// Reads the bar for the pills when the frames went stale while they were not drawn, or `forceLiveRead` when painting
+    /// or the layout mode just turned them on (ADR-FURL-2026-11-26-005).
+    private func refreshStaleItemFramesIfNeeded(forceLiveRead: Bool = false) {
+        guard settings.layoutMode.usesItemFrames, settings.mayPaint else { return }
+        if itemFramesStale {
+            itemFramesStale = false
+            itemFrames = []
+            schedulePillRead(after: .zero)
+        } else if forceLiveRead {
+            schedulePillRead(after: .zero)
+        }
     }
 
-    private func schedulePillRead(after delay: Duration) {
+    private func schedulePillRead(after delay: Duration, afterZoneChange: Bool = false) {
         pendingPillRead?.cancel()
         pendingPillRead = Task { @MainActor [weak self, sleep] in
             if delay > .zero {
@@ -484,7 +533,7 @@ public final class StyleController {
             guard !Task.isCancelled, let self, let reading = await self.readBar?() else { return }
             // A zone change while the reading was on its way started a newer one: this one is stale.
             guard !Task.isCancelled else { return }
-            self.itemsRead(reading, trusted: reading.scan.trusted)
+            self.take(reading, trusted: reading.scan.trusted, afterZoneChange: afterZoneChange)
         }
     }
 
@@ -496,7 +545,7 @@ public final class StyleController {
         var appearance = settings
         appearance.pills = on
         save(appearance)
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: on)
         rebuild(.edit)
     }
 
@@ -517,7 +566,7 @@ public final class StyleController {
         if mode == .splitBar {
             onSplitBarEnabled?()
         }
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: mode.usesItemFrames)
         rebuild(.edit)
     }
 
@@ -550,7 +599,7 @@ public final class StyleController {
             if becameSplit {
                 onSplitBarEnabled?()
             }
-            refreshStaleItemFramesIfNeeded()
+            refreshStaleItemFramesIfNeeded(forceLiveRead: true)
             rebuild(.edit)
             refreshContrastSoon()
             return
@@ -583,13 +632,14 @@ public final class StyleController {
             if becameSplit {
                 onSplitBarEnabled?()
             }
-            refreshStaleItemFramesIfNeeded()
+            refreshStaleItemFramesIfNeeded(forceLiveRead: preset.layoutMode.usesItemFrames)
             rebuild(.edit)
             refreshContrastSoon()
         case .display(let key):
             var appearance = settings
             appearance.set(preset.style, for: key, name: displays().first { $0.key == key }?.name)
             save(appearance)
+            refreshStaleItemFramesIfNeeded(forceLiveRead: appearance.layoutMode.usesItemFrames)
             rebuild(.edit)
             refreshContrastSoon()
         }
@@ -607,7 +657,7 @@ public final class StyleController {
         if becameSplit {
             onSplitBarEnabled?()
         }
-        refreshStaleItemFramesIfNeeded()
+        refreshStaleItemFramesIfNeeded(forceLiveRead: profileAppearance.layoutMode.usesItemFrames)
         rebuild(.edit)
         refreshContrastSoon()
     }

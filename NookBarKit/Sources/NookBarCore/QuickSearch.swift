@@ -42,7 +42,7 @@ public struct SearchRow: Equatable, Sendable, Identifiable {
 /// NookBar's own items have no row.
 public enum QuickSearchRows {
     /// Whether every item of `reading` is known by a name, as AUTO-07 asks before Shortcuts offers items (R6 of
-    /// slice 12): false without a reading, or while one item is known only by its place (ADR-FURL-2026-11-06-001).
+    /// slice 12): false without a reading, or while one item is known only by its place (ADR-FURL-2026-11-28-001).
     public static func allNamed(in reading: MenuBarReading?) -> Bool {
         guard let reading else { return false }
         return !reading.identities.contains { identity in

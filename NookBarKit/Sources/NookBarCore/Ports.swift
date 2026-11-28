@@ -90,7 +90,9 @@ public protocol SystemSpacingStoring: Sendable {
 public protocol MenuLevelWindowReading {
     /// The menu bar's window level, read at run time: 24 on macOS 27.2 (STYLE-01).
     var menuLevel: Int { get }
-    /// The windows on screen at `menuLevel`, front to back, or nil when the window list cannot be read.
+    /// The windows on screen at `menuLevel`, front to back, or nil when the window list cannot be read. On macOS 26
+    /// alone the status-item windows of Control Center and SystemUIServer one level above come too, as `.statusBarItem`
+    /// (ADR-FURL-2026-11-26-006).
     func menuLevelWindows() -> [MenuLevelWindow]?
 }
 

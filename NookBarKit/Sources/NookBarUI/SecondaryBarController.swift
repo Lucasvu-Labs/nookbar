@@ -153,6 +153,8 @@ public struct BarContent: Equatable {
 public protocol BarPresenting: AnyObject {
     /// Shows `content` under `anchor`, sliding in unless Reduce Motion is on; again while shown, it only changes.
     func present(_ content: BarContent, anchor: BarAnchor)
+    /// Hides the bar: it ignores the mouse at once and fades out unless Reduce Motion is on; `present` during the fade
+    /// takes it back from where the fade is, and the fade's late end then leaves it shown (R8 of SPEC-FURL-2026-11-28-001).
     func dismiss()
     /// A click on a member, with its button.
     var onClick: ((ItemKey, ClickButton) -> Void)? { get set }
@@ -307,6 +309,15 @@ public final class SecondaryBarController {
     public private(set) var pictures: [ItemKey: ItemPicture] = [:]
     /// Pictures of positional macOS system items from the latest full reading (in memory only, Settings › Menu Bar).
     public private(set) var systemPictures: [Int: ItemPicture] = [:]
+
+    /// The system items' pictures for a reading with `identities`: positions name system items only within the reading
+    /// they were taken from, so another reading gets none rather than another item's picture (r2 ledger, ZoneWells).
+    public func systemPictures(matching identities: [ItemIdentity]?) -> [Int: ItemPicture] {
+        identities == systemPicturesIdentities ? systemPictures : [:]
+    }
+
+    /// The identities of the reading `systemPictures` were taken from, whose positions their keys are.
+    @ObservationIgnored private var systemPicturesIdentities: [ItemIdentity]?
     /// The last full reading, which places members in their zones.
     public private(set) var lastFullReading: MenuBarReading?
 
@@ -513,8 +524,11 @@ public final class SecondaryBarController {
         onOpen?()
         let slot = slot(of: anchor)
         hoverDismissTasks.removeValue(forKey: slot)?.cancel()
-        panelHoveredSlots.remove(slot)
-        panelEnteredSlots.remove(slot)
+        // A bar that opens anew starts unhovered; one already open keeps what the pointer is doing over it.
+        if bars[slot] == nil {
+            panelHoveredSlots.remove(slot)
+            panelEnteredSlots.remove(slot)
+        }
         if openedByHover {
             hoverOpenedSlots.insert(slot)
         } else {
@@ -1186,6 +1200,7 @@ public final class SecondaryBarController {
         let capturer = capturer
         let request = PictureCaptureRequest(items: frames, system: systemFrames, menuBar: menuBar)
         let keys = Set(frames.keys)
+        let identities = reading.identities
         capture?.cancel()
         captureID &+= 1
         let token = captureID
@@ -1199,6 +1214,7 @@ public final class SecondaryBarController {
             guard let self, !Task.isCancelled, self.itemPictures, self.zonesShown() else { return }
             self.pictures.merge(taken.items) { _, new in new }
             self.systemPictures = taken.system
+            self.systemPicturesIdentities = identities
             if self.pictures.count > Self.picturesKept {
                 self.pictures = self.pictures.filter { keys.contains($0.key) }
             }

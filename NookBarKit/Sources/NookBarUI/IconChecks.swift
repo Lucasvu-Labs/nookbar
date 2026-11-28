@@ -51,11 +51,14 @@ extension IconCheckSource {
             let named = reading.identities.contains(.stable(key))
             let waiting =
                 !named
-                && reading.identities.contains { identity in
-                    if case .temporary(let item) = identity {
-                        item.bundleIdentifier == key.bundleIdentifier
-                    } else {
-                        false
+                && zip(reading.identities, reading.items).contains { identity, item in
+                    switch identity {
+                    case .temporary(let temporary): temporary.bundleIdentifier == key.bundleIdentifier
+                    // On macOS 26 a Control Center or SystemUIServer item may be known only by its position.
+                    case .system:
+                        LockedItems.bundles.contains(key.bundleIdentifier)
+                            && item.reading.bundleIdentifier == key.bundleIdentifier
+                    case .stable, .own: false
                     }
                 }
             return (waiting ? .waitingForName : .offBar, previous)

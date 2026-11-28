@@ -100,4 +100,91 @@ struct StyleTransitionTests {
         #expect(!panel.isTransitioning)
         #expect(!benchTicker.isRunning)
     }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-002 R4.a: matching capsule count morphs geometry in place over 0.20 s without an overlapping incoming view"
+    )
+    func morphsMatchingCapsulesInPlace() async throws {
+        let ticker = FakeTicker()
+        let panel = StyleOverlayPanel(level: 24, makeTicker: { ticker })
+        panel.place(ScreenRect(x: 0, y: 1410, width: 2560, height: 30))
+
+        let collapsedSplit = OverlayLook(
+            style: StylePreset.obsidianSplit.style, barHeight: 30, darkBar: true,
+            pills: [
+                ScreenRect(x: 6, y: 2, width: 420, height: 26),
+                ScreenRect(x: 1972, y: 2, width: 582, height: 26),
+            ])
+        let expandedSplit = OverlayLook(
+            style: StylePreset.obsidianSplit.style, barHeight: 30, darkBar: true,
+            pills: [
+                ScreenRect(x: 6, y: 2, width: 420, height: 26),
+                ScreenRect(x: 1620, y: 2, width: 934, height: 26),
+            ])
+
+        panel.apply(collapsedSplit, animated: false)
+        panel.apply(expandedSplit, animated: true)
+        #expect(panel.isTransitioning)
+        #expect(ticker.starts == 1)
+        // Morphing updates the single drawn view in place rather than stacking a ghost second capsule view!
+        #expect(panel.incoming == nil)
+
+        ticker.tick(10.0)
+        ticker.tick(10.10)
+        #expect(panel.isTransitioning)
+        let midBounds = try #require(panel.drawn?.pillMask?.path?.boundingBoxOfPath)
+        // Right capsule's left edge is mid-flight between 1972 and 1620 (overall path width > 0, right capsule moved left).
+        #expect(midBounds.minX == 6)
+        let midCapsules = try #require(panel.drawn?.look.pills)
+        #expect(midCapsules.count == 2)
+        #expect(midCapsules[1].x < 1972 && midCapsules[1].x > 1620)
+
+        ticker.tick(10.22)
+        #expect(!panel.isTransitioning)
+        #expect(!ticker.isRunning)
+        #expect(panel.drawn?.look == expandedSplit)
+
+        // Mid-morph interruption continues smoothly from the mid-flight capsule position instead of snapping a frame
+        // to the superseded target, and `animated: false` or `benchTransition` stops the morph ticker cleanly.
+        let thirdSplit = OverlayLook(
+            style: StylePreset.obsidianSplit.style, barHeight: 30, darkBar: true,
+            pills: [
+                ScreenRect(x: 6, y: 2, width: 420, height: 26),
+                ScreenRect(x: 1820, y: 2, width: 734, height: 26),
+            ])
+        panel.apply(collapsedSplit, animated: false)
+        panel.apply(expandedSplit, animated: true)
+        ticker.tick(20.0)
+        ticker.tick(20.05)
+        let interruptedMidX = try #require(panel.drawn?.look.pills?[1].x)
+        #expect(interruptedMidX < 1972 && interruptedMidX > 1620)
+        panel.apply(thirdSplit, animated: true)
+        let postInterruptX = try #require(panel.drawn?.look.pills?[1].x)
+        // The new morph's first step goes on from where the capsule was, toward 1820: not a snap to 1820, and not a
+        // restart from the collapsed 1972 (r1-app-tests-10).
+        let gap = abs(1820 - interruptedMidX)
+        #expect(postInterruptX >= min(interruptedMidX, 1820) && postInterruptX <= max(interruptedMidX, 1820))
+        #expect(abs(postInterruptX - interruptedMidX) < 0.25 * gap)
+        #expect(panel.incoming == nil)
+
+        // Reduce Motion (`animated: false`) on the same target look stops the ticker immediately.
+        panel.apply(thirdSplit, animated: false)
+        #expect(!panel.isTransitioning)
+        #expect(!ticker.isRunning)
+        #expect(panel.drawn?.look == thirdSplit)
+
+        // `benchTransition` mid-morph stops the morph ticker cleanly before starting its own fade.
+        panel.apply(expandedSplit, animated: true)
+        #expect(ticker.isRunning)
+        let benchTicker = FakeTicker()
+        let run = Task { @MainActor in await panel.benchTransition(duration: 0.5, ticker: benchTicker) }
+        await Task.yield()
+        #expect(!ticker.isRunning)
+        #expect(benchTicker.isRunning)
+        benchTicker.tick(30.0)
+        benchTicker.tick(30.6)
+        await run.value
+        #expect(!benchTicker.isRunning)
+        #expect(!panel.isTransitioning)
+    }
 }

@@ -789,6 +789,12 @@ struct SecondaryBarControllerTests {
         #expect(rig.controller.systemPictures[5]?.pointWidth == 32)
         #expect(rig.controller.systemPictures[6]?.pointWidth == 88)
         #expect(rig.controller.pictures.isEmpty)
+        // A reading whose positions differ, as after an app opened, gets no system picture rather than another item's.
+        #expect(rig.controller.systemPictures(matching: systemOnly1.identities).count == 2)
+        let shifted = BarFixture.reading(
+            [BarFixture.item("com.example.new", x: 650, identifier: "new", app: "New")] + systemOnly1.items)
+        #expect(rig.controller.systemPictures(matching: shifted.identities).isEmpty)
+        #expect(rig.controller.systemPictures(matching: nil).isEmpty)
 
         let systemOnly2 = BarFixture.reading([
             BarFixture.control(.alwaysHiddenDivider, x: 500),
@@ -922,6 +928,23 @@ struct SecondaryBarControllerTests {
         rig.controller.notePointerInMenuBar(false)
         rig.presenter.onPointerHoverChanged?(false)
         try? await Task.sleep(for: .milliseconds(420))
+        #expect(rig.controller.isOpen)
+    }
+
+    @Test("opening the shelf again while the pointer rests on it keeps it open past the hover delay", .tags(.negative))
+    func reopeningKeepsTheHover() async {
+        let rig = Rig(menusEnd: 700)
+        rig.noteFullReading(hiddenStart: 650)
+        rig.controller.alwaysShow = true
+        rig.zones.visibility = .collapsed
+        rig.controller.notePointerInMenuBar(true)
+        await rig.controller.iconClicked(.toggleHidden, anchor: BarFixture.anchor, fromHover: true)
+        #expect(rig.controller.isOpen)
+        rig.presenter.onPointerHoverChanged?(true)
+        rig.controller.notePointerInMenuBar(false)
+        // New members while the pointer stays on the shelf, as a reading or a rule brings them.
+        rig.controller.open(.zones([.hidden]), anchor: BarFixture.anchor, openedByHover: true)
+        try? await Task.sleep(for: .milliseconds(450))
         #expect(rig.controller.isOpen)
     }
 

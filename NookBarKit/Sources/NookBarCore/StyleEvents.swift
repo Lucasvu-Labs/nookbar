@@ -13,6 +13,9 @@ public enum StyleCause: String, Sendable {
     case reset
     /// A reading of the bar's items, for the pills (R4 of slice 14).
     case items
+    /// A zone showed or hid, and the pills follow it with a short transition (ADR-FURL-2026-11-26-007, R12 of
+    /// SPEC-FURL-2026-11-28-001).
+    case zones
 }
 
 /// What the style's overlays did, for the log in category `style`: counts, kinds and a display's place among the
@@ -40,6 +43,9 @@ public enum StyleEvent: Equatable, Sendable {
     case measured(display: Int, of: Int, known: Bool)
     /// Quitting closed the overlays; the looks applied after the launch's rebuild and the transitions run (R6.a, R7.c).
     case closed(Int, appliedAfterLaunch: Int, transitions: Int)
+    /// A trusted reading held none of NookBar's items while they are drawn, so the pills read the bar again, the
+    /// `attempt`th time of at most `of` (ADR-FURL-2026-11-26-005, R2 of SPEC-FURL-2026-11-28-001, SCAN-08).
+    case pillsReadAgain(Int, of: Int)
 
     public var logLine: String {
         switch self {
@@ -67,6 +73,8 @@ public enum StyleEvent: Equatable, Sendable {
             "Style contrast: no picture of the menu bar on display \(display) of \(of)"
         case .closed(let count, let applied, let transitions):
             "Style overlays closed: \(count); looks applied after launch: \(applied), transitions: \(transitions)"
+        case .pillsReadAgain(let attempt, let of):
+            "Scan style-read-again: no item of NookBar's in a trusted reading, read again (\(attempt) of \(of))"
         }
     }
 }

@@ -46,15 +46,54 @@ public enum StyleContrast {
             colors = [effective(color)]
         case .gradient(let left, let right):
             colors = [effective(left), effective(right)]
-        case .material, .glass:
+        case .material, .glass(_, .none):
             colors = [
                 opaqueMaterials
                     ? StyleColor.gray(luminance: foregroundIsWhite ? opaqueDark : opaqueLight) : backdropColor
             ]
+        case .glass(_, let tint?):
+            // The tint is drawn over what the glass shows: the wallpaper, or the opaque grey (STYLE-06,
+            // r3-c2-c3-app-display-accommodations-7).
+            let shown =
+                opaqueMaterials
+                ? StyleColor.gray(luminance: foregroundIsWhite ? opaqueDark : opaqueLight) : backdropColor
+            colors = [shown.map { tint.composited(over: $0) } ?? effective(tint)]
         }
         let known = colors.compactMap { $0 }
         guard known.count == colors.count, !known.isEmpty else { return .unknown }
         return .ratio(known.map { $0.contrast(with: foreground) }.min() ?? 21)
+    }
+
+    /// The text, white or black, that small text on `colors` takes, and the colours with the least alpha, at least
+    /// `minimumAlpha`, that keeps it at `ratio` or more whatever lies behind them, from black to white
+    /// (r3-c2-c3-app-display-accommodations-3, R11 of SPEC-FURL-2026-11-28-001). The text is the one that reads better
+    /// on the colours themselves; a colour that reads below `ratio` even when opaque is drawn opaque.
+    public static func readable(_ colors: [StyleColor], minimumAlpha: Double, ratio: Double = 4.5) -> (
+        colors: [StyleColor], textIsWhite: Bool
+    ) {
+        func opaque(_ color: StyleColor) -> StyleColor {
+            StyleColor(red: color.red, green: color.green, blue: color.blue)
+        }
+        let onWhite = colors.map { opaque($0).contrast(with: .white) }.min() ?? 21
+        let onBlack = colors.map { opaque($0).contrast(with: .black) }.min() ?? 21
+        let textIsWhite = onWhite >= onBlack
+        let text: StyleColor = textIsWhite ? .white : .black
+        let raised = colors.map { color -> StyleColor in
+            func drawn(_ alpha: Double) -> StyleColor {
+                StyleColor(red: color.red, green: color.green, blue: color.blue, alpha: alpha)
+            }
+            func worst(_ alpha: Double) -> Double {
+                min(
+                    drawn(alpha).composited(over: .black).contrast(with: text),
+                    drawn(alpha).composited(over: .white).contrast(with: text))
+            }
+            var alpha = min(max(color.alpha, minimumAlpha), 1)
+            while alpha < 1, worst(alpha) < ratio {
+                alpha = min(alpha + 0.01, 1)
+            }
+            return drawn(alpha)
+        }
+        return (raised, textIsWhite)
     }
 }
 
