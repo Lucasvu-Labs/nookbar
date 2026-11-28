@@ -7,7 +7,7 @@ import Observation
 /// General's Reset All Settings.
 @Observable
 public final class SettingsModel {
-    /// The sections whose features exist, in sidebar order. A section joins when its slice builds it (SETT-01): Secondary
+    /// The sections whose features exist, in SETT-01's order. A section joins when its slice builds it (SETT-01): Secondary
     /// Bar and Widgets with slice 6, where the bar and the user's items exist.
     public let sections: [SettingsSection]
     public private(set) var selection: SettingsSection = .general
@@ -129,6 +129,60 @@ public final class SettingsModel {
         }
     }
 
+    /// Available top-level workspaces filtered by `sections` (`SPEC-NOOKBAR-2026-11-26-001` R2).
+    public var workspaces: [SettingsWorkspace] {
+        SettingsWorkspace.allCases.filter { !sections(in: $0).isEmpty }
+    }
+
+    /// The workspace owning `selection`.
+    public var workspace: SettingsWorkspace {
+        selection.workspace
+    }
+
+    /// Available sub-sections inside `workspace`, in `workspace.sections` order.
+    public func sections(in workspace: SettingsWorkspace) -> [SettingsSection] {
+        workspace.sections.filter { sections.contains($0) }
+    }
+
+    /// The header's workspace buttons in `SettingsWorkspace` order, the one owning `selection` selected (SETT-01). The
+    /// header draws these, and `Snapshots.describe` lists them (r1-app-tests-5).
+    public var workspaceButtons: [SettingsHeaderButton<SettingsWorkspace>] {
+        workspaces.map { SettingsHeaderButton(target: $0, isSelected: $0 == workspace) }
+    }
+
+    /// The header's section pills for the current workspace, `selection` selected; none for a workspace with a single
+    /// section (R7 of SPEC-FURL-2026-11-28-001).
+    public var sectionButtons: [SettingsHeaderButton<SettingsSection>] {
+        let list = sections(in: workspace)
+        guard list.count > 1 else { return [] }
+        return list.map { SettingsHeaderButton(target: $0, isSelected: $0 == selection) }
+    }
+
+    /// Switches to `workspace`, keeping `selection` when already in `workspace` or selecting its first available section.
+    public func selectWorkspace(_ workspace: SettingsWorkspace) {
+        guard selection.workspace != workspace else { return }
+        guard let first = sections(in: workspace).first else { return }
+        select(first)
+    }
+
+    /// Selects the workspace with `number`, 1 to 4 in `SettingsWorkspace` order, as ⌘1 to ⌘4 do; false when this copy
+    /// has no section in it (R6 of SPEC-FURL-2026-11-28-001).
+    @discardableResult
+    public func selectWorkspace(number: Int) -> Bool {
+        let all = SettingsWorkspace.allCases
+        guard all.indices.contains(number - 1), !sections(in: all[number - 1]).isEmpty else { return false }
+        selectWorkspace(all[number - 1])
+        return true
+    }
+
+    /// Moves `offset` sections within the current workspace, wrapping around inside it, as ⌃Tab and ⌃⇧Tab do (R6.a,
+    /// R6.b of SPEC-FURL-2026-11-28-001).
+    public func selectSection(offset: Int) {
+        let list = sections(in: workspace)
+        guard let index = list.firstIndex(of: selection), !list.isEmpty else { return }
+        select(list[((index + offset) % list.count + list.count) % list.count])
+    }
+
     /// Shows `section` and remembers it.
     public func select(_ section: SettingsSection) {
         selection = sections.contains(section) ? section : .general
@@ -221,5 +275,16 @@ public final class SettingsModel {
         if settings != store.settings {
             store.update(settings)
         }
+    }
+}
+
+/// A button of the Settings header (SETT-01): the workspace or section it selects, and whether it is the current one.
+public struct SettingsHeaderButton<Target: Hashable & Sendable>: Hashable, Sendable {
+    public var target: Target
+    public var isSelected: Bool
+
+    public init(target: Target, isSelected: Bool) {
+        self.target = target
+        self.isSelected = isSelected
     }
 }

@@ -11,6 +11,9 @@ public struct MenuLevelWindow: Equatable, Sendable {
         case this(window: Int)
         /// A window of another process named NookBar.
         case otherNookBar
+        /// A status-item window one level above the menu bar, of Control Center (which hosts every status item, NookBar's
+        /// own too, since macOS 26, ADR-FURL-2026-11-28-001) or SystemUIServer; listed on macOS 26 alone.
+        case statusBarItem
         case other
     }
 
@@ -33,20 +36,28 @@ public enum MenuBarPresence: Equatable, Sendable {
 
     /// For each of `displays` (the main display first), whether its menu bar shows: a window of the Window Server at the
     /// menu level that starts at the display's top left corner and spans its width, give or take a point; the frontmost
-    /// such window counts (R9).
+    /// such window counts (R9). Without one, a status-item window in the strip of a display that keeps room for a bar
+    /// counts too, which only macOS 26's lists hold (ADR-FURL-2026-11-26-006, not measured on a macOS 26 Mac yet).
     public static func read(_ windows: [MenuLevelWindow]?, displays: [DisplayMetrics]) -> [MenuBarPresence] {
         guard let windows else { return displays.map { _ in .unknown } }
         guard let main = displays.first else { return [] }
         return displays.map { display in
             let bounds = StyleGeometry.listBounds(of: display, main: main)
-            return menuBarWindow(in: windows, on: bounds).map { .shown(windows[$0].bounds) } ?? .hidden
+            if let bar = menuBarWindow(in: windows, on: bounds) {
+                return .shown(windows[bar].bounds)
+            }
+            if StyleGeometry.paints(on: display), statusBarItemWindow(in: windows, on: bounds) != nil {
+                let barHeight = MenuBarGeometry.menuBar(on: display).rect.height
+                return .shown(ScreenRect(x: bounds.x, y: bounds.y, width: bounds.width, height: barHeight))
+            }
+            return .hidden
         }
     }
 
     /// Whether this copy's window `window` sits behind the menu bar window of the display whose list bounds are
     /// `display` (R2): nil when either is not in `windows`.
     public static func isBehindMenuBar(window: Int, display: ScreenRect, in windows: [MenuLevelWindow]) -> Bool? {
-        guard let bar = menuBarWindow(in: windows, on: display),
+        guard let bar = menuBarWindow(in: windows, on: display) ?? statusBarItemWindow(in: windows, on: display),
             let overlay = windows.firstIndex(where: { $0.owner == .this(window: window) })
         else { return nil }
         return overlay > bar
@@ -58,6 +69,16 @@ public enum MenuBarPresence: Equatable, Sendable {
             window.owner == .windowServer && abs(window.bounds.x - display.x) <= 1
                 && abs(window.bounds.y - display.y) <= 1 && abs(window.bounds.width - display.width) <= 1
                 && window.bounds.height > 0
+        }
+    }
+
+    /// Fallback on macOS 26 Tahoe when the transparent menu bar omits a full-width level-24 window while Control Center
+    /// or SystemUIServer hosts level-25 status items in the display's top strip (`R2`).
+    static func statusBarItemWindow(in windows: [MenuLevelWindow], on display: ScreenRect) -> Int? {
+        windows.firstIndex { window in
+            window.owner == .statusBarItem && abs(window.bounds.y - display.y) <= 4
+                && window.bounds.minX >= display.minX - 1 && window.bounds.maxX <= display.maxX + 1
+                && window.bounds.width > 0 && window.bounds.height > 0 && window.bounds.height <= 50
         }
     }
 

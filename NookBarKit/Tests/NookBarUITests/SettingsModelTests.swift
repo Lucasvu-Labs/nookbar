@@ -23,6 +23,44 @@ struct SettingsModelTests {
         model.open(at: nil)
         #expect(model.sections == [.general, .menuBar, .permissions, .about])
         #expect(model.selection == .general)
+        #expect(model.workspaces == [.studio, .system])
+        #expect(model.workspace == .system)
+        #expect(model.sections(in: .studio) == [.menuBar])
+        #expect(model.sections(in: .system) == [.general, .permissions, .about])
+    }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-001 R2.a, R2.b: workspace navigation filters missing optional controllers and preserves selection on repeat click"
+    )
+    func workspaceFilteringAndIdempotentSwitch() {
+        let store = FakeSettingsStore()
+        let model = SettingsModel(
+            store: store,
+            language: LanguageModel(store: FakeLanguageStore(), restarter: FakeRestarter(), shipped: ["en", "vi"]),
+            about: .fake(), permissions: .fake(store: store), loginItem: .fake(), menuBar: .fake(),
+            shortcuts: ShortcutsController(settings: store, registrar: FakeHotkeys()))
+
+        // Neither Appearance nor Profiles is wired, so .look is omitted; Rules is nil but Shortcuts exists, so .automation stays.
+        #expect(model.workspaces == [.studio, .automation, .system])
+        #expect(model.sections(in: .look).isEmpty)
+        #expect(model.sections(in: .automation) == [.shortcuts])
+
+        model.open(at: .menuBar)
+        #expect(model.workspace == .studio)
+        #expect(model.selection == .menuBar)
+
+        // Switching to .automation jumps to its first available section (.shortcuts) and persists it.
+        model.selectWorkspace(.automation)
+        #expect(model.workspace == .automation)
+        #expect(model.selection == .shortcuts)
+        #expect(store.settings.settingsWindow.section == .shortcuts)
+
+        // Selecting .system -> .permissions, then clicking .system again keeps .permissions instead of resetting to .general.
+        model.open(at: .permissions)
+        #expect(model.workspace == .system)
+        #expect(model.selection == .permissions)
+        model.selectWorkspace(.system)
+        #expect(model.selection == .permissions)
     }
 
     @Test("with the secondary bar and its items, the sidebar adds Secondary Bar and Widgets in SETT-01's order (R7)")

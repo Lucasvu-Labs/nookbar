@@ -108,6 +108,38 @@ struct StatusItemControllerTests {
         #expect(chevron.symbol.value(forKeyPath: "transform.rotation.z") as? Double == .pi)
     }
 
+    @Test("R5: the icon pulses only when Hidden opens or closes, and never with Reduce Motion")
+    func iconPulsesOnlyWhenHiddenChanges() {
+        // R5.b: Hidden opens.
+        #expect(StatusItemController.motion(wasExpanded: false, expanded: true, reduceMotion: false) == (true, true))
+        #expect(StatusItemController.motion(wasExpanded: true, expanded: false, reduceMotion: false) == (true, true))
+        // R5.a (neg): Always Hidden opens, or a rule holds a zone, while Hidden stays as it was.
+        #expect(StatusItemController.motion(wasExpanded: true, expanded: true, reduceMotion: false).pulse == false)
+        #expect(StatusItemController.motion(wasExpanded: false, expanded: false, reduceMotion: false).pulse == false)
+        #expect(StatusItemController.motion(wasExpanded: false, expanded: true, reduceMotion: true) == (false, false))
+    }
+
+    @Test("R5: the logo's pulse is a center-pivoted spring, and the chevron pulses only when told to")
+    func pulseSprings() throws {
+        let logo = NSImage(size: NSSize(width: 18, height: 18))
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        _ = StatusItemController.apply(.nookBar, to: button, logo: logo)
+        StatusItemController.pulse(button: button, reduceMotion: false)
+        let spring = try #require(button.layer?.animation(forKey: "pulse") as? CASpringAnimation)
+        let from = try #require((spring.fromValue as? NSValue)?.caTransform3DValue)
+        #expect(abs(from.m11 - 0.84) < 0.0001)
+        #expect(abs(from.m41 - 12.0 * (1.0 - 0.84)) < 0.0001)
+        StatusItemController.pulse(button: button, reduceMotion: true)
+        #expect(button.layer?.animation(forKey: "pulse") == nil)
+
+        let chevron = ChevronView()
+        chevron.turn(expanded: true, reduceMotion: false, pulse: false)
+        #expect(chevron.symbol.animation(forKey: "turn") != nil)
+        #expect(chevron.symbol.animation(forKey: "pulse") == nil)
+        chevron.turn(expanded: false, reduceMotion: false, pulse: true)
+        #expect(chevron.symbol.animation(forKey: "pulse") != nil)
+    }
+
     @Test("R3.b: makeMenu adds QuickActions and shows Restore Layout only while isUnsettled == true")
     @MainActor
     func quickActionsMenu() throws {

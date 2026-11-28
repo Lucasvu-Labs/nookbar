@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where NookBar lays its press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-24-003). While the mouse is
+/// Where NookBar lays its press shields (HIDE-35, SPEC-FURL-2026-11-24-002, ADR-FURL-2026-11-26-006). While the mouse is
 /// held on a status item, macOS 27 draws a pressed capsule over the item's whole window, whatever the item's button
 /// does, so the long item that fills a collapsed zone's empty stretch greys from end to end (finding 42). A shield is a
 /// transparent window of NookBar's own, one level above the menu bar, that takes the press first.
@@ -28,6 +28,11 @@ public enum PressShield {
 
     /// The longest NookBar makes a divider or extension while its zone shows: a lined divider or an arrow, 9 pt.
     public static let longestShown = max(DividerLength.shown, DividerLength.lined, DividerLength.arrow)
+
+    /// Window level for `PressShieldPanel`: `menuLevel + 1` on macOS 27+, and `max(menuLevel, statusLevel) + 1` on macOS 26.
+    public static func windowLevel(menuLevel: Int, statusLevel: Int, osMajorVersion: Int) -> Int {
+        osMajorVersion >= 27 ? menuLevel + 1 : max(menuLevel, statusLevel) + 1
+    }
 
     /// How far left of its window the leftmost shield on a bar reaches while one item of a pair is drawn there. macOS
     /// takes a press up to 3.5 pt left of the item's window as the item's, half the 7 pt gap to MenuBarAgent's «

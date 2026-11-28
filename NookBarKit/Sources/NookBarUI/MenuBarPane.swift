@@ -18,6 +18,7 @@ struct MenuBarPane: View {
     @State private var details = false
 
     var body: some View {
+        let hasFullReading = layout?.lastFullReading != nil
         Form {
             Section {
                 Text("Drag items between the zones to arrange your menu bar.", bundle: .module)
@@ -38,16 +39,17 @@ struct MenuBarPane: View {
                     ArrangementNotices(
                         layout: layout, permissions: permissions,
                         omitting: ArrangementNotices.omitted(
-                            fullReading: layout.lastFullReading != nil,
+                            fullReading: hasFullReading,
                             wellNotices: wells.map { [$0.staticUnavailableNotice, $0.transientNotice] }))
                 }
             }
-            if let layout {
+            // Once the bar is read, the Visible card names the profile in use; before that, its section does.
+            if let layout, !hasFullReading {
                 ProfileSection(layout: layout, openSection: openSection)
             }
             if let layout, let wells {
                 Section {
-                    if layout.lastFullReading == nil {
+                    if !hasFullReading {
                         Text(
                             "NookBar has not read the menu bar with every zone shown yet. Show every zone, or press Read Again in Details.",
                             bundle: .module
@@ -57,11 +59,10 @@ struct MenuBarPane: View {
                     } else {
                         ZoneWellsView(
                             model: wells, pictures: secondaryBar?.pictures ?? [:],
-                            systemPictures: secondaryBar?.systemPictures ?? [:], appIcon: appIcon)
+                            systemPictures: secondaryBar?.systemPictures(matching: layout.lastFullReading?.identities)
+                                ?? [:],
+                            appIcon: appIcon, openProfiles: { openSection(.profiles) })
                     }
-                }
-                Section(String(localized: "Add", bundle: .module)) {
-                    WellPalette(model: wells)
                 }
             }
             if let zones {
@@ -579,15 +580,18 @@ private struct IconPreviewGrid: View {
                         IconStyleGlyph(style: style, logo: logo)
                             .font(.system(size: 14, weight: .medium))
                             .frame(height: 18)
+                        // fx-49: the chosen tile's title turns semibold too, as PresetCard's does, so the choice
+                        // never rests on the accent alone (about 2.4 to 2.9:1 for graphics in Dark Mode).
                         Text(style.title)
                             .font(.caption2)
+                            .fontWeight(selected ? .semibold : .regular)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .padding(.horizontal, 4)
-                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                    .foregroundStyle(Color.primary)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(selected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.04))
@@ -602,6 +606,7 @@ private struct IconPreviewGrid: View {
                 .buttonStyle(.plain)
                 .help(style.title)
                 .accessibilityLabel(style.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(.vertical, 4)

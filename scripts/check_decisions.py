@@ -2,7 +2,7 @@
 """`make ai-config-check`: the decision records pass as `agk run decision-log check --strict` would, wherever the
 repo sits.
 
-`decisions.external` in `.agent-kit/project.json` points at `../lucasvu-labs/decisions` and `../agent-kit/decisions`,
+`decisions.external` in `.agent-kit/project.json` points at `../../lucasvu-labs/decisions` and `../../agent-kit/decisions`,
 relative to the repo. A clone or a Claude Code worktree elsewhere cannot read them, so the decision log warns
 REFERENCE_EXTERNAL_UNREADABLE there, and `--strict` would fail on that alone. This reads the check's JSON and fails on
 every error and every other warning, as `--strict` does, and lists the references it could not check.

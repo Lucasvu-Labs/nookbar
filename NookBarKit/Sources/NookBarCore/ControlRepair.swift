@@ -100,6 +100,17 @@ public enum ControlRepair {
         return filler != hiddenExtension - 1
     }
 
+    /// The items `reading` lists between NookBar's hidden extension and its icon, left to right: an item there stays in
+    /// view when Hidden collapses (ADR-FURL-2026-11-26-005). Empty when the two touch; nil when the reading lacks
+    /// either or lists the icon first, so that the caller cannot mistake a reading it cannot judge for an empty gap.
+    public static func itemsBetweenHiddenExtensionAndIcon(in reading: MenuBarReading) -> [ItemIdentity]? {
+        guard let hiddenExtension = reading.identities.firstIndex(of: .own(ControlItem.hiddenExtension.identifier)),
+            let icon = reading.identities.firstIndex(of: .own(ControlItem.icon.identifier)),
+            hiddenExtension < icon
+        else { return nil }
+        return Array(reading.identities[(hiddenExtension + 1)..<icon])
+    }
+
     public static func landed(_ move: PlannedMove, in reading: MenuBarReading) -> Bool {
         guard let fromIndex = reading.identities.firstIndex(of: .own(move.control.identifier)),
             let anchorIndex = reading.identities.firstIndex(of: .own(move.anchor.identifier))

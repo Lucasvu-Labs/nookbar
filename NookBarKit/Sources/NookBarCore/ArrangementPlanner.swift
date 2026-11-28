@@ -103,7 +103,7 @@ public struct ItemMove: Equatable, Sendable {
 
 /// Why the planner, or reading an arrangement, refuses.
 public enum PlanRefusal: Error, Equatable, Sendable {
-    /// An item that is not a system item is known only by its position (ADR-FURL-2026-11-06-001).
+    /// An item that is not a system item is known only by its position (ADR-FURL-2026-11-28-001).
     case temporaryItems
     /// A divider of NookBar's is not in the bar.
     case controlsMissing

@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-06-001
-status: accepted
+status: superseded
 date: 2026-11-06
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/ItemIdentity.swift", "NookBarKit/Sources/NookBarCore/LayoutSaveGate.swift", "NookBarKit/Sources/NookBarCore/ArrangementPlanner.swift", "docs/specs/nookbar-v1.md"]
 supersedes: [ADR-FURL-2026-10-22-003]
-superseded-by:
+superseded-by: ADR-FURL-2026-11-28-001
 refs: ["owner option card 2026-11-06: 'Item duy nhất theo bundle; item hệ thống để riêng'", SPEC-FURL-2026-11-06-001, SPEC-FURL-2026-11-03-003, "docs/specs/nookbar-v1.md HIDE-18, HIDE-19, PERF-06"]
 ---
 

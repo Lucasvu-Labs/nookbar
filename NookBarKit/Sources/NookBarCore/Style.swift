@@ -148,9 +148,9 @@ public enum StyleFill: Hashable, Sendable {
         }
     }
 
-    /// The colour a new solid fill or gradient starts with: a dark grey, translucent.
+    /// The colour a new solid fill or gradient starts with: a dark grey, translucent, paired with Studio Cobalt slate.
     public static let defaultColor = StyleColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 0.6)
-    public static let defaultSecondColor = StyleColor(red: 0.25, green: 0.2, blue: 0.35, alpha: 0.6)
+    public static let defaultSecondColor = StyleColor(red: 0.14, green: 0.28, blue: 0.46, alpha: 0.6)
 }
 
 extension StyleFill: Codable {
@@ -220,10 +220,10 @@ public enum StyleLayoutMode: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Curated one-click appearance presets (`SPEC-FURL-2026-11-18-002` R3).
+/// Curated one-click appearance presets (`SPEC-NOOKBAR-2026-11-26-001` R1, `ADR-FURL-2026-11-26-003`).
 public enum StylePreset: String, CaseIterable, Sendable {
     case macOSLook
-    case liquidIndigo
+    case studioCobalt
     case obsidianSplit
     case frostedPills
     case notchStealth
@@ -233,9 +233,9 @@ public enum StylePreset: String, CaseIterable, Sendable {
         switch self {
         case .macOSLook:
             .macOSLook
-        case .liquidIndigo:
+        case .studioCobalt:
             MenuBarStyle(
-                fill: .glass(.regular, tint: StyleColor(red: 0.28, green: 0.30, blue: 0.68, alpha: 0.45)),
+                fill: .glass(.regular, tint: StyleColor(red: 0, green: 0.443, blue: 0.890, alpha: 0.38)),
                 cornerRadius: 10, borderWidth: 0.5,
                 borderColor: StyleColor(red: 1, green: 1, blue: 1, alpha: 0.28), shadow: true,
                 horizontalInset: 6, verticalInset: 2)
@@ -254,8 +254,8 @@ public enum StylePreset: String, CaseIterable, Sendable {
         case .warmSunset:
             MenuBarStyle(
                 fill: .gradient(
-                    StyleColor(red: 0.55, green: 0.18, blue: 0.32, alpha: 0.72),
-                    StyleColor(red: 0.18, green: 0.22, blue: 0.48, alpha: 0.72)),
+                    StyleColor(red: 0.68, green: 0.30, blue: 0.12, alpha: 0.72),
+                    StyleColor(red: 0.54, green: 0.20, blue: 0.14, alpha: 0.72)),
                 cornerRadius: 10, borderWidth: 0.5,
                 borderColor: StyleColor(red: 1, green: 0.85, blue: 0.75, alpha: 0.25), shadow: true,
                 horizontalInset: 4, verticalInset: 2)
@@ -266,7 +266,7 @@ public enum StylePreset: String, CaseIterable, Sendable {
         switch self {
         case .obsidianSplit: .splitBar
         case .frostedPills: .pills
-        case .macOSLook, .liquidIndigo, .notchStealth, .warmSunset: .fullBar
+        case .macOSLook, .studioCobalt, .notchStealth, .warmSunset: .fullBar
         }
     }
 }

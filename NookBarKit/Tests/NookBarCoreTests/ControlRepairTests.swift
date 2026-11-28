@@ -188,5 +188,83 @@ struct ControlRepairTests {
             ],
             ownSpans: &healthySpans)
         #expect(ControlRepair.nextMove(in: healthy, ownSpans: healthySpans) == nil)
+        #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: healthy) == [])
+        #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: missingIcon) == nil)
+
+        var detachedSpans: [ControlItem: ClosedRange<Double>] = [:]
+        let detached = reading(
+            order: [
+                .own(.hiddenFiller), .own(.hiddenExtension), .item("antigravity"), .own(.icon), .item("v"),
+            ],
+            ownSpans: &detachedSpans)
+        #expect(
+            ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: detached)?.compactMap(\.arrangementKey)
+                == [key("antigravity")])
+
+        // The icon listed before the extension is the out-of-order repair's business: nothing to judge here.
+        var swappedSpans: [ControlItem: ClosedRange<Double>] = [:]
+        let swapped = reading(
+            order: [.own(.hiddenFiller), .own(.icon), .item("antigravity"), .own(.hiddenExtension), .item("v")],
+            ownSpans: &swappedSpans)
+        #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: swapped) == nil)
+    }
+
+    @Test(
+        "R1.a: multiple items stranded between hiddenExtension and icon (with and without filler) plan full canonical tuck into Hidden"
+    )
+    func repairsMultipleStrayItemsBetweenHiddenExtensionAndIcon() throws {
+        // With hiddenFiller + 2 stray items (`antigravity`, `slack`) left of icon:
+        var barWithFiller: [ControlOrItem] = [
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h0"),
+            .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension),
+            .item("antigravity"), .item("slack"), .own(.icon), .item("clock"),
+        ]
+        for _ in 0..<8 {
+            var spans: [ControlItem: ClosedRange<Double>] = [:]
+            let r = reading(order: barWithFiller, ownSpans: &spans)
+            guard let move = ControlRepair.nextMove(in: r, ownSpans: spans) else { break }
+            let from = barWithFiller.firstIndex {
+                if case .own(let c, _, _) = $0 { c == move.control } else { false }
+            }!
+            let moved = barWithFiller.remove(at: from)
+            let anchor = barWithFiller.firstIndex {
+                if case .own(let c, _, _) = $0 { c == move.anchor } else { false }
+            }!
+            barWithFiller.insert(moved, at: move.beforeAnchor ? anchor : anchor + 1)
+        }
+        var finalFillerSpans: [ControlItem: ClosedRange<Double>] = [:]
+        let finalWithFiller = reading(order: barWithFiller, ownSpans: &finalFillerSpans)
+        #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: finalWithFiller) == [])
+        #expect(!ControlRepair.fillerMisplaced(in: finalWithFiller))
+        #expect(ControlRepair.nextMove(in: finalWithFiller, ownSpans: finalFillerSpans) == nil)
+        let arrWithFiller = try ArrangementPlanner.read(finalWithFiller.identities, zonesShown: true).get()
+        #expect(arrWithFiller.hidden == [key("h0"), key("antigravity"), key("slack")])
+        #expect(arrWithFiller.visible == [key("clock")])
+
+        // Without hiddenFiller + stray item left of icon:
+        var barNoFiller: [ControlOrItem] = [
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension),
+            .own(.hiddenDivider), .own(.hiddenExtension),
+            .item("antigravity"), .own(.icon), .item("clock"),
+        ]
+        for _ in 0..<8 {
+            var spans: [ControlItem: ClosedRange<Double>] = [:]
+            let r = reading(order: barNoFiller, ownSpans: &spans)
+            guard let move = ControlRepair.nextMove(in: r, ownSpans: spans) else { break }
+            let from = barNoFiller.firstIndex {
+                if case .own(let c, _, _) = $0 { c == move.control } else { false }
+            }!
+            let moved = barNoFiller.remove(at: from)
+            let anchor = barNoFiller.firstIndex {
+                if case .own(let c, _, _) = $0 { c == move.anchor } else { false }
+            }!
+            barNoFiller.insert(moved, at: move.beforeAnchor ? anchor : anchor + 1)
+        }
+        var finalNoFillerSpans: [ControlItem: ClosedRange<Double>] = [:]
+        let finalNoFiller = reading(order: barNoFiller, ownSpans: &finalNoFillerSpans)
+        #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: finalNoFiller) == [])
+        let arrNoFiller = try ArrangementPlanner.read(finalNoFiller.identities, zonesShown: true).get()
+        #expect(arrNoFiller.hidden == [key("antigravity")])
+        #expect(arrNoFiller.visible == [key("clock")])
     }
 }

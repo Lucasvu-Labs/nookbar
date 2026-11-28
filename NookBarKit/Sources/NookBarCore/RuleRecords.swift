@@ -225,10 +225,19 @@ public enum ItemPlacement: Equatable, Sendable {
         for (index, zone) in placed where reading.identities[index].stableKey == key {
             return .placed(zone)
         }
-        // An item known only by its position may be this one when it has this key's bundle, or none at all.
-        let mayBeIt = reading.identities.contains { identity in
-            guard case .temporary(let temporary) = identity else { return false }
-            return temporary.bundleIdentifier == nil || temporary.bundleIdentifier == key.bundleIdentifier
+        // An item known only by its position may be this one when it has this key's bundle, or none at all; on macOS 26
+        // that includes Control Center's and SystemUIServer's items that NookBar locks as system items (R4.c of
+        // SPEC-FURL-2026-11-28-001).
+        let mayBeIt = zip(reading.identities, reading.items).contains { identity, item in
+            switch identity {
+            case .temporary(let temporary):
+                temporary.bundleIdentifier == nil || temporary.bundleIdentifier == key.bundleIdentifier
+            case .system:
+                LockedItems.bundles.contains(key.bundleIdentifier)
+                    && item.reading.bundleIdentifier == key.bundleIdentifier
+            case .stable, .own:
+                false
+            }
         }
         return mayBeIt ? .unstable : .missing
     }

@@ -7,9 +7,12 @@ import QuartzCore
 /// field takes the query; ↑, ↓, Return, ⌥Return and Escape come as the field editor's commands, which an input method
 /// that composes never sends (R3.e); it closes when it stops being the key window.
 public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDelegate, NSTextFieldDelegate {
-    /// The panel's width, its search field's height and its rows' height, in points (R1, R4).
-    public static let width = 560.0
-    public static let cornerRadius = 14.0
+    /// The 2-pane panel's width (`380 pt` list + `1 pt` divider + `299 pt` Inspector), search field height and row height (`R5`).
+    public static let width = 680.0
+    public static let listPaneWidth = 380.0
+    public static let inspectorPaneWidth = 299.0
+    public static let inspectorMinimumHeight = 196.0
+    public static let cornerRadius = 16.0
     static let fieldHeight = 54.0
     static let rowHeight = 42.0
     static let footerHeight = 28.0
@@ -30,11 +33,14 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
     let escBadge = PillBadgeView(style: .keycap, text: "esc")
     let footerBar = NSView()
     let list = QuickSearchList()
+    let inspector = QuickSearchInspectorView()
     let glassView = NSGlassEffectView()
     private let container = NSView()
     private let divider = NSBox()
+    private let paneDivider = NSBox()
     private let fieldEditor = QuickSearchFieldEditor()
     private let appIcon: (String) -> NSImage?
+    private let reduceMotion: () -> Bool
     private var cachedIcons: [String: NSImage?] = [:]
     private let scroll = NSScrollView()
     private let message = NSTextField(wrappingLabelWithString: "")
@@ -43,9 +49,20 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
     private let footerLeftHint = NSTextField(labelWithString: "")
     private let footerNavHint = NSTextField(labelWithString: "")
     private var content = QuickSearchContent()
+    private(set) var transitionGeneration: UInt64 = 0
+    private(set) var isDismissing = false
 
-    public init(appIcon: @escaping (String) -> NSImage?) {
+    static func openMotion(reduceMotion: Bool) -> (scale: Double, duration: Double) {
+        reduceMotion ? (1.0, 0) : (0.97, 0.16)
+    }
+
+    static func dismissMotion(reduceMotion: Bool) -> Double {
+        reduceMotion ? 0 : 0.12
+    }
+
+    public init(appIcon: @escaping (String) -> NSImage?, reduceMotion: @escaping () -> Bool = { false }) {
         self.appIcon = appIcon
+        self.reduceMotion = reduceMotion
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.fieldHeight),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -67,12 +84,14 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
         build()
     }
 
-    public override var canBecomeKey: Bool { true }
+    public override var canBecomeKey: Bool { !isDismissing }
     public override var canBecomeMain: Bool { false }
 
-    public var isKey: Bool { isKeyWindow }
+    public var isKey: Bool { isKeyWindow && !isDismissing }
+    var containerLayer: CALayer? { container.layer }
 
     private func build() {
+        container.wantsLayer = true
         glassView.style = .regular
         glassView.cornerRadius = Self.cornerRadius
         glassView.contentView = container
@@ -107,13 +126,30 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
         divider.isHidden = true
         container.addSubview(divider)
 
-        list.onSelect = { [weak self] index in self?.onSelect?(index) }
+        list.onSelect = { [weak self] index in
+            guard let self else { return }
+            if self.content.rows.indices.contains(index) {
+                self.inspector.show(
+                    self.content.rows[index], appIcon: { [weak self] bundle in self?.cachedAppIcon(bundle) })
+            }
+            self.onSelect?(index)
+        }
         list.onActivate = { [weak self] in self?.onActivate?(.left) }
         scroll.documentView = list.table
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         container.addSubview(scroll)
+
+        paneDivider.boxType = .separator
+        paneDivider.isHidden = true
+        paneDivider.setAccessibilityIdentifier("quick-search.pane-divider")
+        container.addSubview(paneDivider)
+
+        inspector.isHidden = true
+        inspector.setAccessibilityIdentifier("quick-search.inspector")
+        inspector.onActivate = { [weak self] button in self?.onActivate?(button) }
+        container.addSubview(inspector)
 
         message.font = .systemFont(ofSize: NSFont.systemFontSize)
         message.textColor = .secondaryLabelColor
@@ -158,11 +194,47 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
     // MARK: - QuickSearchPresenting
 
     public func present(_ content: QuickSearchContent, on display: DisplayMetrics) {
+        transitionGeneration &+= 1
+        let opening = !isVisible
+        let reopening = isVisible && isDismissing
+        isDismissing = false
+        ignoresMouseEvents = false
         let wasEditing = field.currentEditor() != nil
         fill(content, on: display)
         field.refusesFirstResponder = false
-        if !isVisible {
+        if opening || reopening {
+            // The window's own alpha fades, its shadow with it; a window that opens starts transparent, and opening
+            // again during a dismissal goes on from the alpha it has (R8 of SPEC-FURL-2026-11-28-001).
+            let motion = Self.openMotion(reduceMotion: reduceMotion())
+            if opening {
+                alphaValue = motion.duration > 0 ? 0 : 1
+            }
             makeKeyAndOrderFront(nil)
+            if motion.duration > 0 {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = motion.duration
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    animator().alphaValue = 1
+                }
+                if opening, let layer = container.layer {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    layer.transform = CATransform3DIdentity
+                    CATransaction.commit()
+                    let spring = CASpringAnimation(keyPath: "transform")
+                    spring.stiffness = 360
+                    spring.damping = 26
+                    spring.mass = 0.8
+                    spring.fromValue = NSValue(
+                        caTransform3D: CATransform3D.centeredScale(motion.scale, in: container.bounds))
+                    spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+                    spring.duration = spring.settlingDuration
+                    layer.add(spring, forKey: "openScale")
+                }
+            } else {
+                alphaValue = 1
+                container.layer?.removeAnimation(forKey: "openScale")
+            }
         }
         // Only while the field is not being edited: a text field that becomes first responder selects its text, and
         // the next key typed would replace the query (R2).
@@ -188,6 +260,11 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
             field.stringValue = content.query
         }
         list.show(content, appIcon: { [weak self] bundle in self?.cachedAppIcon(bundle) })
+        if let selection = content.selection, content.rows.indices.contains(selection) {
+            inspector.show(content.rows[selection], appIcon: { [weak self] bundle in self?.cachedAppIcon(bundle) })
+        } else if let first = content.rows.first {
+            inspector.show(first, appIcon: { [weak self] bundle in self?.cachedAppIcon(bundle) })
+        }
         let nextFrame = layout(on: display)
         if frame != nextFrame {
             setFrame(nextFrame, display: isVisible)
@@ -198,7 +275,9 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
         }
     }
 
-    /// The query lives only while the panel is open (INV4): editing ends and the field forgets it as the panel goes.
+    /// The query lives only while the panel is open (INV4, INV2): editing ends and the field forgets it as the panel goes.
+    /// The panel fades over `dismissMotion`, ignoring the mouse and no longer becoming key meanwhile; the fade's end
+    /// orders it out unless another transition started since (R8 of SPEC-FURL-2026-11-28-001).
     public func dismiss() {
         makeFirstResponder(nil)
         field.refusesFirstResponder = true
@@ -206,7 +285,39 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
             field.stringValue = ""
         }
         content = QuickSearchContent()
+        let duration = Self.dismissMotion(reduceMotion: reduceMotion())
+        guard isVisible, duration > 0 else {
+            transitionGeneration &+= 1
+            isDismissing = false
+            ignoresMouseEvents = false
+            orderOut(nil)
+            alphaValue = 1
+            return
+        }
+        guard !isDismissing else { return }
+        transitionGeneration &+= 1
+        let generation = transitionGeneration
+        isDismissing = true
+        ignoresMouseEvents = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            // AppKit calls this on the main queue once the fade ends.
+            MainActor.assumeIsolated {
+                self?.finishDismiss(generation: generation)
+            }
+        }
+    }
+
+    /// The end of the dismissal with `generation`: orders the panel out, unless a later transition started meanwhile.
+    func finishDismiss(generation: UInt64) {
+        guard transitionGeneration == generation else { return }
+        isDismissing = false
+        ignoresMouseEvents = false
         orderOut(nil)
+        alphaValue = 1
     }
 
     /// Lays the field, the notice and the rows out, and returns the panel's frame on `display`: centred, its top
@@ -237,8 +348,9 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
             allow.isHidden = hideAllow
         }
         let allowHeight = hideAllow ? 0 : Double(allow.frame.height) + 8
-        let listHeight = Double(rows) * Self.rowHeight
+        let rawListHeight = Double(rows) * Self.rowHeight
         let hasRows = rows > 0
+        let listHeight = hasRows ? max(rawListHeight, Self.inspectorMinimumHeight) : 0.0
         let topListInset = hasRows ? 4.0 : 0.0
         let bottomListInset = hasRows ? 4.0 : 0.0
         let footerBlock = hasRows ? Self.footerHeight : 0.0
@@ -298,9 +410,28 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
         if scroll.isHidden != hideScroll {
             scroll.isHidden = hideScroll
         }
-        let scrollRect = NSRect(x: 0, y: footerBlock + bottomListInset, width: Self.width, height: listHeight)
+        let scrollRect = NSRect(x: 0, y: footerBlock + bottomListInset, width: Self.listPaneWidth, height: listHeight)
         if scroll.frame != scrollRect {
             scroll.frame = scrollRect
+        }
+        if paneDivider.isHidden != hideScroll {
+            paneDivider.isHidden = hideScroll
+        }
+        if inspector.isHidden != hideScroll {
+            inspector.isHidden = hideScroll
+        }
+        if hasRows {
+            let paneHeight = listHeight + topListInset + bottomListInset
+            let paneDivRect = NSRect(x: Self.listPaneWidth, y: footerBlock, width: 1, height: paneHeight)
+            if paneDivider.frame != paneDivRect {
+                paneDivider.frame = paneDivRect
+            }
+            let inspectorRect = NSRect(
+                x: Self.listPaneWidth + 1, y: footerBlock, width: Self.inspectorPaneWidth, height: paneHeight)
+            if inspector.frame != inspectorRect {
+                inspector.frame = inspectorRect
+            }
+            inspector.layoutInspector()
         }
         if footerBar.isHidden != !hasRows {
             footerBar.isHidden = !hasRows
@@ -392,7 +523,7 @@ public final class QuickSearchPanel: NSPanel, QuickSearchPresenting, NSWindowDel
     }
 
     public func windowDidResignKey(_ notification: Notification) {
-        guard isVisible else { return }
+        guard isVisible, !isDismissing else { return }
         onDismissRequest?(.resignedKey)
     }
 }
@@ -473,7 +604,7 @@ final class QuickSearchList: NSObject, NSTableViewDataSource, NSTableViewDelegat
     override init() {
         super.init()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
-        column.width = QuickSearchPanel.width
+        column.width = QuickSearchPanel.listPaneWidth
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = QuickSearchPanel.rowHeight
@@ -554,7 +685,8 @@ final class QuickSearchTableRowView: NSTableRowView {
         guard selectionHighlightStyle != .none else { return }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 8, dy: 2), xRadius: 9, yRadius: 9)
-        NSColor.controlAccentColor.withAlphaComponent(dark ? 0.80 : 0.88).setFill()
+        // White text on the selected row keeps 4.5:1: over the light glass the accent is drawn opaque (R11).
+        NSColor.controlAccentColor.withAlphaComponent(dark ? 0.80 : 1).setFill()
         pill.fill()
         NSColor.white.withAlphaComponent(dark ? 0.16 : 0.24).setStroke()
         pill.lineWidth = 0.5
@@ -576,10 +708,10 @@ final class QuickSearchRowView: NSTableCellView {
     }
 
     convenience init(_ row: QuickSearchContent.Row, appIcon: (String) -> NSImage?) {
-        self.init(frame: NSRect(x: 0, y: 0, width: QuickSearchPanel.width, height: QuickSearchPanel.rowHeight))
+        self.init(frame: NSRect(x: 0, y: 0, width: QuickSearchPanel.listPaneWidth, height: QuickSearchPanel.rowHeight))
         rowPicture = row.picture
 
-        iconTile.frame = NSRect(x: 18, y: 7, width: 28, height: 28)
+        iconTile.frame = NSRect(x: 14, y: 7, width: 28, height: 28)
         iconTile.wantsLayer = true
         iconTile.layer?.cornerCurve = .continuous
         iconTile.layer?.cornerRadius = 7
@@ -595,7 +727,7 @@ final class QuickSearchRowView: NSTableCellView {
         icon.layer?.cornerRadius = 4
         iconTile.addSubview(icon)
 
-        var badgeRight = QuickSearchPanel.width - 16.0
+        var badgeRight = QuickSearchPanel.listPaneWidth - 14.0
         if let shortcut = row.shortcut, !shortcut.isEmpty {
             shortcutBadge.stringValue = shortcut
             let size = shortcutBadge.intrinsicContentSize
@@ -766,5 +898,227 @@ final class PillBadgeView: NSView {
             y: (bounds.height - textSize.height) / 2,
             width: textSize.width,
             height: textSize.height)
+    }
+}
+
+/// Right-hand Inspector card inside 2-pane `QuickSearchPanel` (`SPEC-NOOKBAR-2026-11-26-001` R5, `ADR-FURL-2026-11-26-004`).
+final class QuickSearchInspectorView: NSView {
+    let titleField = NSTextField(labelWithString: "")
+    let subtitleField = NSTextField(labelWithString: "")
+    let zoneRow = NSView()
+    let zoneBadge = PillBadgeView(style: .zonePill)
+    let shortcutRow = NSView()
+    let shortcutBadge = PillBadgeView(style: .keycap)
+    let openButton = NSButton()
+    let rightClickButton = NSButton()
+    var onActivate: ((ClickButton) -> Void)?
+
+    private let iconTile = NSView()
+    private let iconView = NSImageView()
+    private let metaCard = NSView()
+    private let zoneLabel = NSTextField(labelWithString: "")
+    private let shortcutLabel = NSTextField(labelWithString: "")
+    private var currentPicture: ItemPicture?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        iconTile.wantsLayer = true
+        iconTile.layer?.cornerCurve = .continuous
+        iconTile.layer?.cornerRadius = 9
+        addSubview(iconTile)
+
+        iconView.imageScaling = .scaleProportionallyDown
+        iconView.wantsLayer = true
+        iconView.layer?.cornerRadius = 5
+        // The title names the item; VoiceOver passes the picture by (r2-c1-app-visual-identity-a11y-5).
+        iconView.setAccessibilityElement(false)
+        iconTile.addSubview(iconView)
+
+        titleField.font = .systemFont(ofSize: 14, weight: .semibold)
+        titleField.lineBreakMode = .byTruncatingTail
+        titleField.setAccessibilityIdentifier("quick-search.inspector.title")
+        addSubview(titleField)
+
+        subtitleField.font = .systemFont(ofSize: 11.5, weight: .regular)
+        subtitleField.textColor = .secondaryLabelColor
+        subtitleField.lineBreakMode = .byTruncatingTail
+        addSubview(subtitleField)
+
+        metaCard.wantsLayer = true
+        metaCard.layer?.cornerCurve = .continuous
+        metaCard.layer?.cornerRadius = 10
+        metaCard.layer?.borderWidth = 0.75
+        addSubview(metaCard)
+
+        zoneLabel.stringValue = String(localized: "Zone", bundle: .module)
+        zoneLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
+        zoneLabel.textColor = .secondaryLabelColor
+        zoneRow.addSubview(zoneLabel)
+        zoneRow.addSubview(zoneBadge)
+        zoneRow.setAccessibilityIdentifier("quick-search.inspector.zone")
+        Self.makeLabelValueElement(zoneRow, label: zoneLabel.stringValue, parts: [zoneLabel, zoneBadge])
+        metaCard.addSubview(zoneRow)
+
+        shortcutLabel.stringValue = String(localized: "Shortcut", bundle: .module)
+        shortcutLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
+        shortcutLabel.textColor = .secondaryLabelColor
+        shortcutRow.addSubview(shortcutLabel)
+        shortcutRow.addSubview(shortcutBadge)
+        shortcutRow.setAccessibilityIdentifier("quick-search.inspector.shortcut")
+        Self.makeLabelValueElement(
+            shortcutRow, label: shortcutLabel.stringValue, parts: [shortcutLabel, shortcutBadge])
+        metaCard.addSubview(shortcutRow)
+
+        openButton.title = String(localized: "Open Menu", bundle: .module)
+        openButton.bezelStyle = .push
+        openButton.controlSize = .small
+        openButton.refusesFirstResponder = true
+        openButton.target = self
+        openButton.action = #selector(openClicked(_:))
+        openButton.setAccessibilityIdentifier("quick-search.inspector.open")
+        addSubview(openButton)
+
+        rightClickButton.title = String(localized: "Right-Click", bundle: .module)
+        rightClickButton.bezelStyle = .push
+        rightClickButton.controlSize = .small
+        rightClickButton.refusesFirstResponder = true
+        rightClickButton.target = self
+        rightClickButton.action = #selector(rightClicked(_:))
+        rightClickButton.setAccessibilityIdentifier("quick-search.inspector.right-click")
+        addSubview(rightClickButton)
+
+        updateSurfaceColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        layoutInspector()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateSurfaceColors()
+    }
+
+    func show(_ row: QuickSearchContent.Row, appIcon: (String) -> NSImage?) {
+        currentPicture = row.picture
+        iconView.image =
+            SecondaryBarCell.image(
+                for: BarContent.Cell(key: row.key, appName: row.appName, width: 26, picture: row.picture),
+                appIcon: appIcon, fitting: NSSize(width: 26, height: 26)) ?? NSImage()
+        titleField.stringValue = row.name
+        // An item named after its app has no subtitle; Quick Search never shows a bundle ID (as its rows do).
+        let hasSubtitle = !row.appName.isEmpty && row.appName != row.name
+        subtitleField.stringValue = hasSubtitle ? row.appName : ""
+        subtitleField.isHidden = !hasSubtitle
+
+        if let zone = row.zone {
+            zoneBadge.stringValue = zone.title
+            zoneRow.setAccessibilityValue(zone.title)
+            zoneRow.isHidden = false
+        } else {
+            zoneRow.isHidden = true
+        }
+
+        if let shortcut = row.shortcut, !shortcut.isEmpty {
+            shortcutBadge.stringValue = shortcut
+            shortcutRow.setAccessibilityValue(shortcut)
+            shortcutRow.isHidden = false
+        } else {
+            shortcutRow.isHidden = true
+        }
+        updateSurfaceColors()
+        layoutInspector()
+    }
+
+    func layoutInspector() {
+        let pad = 16.0
+        let contentW = max(bounds.width - 2 * pad, 120)
+        let topY = bounds.height - pad
+
+        iconTile.frame = NSRect(x: pad, y: topY - 36, width: 36, height: 36)
+        iconView.frame = NSRect(x: 5, y: 5, width: 26, height: 26)
+
+        let textX = pad + 46
+        let textW = max(bounds.width - textX - pad, 80)
+        titleField.frame = NSRect(x: textX, y: topY - 19, width: textW, height: 18)
+        subtitleField.frame = NSRect(x: textX, y: topY - 35, width: textW, height: 15)
+
+        let buttonY = 12.0
+        let gap = 8.0
+        let buttonW = (contentW - gap) / 2
+        openButton.frame = NSRect(x: pad, y: buttonY, width: buttonW, height: 26)
+        rightClickButton.frame = NSRect(x: pad + buttonW + gap, y: buttonY, width: buttonW, height: 26)
+
+        let visibleMetaRows = (!zoneRow.isHidden ? 1 : 0) + (!shortcutRow.isHidden ? 1 : 0)
+        metaCard.isHidden = visibleMetaRows == 0
+        if visibleMetaRows > 0 {
+            let rowH = 26.0
+            let cardPad = 8.0
+            let cardH = Double(visibleMetaRows) * rowH + 2 * cardPad
+            let cardY = max(buttonY + 36, topY - 48 - cardH)
+            metaCard.frame = NSRect(x: pad, y: cardY, width: contentW, height: cardH)
+
+            var ry = cardH - cardPad - rowH
+            let innerW = contentW - 20
+            if !zoneRow.isHidden {
+                zoneRow.frame = NSRect(x: 10, y: ry, width: innerW, height: rowH)
+                zoneLabel.sizeToFit()
+                zoneLabel.frame.origin = NSPoint(x: 0, y: (rowH - zoneLabel.frame.height) / 2)
+                let bSize = zoneBadge.intrinsicContentSize
+                zoneBadge.frame = NSRect(
+                    x: innerW - bSize.width, y: (rowH - bSize.height) / 2, width: bSize.width, height: bSize.height)
+                ry -= rowH
+            }
+            if !shortcutRow.isHidden {
+                shortcutRow.frame = NSRect(x: 10, y: ry, width: innerW, height: rowH)
+                shortcutLabel.sizeToFit()
+                shortcutLabel.frame.origin = NSPoint(x: 0, y: (rowH - shortcutLabel.frame.height) / 2)
+                let bSize = shortcutBadge.intrinsicContentSize
+                shortcutBadge.frame = NSRect(
+                    x: innerW - bSize.width, y: (rowH - bSize.height) / 2, width: bSize.width, height: bSize.height)
+            }
+        }
+    }
+
+    /// Makes `row` one VoiceOver element that reads `label` and the value set on it, its `parts` hidden
+    /// (r2-c1-app-visual-identity-a11y-5).
+    private static func makeLabelValueElement(_ row: NSView, label: String, parts: [NSView]) {
+        row.setAccessibilityElement(true)
+        row.setAccessibilityRole(.staticText)
+        row.setAccessibilityLabel(label)
+        for part in parts {
+            part.setAccessibilityElement(false)
+        }
+    }
+
+    private func updateSurfaceColors() {
+        // System colours resolve in the inspector's own appearance, not the one current when this runs
+        // (r3-c2-c3-app-display-accommodations-4).
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(dark ? 0.04 : 0.025).cgColor
+            iconTile.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(dark ? 0.09 : 0.06).cgColor
+            iconView.layer?.backgroundColor =
+                SecondaryBarCell.contrastingBackingColor(for: currentPicture, darkAppearance: dark)?.cgColor
+            metaCard.layer?.backgroundColor =
+                (dark ? NSColor.white.withAlphaComponent(0.05) : NSColor.white.withAlphaComponent(0.68)).cgColor
+            metaCard.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(dark ? 0.35 : 0.55).cgColor
+            zoneBadge.applyAppearance(selected: false, dark: dark)
+            shortcutBadge.applyAppearance(selected: false, dark: dark)
+        }
+    }
+
+    @objc private func openClicked(_ sender: Any?) {
+        onActivate?(.left)
+    }
+
+    @objc private func rightClicked(_ sender: Any?) {
+        onActivate?(.right)
     }
 }

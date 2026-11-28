@@ -1385,4 +1385,408 @@ struct LayoutControllerTests {
         #expect(repairRig.zones.untrimmedHistory == [ControlItem.zoneControls, []])
         #expect(brokenBar.untrimmedControls.isEmpty)
     }
+
+    // MARK: - Items stranded between Hidden's extension and the icon (ADR-FURL-2026-11-26-005, SPEC-FURL-2026-11-28-001 R1)
+
+    /// The bar with `s` between Hidden's extension and NookBar's icon.
+    static let strandedSlots: [FakeArrangeBar.Slot] = [
+        .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+        .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension),
+        .item("s"), .own(.icon), .item("v"),
+    ]
+    /// The same bar once Hidden's pair moved right of `s`.
+    static let tuckedSlots: [FakeArrangeBar.Slot] = [
+        .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"), .item("s"),
+        .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("v"),
+    ]
+    /// The same bar with `s` right of the icon, in Visible.
+    static let unstrandedSlots: [FakeArrangeBar.Slot] = [
+        .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+        .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension),
+        .own(.icon), .item("s"), .item("v"),
+    ]
+
+    private func strandedRig(
+        saved: Arrangement = Arrangement(
+            visible: [FakeArrangeBar.key("s"), FakeArrangeBar.key("v")],
+            hidden: [
+                FakeArrangeBar.key("h")
+            ]),
+        profiles: ProfileSet? = nil, settings: NookBarSettings = .defaults, recordsDrags: Bool = false,
+        slots: [FakeArrangeBar.Slot] = LayoutControllerTests.strandedSlots
+    ) -> LayoutRig {
+        let bar = FakeArrangeBar(slots)
+        bar.allowsControlDrags = true
+        let rig = LayoutRig(
+            bar: bar, saved: saved, profiles: profiles, settings: settings, recordsDrags: recordsDrags)
+        rig.zones.reflectsBarOrder = true
+        return rig
+    }
+
+    private func repairs(_ rig: LayoutRig) -> [ArrangeResult] {
+        rig.events.compactMap { event in
+            if case .finished(.repair, let result) = event { result } else { nil }
+        }
+    }
+
+    /// Whether more than `count` repairs finish within `seconds`: a run on the fake clock ends within milliseconds, so
+    /// a bounded poll that sees none has seen that no repair was queued.
+    private func repairsExceed(_ count: Int, _ rig: LayoutRig, within seconds: Double = 0.3) async -> Bool {
+        await rig.settle(seconds: seconds) { repairs(rig).count > count }
+    }
+
+    @Test(
+        "R1.a: an item the user ⌘-dragged between Hidden's extension and the icon is tucked into Hidden once, and recorded"
+    )
+    func tucksAnItemTheUserDraggedIntoTheGap() async {
+        let rig = strandedRig()
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .repair, result: .done(drags: 3)))
+        #expect(rig.bar.slots == Self.tuckedSlots)
+        #expect(rig.saved?.hidden == [key("h"), key("s")])
+        #expect(rig.saved?.visible == [key("v")])
+    }
+
+    @Test("R1.a: an item the profile keeps in Hidden that lands in the gap is tucked back without a user drag")
+    func tucksAnItemTheProfileKeepsHidden() async {
+        let rig = strandedRig(saved: Arrangement(visible: [key("v")], hidden: [key("h"), key("s")]))
+        rig.note(.record)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.bar.slots == Self.tuckedSlots)
+        #expect(repairs(rig) == [.done(drags: 3)])
+    }
+
+    @Test(
+        "R1.g: an item the profile keeps in Visible that reached the gap without a user drag is left alone",
+        .tags(.negative))
+    func leavesAVisibleItemThatRelaunchedIntoTheGap() async {
+        let rig = strandedRig()
+        rig.note(.record)
+        #expect(await repairsExceed(0, rig) == false)
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(rig.bar.slots == Self.strandedSlots)
+        #expect(rig.saved?.visible == [key("s"), key("v")])
+    }
+
+    @Test("R1.f: a new item in the gap is placed in the zone for new items, with no repair", .tags(.negative))
+    func placesANewItemInTheGapInsteadOfTucking() async {
+        let rig = strandedRig(
+            saved: Arrangement(visible: [key("v")], hidden: [key("h")]),
+            settings: NookBarSettings(menuBar: MenuBarSettings(newItemZone: .visible)))
+        rig.note(.record)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .placement })
+        #expect(repairs(rig).isEmpty)
+        #expect(rig.saved?.visible.contains(key("s")) == true)
+        #expect(rig.saved?.hidden == [key("h")])
+    }
+
+    @Test("R1.h: only items NookBar cannot move between the extension and the icon start no repair", .tags(.negative))
+    func ignoresUnmovableItemsInTheGap() async {
+        let rig = strandedRig(slots: [
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+            .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension),
+            .item("dup"), .item("dup"), .own(.icon), .item("v"),
+        ])
+        rig.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, rig) == false)
+        #expect(rig.dragger.drags.isEmpty)
+    }
+
+    @Test(
+        "R1.c: no tuck while Focus Mode is on, the profile is locked or the layout is unsettled", .tags(.negative))
+    func noTuckWhileAModeLockOrUnsettledLayoutHolds() async {
+        let focus = strandedRig(settings: NookBarSettings(profiles: ProfileState(mode: .focusMode)))
+        focus.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, focus) == false)
+        #expect(focus.bar.slots == Self.strandedSlots)
+
+        let locked = strandedRig(
+            profiles: ProfileSample.set(work: Arrangement(visible: [key("v")]), everydayLocked: true))
+        locked.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, locked) == false)
+
+        // HIDE-22's flag alone, on a reading HIDE-19 would record (fx-43).
+        let unsettled = strandedRig(settings: NookBarSettings(layoutUnsettled: true))
+        unsettled.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, unsettled) == false)
+        #expect(unsettled.bar.slots == Self.strandedSlots)
+    }
+
+    @Test(
+        "fx-43: no tuck while HIDE-19 holds the reading, as for the 25 s after the item set changed", .tags(.negative))
+    func noTuckWhileTheSettleHolds() async {
+        let settling = strandedRig(saved: Arrangement(visible: [key("v")], hidden: [key("h"), key("s")]))
+        settling.note(.hold([.unsettled]))
+        #expect(await repairsExceed(0, settling) == false)
+        #expect(settling.dragger.drags.isEmpty)
+        let temporary = strandedRig(saved: Arrangement(visible: [key("v")], hidden: [key("h"), key("s")]))
+        temporary.note(.hold([.temporaryItems]))
+        #expect(await repairsExceed(0, temporary) == false)
+        // Once the settle scan finds the bar settled, the item the profile keeps in Hidden is tucked.
+        settling.note(.record)
+        #expect(await settling.settle { repairs(settling).count == 1 })
+        #expect(settling.bar.slots == Self.tuckedSlots)
+    }
+
+    @Test(
+        "fx-41: an item that relaunched into the gap is not taken for a user drop by a later, unrelated ⌘-drag",
+        .tags(.negative))
+    func anUnrelatedDragDoesNotMarkWhatTheGapAlreadyHeld() async {
+        let rig = strandedRig()
+        // `s`, which the profile keeps in Visible, is in the gap after its app relaunched: left alone (R1.g).
+        rig.note(.record)
+        #expect(await repairsExceed(0, rig) == false)
+        // The user then ⌘-drags something elsewhere in the bar; the gap holds what it held before.
+        rig.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, rig) == false)
+        rig.note(.record)
+        #expect(await repairsExceed(0, rig) == false)
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(rig.bar.slots == Self.strandedSlots)
+        #expect(rig.saved?.visible == [key("s"), key("v")])
+    }
+
+    @Test(
+        "review F1: an item that relaunched into the gap while Hidden was collapsed is not taken for a user drop",
+        .tags(.negative))
+    func aCollapsedReadingAlsoTellsWhatTheGapHeld() async {
+        let rig = strandedRig()
+        let collapsedPart = FakeArrangeBar([
+            .own(.hiddenFiller), .own(.hiddenExtension), .item("s"), .own(.icon), .item("v"),
+        ])
+        let collapsed = {
+            MenuBarReading(scan: collapsedPart.scan, readAt: rig.time.now(), readDate: Date(), zonesShown: false)
+        }
+        // The app scan after `s`'s app relaunched, while Hidden is collapsed: `s` is in the gap, with no drag.
+        rig.controller.noteReading(
+            collapsed(), mainMenuBarOnScreen: true, decision: .hold([.zonesCollapsed]), afterUserDrag: false)
+        // The user ⌘-drags another item elsewhere; the reading after it shows the gap as it was.
+        rig.controller.noteReading(
+            collapsed(), mainMenuBarOnScreen: true, decision: .hold([.zonesCollapsed]), afterUserDrag: true)
+        // The user shows Hidden: a full reading, which the gate would record.
+        rig.note(.record)
+        #expect(await repairsExceed(0, rig) == false)
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(rig.saved?.visible == [key("s"), key("v")])
+    }
+
+    @Test(
+        "review F4: a tuck whose last reading holds an item known only by its place records nothing",
+        .tags(.negative))
+    func aTuckRecordsNoBarWithAPositionOnlyItem() async {
+        let rig = strandedRig(slots: Self.strandedSlots + [.item("dup"), .item("dup")])
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { repairs(rig).count == 1 })
+        #expect(repairs(rig) == [.done(drags: 3)])
+        // The bar moved, but the profile keeps its layout: the two unnamed items make the reading no layout to save.
+        #expect(rig.saved?.visible == [key("s"), key("v")])
+        #expect(rig.saved?.hidden == [key("h")])
+    }
+
+    @Test("fx-42: after a tuck lands, the next item the user drags into the gap is tucked too")
+    func aLandedTuckEndsItsEpisode() async {
+        let rig = strandedRig()
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { repairs(rig).count == 1 })
+        #expect(rig.bar.slots == Self.tuckedSlots)
+        // No reading reaches the controller between the two: the run's own reading ended the first episode.
+        rig.bar.slots = [
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"), .item("s"),
+            .own(.hiddenDivider), .own(.hiddenFiller), .own(.hiddenExtension), .item("v"), .own(.icon),
+        ]
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { repairs(rig).count == 2 })
+        #expect(repairs(rig) == [.done(drags: 3), .done(drags: 3)])
+        #expect(rig.saved?.hidden == [key("h"), key("s"), key("v")])
+    }
+
+    @Test(
+        "R1.b: ten readings of a healthy bar, collapsed or with the bar hidden among them, queue no repair",
+        .tags(.negative))
+    func aHealthyBarStartsNoRepair() async {
+        let rig = strandedRig(slots: Self.unstrandedSlots)
+        let collapsedPart = FakeArrangeBar([
+            .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("s"), .item("v"),
+        ])
+        for round in 0..<10 {
+            switch round % 3 {
+            case 0:
+                rig.note(.record, afterUserDrag: round == 3)
+            case 1:
+                let collapsed = MenuBarReading(
+                    scan: collapsedPart.scan, readAt: rig.time.now(), readDate: Date(), zonesShown: false)
+                rig.controller.noteReading(
+                    collapsed, mainMenuBarOnScreen: true, decision: .hold([.zonesCollapsed]), afterUserDrag: false)
+            default:
+                rig.note(.record, onScreen: false)
+            }
+            #expect(await repairsExceed(0, rig, within: 0.1) == false)
+        }
+        #expect(rig.dragger.drags.isEmpty)
+        #expect(rig.bar.slots == Self.unstrandedSlots)
+    }
+
+    @Test(
+        "R1: no tuck is queued while the mouse is in use; it starts on a later reading once it is still",
+        .tags(.negative))
+    func waitsForAStillMouseBeforeTucking() async {
+        let rig = strandedRig()
+        var busy = DragConditions()
+        busy.sinceMouseMoved = .milliseconds(50)
+        rig.conditions.current = busy
+        rig.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, rig) == false)
+        rig.conditions.current = DragConditions()
+        rig.note(.record)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.bar.slots == Self.tuckedSlots)
+    }
+
+    @Test(
+        "R1.d: a tuck that did not land is not tried again until a full reading shows the gap empty",
+        .tags(.negative))
+    func triesATuckOncePerStrandedEpisode() async {
+        let rig = strandedRig()
+        rig.bar.allowsControlDrags = false
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { !repairs(rig).isEmpty })
+        #expect(repairs(rig).count == 1)
+        for _ in 0..<3 {
+            rig.note(.record, afterUserDrag: true)
+            #expect(await repairsExceed(1, rig) == false)
+        }
+        #expect(repairs(rig).count == 1)
+        // The user drags `s` right of the icon: the episode ends, and a later drag into the gap starts a new one.
+        rig.bar.slots = Self.unstrandedSlots
+        rig.note(.record)
+        #expect(await rig.settle())
+        rig.bar.allowsControlDrags = true
+        rig.bar.slots = Self.strandedSlots
+        rig.note(.record, afterUserDrag: true)
+        #expect(await rig.settle { repairs(rig).count == 2 })
+        #expect(rig.bar.slots == Self.tuckedSlots)
+    }
+
+    @Test("R1.a: a drag into the gap while Hidden is collapsed is remembered and tucked at the next full reading")
+    func remembersADragIntoTheGapWhileCollapsed() async {
+        let rig = strandedRig()
+        let collapsedPart = FakeArrangeBar([
+            .own(.hiddenFiller), .own(.hiddenExtension), .item("s"), .own(.icon), .item("v"),
+        ])
+        let collapsed = MenuBarReading(
+            scan: collapsedPart.scan, readAt: rig.time.now(), readDate: Date(), zonesShown: false)
+        rig.controller.noteReading(
+            collapsed, mainMenuBarOnScreen: true, decision: .hold([.ownItemsMissing, .zonesCollapsed]),
+            afterUserDrag: true)
+        #expect(await repairsExceed(0, rig) == false)
+        rig.note(.record)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.bar.slots == Self.tuckedSlots)
+        #expect(rig.saved?.hidden == [key("h"), key("s")])
+    }
+
+    @Test(
+        "R1: no tuck from an incomplete reading or while the main menu bar is hidden; the next full reading tucks",
+        .tags(.negative))
+    func noTuckWithoutAFullReading() async {
+        // An app right of the icon answers too late: the reading is incomplete.
+        let incomplete = strandedRig()
+        var scan = incomplete.bar.scan
+        let slowBundle = "com.example.v"
+        scan.items.removeAll { $0.reading.bundleIdentifier == slowBundle }
+        scan.apps = scan.apps.map { app in
+            app.target.bundleIdentifier == slowBundle ? AppScan(target: app.target, outcome: .timedOut) : app
+        }
+        let partial = MenuBarReading(scan: scan, readAt: incomplete.time.now(), readDate: Date())
+        #expect(!partial.isComplete)
+        incomplete.controller.noteReading(
+            partial, mainMenuBarOnScreen: true, decision: .hold([.incompleteReading]), afterUserDrag: true)
+        #expect(await repairsExceed(0, incomplete) == false)
+        #expect(incomplete.bar.slots == Self.strandedSlots)
+        incomplete.note(.record)
+        #expect(await incomplete.settle { repairs(incomplete).count == 1 })
+        #expect(incomplete.bar.slots == Self.tuckedSlots)
+
+        let barHidden = strandedRig()
+        barHidden.note(.record, onScreen: false, afterUserDrag: true)
+        #expect(await repairsExceed(0, barHidden) == false)
+        #expect(barHidden.bar.slots == Self.strandedSlots)
+        barHidden.note(.record)
+        #expect(await barHidden.settle { repairs(barHidden).count == 1 })
+        #expect(barHidden.bar.slots == Self.tuckedSlots)
+    }
+
+    @Test("R1, INV1: no tuck in a copy that records its drags or without Accessibility", .tags(.negative))
+    func noTuckInARecordingCopyOrWithoutAccessibility() async {
+        let recording = strandedRig(recordsDrags: true)
+        recording.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, recording) == false)
+        #expect(recording.bar.slots == Self.strandedSlots)
+
+        let noAccess = strandedRig()
+        noAccess.dragger.canPost = false
+        noAccess.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(0, noAccess) == false)
+        #expect(noAccess.bar.slots == Self.strandedSlots)
+        // Accessibility comes back: the next full reading tucks the item the user dragged there.
+        noAccess.dragger.canPost = true
+        noAccess.note(.record)
+        #expect(await noAccess.settle { repairs(noAccess).count == 1 })
+        #expect(noAccess.bar.slots == Self.tuckedSlots)
+    }
+
+    @Test(
+        "R1.e: a profile switch or Restore with an item in the gap drags no control before its plan", .tags(.negative))
+    func plansSwitchesWithoutARepairFirst() async {
+        let rig = strandedRig(
+            profiles: ProfileSample.set(
+                work: Arrangement(visible: [key("v")], hidden: [key("h"), key("s")]), everydayLocked: false))
+        #expect(rig.controller.requestProfile(ProfileSample.workID, source: .settings) == .accepted)
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .profile })
+        #expect(rig.controller.lastArrangement == LastArrangement(kind: .profile, result: .done(drags: 1)))
+        #expect(repairs(rig).isEmpty)
+        #expect(rig.saved?.hidden.contains(key("s")) == true)
+
+        // Restore of a layout that keeps `s` in Visible, with `s` in the gap: Restore's own plan moves `s`, and no
+        // repair of the controls runs before it.
+        let restoring = strandedRig()
+        restoring.controller.restore()
+        #expect(await restoring.settle { restoring.controller.lastArrangement?.kind == .restore })
+        #expect(repairs(restoring).isEmpty)
+        #expect(restoring.bar.slots == Self.unstrandedSlots)
+    }
+
+    @Test("R1: tucks keep a budget of their own, so the out-of-order repair still runs after three tucks")
+    func tucksDoNotSpendTheOutOfOrderBudget() async {
+        let rig = strandedRig()
+        for round in 1...3 {
+            rig.bar.slots = Self.strandedSlots
+            rig.note(.record, afterUserDrag: true)
+            #expect(await rig.settle { repairs(rig).count == round })
+            rig.bar.slots = Self.unstrandedSlots
+            rig.note(.record)
+            #expect(await rig.settle())
+        }
+        // A fourth tuck within ten minutes waits for its budget.
+        rig.bar.slots = Self.strandedSlots
+        rig.note(.record, afterUserDrag: true)
+        #expect(await repairsExceed(3, rig) == false)
+        // macOS splits Hidden's pair: the out-of-order repair has its own budget left.
+        rig.bar.slots = [
+            .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"),
+            .own(.hiddenDivider), .item("s"), .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("v"),
+        ]
+        rig.zones.reflectsBarOrder = true
+        rig.note(.hold([.unsettled]))
+        #expect(await rig.settle { repairs(rig).count == 4 })
+    }
+
+    @Test("Fix Order in a copy that records its drags runs and is not refused as missing Accessibility")
+    func fixOrderRunsInARecordingCopy() async {
+        let rig = strandedRig(recordsDrags: true)
+        rig.controller.repairControls()
+        #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
+        #expect(rig.controller.lastArrangement?.result != .refused(.noAccessibility))
+    }
 }

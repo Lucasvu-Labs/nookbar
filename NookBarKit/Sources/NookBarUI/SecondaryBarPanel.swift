@@ -77,23 +77,66 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
         return frame
     }
 
+    public private(set) var isDismissing = false
+    /// Counts the transitions, so that a dismissal's completion that comes after a later one started does nothing.
+    private(set) var transitionGeneration: UInt64 = 0
+
+    static func resizeMotion(reduceMotion: Bool) -> Double {
+        reduceMotion ? 0 : 0.18
+    }
+
+    static func dismissMotion(reduceMotion: Bool) -> (offset: Double, duration: Double) {
+        reduceMotion ? (0, 0) : (8.0, 0.15)
+    }
+
+    /// Shows `barContent` under `anchor` (R11.a, ADR-FURL-2026-11-26-007). The window's own alpha fades, so its shadow
+    /// fades with it; a window that opens starts transparent, so no frame shows before the fade. Opening again while a
+    /// dismissal fades goes on from the alpha the window has, without starting the slide over (R8 of
+    /// SPEC-FURL-2026-11-28-001).
     public func present(_ barContent: BarContent, anchor: BarAnchor) {
-        let wasVisible = isVisible
+        transitionGeneration &+= 1
+        let wasShown = isVisible && !isDismissing
+        let reopening = isVisible && isDismissing
+        let previousFrame = frame
+        isDismissing = false
+        ignoresMouseEvents = false
         anchorFrame = NSRect(anchor.frame)
-        let frame = layout(barContent, anchor: anchor)
-        guard !wasVisible else {
-            display()
+        let targetFrame = layout(barContent, anchor: anchor)
+        if wasShown {
+            let duration = Self.resizeMotion(reduceMotion: reduceMotion())
+            if duration > 0, previousFrame != targetFrame {
+                setFrame(previousFrame, display: false)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = duration
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
+                    animator().setFrame(targetFrame, display: true)
+                }
+            } else {
+                display()
+            }
+            watchClicks()
             return
         }
         let motion = Self.motion(reduceMotion: reduceMotion())
-        if motion.duration > 0 {
-            setFrame(frame.offsetBy(dx: 0, dy: motion.offset), display: false)
+        if reopening {
+            // Back from where the dismissal had got to: the alpha and the frame it has now. The mouse was ignored
+            // while it faded, so its controller learns where the pointer is now (shelf hover, R8).
+            onPointerHoverChanged?(targetFrame.contains(NSEvent.mouseLocation))
+            setFrame(previousFrame, display: false)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = motion.duration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().setFrame(targetFrame, display: true)
+                animator().alphaValue = 1
+            }
+        } else if motion.duration > 0 {
             alphaValue = 0
+            setFrame(targetFrame.offsetBy(dx: 0, dy: motion.offset), display: false)
             orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = motion.duration
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                animator().setFrame(frame, display: true)
+                animator().setFrame(targetFrame, display: true)
                 animator().alphaValue = 1
             }
         } else {
@@ -103,9 +146,45 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
         watchClicks()
     }
 
+    /// Hides the bar: at once with Reduce Motion, else fading and gliding up over `dismissMotion`, ignoring the mouse
+    /// meanwhile; the fade's end orders it out unless another transition started since.
     public func dismiss() {
         stopWatching()
+        let motion = Self.dismissMotion(reduceMotion: reduceMotion())
+        guard isVisible, motion.duration > 0 else {
+            transitionGeneration &+= 1
+            isDismissing = false
+            ignoresMouseEvents = false
+            orderOut(nil)
+            alphaValue = 1
+            return
+        }
+        guard !isDismissing else { return }
+        transitionGeneration &+= 1
+        let generation = transitionGeneration
+        isDismissing = true
+        ignoresMouseEvents = true
+        let exitFrame = frame.offsetBy(dx: 0, dy: motion.offset)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = motion.duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animator().setFrame(exitFrame, display: false)
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            // AppKit calls this on the main queue once the fade ends.
+            MainActor.assumeIsolated {
+                self?.finishDismiss(generation: generation)
+            }
+        }
+    }
+
+    /// The end of the dismissal with `generation`: orders the bar out, unless a later transition started meanwhile.
+    func finishDismiss(generation: UInt64) {
+        guard transitionGeneration == generation else { return }
+        isDismissing = false
+        ignoresMouseEvents = false
         orderOut(nil)
+        alphaValue = 1
     }
 
     /// A global monitor for clicks in other apps and a local one for clicks in NookBar's other windows and Escape.
@@ -163,7 +242,7 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
 
     /// Whether a click in another app at `point`, in AppKit's screen points, closes the bar (SPEC-FURL-2026-11-21-007):
     /// not one on the item that opened it. Since macOS 26 Control Center owns every status item window
-    /// (ADR-FURL-2026-11-06-001), so a click on NookBar's icon reaches the global monitor as another app's, and closing
+    /// (ADR-FURL-2026-11-28-001), so a click on NookBar's icon reaches the global monitor as another app's, and closing
     /// there let the icon's own click open the bar again; the icon's click is its to handle, as with the local monitor.
     static func dismisses(globalClickAt point: NSPoint, anchorFrame: NSRect?) -> Bool {
         guard let anchorFrame else { return true }
@@ -182,10 +261,11 @@ public final class SecondaryBarPanel: NSPanel, BarPresenting {
     }
 }
 
-/// The bar's content (R1, R2, R3, SPEC-FURL-2026-11-17-006): adaptive indigo Liquid Glass strip matching
-/// Settings › Menu Bar, sharp `1:1` Retina cells with hover/press pills, and high-contrast notices/controls.
+/// The bar's content (`R1`, `R2`, `R3`, `SPEC-NOOKBAR-2026-11-26-001` R4, `ADR-FURL-2026-11-26-002`): Studio Neutral
+/// `Nook Shelf` Liquid Glass (`16 pt` corners, `1 pt` vertical separator before `ItemGroup` cells, sharp `1:1` Retina
+/// cells with Cobalt/neutral hover & press pills, and high-contrast notices/controls).
 final class SecondaryBarContentView: NSView {
-    static let cornerRadius: CGFloat = 12
+    static let cornerRadius: CGFloat = 16
 
     var onClick: ((ItemKey, ClickButton) -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -198,6 +278,7 @@ final class SecondaryBarContentView: NSView {
     private var currentPictures: [ItemPicture] = []
     private var currentStyleLook: MenuBarStyle?
     private var cells: [SecondaryBarCell] = []
+    private var groupSeparators: [NSView] = []
     private var labels: [NSTextField] = []
     private var settingsButtons: [NSButton] = []
     private var filterActions: [UUID?] = []
@@ -269,11 +350,11 @@ final class SecondaryBarContentView: NSView {
         if let style = currentStyleLook, style.fill != .none {
             switch style.fill {
             case .solid(let color):
-                return color.luminance < 0.45
+                return StyleContrast.readable([color], minimumAlpha: 0).textIsWhite
             case .gradient(let left, let right):
-                return ((left.luminance + right.luminance) / 2.0) < 0.45
+                return StyleContrast.readable([left, right], minimumAlpha: 0).textIsWhite
             case .glass(_, let tint?):
-                return tint.luminance < 0.45
+                return StyleContrast.readable([tint], minimumAlpha: 0).textIsWhite
             case .material(.hud):
                 return true
             case .material, .glass, .none:
@@ -281,6 +362,15 @@ final class SecondaryBarContentView: NSView {
             }
         }
         return ZoneWellTheme.isDarkBackdrop(pictures: currentPictures, darkAppearance: systemDark)
+    }
+
+    /// Whether the bar shows a style's own colour: a solid or gradient fill, or tinted glass.
+    private var drawsStyleColor: Bool {
+        guard let fill = currentStyleLook?.fill else { return false }
+        switch fill {
+        case .solid, .gradient, .glass(_, .some): return true
+        case .none, .material, .glass(_, .none): return false
+        }
     }
 
     private static func nsColor(_ color: StyleColor, minimumAlpha: Double = 0) -> NSColor {
@@ -300,15 +390,17 @@ final class SecondaryBarContentView: NSView {
         if let style = currentStyleLook, style.fill != .none {
             switch style.fill {
             case .solid(let color):
-                let tinted = Self.nsColor(color, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                let readable = StyleContrast.readable([color], minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                let tinted = Self.nsColor(readable.colors[0])
                 glassView.style = .regular
                 glassView.tintColor = tinted
                 tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
                 tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
                 tintLayer.colors = [tinted.cgColor, tinted.cgColor]
             case .gradient(let left, let right):
-                let leftColor = Self.nsColor(left, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
-                let rightColor = Self.nsColor(right, minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                let readable = StyleContrast.readable([left, right], minimumAlpha: reduceTransparency ? 0.96 : 0.72)
+                let leftColor = Self.nsColor(readable.colors[0])
+                let rightColor = Self.nsColor(readable.colors[1])
                 glassView.style = .regular
                 glassView.tintColor = leftColor
                 tintLayer.startPoint = CGPoint(x: 0, y: 0.5)
@@ -317,7 +409,7 @@ final class SecondaryBarContentView: NSView {
             case .glass(let glassStyle, let tint):
                 glassView.style = glassStyle == .clear ? .clear : .regular
                 let baseTint =
-                    tint.map { Self.nsColor($0, minimumAlpha: 0.55) }
+                    tint.map { Self.nsColor(StyleContrast.readable([$0], minimumAlpha: 0.55).colors[0]) }
                     ?? (dark
                         ? NSColor(calibratedRed: 0.16, green: 0.18, blue: 0.24, alpha: 0.55)
                         : NSColor.white.withAlphaComponent(0.60))
@@ -350,31 +442,39 @@ final class SecondaryBarContentView: NSView {
             glassView.style = .regular
             glassView.tintColor =
                 dark
-                ? NSColor(calibratedRed: 0.22, green: 0.23, blue: 0.68, alpha: 0.72)
-                : NSColor(calibratedRed: 0.94, green: 0.95, blue: 1.0, alpha: 0.72)
+                ? NSColor(calibratedRed: 0.125, green: 0.137, blue: 0.169, alpha: 0.78)
+                : NSColor(calibratedWhite: 0.98, alpha: 0.82)
             tintLayer.startPoint = CGPoint(x: 0.5, y: 1)
             tintLayer.endPoint = CGPoint(x: 0.5, y: 0)
             layer?.borderWidth = 1
             if dark {
                 tintLayer.colors = [
-                    NSColor(calibratedRed: 0.27, green: 0.28, blue: 0.76, alpha: fillAlpha).cgColor,
-                    NSColor(calibratedRed: 0.21, green: 0.22, blue: 0.65, alpha: fillAlpha).cgColor,
+                    NSColor(calibratedRed: 0.145, green: 0.157, blue: 0.196, alpha: fillAlpha).cgColor,
+                    NSColor(calibratedRed: 0.110, green: 0.118, blue: 0.149, alpha: fillAlpha).cgColor,
                 ]
-                layer?.borderColor = NSColor.white.withAlphaComponent(0.26).cgColor
+                layer?.borderColor = NSColor.white.withAlphaComponent(0.20).cgColor
             } else {
                 tintLayer.colors = [
-                    NSColor.white.withAlphaComponent(reduceTransparency ? 0.98 : 0.90).cgColor,
-                    NSColor(calibratedRed: 0.90, green: 0.92, blue: 0.99, alpha: reduceTransparency ? 0.98 : 0.86)
+                    NSColor(calibratedWhite: 1.0, alpha: reduceTransparency ? 0.98 : 0.94).cgColor,
+                    NSColor(calibratedRed: 0.933, green: 0.945, blue: 0.969, alpha: reduceTransparency ? 0.98 : 0.90)
                         .cgColor,
                 ]
-                layer?.borderColor = NSColor(calibratedRed: 0.24, green: 0.26, blue: 0.66, alpha: 0.22).cgColor
+                layer?.borderColor = NSColor.black.withAlphaComponent(0.12).cgColor
             }
         }
         CATransaction.commit()
+        let separatorColor =
+            (dark ? NSColor.white.withAlphaComponent(0.22) : NSColor.black.withAlphaComponent(0.14)).cgColor
+        for separator in groupSeparators {
+            separator.layer?.backgroundColor = separatorColor
+        }
+        // On a style's own colour, drawn at the alpha `StyleContrast.readable` chose, the texts are opaque white or
+        // black, which is what that alpha keeps at 4.5:1 (R11 of SPEC-FURL-2026-11-28-001).
+        let onStyleColor = drawsStyleColor
         let textColor =
             dark
-            ? NSColor.white.withAlphaComponent(0.90)
-            : NSColor(calibratedWhite: 0.14, alpha: 0.84)
+            ? NSColor.white.withAlphaComponent(onStyleColor ? 1 : 0.90)
+            : onStyleColor ? NSColor.black : NSColor(calibratedWhite: 0.14, alpha: 0.84)
         for label in labels {
             label.textColor = textColor
         }
@@ -393,6 +493,7 @@ final class SecondaryBarContentView: NSView {
             view.removeFromSuperview()
         }
         cells = []
+        groupSeparators = []
         labels = []
         settingsButtons = []
         filterActions = []
@@ -520,13 +621,26 @@ final class SecondaryBarContentView: NSView {
         if !content.cells.isEmpty {
             let rowY = topCursor - rowHeight
             let scroll = row.content > row.visible ? RowScrollView(row: row, y: rowY, padding: padding) : nil
+            let host = scroll?.documentView ?? self
             var x = scroll == nil ? padding : 0
-            for item in content.cells {
+            for (idx, item) in content.cells.enumerated() {
+                if idx > 0, item.key.ownItem?.kind == .group {
+                    let separator = NSView(
+                        frame: NSRect(
+                            x: x - spacing / 2 - 0.5,
+                            y: (scroll == nil ? rowY : 0) + (rowHeight - 16) / 2,
+                            width: 1,
+                            height: 16))
+                    separator.wantsLayer = true
+                    separator.setAccessibilityIdentifier("secondary-bar.group-separator")
+                    groupSeparators.append(separator)
+                    host.addSubview(separator)
+                }
                 let cell = SecondaryBarCell(item, appIcon: appIcon, darkBackdrop: dark)
                 cell.frame = NSRect(x: x, y: scroll == nil ? rowY : 0, width: item.width, height: rowHeight)
                 cell.onClick = { [weak self] key, button in self?.onClick?(key, button) }
                 cells.append(cell)
-                (scroll?.documentView ?? self).addSubview(cell)
+                host.addSubview(cell)
                 x += item.width + spacing
             }
             if let scroll {
@@ -543,6 +657,11 @@ final class SecondaryBarContentView: NSView {
             text.setFrameOrigin(NSPoint(x: padding, y: y))
             addSubview(text)
             y -= spacing
+        }
+        // While the panel's frame animates to this size, everything keeps its distance from the right edge, which
+        // stays under the icon, so nothing slides sideways or clips near the icon (R8 of SPEC-FURL-2026-11-28-001).
+        for view in subviews where view !== glassView {
+            view.autoresizingMask = [.minXMargin]
         }
         updateBackdropTheme()
         return NSSize(width: width, height: height)
@@ -695,8 +814,8 @@ final class SecondaryBarCell: NSButton {
     static func contrastingBackingColor(for picture: ItemPicture?, darkAppearance: Bool) -> NSColor? {
         guard let picture, picture.needsContrastingBacking(darkAppearance: darkAppearance) else { return nil }
         return darkAppearance
-            ? NSColor.white.withAlphaComponent(0.84)
-            : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.86)
+            ? NSColor.white.withAlphaComponent(0.86)
+            : NSColor(calibratedRed: 0.125, green: 0.137, blue: 0.165, alpha: 0.88)
     }
 
     func updateTheme(darkBackdrop: Bool) {
@@ -716,12 +835,12 @@ final class SecondaryBarCell: NSButton {
             layer?.backgroundColor =
                 darkBackdrop
                 ? NSColor.white.withAlphaComponent(0.24).cgColor
-                : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.18).cgColor
+                : NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
         } else if isHovered {
             layer?.backgroundColor =
                 darkBackdrop
                 ? NSColor.white.withAlphaComponent(0.15).cgColor
-                : NSColor(calibratedRed: 0.20, green: 0.21, blue: 0.56, alpha: 0.11).cgColor
+                : NSColor.controlAccentColor.withAlphaComponent(0.11).cgColor
         } else {
             layer?.backgroundColor = nil
         }

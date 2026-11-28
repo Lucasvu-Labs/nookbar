@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-18-002
-status: accepted
+status: superseded
 date: 2026-11-18
 decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/Style.swift", "NookBarKit/Sources/NookBarCore/StyleSettings.swift", "NookBarKit/Sources/NookBarCore/StylePills.swift", "NookBarKit/Sources/NookBarCore/Profiles.swift", "NookBarKit/Sources/NookBarCore/ProfileTransfer.swift", "NookBarKit/Sources/NookBarUI/StyleOverlay.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBarKit/Sources/NookBarUI/AppearancePane.swift", "NookBarKit/Sources/NookBarUI/ProfilesController.swift", "NookBarKit/Sources/NookBarUI/ProfilesPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
 supersedes: []
-superseded-by:
+superseded-by: ADR-FURL-2026-11-26-003
 refs: ["owner option-card approval 2026-11-18: Recommended A1-A2 (Public-API Menu Bar Style parity)", SPEC-FURL-2026-11-18-002, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-18-001, STYLE-01, STYLE-02, STYLE-03, STYLE-05, STYLE-08, STYLE-09, STYLE-10, PROF-01, PROF-04]
 ---
 

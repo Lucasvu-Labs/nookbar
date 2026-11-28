@@ -225,7 +225,7 @@ public struct ProfileShortcut: Equatable, Sendable {
     }
 }
 
-/// An item's own shortcut (SEARCH-06), by the item's stable key (ADR-FURL-2026-11-06-001).
+/// An item's own shortcut (SEARCH-06), by the item's stable key (ADR-FURL-2026-11-28-001).
 public struct ItemShortcut: Equatable, Sendable {
     public var key: ItemKey
     public var combo: KeyCombo
@@ -237,7 +237,7 @@ public struct ItemShortcut: Equatable, Sendable {
 }
 
 /// The global shortcuts `settings.json` keeps (SEARCH-05, SEARCH-06, SEARCH-09): one per action, one per profile by its
-/// ID, and one per item by its stable key (ADR-FURL-2026-11-06-001). Only Quick Search has a shortcut by default.
+/// ID, and one per item by its stable key (ADR-FURL-2026-11-28-001). Only Quick Search has a shortcut by default.
 public struct ShortcutBindings: Equatable, Sendable {
     /// The actions' shortcuts; an action without one is missing.
     public var actions: [ShortcutAction: KeyCombo]

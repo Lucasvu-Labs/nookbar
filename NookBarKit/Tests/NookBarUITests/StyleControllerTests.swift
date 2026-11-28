@@ -623,7 +623,7 @@ struct StyleControllerTests {
 
     @Test("switching from fullBar to splitBar after zonesChanged refreshes stale itemFrames and fires onStyleChanged")
     func staleItemFramesRefreshOnSplitBarSwitch() async {
-        let rig = StyleRig(StyleFixture.settings(StylePreset.liquidIndigo.style))
+        let rig = StyleRig(StyleFixture.settings(StylePreset.studioCobalt.style))
         var styleChanges = 0
         rig.controller.onStyleChanged = { styleChanges += 1 }
         var readCalls = 0
@@ -654,7 +654,7 @@ struct StyleControllerTests {
         #expect(styleChanges == 1)
         await rig.controller.pendingPillRead?.value
         #expect(readCalls == 1)
-        // Right capsule starts at 2400 - 8 = 2392; liquidIndigo has horizontalInset=6, verticalInset=2 -> width 162, height 26!
+        // Right capsule starts at 2400 - 8 = 2392; studioCobalt has horizontalInset=6, verticalInset=2 -> width 162, height 26!
         #expect(rig.overlays[0].looks.last?.look.pills?.last == ScreenRect(x: 2392, y: 2, width: 162, height: 26))
 
         // R2-1: When already in .splitBar with Fill: None (mayPaint == false) and zonesChanged() marks frames stale,
@@ -671,7 +671,7 @@ struct StyleControllerTests {
         emptySplit.controller.itemsRead(Self.threeItems(trusted: true), trusted: true)
         emptySplit.controller.zonesChanged()
         #expect(editReads == 0)
-        emptySplit.controller.edit { $0.fill = StylePreset.liquidIndigo.style.fill }
+        emptySplit.controller.edit { $0.fill = StylePreset.studioCobalt.style.fill }
         await emptySplit.controller.pendingPillRead?.value
         #expect(editReads == 1)
 
@@ -684,5 +684,172 @@ struct StyleControllerTests {
         #expect(uiRig.controller.hasVisibleSurface)
         #expect(uiRig.controller.editedStyle.fill != .none)
         #expect(uiRig.controller.editedStyle.cornerRadius >= 10)
+    }
+
+    // MARK: - Readings without NookBar's items, and motion (ADR-FURL-2026-11-26-005, -007, SPEC-FURL-2026-11-28-001)
+
+    /// A trusted reading with NookBar's icon and three items from x on.
+    private static func withOwn(x: Double = 2000) -> MenuBarReading {
+        MenuBarReading(
+            scan: BarFixture.scan([
+                BarFixture.control(.icon, x: x - 30),
+                BarFixture.item("com.example.a", x: x, app: "A"),
+                BarFixture.item("com.example.b", x: x + 30, width: 40, app: "B"),
+                BarFixture.item("com.example.c", x: x + 80, width: 22, app: "C"),
+            ]), readAt: .now, readDate: Date())
+    }
+
+    /// A trusted reading that holds only Control Center's clock, as macOS answers under ⌘⇧4.
+    private static func ownless() -> MenuBarReading {
+        MenuBarReading(
+            scan: BarFixture.scan([
+                BarFixture.item(
+                    "com.apple.controlcenter", x: 2450, width: 96, identifier: "com.apple.menuextra.clock",
+                    app: "Control Center")
+            ]), readAt: .now, readDate: Date())
+    }
+
+    private static func readAgainEvents(_ rig: StyleRig) -> [StyleEvent] {
+        rig.events.filter { if case .pillsReadAgain = $0 { true } else { false } }
+    }
+
+    @Test("R2.a, R2.b: a reading without NookBar's items keeps the pills, reads again at most 3 times, then is taken")
+    func ownlessReadingsAreReadAgainThreeTimesThenTaken() async {
+        let rig = Self.pillsOn()
+        var reads = 0
+        rig.controller.readBar = {
+            reads += 1
+            return Self.ownless()
+        }
+        rig.controller.expectsOwnItemInReading = { true }
+        rig.controller.start()
+        rig.controller.itemsRead(Self.withOwn(), trusted: true)
+        // NookBar's icon draws a pill too: four in all.
+        let kept = rig.overlays[0].looks.last?.look.pills
+        #expect(kept?.count == 4)
+
+        rig.controller.itemsRead(Self.ownless(), trusted: true)
+        #expect(rig.overlays[0].looks.last?.look.pills == kept)
+        for _ in 0..<6 {
+            await rig.controller.pendingPillRead?.value
+        }
+        // R2.b: three reads again, each logged, and the fourth reading without NookBar's items is taken.
+        #expect(reads == 3)
+        #expect(
+            Self.readAgainEvents(rig) == [
+                .pillsReadAgain(1, of: 3), .pillsReadAgain(2, of: 3), .pillsReadAgain(3, of: 3),
+            ])
+        #expect(rig.overlays[0].looks.last?.look.pills?.count == 1)
+
+        // The episode lasts: a zone change and another reading from outside are taken with no read again.
+        rig.controller.zonesChanged()
+        await rig.controller.pendingPillRead?.value
+        rig.controller.itemsRead(Self.ownless(), trusted: true)
+        await rig.controller.pendingPillRead?.value
+        #expect(reads == 4)
+        #expect(Self.readAgainEvents(rig).count == 3)
+
+        // A reading with NookBar's items ends the episode, so the next one without them is read again.
+        rig.controller.itemsRead(Self.withOwn(), trusted: true)
+        rig.controller.itemsRead(Self.ownless(), trusted: true)
+        #expect(Self.readAgainEvents(rig).count == 4)
+    }
+
+    @Test("R2.c: an incomplete reading that holds NookBar's items moves the pills at once and reads nothing more")
+    func incompleteReadingsAreTakenAtOnce() async {
+        let rig = Self.pillsOn()
+        var reads = 0
+        rig.controller.readBar = {
+            reads += 1
+            return nil
+        }
+        rig.controller.expectsOwnItemInReading = { true }
+        rig.controller.start()
+        rig.controller.itemsRead(Self.withOwn(), trusted: true)
+        var scan = Self.withOwn(x: 1900).scan
+        scan.apps.append(
+            AppScan(
+                target: ScanTarget(processIdentifier: 99, bundleIdentifier: "com.example.slow", name: "Slow"),
+                outcome: .timedOut))
+        let incomplete = MenuBarReading(scan: scan, readAt: .now, readDate: Date())
+        #expect(!incomplete.isComplete)
+        rig.controller.itemsRead(incomplete, trusted: true)
+        await rig.controller.pendingPillRead?.value
+        #expect(rig.overlays[0].looks.last?.look.pills?.contains { $0.minX == 1898 } == true)
+        #expect(reads == 0)
+        #expect(Self.readAgainEvents(rig).isEmpty)
+    }
+
+    @Test(
+        "R12: Split Bar redraws readings and app switches at once, morphs a zone change, and snaps a change of capsule count",
+        .tags(.negative))
+    func splitBarMovesOnlyWithZoneChanges() async throws {
+        let rig = StyleRig(.defaults)
+        rig.controller.start()
+        rig.controller.applyPreset(.obsidianSplit)
+        await rig.controller.pendingCheck?.value
+        try #require(rig.overlays.count == 2)
+        #expect(rig.overlays[0].isShown)
+
+        rig.controller.menusEndChanged(420)
+        rig.controller.itemsRead(Self.threeItems(x: 1620), trusted: true)
+        // R12.a (neg): a reading and an app switch with the style unchanged move the capsules without a transition.
+        var count = rig.overlays[0].looks.count
+        rig.controller.itemsRead(Self.threeItems(x: 1640), trusted: true)
+        #expect(rig.overlays[0].looks.count == count + 1)
+        #expect(rig.overlays[0].looks.last?.animated == false)
+        count = rig.overlays[0].looks.count
+        rig.controller.menusEndChanged(600)
+        #expect(rig.overlays[0].looks.count == count + 1)
+        #expect(rig.overlays[0].looks.last?.animated == false)
+
+        // R12.b: Hidden opening keeps two capsules, so they morph.
+        rig.controller.readBar = { Self.threeItems(x: 1500) }
+        count = rig.overlays[0].looks.count
+        rig.controller.zonesChanged()
+        await rig.controller.pendingPillRead?.value
+        #expect(rig.overlays[0].looks.count == count + 1)
+        #expect(rig.overlays[0].looks.last?.look.pills?.count == 2)
+        #expect(rig.overlays[0].looks.last?.animated == true)
+
+        // R12.c (neg): Hidden collapsing past every item leaves one capsule: it is drawn at once, never cross-faded.
+        count = rig.overlays[0].looks.count
+        rig.controller.zonesChanged(pruning: StyleController.CollapsedRegion(xRange: 1200...1980, beforeX: 1980))
+        #expect(rig.overlays[0].looks.count == count + 1)
+        #expect(rig.overlays[0].looks.last?.look.pills?.count == 1)
+        #expect(rig.overlays[0].looks.last?.animated == false)
+
+        // With Reduce Motion on, a zone change snaps too.
+        rig.options.reduceMotion = true
+        rig.controller.accessibilityOptionsChanged()
+        rig.controller.readBar = { Self.threeItems(x: 1500) }
+        rig.controller.zonesChanged()
+        await rig.controller.pendingPillRead?.value
+        #expect(rig.overlays[0].looks.last?.animated == false)
+    }
+
+    @Test("fx-47: a reading from elsewhere that comes before the zone change's own read still morphs the capsules")
+    func anOutsideReadingAfterAZoneChangeMorphs() async throws {
+        let rig = StyleRig(.defaults)
+        rig.controller.start()
+        rig.controller.applyPreset(.obsidianSplit)
+        await rig.controller.pendingCheck?.value
+        try #require(rig.overlays.count == 2)
+        rig.controller.menusEndChanged(420)
+        rig.controller.itemsRead(Self.threeItems(x: 1620), trusted: true)
+
+        rig.controller.readBar = { Self.threeItems(x: 1500) }
+        let count = rig.overlays[0].looks.count
+        rig.controller.zonesChanged()
+        // The scan that showing every zone starts answers first, from outside the controller.
+        rig.controller.itemsRead(Self.threeItems(x: 1500), trusted: true)
+        #expect(rig.overlays[0].looks.count == count + 1)
+        #expect(rig.overlays[0].looks.last?.animated == true)
+        // The zone change's own read then finds the same frames and draws nothing more.
+        await rig.controller.pendingPillRead?.value
+        #expect(rig.overlays[0].looks.count == count + 1)
+        // A later reading with the zones unchanged moves the capsules without a transition again.
+        rig.controller.itemsRead(Self.threeItems(x: 1520), trusted: true)
+        #expect(rig.overlays[0].looks.last?.animated == false)
     }
 }

@@ -57,6 +57,34 @@
         }
       }
     },
+    "%lld menu bar items" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld menu bar item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld menu bar items"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mục trên thanh menu"
+          }
+        }
+      }
+    },
     "%lld ms" : {
       "localizations" : {
         "vi" : {
@@ -2481,12 +2509,12 @@
         }
       }
     },
-    "Liquid Indigo" : {
+    "Live Bar" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chàm trong suốt"
+            "value" : "Thanh trực tiếp"
           }
         }
       }
@@ -2527,6 +2555,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bị khoá"
+          }
+        }
+      }
+    },
+    "Look & Profiles" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diện mạo & Hồ sơ"
           }
         }
       }
@@ -2913,6 +2951,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa chọn"
+          }
+        }
+      }
+    },
+    "Nook Pocket" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngăn Nook"
           }
         }
       }
@@ -3767,6 +3815,16 @@
         }
       }
     },
+    "Open Menu" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở menu"
+          }
+        }
+      }
+    },
     "Open Permissions" : {
       "localizations" : {
         "vi" : {
@@ -4387,6 +4445,16 @@
         }
       }
     },
+    "Right-Click" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuột phải"
+          }
+        }
+      }
+    },
     "Right-Click in Menu Bar" : {
       "localizations" : {
         "vi" : {
@@ -4607,6 +4675,16 @@
         }
       }
     },
+    "Sections" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các phần"
+          }
+        }
+      }
+    },
     "Select All" : {
       "localizations" : {
         "vi" : {
@@ -4663,6 +4741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hình dạng"
+          }
+        }
+      }
+    },
+    "Shortcut" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím tắt"
           }
         }
       }
@@ -5267,6 +5355,26 @@
         }
       }
     },
+    "Studio" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio"
+          }
+        }
+      }
+    },
+    "Studio Cobalt" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xanh Cobalt Studio"
+          }
+        }
+      }
+    },
     "Style" : {
       "localizations" : {
         "vi" : {
@@ -5359,6 +5467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Biểu tượng"
+          }
+        }
+      }
+    },
+    "System" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hệ thống"
           }
         }
       }
@@ -6103,6 +6221,16 @@
         }
       }
     },
+    "Vault" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kho cất"
+          }
+        }
+      }
+    },
     "Version %@" : {
       "localizations" : {
         "vi" : {
@@ -6461,6 +6589,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cửa sổ"
+          }
+        }
+      }
+    },
+    "Workspaces" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không gian làm việc"
+          }
+        }
+      }
+    },
+    "Zone" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vùng"
           }
         }
       }

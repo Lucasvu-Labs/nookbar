@@ -4,7 +4,7 @@ Read this when a change touches anything below. Each item says what holds today 
 
 ## Other apps' menu bar items
 - NookBar must never leave an item out of view: quitting, SIGTERM and a crash leave every item shown; after a crash NookBar starts with every zone shown. A path that can end with an item hidden and NookBar gone is a finding.
-- Items are told apart by what Accessibility reports for them, never by process or window owner: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-11-06-001). A layout saved while items are known only by position is a finding.
+- Items are told apart by what Accessibility reports for them, never by process or window owner: since macOS 26 Control Center owns every status item window (ADR-FURL-2026-11-28-001). A layout saved while items are known only by position is a finding.
 - NookBar changes no other app's preferences or files. The one exception is the two status item spacing keys in the global domain for the current host, written or deleted only on Apply Spacing or Restore Apple's Spacing, only by `SystemSpacingDefaults` (ADR-FURL-2026-11-03-005, `SpacingBoundaryTests`); any other write to the global domain or another app's domain is a finding.
 - Other apps are read through Accessibility only in NookBarScanner, through `NookBarScanning`, which only reads, except one AXPress on one item when the app asks for a left click that found the item off the bar (BAR-15): no other action, attribute change or event (ADR-FURL-2026-11-10-003, `ScanBoundaryTests`, `make sign-check CONFIG=Release`). An Accessibility call into another app from the app's process, or one that changes an element, is a finding.
 

@@ -76,4 +76,26 @@ struct MenuBarPresenceTests {
         #expect(MenuBarPresence.nookBarWindows(in: [externalBar, overlay(41, on: externalBar), others]) == 2)
         #expect(MenuBarPresence.nookBarWindows(in: nil) == 0)
     }
+
+    @Test(
+        "SPEC-NOOKBAR-2026-11-26-002 R2.a, R2.b: macOS 26 statusBarItem in top strip marks visible bar shown and behind, but stays hidden when bar auto-hides",
+        .tags(.negative))
+    func macOS26TransparentMenuBarPresence() {
+        let ccItem = MenuLevelWindow(
+            owner: .statusBarItem, bounds: ScreenRect(x: 2420, y: 0, width: 88, height: 30))
+        let myOverlay = MenuLevelWindow(
+            owner: .this(window: 41), bounds: ScreenRect(x: 0, y: 0, width: 2560, height: 30))
+        let presence = MenuBarPresence.read([ccItem, myOverlay], displays: [external, builtIn])
+        #expect(presence == [.shown(ScreenRect(x: 0, y: 0, width: 2560, height: 30)), .hidden])
+        #expect(
+            MenuBarPresence.isBehindMenuBar(
+                window: 41, display: ScreenRect(x: 0, y: 0, width: 2560, height: 1440), in: [ccItem, myOverlay])
+                == true)
+
+        // R2.b (neg): When auto-hide or full-screen leaves < 24 pt top inset, statusBarItem alone must stay .hidden!
+        let autoHiddenExternal = DisplayMetrics(
+            frame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: ScreenRect(x: 0, y: 0, width: 2560, height: 1440))
+        #expect(MenuBarPresence.read([ccItem, myOverlay], displays: [autoHiddenExternal]) == [.hidden])
+    }
 }

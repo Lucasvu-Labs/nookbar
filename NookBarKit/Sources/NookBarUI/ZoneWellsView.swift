@@ -3,14 +3,18 @@ import NookBarCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings › Menu Bar's zones (SPEC-FURL-2026-11-09-009 R1–R3, SPEC-FURL-2026-11-17-001): horizontal menu-bar strips
-/// showing live menu-bar item captures at their real proportions, with an inline notice banner when dragging items is
-/// paused and a unified `DropDelegate` displaying a continuous insertion caret.
+/// Settings › Menu Bar's zones (`SPEC-NOOKBAR-2026-11-26-001` R3, `ADR-FURL-2026-11-26-001`): top `Live Bar Stage`
+/// (`Visible` with integrated profile badge and `+ Add` palette popover) above side-by-side Bento pockets (`Nook Pocket`
+/// for `Hidden` and `Vault` for `Always Hidden`), rendered on Studio Neutral Slate strips at `1:1` Retina scale.
 struct ZoneWellsView: View {
     @Bindable var model: ZoneWellsModel
+    /// The Add palette's popover shows (ADR-FURL-2026-11-26-001). View state: only the Add button and its popover read
+    /// it, and no snapshot draws the popover, which is a window of its own (fx-52).
+    @State private var paletteShown = false
     let pictures: [ItemKey: ItemPicture]
     var systemPictures: [Int: ItemPicture] = [:]
     let appIcon: (String) -> NSImage?
+    var openProfiles: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     private var darkTrack: Bool {
@@ -20,7 +24,7 @@ struct ZoneWellsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             if let notice = model.staticUnavailableNotice {
                 noticeBanner {
                     Label(notice.text, systemImage: notice.symbol)
@@ -42,15 +46,104 @@ struct ZoneWellsView: View {
                     }
                 }
             }
-            ForEach(Zone.wellOrder, id: \.self) { zone in
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(zone.title, systemImage: zone.wellSymbol)
+
+            // The Visible strip on top, with the profile in use and the Add palette (ADR-FURL-2026-11-26-001). Zones keep
+            // the app's names everywhere; the Studio names are captions (R7 of SPEC-FURL-2026-11-28-001).
+            bentoStageCard {
+                HStack(spacing: 8) {
+                    Label(Zone.visible.title, systemImage: Zone.visible.wellSymbol)
                         .font(.headline)
-                    ZoneWell(
-                        model: model, zone: zone, pictures: pictures, systemPictures: systemPictures,
-                        appIcon: appIcon, darkTrack: darkTrack)
+                    Text(Zone.visible.studioCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let openProfiles {
+                        Button(action: openProfiles) {
+                            HStack(spacing: 4) {
+                                Image(systemName: model.activeProfile?.symbol ?? "rectangle.stack")
+                                    .font(.caption)
+                                    .accessibilityHidden(true)
+                                Text(
+                                    model.activeProfile?.name
+                                        ?? String(localized: "Profiles…", bundle: .module)
+                                )
+                                .font(.caption.weight(.semibold))
+                                if model.activeProfile?.locked == true {
+                                    Label(String(localized: "Locked", bundle: .module), systemImage: "lock.fill")
+                                        .font(.caption2)
+                                }
+                            }
+                            // Primary text on the accent's tint reads at 4.5:1 in both appearances (R11).
+                            .foregroundStyle(Color.primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button {
+                        paletteShown.toggle()
+                    } label: {
+                        Label(String(localized: "Add", bundle: .module), systemImage: "plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3.5)
+                            .background(Capsule().fill(Color.accentColor))
+                    }
+                    .buttonStyle(.plain)
+                    // Opens upward, away from the Visible strip it fills (R7).
+                    .popover(isPresented: $paletteShown, arrowEdge: .top) {
+                        WellPalette(model: model)
+                            .padding(12)
+                    }
+                }
+                ZoneWell(
+                    model: model, zone: .visible, pictures: pictures, systemPictures: systemPictures,
+                    appIcon: appIcon, darkTrack: darkTrack)
+            }
+
+            // Hidden and Always Hidden side by side.
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Zone.pocketOrder, id: \.self) { zone in
+                    let count = model.chips(in: zone).filter(\.isMenuBarItem).count
+                    bentoStageCard {
+                        HStack(spacing: 6) {
+                            Label(zone.title, systemImage: zone.wellSymbol)
+                                .font(.subheadline.weight(.semibold))
+                            Text(zone.studioCaption)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(verbatim: "\(count)")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                                .accessibilityLabel(Text("\(count) menu bar items", bundle: .module))
+                        }
+                        ZoneWell(
+                            model: model, zone: zone, pictures: pictures, systemPictures: systemPictures,
+                            appIcon: appIcon, darkTrack: darkTrack)
+                    }
                 }
             }
+
+            if model.spacerToPlace {
+                noticeBanner {
+                    Label(
+                        String(
+                            localized:
+                                "macOS put the new spacer at the left end of the menu bar. ⌘-drag it to where you want it; every zone shows for now.",
+                            bundle: .module),
+                        systemImage: "info.circle"
+                    )
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             if let notice = model.transientNotice {
                 noticeBanner {
                     HStack(spacing: 10) {
@@ -69,6 +162,22 @@ struct ZoneWellsView: View {
         .padding(.vertical, 4)
     }
 
+    private func bentoStageCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            content()
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
+    }
+
     private func noticeBanner<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .padding(.horizontal, 10)
@@ -84,6 +193,17 @@ struct ZoneWellsView: View {
 extension Zone {
     /// The wells' order in Settings, as a user reads the menu bar from what shows to what hides most.
     static let wellOrder: [Zone] = [.visible, .hidden, .alwaysHidden]
+    /// The two cards under the Visible strip (ADR-FURL-2026-11-26-001).
+    static let pocketOrder: [Zone] = [.hidden, .alwaysHidden]
+
+    /// The Studio name a zone's card shows as its caption, under the zone's own name (R7 of SPEC-FURL-2026-11-28-001).
+    var studioCaption: String {
+        switch self {
+        case .visible: String(localized: "Live Bar", bundle: .module)
+        case .hidden: String(localized: "Nook Pocket", bundle: .module)
+        case .alwaysHidden: String(localized: "Vault", bundle: .module)
+        }
+    }
 
     var wellSymbol: String {
         switch self {
@@ -119,45 +239,23 @@ private enum WellStripStyle {
     static let chipSpacing: CGFloat = 8
 
     static func trackFill(darkTrack: Bool, targeted: Bool) -> LinearGradient {
-        if darkTrack {
-            let alpha = targeted ? 1.0 : 0.94
-            return LinearGradient(
-                colors: [
-                    Color(red: 0.27, green: 0.28, blue: 0.76, opacity: alpha),
-                    Color(red: 0.21, green: 0.22, blue: 0.65, opacity: alpha),
-                ],
-                startPoint: .top,
-                endPoint: .bottom)
-        }
-        let topAlpha = targeted ? 0.98 : 0.92
-        let bottomAlpha = targeted ? 0.96 : 0.88
-        return LinearGradient(
-            colors: [
-                Color.white.opacity(topAlpha),
-                Color(red: 0.90, green: 0.92, blue: 0.99, opacity: bottomAlpha),
-            ],
+        LinearGradient(
+            colors: WellStripColors.track(dark: darkTrack, targeted: targeted).map { Color(nsColor: $0.nsColor) },
             startPoint: .top,
             endPoint: .bottom)
     }
 
-    static func trackBorder(darkTrack: Bool, targeted: Bool) -> LinearGradient {
+    static func trackBorder(darkTrack: Bool, targeted: Bool, increasedContrast: Bool) -> LinearGradient {
         if targeted {
             return LinearGradient(
                 colors: [Color.accentColor, Color.accentColor],
                 startPoint: .top,
                 endPoint: .bottom)
         }
-        if darkTrack {
-            return LinearGradient(
-                colors: [Color.white.opacity(0.38), Color.white.opacity(0.14)],
-                startPoint: .top,
-                endPoint: .bottom)
-        }
         return LinearGradient(
-            colors: [
-                Color(red: 0.24, green: 0.26, blue: 0.66, opacity: 0.26),
-                Color(red: 0.24, green: 0.26, blue: 0.66, opacity: 0.14),
-            ],
+            colors: WellStripColors.edge(dark: darkTrack, increasedContrast: increasedContrast).map {
+                Color(nsColor: $0.nsColor)
+            },
             startPoint: .top,
             endPoint: .bottom)
     }
@@ -175,6 +273,7 @@ struct ZoneWell: View {
 
     @State private var targeted = false
     @State private var insertion: WellInsertion?
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var slotCache = WellSlotCache()
     @State private var trackWidth: CGFloat = 0
 
@@ -187,8 +286,9 @@ struct ZoneWell: View {
                 .fill(WellStripStyle.trackFill(darkTrack: darkTrack, targeted: targeted))
             RoundedRectangle(cornerRadius: WellStripStyle.cornerRadius, style: .continuous)
                 .strokeBorder(
-                    WellStripStyle.trackBorder(darkTrack: darkTrack, targeted: targeted),
-                    lineWidth: targeted ? 2 : 1)
+                    WellStripStyle.trackBorder(
+                        darkTrack: darkTrack, targeted: targeted, increasedContrast: contrast == .increased),
+                    lineWidth: WellStripColors.edgeWidth(targeted: targeted, increasedContrast: contrast == .increased))
             if chips.isEmpty {
                 Text("Drag items here", bundle: .module)
                     .font(.callout)
@@ -749,11 +849,8 @@ struct ChipView: View {
                 .frame(height: WellChipLayout.trackContentHeight)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.76)],
-                                startPoint: .top,
-                                endPoint: .bottom))
+                        // Opaque, so its white label keeps 4.5:1 over a light strip (R11).
+                        .fill(Color.accentColor)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -826,8 +923,8 @@ struct ChipView: View {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .fill(
                                         darkTrack
-                                            ? Color.white.opacity(0.84)
-                                            : Color(red: 0.20, green: 0.21, blue: 0.56, opacity: 0.86))
+                                            ? Color.white.opacity(0.86)
+                                            : Color(red: 0.125, green: 0.137, blue: 0.165, opacity: 0.88))
                             }
                         }
                 } else {
@@ -892,17 +989,6 @@ struct WellPalette: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if model.spacerToPlace {
-                Label(
-                    String(
-                        localized:
-                            "macOS put the new spacer at the left end of the menu bar. ⌘-drag it to where you want it; every zone shows for now.",
-                        bundle: .module),
-                    systemImage: "info.circle"
-                )
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
@@ -916,7 +1002,7 @@ struct WellPalette: View {
             .padding(.horizontal, 12)
             .frame(height: 28)
             .fixedSize(horizontal: true, vertical: false)
-            .background(Capsule().fill(Color.accentColor.opacity(enabled ? 0.92 : 0.42)))
+            .background(Capsule().fill(Color.accentColor.opacity(enabled ? 1 : 0.42)))
             .modifier(
                 ChipDrag(
                     payload: payload,

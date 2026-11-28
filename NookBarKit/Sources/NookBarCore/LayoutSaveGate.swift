@@ -28,7 +28,7 @@ public struct ItemSetSignature: Hashable, Sendable {
     }
 }
 
-/// Whether a reading of the menu bar may become a saved layout (HIDE-19, ADR-FURL-2026-11-06-001).
+/// Whether a reading of the menu bar may become a saved layout (HIDE-19, ADR-FURL-2026-11-28-001).
 public enum LayoutSaveGate {
     /// How long the set of items must stay the same: macOS 27.2 kept laying the bar out for 20.7 to 21.0 s after an item
     /// came or went (S0, finding 12).

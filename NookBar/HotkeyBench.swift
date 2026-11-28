@@ -62,7 +62,9 @@
             NookBarLog.shortcuts.notice("Hotkey bench started: \(presses) presses per action")
             shortcuts.resetLatency()
             let canary = UserDefaults.standard.string(forKey: "NookBarLogCanary")
-            // Quick Search: the event opens it, it closes without one 100 ms later, and the next event comes 100 ms on.
+            // Quick Search: the event opens it, it closes without one 100 ms later, and the next event comes 200 ms on,
+            // once the 0.12 s fade of its closing ended, so that every press opens a closed panel (R8 of
+            // SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-26-007).
             if let id = shortcuts.hotkeyID(for: .quickSearch) {
                 for index in 0..<presses {
                     send(id)
@@ -79,7 +81,7 @@
                         }
                     }
                     quickSearch.close(.shortcut)
-                    try? await Task.sleep(for: .milliseconds(100))
+                    try? await Task.sleep(for: .milliseconds(200))
                 }
             } else {
                 NookBarLog.shortcuts.error("Hotkey bench: Quick Search has no working shortcut")

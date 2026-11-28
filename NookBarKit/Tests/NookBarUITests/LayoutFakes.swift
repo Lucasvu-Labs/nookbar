@@ -565,9 +565,12 @@ struct LayoutRig {
         controller.onEvent = { recorder.events.append($0) }
     }
 
-    /// Hands the controller a reading of the bar as it is now, with `decision`.
-    func note(_ decision: LayoutSaveGate.Decision = .record, onScreen: Bool = true) {
-        controller.noteReading(bar.reading(at: time.now()), mainMenuBarOnScreen: onScreen, decision: decision)
+    /// Hands the controller a reading of the bar as it is now, with `decision`; `afterUserDrag` as the reading that
+    /// follows the user's ⌘-drag in the menu bar.
+    func note(_ decision: LayoutSaveGate.Decision = .record, onScreen: Bool = true, afterUserDrag: Bool = false) {
+        controller.noteReading(
+            bar.reading(at: time.now()), mainMenuBarOnScreen: onScreen, decision: decision,
+            afterUserDrag: afterUserDrag)
     }
 
     /// The saved layout's arrangement.
