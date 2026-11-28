@@ -4,6 +4,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
+A new look for Settings and the menu bar since 0.2.0: four workspaces over each one's sections, the Apple Cobalt accent, capsules that glide when a zone opens, items dragged next to the icon tucked back into Hidden, and first support for macOS 26, not yet tried on a macOS 26 Mac.
+
 ### Added
 
 - When Reduce Motion is off, NookBar's own surfaces move at the display's refresh rate (60 or 120 Hz) while its dividers keep changing in one step. When Hidden or Always Hidden opens or closes, Split Bar and Pills capsules glide to their new place over 0.20 s and Pills that change count cross-fade over 0.18 s; Full Bar, a change of app and other readings of the bar draw without motion. The secondary bar resizes over 0.18 s and closes by fading out over 0.15 s while it glides 8 pt up; Quick Search fades in over 0.16 s while its content springs from 97 % (settling in about 0.4 s) and fades out over 0.12 s; the icon pulses, the chevron as it turns, when Hidden opens or closes. A panel opened again while it fades out comes back from where it was. (`SPEC-NOOKBAR-2026-11-26-002`, `SPEC-FURL-2026-11-28-001`, `ADR-FURL-2026-11-26-007`)
