@@ -2,7 +2,8 @@ name: CI
 
 on:
   # develop collects finished work and main holds what is released; both run CI on every push and pull request
-  # (ADR-WS-2026-10-17-007). Signed and notarized builds are made on the owner's machine, never here.
+  # (ADR-WS-2026-10-17-007). release.yml builds the release files from tags, signed ad hoc; no certificate ever reaches
+  # GitHub (ADR-FURL-2026-11-30-001).
   push:
     branches: [develop, main]
   pull_request:

@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["AGENTS.md", "DECISIONS.md", ".agent-kit/project.json", ".agent-kit/references/decision-log.md", ".agents/mcp_config.json"]
 supersedes: []
 superseded-by:
-refs: ["owner option cards 2026-11-25: multi-repo workspace layout like Clarify + Astro 7.4 & Remotion landing page", SPEC-FURL-2026-11-25-002, ADR-FURL-2026-10-21-002, ADR-FURL-2026-11-03-002, ADR-FURL-2026-11-03-004, ADR-FURL-2026-11-13-002]
+refs: ["owner option cards 2026-11-25: multi-repo workspace layout like Clarify + Astro 7.4 & Remotion landing page", SPEC-FURL-2026-11-25-002, ADR-FURL-2026-10-21-002, ADR-FURL-2026-11-30-001, ADR-FURL-2026-11-03-004, ADR-FURL-2026-11-13-002]
 ---
 
 # NookBar lives in a multi-repo workspace alongside an independent web landing page repository

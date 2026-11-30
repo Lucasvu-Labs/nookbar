@@ -1,11 +1,11 @@
 ---
 id: ADR-FURL-2026-11-03-002
-status: accepted
+status: superseded
 date: 2026-11-03
 decision-makers: [owner]
 scope: ["*"]
 supersedes: [ADR-FURL-2026-10-21-001]
-superseded-by:
+superseded-by: ADR-FURL-2026-11-30-001
 refs: ["owner option card 2026-11-03: 'Lên macOS 26'", "owner plan approval 2026-11-03", SPEC-FURL-2026-11-03-002, ADR-FURL-2026-10-21-001]
 ---
 

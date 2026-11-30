@@ -34,8 +34,8 @@ AGK ?= $(HOME)/.agent-kit/bin/agk
 # The Xcode CI runs, which this Mac must build with too (ADR-FURL-2026-11-23-001).
 XCODE_VERSION = $(shell cat .xcode-version)
 
-.PHONY: help build release run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
-	test-one test-log-check launch-reading-check \
+.PHONY: help build release dist run run-fresh kill watch smoke snapshots measure probes probe-grants lock-check test package-test \
+	test-one test-log-check launch-reading-check release-scripts-check \
 	coverage xcode-check lint format \
 	strings strings-in-sync strings-check ai-config-check check logs logs-recent sign-check bundle-tree \
 	reset-permissions reset-data clean
@@ -44,12 +44,16 @@ help:
 	@echo "Build and check"
 	@echo "  make build              Debug build of NookBar.app with NookBarScanner (Config/Signing.xcconfig signs it)"
 	@echo "  make release            Release build: universal, Hardened Runtime, signed as Debug is (Config/Signing.xcconfig)"
+	@echo "  make dist               GitHub release files from this checkout, ad hoc: DMG and zip for arm64, x86_64 and"
+	@echo "                          universal with SHA256SUMS.txt, in build/dist (VERSION=X.Y.Z checks the version)"
 	@echo "  make test               NookBarKit tests through the NookBar scheme, as CI runs them"
 	@echo "  make xcode-check        Check that Xcode is the version .xcode-version names, the one CI runs; lint and test"
 	@echo "                          run it first"
 	@echo "  make package-test       The same tests with SwiftPM alone, one at a time as the scheme runs them"
 	@echo "  make test-one FILTER=x  Only the NookBarKit tests whose name matches x"
 	@echo "  make test-log-check     The log checks of build, test, release, test-one and package-test, on saved logs"
+	@echo "  make release-scripts-check  The release notes, the publishing step with a stand-in for gh, the Release"
+	@echo "                          workflow and the README's file names (CASES=notes publish workflow readme)"
 	@echo "  make coverage           NookBarKit tests with a coverage report per file"
 	@echo "  make lint | format      swift-format: strict lint, or format in place"
 	@echo "  make strings            Add the interface strings of the last build to the String Catalogs"
@@ -105,6 +109,14 @@ release:
 	rm -rf "$(DERIVED_DATA)/Build/Products/Release/NookBar.app/Contents/XPCServices"
 	@$(LOG_OPEN) $(XCODEBUILD) -destination 'generic/platform=macOS' -configuration Release build $(LOG_KEEP) \
 		$(LOG_WARNINGS) exit $$status
+
+# The files of a GitHub release, built from this checkout as the Release workflow builds a tag: one Release archive for
+# each of arm64, x86_64 and both, signed ad hoc whatever Config/Local.xcconfig names, each checked and packed as
+# NookBar_X.Y.Z_<arch>.dmg and .zip, with SHA256SUMS.txt, in build/dist. VERSION=X.Y.Z fails the run when the app
+# carries another version (SPEC-FURL-2026-11-30-001, ADR-FURL-2026-11-30-001).
+dist: xcode-check
+	rm -rf build/dist
+	scripts/package-release.sh --source . --out build/dist $(if $(VERSION),--version $(VERSION))
 
 test: xcode-check
 	@$(LOG_OPEN) $(XCODEBUILD) -destination '$(DESTINATION)' test $(LOG_KEEP) $(LOG_WARNINGS) exit $$status
@@ -254,6 +266,13 @@ launch-reading-check:
 # (ADR-FURL-2026-11-13-002).
 test-log-check:
 	scripts/test-log-check.sh
+
+# SPEC-FURL-2026-11-30-001: the release notes, the publishing step with a stand-in for gh, the Release workflow's
+# permissions and expressions, and the file names in the README, without building or calling GitHub; CASES picks some
+# of notes, publish, workflow and readme. Run it when those scripts, the workflow or the README's Install section
+# change. Not in make check or CI.
+release-scripts-check:
+	python3 -I scripts/check_release_scripts.py $(CASES)
 
 logs:
 	log stream --level debug --style compact --predicate '$(LOG_PREDICATE)'

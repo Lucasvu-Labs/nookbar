@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/StyleGeometry.swift", "NookBarKit/Sources/NookBarCore/PressShield.swift", "NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarWindows.swift", "NookBarKit/Sources/NookBarUI/PressShieldController.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBar/NookBarRuntime.swift", "NookBarKit/Tests/NookBarCoreTests/PressShieldTests.swift", "NookBarKit/Tests/NookBarCoreTests/HiddenFillerTests.swift"]
 supersedes: [ADR-FURL-2026-11-24-003]
 superseded-by:
-refs: ["owner option card A1 2026-11-26: Chuẩn hóa runtime cho macOS 26 (Tahoe) song song macOS 27", "owner option cards 2026-11-28: macOS 26 branches run only on macOS 26 and know Control Center by bundle ID (Chỉ bật trên macOS 26)", SPEC-NOOKBAR-2026-11-26-002, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-03-002, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-24-003, ADR-FURL-2026-11-28-001, HIDE-19, HIDE-35, STYLE-09]
+refs: ["owner option card A1 2026-11-26: Chuẩn hóa runtime cho macOS 26 (Tahoe) song song macOS 27", "owner option cards 2026-11-28: macOS 26 branches run only on macOS 26 and know Control Center by bundle ID (Chỉ bật trên macOS 26)", SPEC-NOOKBAR-2026-11-26-002, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-30-001, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-24-003, ADR-FURL-2026-11-28-001, HIDE-19, HIDE-35, STYLE-09]
 ---
 
 # On macOS 26 alone, Control Center's and SystemUIServer's windows count as the menu bar, and press shields sit above the status windows
@@ -17,7 +17,7 @@ On macOS 26 only, count Control Center's and SystemUIServer's bar-high top windo
 
 ## Context
 
-NookBar ships for macOS 26 and later (ADR-FURL-2026-11-03-002), and every measurement so far ran on macOS 27.2 on this Mac, where the Window Server draws each display's menu bar as a window of its own at the main menu level (24). Three checks rest on that window: whether the main menu bar is on screen (HIDE-19), which windows a style overlay must sit behind (STYLE-09, ADR-FURL-2026-11-10-001), and the press shield's level (ADR-FURL-2026-11-24-003, carried below).
+NookBar ships for macOS 26 and later (ADR-FURL-2026-11-30-001), and every measurement so far ran on macOS 27.2 on this Mac, where the Window Server draws each display's menu bar as a window of its own at the main menu level (24). Three checks rest on that window: whether the main menu bar is on screen (HIDE-19), which windows a style overlay must sit behind (STYLE-09, ADR-FURL-2026-11-10-001), and the press shield's level (ADR-FURL-2026-11-24-003, carried below).
 
 On 2026-11-26 the owner asked for macOS 26 to work as well (option card A1). agy's first version assumed, without a macOS 26 Mac to read, that a transparent menu bar on macOS 26 lists no such Window Server window, that Control Center and SystemUIServer show its status items in windows of their own at the status window level (25), and that a shield at 25 would then sit among them. It told those processes by their localized names, and ran its branches on macOS 27 too, where a full-screen app's Space, which hides the Window Server's bar, could then still read as a bar on screen. The review of 2026-11-28 (SPEC-FURL-2026-11-28-001) found both, and the owner chose that macOS 26 branches run only on macOS 26 and know those processes by bundle ID.
 
@@ -52,7 +52,7 @@ Since ADR-FURL-2026-11-24-002 the Hidden zone has a filler between its divider a
 - These branches on every macOS (agy's first version): on macOS 27 a full-screen app's Space hides the Window Server's bar, yet a status window there would still have counted as the bar on screen.
 - Telling Control Center and SystemUIServer by their window owner's name: macOS localizes it, and any app may take the name.
 - Status windows as the bar whatever `paints(on:)` says: a bar that hides itself or a full-screen app would still read as shown.
-- Lowering the deployment target to macOS 15: breaks ADR-FURL-2026-11-03-002.
+- Lowering the deployment target to macOS 15: breaks ADR-FURL-2026-11-30-001.
 
 ### Carried from ADR-FURL-2026-11-24-003
 

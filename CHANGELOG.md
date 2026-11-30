@@ -4,6 +4,14 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ## [Unreleased]
 
+### Added
+
+- Every GitHub release has NookBar for Apple silicon (`arm64`), Intel (`x86_64`) and both (`universal`), each as a disk image and a zip, with `SHA256SUMS.txt`, built by GitHub from the release's tag. They are signed ad hoc with the Hardened Runtime and not notarized: the first time you open a download, macOS asks you to allow NookBar in System Settings › Privacy & Security, and after each update you allow Accessibility again. (`SPEC-FURL-2026-11-30-001`, `ADR-FURL-2026-11-30-001`)
+
+### Changed
+
+- The README starts with what NookBar does and how to install it: which file fits your Mac, how to open it the first time and check a download, which permissions it asks for, how to update and uninstall it, and what to do when something goes wrong. (`SPEC-FURL-2026-11-30-001`)
+
 ## [0.3.0] - 2026-11-28
 
 A new look for Settings and the menu bar since 0.2.0: four workspaces over each one's sections, the Apple Cobalt accent, capsules that glide when a zone opens, items dragged next to the icon tucked back into Hidden, and first support for macOS 26, not yet tried on a macOS 26 Mac.
