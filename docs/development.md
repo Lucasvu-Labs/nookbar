@@ -86,6 +86,7 @@ To give an earlier tag its files, run the Release workflow by hand with that tag
 | `NookBarScanner/` | XPC service that reads other apps' menu bar items through Accessibility, outside the app |
 | `NookBarKit/` | Swift package: `NookBarCore`, `NookBarPlatform`, `NookBarUI`, `NookBarScannerInterface`, `NookBarStorage`, `NookBarScanning` (the service's reads) and their tests |
 | `Config/` | Signing settings for local builds |
+| `.github/` | `dependabot.yml`, which keeps the workflows' actions up to date, `CODEOWNERS`, the pull request template and the issue forms |
 | `.github/workflows/` | `ci.yml`, which checks every push and pull request, and `release.yml`, which builds a tag's release files with `scripts/package-release.sh`, `check-dist-app.sh`, `release_notes.py` and `publish-release.sh`, checked by `check_release_scripts.py` |
 | `scripts/` | `watch.sh`, `smoke.sh`, `snapshots.sh`, `measure.sh` with its budgets, `probes.sh`, the run lock those four share (`run-lock.sh`, checked by `check-run-lock.sh`), `check-release-bundle.sh`, and the agent config and decision checks |
 | `docs/architecture.md` | Modules, processes and the rules between them |
