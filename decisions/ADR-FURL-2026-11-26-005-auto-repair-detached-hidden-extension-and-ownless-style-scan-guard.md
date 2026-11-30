@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-26-005
 status: accepted
 date: 2026-11-26
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarCore/ControlRepair.swift", "NookBarKit/Sources/NookBarCore/StyleEvents.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBar/NookBarRuntime.swift", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarCore/ControlRepair.swift", "NookBarKit/Sources/NookBarCore/StyleEvents.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBar/NookBarRuntime.swift", "docs/architecture.md", "docs/behavior.md"]
 supersedes: []
 superseded-by:
 refs: ["owner option card 2026-11-26 21:20 A1: Sửa triệt để cả 2 lỗi", "owner option card 2026-11-28: Giữ cả hai, sửa an toàn", SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-17-004, ADR-FURL-2026-11-24-002, ADR-FURL-2026-11-25-002, HIDE-01, HIDE-23, HIDE-31, SCAN-08, STYLE-09]

@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-26-004
 status: accepted
 date: 2026-11-26
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarCore/SettingsSection.swift", "NookBarKit/Sources/NookBarUI/SettingsModel.swift", "NookBarKit/Sources/NookBarUI/SettingsWindowController.swift", "NookBarKit/Sources/NookBarUI/QuickSearchPanel.swift", "NookBarKit/Sources/NookBarUI/Snapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarCore/SettingsSection.swift", "NookBarKit/Sources/NookBarUI/SettingsModel.swift", "NookBarKit/Sources/NookBarUI/SettingsWindowController.swift", "NookBarKit/Sources/NookBarUI/QuickSearchPanel.swift", "NookBarKit/Sources/NookBarUI/Snapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md"]
 supersedes: []
 superseded-by:
 refs: ["owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-001, SPEC-FURL-2026-11-28-001, SETT-01, SETT-02, SEARCH-01, SEARCH-03, SEARCH-04, AUTO-04]

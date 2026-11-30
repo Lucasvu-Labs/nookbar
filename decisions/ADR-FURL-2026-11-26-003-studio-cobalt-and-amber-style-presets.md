@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-26-003
 status: accepted
 date: 2026-11-26
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarCore/Style.swift", "NookBarKit/Sources/NookBarCore/StyleSettings.swift", "NookBarKit/Sources/NookBarCore/StylePills.swift", "NookBarKit/Sources/NookBarCore/Profiles.swift", "NookBarKit/Sources/NookBarCore/ProfileTransfer.swift", "NookBarKit/Sources/NookBarUI/StyleOverlay.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBarKit/Sources/NookBarUI/AppearancePane.swift", "NookBarKit/Sources/NookBarUI/ProfilesController.swift", "NookBarKit/Sources/NookBarUI/ProfilesPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarCore/Style.swift", "NookBarKit/Sources/NookBarCore/StyleSettings.swift", "NookBarKit/Sources/NookBarCore/StylePills.swift", "NookBarKit/Sources/NookBarCore/Profiles.swift", "NookBarKit/Sources/NookBarCore/ProfileTransfer.swift", "NookBarKit/Sources/NookBarUI/StyleOverlay.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBarKit/Sources/NookBarUI/AppearancePane.swift", "NookBarKit/Sources/NookBarUI/ProfilesController.swift", "NookBarKit/Sources/NookBarUI/ProfilesPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md", "README.md"]
 supersedes: [ADR-FURL-2026-11-18-002]
 superseded-by:
 refs: ["owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-001, SPEC-FURL-2026-11-28-001, STYLE-06, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-18-001, STYLE-01, STYLE-02, STYLE-03, STYLE-05, STYLE-08, STYLE-09, STYLE-10, PROF-01, PROF-04]

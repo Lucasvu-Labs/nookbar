@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-26-001
 status: accepted
 date: 2026-11-26
 decision-makers: [owner]
-scope: ["NookBar/Assets.xcassets/AccentColor.colorset/Contents.json", "NookBar/Assets.xcassets/AppIcon.appiconset/**", "docs/brand/nookbar-logo.svg", "docs/brand/nookbar-icon-1024.png", "NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarPictures.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
+scope: ["NookBar/Assets.xcassets/AccentColor.colorset/Contents.json", "NookBar/Assets.xcassets/AppIcon.appiconset/**", "docs/brand/nookbar-logo.svg", "docs/brand/nookbar-icon-1024.png", "NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarPictures.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md"]
 supersedes: [ADR-FURL-2026-11-17-003]
 superseded-by:
 refs: ["owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001): rewrite the claims to match, keep the approved Studio design", SPEC-NOOKBAR-2026-11-26-001, SPEC-FURL-2026-11-28-001, HIDE-01, HIDE-07, BAR-02, SETT-01, ADR-FURL-2026-11-17-001, ADR-FURL-2026-11-25-002]

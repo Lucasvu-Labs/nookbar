@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-17-005
 status: superseded
 date: 2026-11-17
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/EventDragger.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/LengthAnimation.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarSnapshots.swift", "NookBarKit/Tests/NookBarPlatformTests/EventDraggerTests.swift", "NookBarKit/Tests/NookBarUITests/LayoutControllerTests.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarCore/Ports.swift", "NookBarKit/Sources/NookBarPlatform/EventDragger.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/LengthAnimation.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarSnapshots.swift", "NookBarKit/Tests/NookBarPlatformTests/EventDraggerTests.swift", "NookBarKit/Tests/NookBarUITests/LayoutControllerTests.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md"]
 supersedes: [ADR-FURL-2026-11-17-002]
 superseded-by: ADR-FURL-2026-11-17-007
 refs: ["owner confirmation 2026-11-17: 'thử đi em nhìn cho UX' after pass-1 drag speedup proposal", SPEC-FURL-2026-11-17-005, ADR-FURL-2026-11-17-002, ADR-FURL-2026-11-17-004, ADR-FURL-2026-11-08-003, HIDE-01, HIDE-25, HIDE-29]
