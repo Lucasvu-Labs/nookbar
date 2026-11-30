@@ -11,7 +11,9 @@
   workflow  .github/workflows/release.yml: read-only permissions but for its job, the tag checked first and passed to
             the shell only through the environment, actions pinned by SHA, and no checkout that keeps credentials;
   readme    README.md: the Install table names the files scripts/package-release.sh makes, the Macs NookBar was tried
-            on, no sentence that calls a build notarized, and the user sections before the development ones.
+            on, no sentence that calls a build notarized, and the user guide's sections in order; docs/development.md
+            keeps the development sections and docs/behavior.md the behaviour text; every relative link and picture
+            in the three files points at a file that exists.
 
 Each check prints "ok" or "not ok" with its name, and the run ends with the counts. It exits 1 when a check failed and
 2 on an unknown case. Names pick cases, all four by default:
@@ -35,6 +37,8 @@ PUBLISH = ROOT / "scripts" / "publish-release.sh"
 PACKAGE = ROOT / "scripts" / "package-release.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 README = ROOT / "README.md"
+DEVELOPMENT = ROOT / "docs" / "development.md"
+BEHAVIOR = ROOT / "docs" / "behavior.md"
 CHANGELOG = ROOT / "CHANGELOG.md"
 START = "<!-- nookbar-download:start -->"
 END = "<!-- nookbar-download:end -->"
@@ -490,26 +494,46 @@ def case_readme(tmp: Path) -> None:
         str([text[max(0, i - 40) : i + 12] for i in claims[:2]]),
     )
     check("readme: it says which Macs NookBar was tried on", TRIED in text)
-    headings = [
+    user_guide = [
         "## Features",
         "## Install",
+        "## Quick start",
         "## Update",
         "## Uninstall",
         "## Troubleshooting",
-        "## Development",
-        "### Signing local builds",
-        "### Commands",
-        "### Releasing",
-        "## Layout",
-        "## Documentation",
+        "## For developers",
+        "## License",
     ]
+    in_order(text, user_guide, "readme: README.md is the user guide, its sections in order")
+    development = DEVELOPMENT.read_text(encoding="utf-8") if DEVELOPMENT.exists() else ""
+    sections = ["## Data", "## Permissions", "## Languages", "## Signing local builds", "## Commands", "## Releasing", "## Layout"]
+    in_order(development, sections, "readme: docs/development.md keeps the development sections in order")
+    behavior = BEHAVIOR.read_text(encoding="utf-8") if BEHAVIOR.exists() else ""
+    check("readme: docs/behavior.md keeps the description of what NookBar does", "Left of its icon it keeps two zones" in behavior)
+    broken = [f"{path.name}: {target}" for path in (README, DEVELOPMENT, BEHAVIOR) for target in broken_links(path)]
+    check("readme: every relative link and picture in the three files points at a file that exists", not broken, str(broken[:5]))
+
+
+def in_order(text: str, headings: list[str], name: str) -> None:
     places = [re.search(rf"^{re.escape(heading)}$", text, re.M) for heading in headings]
     missing = [heading for heading, place in zip(headings, places) if place is None]
-    check(
-        "readme: the user sections come before the development ones, which stay",
-        not missing and all(a.start() < b.start() for a, b in zip(places, places[1:])),
-        f"missing or out of order: {missing}",
-    )
+    ordered = not missing and all(a.start() < b.start() for a, b in zip(places, places[1:]))
+    check(name, ordered, f"missing or out of order: {missing}")
+
+
+def broken_links(path: Path) -> list[str]:
+    """The relative targets of Markdown links, images and HTML src, srcset and href in path that name no file."""
+    if not path.exists():
+        return ["(the file itself)"]
+    text = path.read_text(encoding="utf-8")
+    targets = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'(?:src|srcset|href)="([^"]+)"', text)
+    broken = []
+    for target in targets:
+        if re.match(r"(https?:|mailto:|#)", target):
+            continue
+        if not (path.parent / target.split("#", 1)[0]).exists():
+            broken.append(target)
+    return broken
 
 
 CASES: dict[str, Callable[[Path], None]] = {
