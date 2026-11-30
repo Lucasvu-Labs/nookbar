@@ -17,7 +17,7 @@ Drive `fullBar`, `splitBar`, and `pills` through unified rounded capsule masks (
 
 ## Context
 
-Bartender 5/6 provides a Split Menu Bar mode (two rounded capsules around Apple/frontmost-app menus and visible status items with open wallpaper between them), floating horizontal/vertical bar insets, a Notch Blackout option for notched MacBook displays, 1-click curated style presets, and optional per-profile menu bar styles. NookBar previously offered only a full-bleed bar or per-item pills (`pills: Bool`), with no insets, notch blackout, presets, or per-profile appearance bundling.
+Modern macOS menu bar styling includes a Split Menu Bar mode (two rounded capsules around Apple/frontmost-app menus and visible status items with open wallpaper between them), floating horizontal/vertical bar insets, a Notch Blackout option for notched MacBook displays, 1-click curated style presets, and optional per-profile menu bar styles. NookBar previously offered only a full-bleed bar or per-item pills (`pills: Bool`), with no insets, notch blackout, presets, or per-profile appearance bundling.
 
 On 2026-11-18 (`SPEC-FURL-2026-11-18-002`, option cards A1–A2), the owner approved completing Menu Bar Style parity using NookBar's public-API overlay panels without modifying macOS settings (`STYLE-08`).
 
