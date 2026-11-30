@@ -1,10 +1,10 @@
 # NookBar product specification, version 1
 
-Draft of 2026-11-03. This spec says what NookBar does. Each feature is built from it in slices, and each slice has its own spec in the agent kit's plans folder that adds the checks. The draft's idea spec, kept for reading in `docs/reference/draft-2026-11/docs/specs/`, explains intent only.
+Draft of 2026-11-03. This spec says what NookBar does. Each feature is built from it in slices, and each slice has its own spec in the agent kit's plans folder that adds the checks.
 
 ## 1. Scope
 
-- **Parity with the draft.** NookBar matches the frozen draft in `docs/reference/draft-2026-11/`. That means every requirement of its matrix (HIDE, BAR, SEARCH, RULE, PROF, STYLE, AUTO) and the 23 features it built beyond the matrix, with the partial ones finished (owner, 2026-11-03).
+- **Parity with the draft.** NookBar covers the full 2026-11 draft feature set. That means every requirement of its matrix (HIDE, BAR, SEARCH, RULE, PROF, STYLE, AUTO) and the 23 features it built beyond the matrix, with the partial ones finished (owner, 2026-11-03).
 - **Last in the plan.** What the draft never built comes last:
   - Compatibility mode (HIDE-13), decided after S0;
   - the AppleScript trigger (RULE-14);

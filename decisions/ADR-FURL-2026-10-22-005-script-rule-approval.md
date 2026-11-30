@@ -21,7 +21,7 @@ Script rules come from `rules.json` in NookBar's data folder. Any process runnin
 
 ## Decision
 
-- `CommandApprovals` (FurlPlatform) signs `com.lucasvu-labs.nookbar.script-rule.v1`, a newline and the command with HMAC-SHA256 under a random 256-bit key. The key is a generic password in the login keychain (service `com.lucasvu-labs.nookbar`, account `script-rule-approval-key`), made at the first approval; checking an approval never makes one. The key stays in memory once read.
+- `CommandApprovals` (NookBarPlatform) signs `com.lucasvu-labs.nookbar.script-rule.v1`, a newline and the command with HMAC-SHA256 under a random 256-bit key. The key is a generic password in the login keychain (service `com.lucasvu-labs.nookbar`, account `script-rule-approval-key`), made at the first approval; checking an approval never makes one. The key stays in memory once read.
 - The approval lives in the rule as `ScriptCheck.approval`. A changed command, a missing or malformed approval, or a different key fails the check, which compares in constant time.
 - `RulesController` checks every script rule whenever its sources restart, before the first run. It runs nothing it cannot verify, lists unapproved rules for Settings and logs once per enabled rule.
 - Settings approves in the two places where the command is in view: Save in the rule editor, and Approve… on a rule marked Not approved, which shows the whole command first. A rule deleted while the keychain is asked is not saved back.

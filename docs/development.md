@@ -94,6 +94,5 @@ To give an earlier tag its files, run the Release workflow by hand with that tag
 | `docs/behavior.md` | Everything NookBar does, in detail |
 | `docs/images/` | The README's screenshots, cropped from `make snapshots` |
 | `docs/specs/` | The product spec (`nookbar-v1.md`): requirements, feasibility gates and slice order |
-| `docs/reference/` | The first prototype and the earlier Xcode draft, kept for reading |
 | `docs/brand/` | Logo and icon files |
 

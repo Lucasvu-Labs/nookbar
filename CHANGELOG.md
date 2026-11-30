@@ -225,7 +225,7 @@ The first release: slices 1 to 14 of the product spec, the owner's recode of 202
 
 - Settings is one resizable window with a sidebar instead of a tab, and opens at the section and size used last. (SPEC-FURL-2026-11-06-001)
 - Logs show an error by its domain and code only, never its message, which can hold a path. (SPEC-FURL-2026-11-06-001)
-- NookBar starts again from a fresh skeleton. The earlier Xcode draft, the product idea spec and the first prototype are kept in `docs/reference/` as reading material, and their features return one at a time. (ADR-FURL-2026-11-03-001)
+- NookBar starts again from a fresh skeleton, rebuilding each feature from the specification one slice at a time. (ADR-FURL-2026-11-03-001)
 - The minimum macOS is 26 instead of 14. (ADR-FURL-2026-11-03-002 supersedes ADR-FURL-2026-10-21-001)
 - The agent configuration follows clarify's: kit references, a project skill and review notes, Claude Code settings and Xcode's MCP server, checked by `make ai-config-check`; Claude Code, Antigravity and Codex load the same `AGENTS.md`. (ADR-FURL-2026-11-03-004 supersedes ADR-FURL-2026-10-29-001)
 

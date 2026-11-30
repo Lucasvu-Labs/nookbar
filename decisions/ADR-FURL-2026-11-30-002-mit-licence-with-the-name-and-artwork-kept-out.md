@@ -24,7 +24,7 @@ ADR-FURL-2026-10-21-002 bars copying third-party proprietary or copyleft code, a
 ## Decision
 
 - `LICENSE` is GitHub's MIT template (`gh api licenses/mit --jq .body`) with the year 2026 and the holder Lucasvu Labs, the name the app's About window shows. Nothing else in it changes, so GitHub recognises it as MIT.
-- The licence covers the code, tests, scripts, documentation, specs, decisions and reference material in the repository, except what the next point names.
+- The licence covers the code, tests, scripts, documentation, specs and decisions in the repository, except what the next point names.
 - It does not cover the NookBar name or its artwork: the app icon in `NookBar/Assets.xcassets/AppIcon.appiconset/` and the icon and logo files in `docs/brand/` stay all rights reserved. README › License says so beside the link to `LICENSE`, and asks a fork or a copy that is distributed to use a name and an icon of its own.
 - The README shows a licence badge that links to `LICENSE`, and CHANGELOG's `[Unreleased]` names the licence.
 - The About window's "© 2026 Lucasvu Labs. All rights reserved." is not part of this record; changing it is a change to Info.plist text and its Vietnamese translation of its own.

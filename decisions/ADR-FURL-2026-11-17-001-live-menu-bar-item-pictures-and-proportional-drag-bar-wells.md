@@ -19,7 +19,7 @@ Auto-enable `itemPictures` once Screen Recording is granted unless manually disa
 
 Owner testing on macOS 27.2 (`26B123`) surfaced two coupled UX gaps in Settings › Menu Bar:
 1. `make run` Debug sessions launch with `RecordingDragger` (`ADR-FURL-2026-11-08-003`), which disabled all item drags and dimmed chips while the explanatory notice scrolled out of sight at the top of the pane, and nested `.dropDestination` handlers on individual chips gave no insertion caret.
-2. `SecondaryBarSettings.itemPictures` stayed `false` even after Screen Recording was granted (`BAR-02`), `MenuBarPictures` baked desktop wallpaper behind icons via `SCScreenshotManager.captureImage(in:)` and skipped macOS `.system` items, and `ZoneWellsView` squished wide telemetry items (such as Sensor Monitor sensor strings) into `22×22` squares inside `38×34` tiles while rendering every macOS system item identically as a generic locked box. On 2026-11-17, the owner approved A1, A2, and A3 via option cards.
+2. `SecondaryBarSettings.itemPictures` stayed `false` even after Screen Recording was granted (`BAR-02`), `MenuBarPictures` baked desktop wallpaper behind icons via `SCScreenshotManager.captureImage(in:)` and skipped macOS `.system` items, and `ZoneWellsView` squished wide telemetry items (such as multi-sensor readout strings) into `22×22` squares inside `38×34` tiles while rendering every macOS system item identically as a generic locked box. On 2026-11-17, the owner approved A1, A2, and A3 via option cards.
 
 ## Decision
 

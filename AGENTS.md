@@ -22,7 +22,6 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - `NookBarKit`: `NookBarCore` (values, pure rules and the ports; Foundation only), `NookBarPlatform` (macOS adapters behind the ports, `NookBarLog`), `NookBarUI` (status item, menus and Settings; Core only; main actor by default), `NookBarScannerInterface` (the XPC contract), `NookBarStorage` (data files in the folder it is given; Core only), `NookBarScanning` (the service's Accessibility reads; only NookBarScanner links it). Other layers join as modules with their first code; a Core port arrives with its adapter (ADR-FURL-2026-11-06-003).
 - NookBarUI never imports NookBarPlatform (`Package.swift` stops it) and never calls system services directly; `UIBoundaryTests` scans its sources.
 - Private macOS calls (window server, private frameworks and selectors) stay behind one adapter in NookBarPlatform with a public-API fallback, each listed in the spec: any macOS release can change them. Since macOS 26 Control Center owns every status item window: never tell items apart by process, and never save a layout while items are known only by position (ADR-FURL-2026-11-28-001).
-- `docs/reference/` holds the first prototype and the 2026-11 Xcode draft: read them for intent; never build, import or copy from them (ADR-FURL-2026-10-21-002, ADR-FURL-2026-11-03-001).
 
 ## Safety
 - NookBar must never leave an item out of view: quitting removes its own items, and quitting, SIGTERM or a crash leaves every item shown.

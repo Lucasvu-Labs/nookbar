@@ -17,7 +17,7 @@ Keep NookBar.xcodeproj (Xcode 16 format, synchronized folders, shared NookBar sc
 
 ## Context
 
-ADR-WS-2026-10-22-001 set the layout of the owner's native Mac apps for furl, NookBar's earlier name, and purgr. NookBar's identity record says that workspace rules bind it only as restated in its own records or `AGENTS.md`. Since that record, clarify and switchboard added what a working day needs: a Debug build signed with a stable identity, so that macOS keeps the Accessibility and Screen Recording grants across builds (TCC follows the designated requirement, TN3127), `make check`, `make watch`, and warnings as errors. On 2026-11-03 the owner chose this setup for NookBar's fresh skeleton, with three changes to the workspace record.
+ADR-WS-2026-10-22-001 set the layout of the owner's native Mac apps for NookBar and purgr. NookBar's identity record says that workspace rules bind it only as restated in its own records or `AGENTS.md`. Since that record, clarify and switchboard added what a working day needs: a Debug build signed with a stable identity, so that macOS keeps the Accessibility and Screen Recording grants across builds (TCC follows the designated requirement, TN3127), `make check`, `make watch`, and warnings as errors. On 2026-11-03 the owner chose this setup for NookBar's fresh skeleton, with three changes to the workspace record.
 
 ## Decision
 

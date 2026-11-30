@@ -3,10 +3,10 @@ id: ADR-FURL-2026-10-22-003
 status: superseded
 date: 2026-10-22
 decision-makers: [owner]
-scope: ["FurlKit/Sources/FurlPlatform/MenuBarReader.swift", "FurlKit/Sources/FurlUI/FurlModel.swift", "FurlKit/Sources/FurlCore/MenuBarItem.swift"]
+scope: ["NookBarKit/Sources/NookBarPlatform/MenuBarReader.swift", "NookBarKit/Sources/NookBarUI/NookBarModel.swift", "NookBarKit/Sources/NookBarCore/MenuBarItem.swift"]
 supersedes: []
 superseded-by: ADR-FURL-2026-11-06-001
-refs: [docs/plans/2026-10-22-purgr-furl-port.md]
+refs: ["2026-10-22 item-identity port plan"]
 ---
 
 # NookBar finds its own items and names others without relying on the owning process, and saves a layout only when every item has a stable name
@@ -22,7 +22,7 @@ On macOS 26 Control Center owns every status item window, NookBar's included, so
 ## Decision
 
 - `StatusItemMatcher.findControls` takes NookBar's items from windows named after their autosave names, then from elements with NookBar's accessibility identifiers, then from AppKit when its three positions differ.
-- `FurlModel.start` scans again a few times shortly after launch until NookBar's items are found.
+- `NookBarModel.start` scans again a few times shortly after launch until NookBar's items are found.
 - Items Control Center hosts take the element's identifier or title as their name. `MenuBarScan.identitiesAreStable` is false while any of them has only a position, and then the active profile is not updated and new items are not moved.
 - Hiding and showing never depend on any of this: the dividers' lengths work without permissions.
 

@@ -12,7 +12,7 @@ The kit's review contract owns the procedure (the Review Packet, the lookups, th
 - The String Catalogs: new interface text has its reviewed Vietnamese translation in the same change, looked up with `bundle: .module` in `NookBarUI`.
 
 ## Two passes
-1. **Fit.** Mark each deliverable `DONE`, `CHANGED` (a deviation the owner approved), `MISSING` or `UNVERIFIED`. Then check scope (nothing unasked, nothing dropped), reuse (no new dependency, replaced type or parallel abstraction without the owner's word; nothing copied from `docs/reference/`), placement (values and ports in Core; system access in a Platform adapter; UI on Core only; wiring only in `NookBarRuntime`) and the docs.
+1. **Fit.** Mark each deliverable `DONE`, `CHANGED` (a deviation the owner approved), `MISSING` or `UNVERIFIED`. Then check scope (nothing unasked, nothing dropped), reuse (no new dependency, replaced type or parallel abstraction without the owner's word), placement (values and ports in Core; system access in a Platform adapter; UI on Core only; wiring only in `NookBarRuntime`) and the docs.
 2. **Behavior.** Trace each changed path from its input to its effect, then the ways it goes wrong:
    - a permission not granted, or lost after an ad hoc rebuild;
    - another copy of NookBar running, or starting at the same moment;
