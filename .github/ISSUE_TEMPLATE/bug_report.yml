@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in NookBar does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thanks for the report. The README's Troubleshooting section covers the first open, permissions after an
+        update and a missing icon. For a security problem, use Security › Report a vulnerability instead.
+  - type: input
+    id: version
+    attributes:
+      label: NookBar version
+      description: Settings › About shows it.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 27.2
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Your Mac
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what NookBar did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Paste what Settings › About › Copy Diagnostics copies. It names no app.
+      render: text
