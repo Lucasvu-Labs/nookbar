@@ -7,7 +7,7 @@ NookBar's identity on top of the owner's agent kit (shared policy, skills, roles
 - Repo `app/` in the `nookbar` workspace (ADR-FURL-2026-11-25-003). Decisions: `ADR-FURL-*` in `decisions/` (indexed in `DECISIONS.md`); `ADR-WS` in `../../lucasvu-labs/decisions/`.
 - Runtimes: Claude Code, Antigravity and Codex; never add `.codex/`, Copilot, Kiro or Gemini CLI files (ADR-FURL-2026-11-03-004). Cloud and remote sessions have no kit: follow this file alone and say so.
 - It works only on this Mac: no server, database, sign-in, port or deploy. Bundle IDs `com.lucasvu-labs.nookbar` and `com.lucasvu-labs.nookbar.NookBarScanner`, outside the Mac App Store, App Sandbox off.
-- Read first: `README.md`, `docs/architecture.md` and `DECISIONS.md` with the records in `decisions/`. Follow every accepted decision; to break one, stop and ask the owner. The product spec is `docs/specs/nookbar-v1.md`: parity with the 2026-11 draft, its S0 feasibility gates and the slice order; each slice spec cites its requirement IDs.
+- Read first: `docs/*.md` (development, behavior, architecture) and `DECISIONS.md` with the records in `decisions/`. Follow every accepted decision; to break one, stop and ask the owner. The product spec is `docs/specs/nookbar-v1.md`: parity with the 2026-11 draft, its S0 feasibility gates and the slice order; each slice spec cites its requirement IDs.
 
 ## Workspace rules NookBar follows
 These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004):
@@ -45,7 +45,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - Match the surrounding Swift. Ports in NookBarCore name a capability (`LanguagePreferenceStoring`, `ScannerConnecting`), adapters in NookBarPlatform say what they do (`DefaultsLanguageStore`, `ScannerClient`), and `NookBarRuntime` wires them into the UI.
 - Interface text: English in the code, looked up with `bundle: .module` in NookBarUI; the app target's own text goes to `NookBar/Localizable.xcstrings`. Run `make strings`, then give every new key a reviewed Vietnamese translation (`translated`) in the same change.
 - Log through `NookBarLog` (subsystem `com.lucasvu-labs.nookbar`); never log personal data.
-- In the same change: keep `README.md` and `docs/architecture.md` in step, record new owner decisions in `decisions/` (`agk run decision-log check --update`), and add a `## [Unreleased]` line in `CHANGELOG.md` for every change a user can see.
+- In the same change: keep `README.md` and `docs/*.md` in step, record new owner decisions in `decisions/` (`agk run decision-log check --update`), and add a `## [Unreleased]` line in `CHANGELOG.md` for every change a user can see.
 
 ## Make targets
 - Build and run: `make build`, `make release`, `make dist`, `make run`, `make run-fresh` (`LANG=vi|en`, `SECOND=1`), `make kill`, `make watch`, `make clean`.

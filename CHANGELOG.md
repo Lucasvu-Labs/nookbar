@@ -11,7 +11,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 ### Changed
 
-- The README starts with what NookBar does and how to install it: which file fits your Mac, how to open it the first time and check a download, which permissions it asks for, how to update and uninstall it, and what to do when something goes wrong. (`SPEC-FURL-2026-11-30-001`)
+- The README is a guide for people who use NookBar: what it does, with a picture of each feature, which file fits your Mac, how to open it the first time and check a download, a quick start, how to update and uninstall it, and what to do when something goes wrong. The details for developers moved to `docs/development.md`, and the full description of NookBar's behaviour to `docs/behavior.md`. (`SPEC-FURL-2026-11-30-001`)
 
 ## [0.3.0] - 2026-11-28
 
