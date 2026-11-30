@@ -3,7 +3,7 @@ id: ADR-FURL-2026-10-22-004
 status: accepted
 date: 2026-10-22
 decision-makers: [owner]
-scope: ["NookBar/FurlScripting.swift", "NookBar/FurlIntents.swift", "NookBar/NookBar.sdef", "FurlKit/Sources/FurlCore/FurlCommand.swift"]
+scope: ["NookBar/NookBarScripting.swift", "NookBar/NookBarIntents.swift", "NookBar/CommandIntents.swift", "NookBar/NookBar.sdef", "NookBarKit/Sources/NookBarCore/Commands.swift"]
 supersedes: []
 superseded-by:
 refs: ["owner option card 2026-10-22: Giữ trong app target (Khuyên dùng)", docs/plans/2026-10-22-purgr-furl-port.md]
