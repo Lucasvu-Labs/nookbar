@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-17-002
 status: superseded
 date: 2026-11-17
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarUI/LengthAnimation.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarUI/LengthAnimation.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/MenuBarPane.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md"]
 supersedes: [ADR-FURL-2026-11-16-003]
 superseded-by: ADR-FURL-2026-11-17-005
 refs: ["owner option cards A1 and A2 2026-11-17: AppKit NSDraggingSource well drags, 900 ms editQuiet, held pass 1, 450 ms close hold, LengthAnimation for arranging", SPEC-FURL-2026-11-17-002, SPEC-FURL-2026-11-16-005, HIDE-01, HIDE-02, HIDE-03, HIDE-10, HIDE-17, HIDE-20, HIDE-27, HIDE-30, HIDE-31, HIDE-32, PROF-06, BAR-03, SEARCH-07, SETT-01, STYLE-09]
