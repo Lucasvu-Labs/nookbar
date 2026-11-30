@@ -3,7 +3,7 @@ id: ADR-FURL-2026-11-17-004
 status: accepted
 date: 2026-11-17
 decision-makers: [owner]
-scope: ["NookBarKit/Sources/NookBarCore/ControlRepair.swift", "NookBarKit/Sources/NookBarCore/Arranging.swift", "NookBarKit/Sources/NookBarPlatform/DisplayScale.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarPictures.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarCapture.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/ArrangementSection.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings", "docs/architecture.md", "README.md"]
+scope: ["NookBarKit/Sources/NookBarCore/ControlRepair.swift", "NookBarKit/Sources/NookBarCore/Arranging.swift", "NookBarKit/Sources/NookBarPlatform/DisplayScale.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarPictures.swift", "NookBarKit/Sources/NookBarPlatform/MenuBarCapture.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/ArrangementSection.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings", "docs/architecture.md", "docs/behavior.md"]
 supersedes: []
 superseded-by:
 refs: [SPEC-FURL-2026-11-17-004, HIDE-01, HIDE-23, HIDE-29, BAR-02, SPEC-FURL-2026-11-16-003, SPEC-FURL-2026-11-17-001, SPEC-FURL-2026-11-17-003, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-16-003, ADR-FURL-2026-11-17-003]
