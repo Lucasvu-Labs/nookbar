@@ -3,7 +3,7 @@ id: ADR-FURL-2026-10-22-005
 status: accepted
 date: 2026-10-22
 decision-makers: [owner]
-scope: ["FurlKit/Sources/FurlPlatform/CommandApprovals.swift", "FurlKit/Sources/FurlUI/RulesController.swift", "FurlKit/Sources/FurlUI/SettingsPanes.swift", "FurlKit/Sources/FurlCore/Rules.swift", "FurlKit/Sources/FurlCore/Ports.swift"]
+scope: ["NookBarKit/Sources/NookBarPlatform/CommandApprovals.swift", "NookBarKit/Sources/NookBarCore/RuleEditing.swift", "NookBarKit/Sources/NookBarUI/RulesController.swift", "NookBarKit/Sources/NookBarUI/RulesPane.swift", "NookBarKit/Sources/NookBarCore/Rules.swift", "NookBarKit/Sources/NookBarCore/Ports.swift"]
 supersedes: []
 superseded-by:
 refs: ["owner answer 2026-10-22: Yes, add Keychain approval for Furl's shell-command rules now", "Furl rewrite code review, finding 11", "https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains"]

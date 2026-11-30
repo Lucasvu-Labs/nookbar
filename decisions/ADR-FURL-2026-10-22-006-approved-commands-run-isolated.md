@@ -3,7 +3,7 @@ id: ADR-FURL-2026-10-22-006
 status: accepted
 date: 2026-10-22
 decision-makers: [owner]
-scope: ["FurlKit/Sources/FurlPlatform/SystemServices.swift", "FurlKit/Sources/FurlUI/RulesController.swift", "FurlKit/Sources/FurlUI/SettingsPanes.swift", "FurlKit/Sources/FurlCore/Rules.swift"]
+scope: ["NookBarKit/Sources/NookBarCore/ShellLaunch.swift", "NookBarKit/Sources/NookBarPlatform/ShellCommandRunner.swift", "NookBarKit/Sources/NookBarUI/RulesController.swift", "NookBarKit/Sources/NookBarUI/RuleEditor.swift", "NookBarKit/Sources/NookBarUI/RulesPane.swift", "NookBarKit/Sources/NookBarCore/Rules.swift", "NookBarKit/Sources/NookBarCore/RuleEditing.swift"]
 supersedes: []
 superseded-by:
 refs: ["owner answer 2026-10-22: Accept ADR-FURL-2026-10-22-006 as written.", "Furl delta code review 2026-10-22, findings 1 and 2", "ADR-FURL-2026-10-22-005"]
