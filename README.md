@@ -10,6 +10,7 @@ Choose which menu bar items always show, which wait in a secondary bar and which
   <img src="https://img.shields.io/badge/macOS-26%2B-0071E3" alt="macOS 26 or later">
   <img src="https://img.shields.io/badge/Apple%20silicon%20%7C%20Intel-universal-555555" alt="Apple silicon and Intel">
   <a href="https://github.com/lucasvu1302/nookbar/actions/workflows/ci.yml"><img src="https://github.com/lucasvu1302/nookbar/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555555" alt="MIT License"></a>
 </p>
 
 <p align="center">
@@ -235,3 +236,9 @@ To give an earlier tag its files, run the Release workflow by hand with that tag
 - [Architecture](docs/architecture.md)
 - [Decisions](DECISIONS.md)
 - [Changelog](CHANGELOG.md)
+
+## License
+
+NookBar's code and documentation are available under the [MIT License](LICENSE), © 2026 Lucasvu Labs.
+
+The licence covers neither the NookBar name nor its artwork: the app icon in `NookBar/Assets.xcassets/AppIcon.appiconset/` and the icon and logo files in `docs/brand/` are © 2026 Lucasvu Labs, all rights reserved. A fork or a copy that you distribute needs a name and an icon of its own ([ADR-FURL-2026-11-30-002](decisions/ADR-FURL-2026-11-30-002-mit-licence-with-the-name-and-artwork-kept-out.md)).
