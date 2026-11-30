@@ -210,6 +210,7 @@ make run
 
 - [Developing NookBar](docs/development.md): what you need, every `make` command, signing local builds and how releases are made.
 - [How NookBar behaves](docs/behavior.md): everything NookBar does, in detail.
+- [Contributing](CONTRIBUTING.md): how to report a bug, suggest a feature or send a pull request, and the [Code of Conduct](CODE_OF_CONDUCT.md).
 - [Architecture](docs/architecture.md) · [Decisions](DECISIONS.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## License
