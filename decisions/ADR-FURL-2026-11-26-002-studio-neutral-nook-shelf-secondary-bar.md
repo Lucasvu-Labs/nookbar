@@ -38,7 +38,7 @@ Render SecondaryBarPanel items 1:1 (<= 220 x 26 pt) on neutral glass with 16 pt 
 
 ## Rejected alternatives
 
-- Retaining an indigo glass tint on default `macOSLook` bars: perpetuates the Bartender Bar visual association rejected by the owner.
+- Retaining an indigo glass tint on default `macOSLook` bars: perpetuates the legacy indigo bar look rejected by the owner.
 
 ## Confirmation
 
