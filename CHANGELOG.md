@@ -7,6 +7,7 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 ### Added
 
 - Every GitHub release has NookBar for Apple silicon (`arm64`), Intel (`x86_64`) and both (`universal`), each as a disk image and a zip, with `SHA256SUMS.txt`, built by GitHub from the release's tag. They are signed ad hoc with the Hardened Runtime and not notarized: the first time you open a download, macOS asks you to allow NookBar in System Settings › Privacy & Security, and after each update you allow Accessibility again. (`SPEC-FURL-2026-11-30-001`, `ADR-FURL-2026-11-30-001`)
+- NookBar's code and documentation are available under the MIT License, © 2026 Lucasvu Labs. The licence leaves out the NookBar name, the app icon and the logos, so a copy that you distribute needs a name and an icon of its own. (`ADR-FURL-2026-11-30-002`)
 
 ### Changed
 
