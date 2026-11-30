@@ -11,9 +11,9 @@
 # build runs, it stops with exit 2 and names it before it opens anything, the preflight copy included, since that copy
 # would take the probes' items for its own. It counts processes named NookBar (pgrep -x matches the last part of
 # argv[0]), so a build, codesign or a shell that only names NookBar's path does not stop it.
-# It measures only when the Debug build has Accessibility and Screen Recording, and the
-# main display's menu bar is on screen with another app's item on it (a full-screen video hides it), naming every
-# condition that is missing. It opens the Debug build through Launch Services, so that macOS checks
+# It measures only when the Debug build has Accessibility and Screen Recording and the main display's menu bar is on
+# screen with another app's item on it (a full-screen video hides it), naming every condition that is missing. It opens
+# the Debug build through Launch Services, so that macOS checks
 # NookBar's own permissions rather than this terminal's, and checks that NookBar's defaults are as they were and that no
 # Debug copy is left running.
 #   make probes
@@ -105,7 +105,6 @@ if [[ "$SELECTION" == guard ]]; then
 fi
 
 missing=()
-# Conflicting menu bar managers must be quit while probes measure
 rm -f "$OUT/preflight.json"
 launch -NookBarProbePreflightOnly YES
 [[ -s "$OUT/preflight.json" ]] || {

@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/Rules.swift", "NookBarKit/Sources/NookBarCore/RuleEngine.swift", "NookBarKit/Sources/NookBarCore/RevealLeases.swift", "NookBarKit/Sources/NookBarCore/Backup.swift", "NookBarKit/Sources/NookBarPlatform/BluetoothDevices.swift", "NookBarKit/Sources/NookBarPlatform/WiFiNetwork.swift", "NookBarKit/Sources/NookBarPlatform/RuleEnvironmentSources.swift", "NookBarKit/Sources/NookBarUI/RulesController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarController.swift", "NookBarKit/Sources/NookBarUI/QuickSearchPanel.swift", "NookBarKit/Sources/NookBarUI/AdvancedPane.swift", "NookBar/NookBarRuntime.swift"]
 supersedes: []
 superseded-by:
-refs: ["owner option-card approval 2026-11-18: Recommended A1-A2 (menu-bar-utility Parity Slice 3/3)", SPEC-FURL-2026-11-18-003, ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-09-002, HIDE-06, RULE-01, RULE-09, RULE-11, PERM-01, SETT-04]
+refs: ["owner option-card approval 2026-11-18: Recommended A1-A2 (Menu Bar Parity Slice 3/3)", SPEC-FURL-2026-11-18-003, ADR-FURL-2026-10-22-005, ADR-FURL-2026-10-22-006, ADR-FURL-2026-11-07-001, ADR-FURL-2026-11-09-002, HIDE-06, RULE-01, RULE-09, RULE-11, PERM-01, SETT-04]
 ---
 
 # Drive stateful rule auto-revert, crowded-bar overflow, and HMAC-stripped full configuration backups without polling or synthetic drags
@@ -17,7 +17,7 @@ Track `revertsWhenEnded` holds per rule in `RuleEngine.step`/`RevealLeases`, rou
 
 ## Context
 
-Completing Third-party menu bar managers parity (`SPEC-FURL-2026-11-18-003`) required stateful "while condition holds -> auto-revert" rules (`revertsWhenEnded`), five additional triggers (`wifiDisconnected`, `wifiNotMatching`, `bluetoothDisconnected`, `displayConnected`, `systemAppearance`), crowded-bar rule overflow to `Secondary Bar` (`HIDE-06`), `QuickSearchPanel` Liquid Glass (`NSGlassEffectView`), profile duplication, and single-file full configuration backup/restore (`NookBarBackup`). Naive designs risk polling idle environment state, dropping shared leases (`RULE-09`), overwriting machine `PermissionHistory` (`PERM-01`), or carrying command approvals across files (`ADR-FURL-2026-10-22-005`).
+Completing public-API menu bar manager parity (`SPEC-FURL-2026-11-18-003`) required stateful "while condition holds -> auto-revert" rules (`revertsWhenEnded`), five additional triggers (`wifiDisconnected`, `wifiNotMatching`, `bluetoothDisconnected`, `displayConnected`, `systemAppearance`), crowded-bar rule overflow to `Secondary Bar` (`HIDE-06`), `QuickSearchPanel` Liquid Glass (`NSGlassEffectView`), profile duplication, and single-file full configuration backup/restore (`NookBarBackup`). Naive designs risk polling idle environment state, dropping shared leases (`RULE-09`), overwriting machine `PermissionHistory` (`PERM-01`), or carrying command approvals across files (`ADR-FURL-2026-10-22-005`).
 
 ## Decision
 

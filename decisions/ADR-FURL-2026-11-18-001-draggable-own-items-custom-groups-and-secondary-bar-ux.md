@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/ItemIdentity.swift", "NookBarKit/Sources/NookBarCore/Arranging.swift", "NookBarKit/Sources/NookBarCore/ArrangementDrop.swift", "NookBarKit/Sources/NookBarCore/ArrangementPlanner.swift", "NookBarKit/Sources/NookBarCore/ItemDrag.swift", "NookBarKit/Sources/NookBarCore/ProfileRules.swift", "NookBarKit/Sources/NookBarCore/OwnItems.swift", "NookBarKit/Sources/NookBarCore/SecondaryBar.swift", "NookBarKit/Sources/NookBarCore/PointerReveal.swift", "NookBarKit/Sources/NookBarUI/OwnItemsController.swift", "NookBarKit/Sources/NookBarUI/PointerRevealController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/ZoneWells.swift", "NookBarKit/Sources/NookBarUI/ZoneWellsView.swift", "NookBarKit/Sources/NookBarUI/StatusItemController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPanel.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPane.swift", "NookBar/NookBarRuntime.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "README.md"]
 supersedes: []
 superseded-by:
-refs: ["owner option-card approval 2026-11-18: Recommended A1-A3 (Public-API Third-party menu bar managers parity roadmap, per-Profile own-item placement)", SPEC-FURL-2026-11-18-001, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-001, ADR-FURL-2026-11-17-006, ADR-FURL-2026-11-17-007, HIDE-01, HIDE-03, HIDE-32, BAR-04, BAR-05, BAR-06, BAR-07, BAR-11, BAR-14, BAR-16, PROF-01]
+refs: ["owner option-card approval 2026-11-18: Recommended A1-A3 (Public-API menu bar manager parity roadmap, per-Profile own-item placement)", SPEC-FURL-2026-11-18-001, ADR-FURL-2026-11-08-003, ADR-FURL-2026-11-09-001, ADR-FURL-2026-11-17-006, ADR-FURL-2026-11-17-007, HIDE-01, HIDE-03, HIDE-32, BAR-04, BAR-05, BAR-06, BAR-07, BAR-11, BAR-14, BAR-16, PROF-01]
 ---
 
 # Arrange user spacers, groups, and widgets per profile via ItemIdentity.arrangementKey, run hidden own items internally, and support horizontal menu-bar swipes
@@ -17,9 +17,9 @@ Key user spacers, groups, and enabled widgets in `Arrangement` via `ItemKey.ownI
 
 ## Context
 
-Third-party menu bar managers lets users drag spacers, custom item groups, and action widgets directly inside zone strips per profile, style spacers (`8...80 pt` with visual dividers), customize group icons/labels/hover/member order, filter or expand `Always Hidden` inline inside the Secondary Bar, right-click chips or the menu bar icon for quick actions, and swipe horizontally with two fingers on the menu bar. Previously, NookBar treated `.own` items as non-planner elements that users could only move manually via `⌘`-drag on the real menu bar, capped spacers at four presets (`8/16/24/32 pt`), fixed group symbols to `square.stack`, and ignored horizontal `scrollingDeltaX`.
+Full-featured macOS menu bar managers let users drag spacers, custom item groups, and action widgets directly inside zone strips per profile, style spacers (`8...80 pt` with visual dividers), customize group icons/labels/hover/member order, filter or expand `Always Hidden` inline inside the Secondary Bar, right-click chips or the menu bar icon for quick actions, and swipe horizontally with two fingers on the menu bar. Previously, NookBar treated `.own` items as non-planner elements that users could only move manually via `⌘`-drag on the real menu bar, capped spacers at four presets (`8/16/24/32 pt`), fixed group symbols to `square.stack`, and ignored horizontal `scrollingDeltaX`.
 
-On 2026-11-18 (`SPEC-FURL-2026-11-18-001`, option cards A1–A3), the owner approved completing public-API menu-bar-utility parity across a 3-slice roadmap and storing own-item zone/slot positions per `Profile`.
+On 2026-11-18 (`SPEC-FURL-2026-11-18-001`, option cards A1–A3), the owner approved completing public-API menu bar manager parity across a 3-slice roadmap and storing own-item zone/slot positions per `Profile`.
 
 ## Decision
 

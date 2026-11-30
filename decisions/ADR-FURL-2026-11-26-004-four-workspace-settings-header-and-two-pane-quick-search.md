@@ -17,7 +17,7 @@ Map SettingsSection raw values into four top workspaces (studio, look, automatio
 
 ## Context
 
-NookBar's previous `680 × 460` Settings window used an 11-row left `NavigationSplitView` sidebar and `QuickSearchPanel` used a single-column `560 pt` list—two structural patterns shared closely with older menu bar utilities. In `SPEC-NOOKBAR-2026-11-26-001`, the owner selected `Nook Studio Workspace`: a 4-workspace top header + sub-section pill bar in Settings and a 2-pane Raycast/Spotlight-inspired `QuickSearchPanel` with a live right-hand Inspector card, while preserving 100% compatibility for persisted `SettingsSection` keys and `nookbar://settings?section=` deep links.
+NookBar's previous `680 × 460` Settings window used an 11-row left `NavigationSplitView` sidebar and `QuickSearchPanel` used a single-column `560 pt` list—generic utility layouts that lacked contextual hierarchy. In `SPEC-NOOKBAR-2026-11-26-001`, the owner selected `Nook Studio Workspace`: a 4-workspace top header + sub-section pill bar in Settings and a 2-pane Raycast/Spotlight-inspired `QuickSearchPanel` with a live right-hand Inspector card, while preserving 100% compatibility for persisted `SettingsSection` keys and `nookbar://settings?section=` deep links.
 
 ## Decision
 
