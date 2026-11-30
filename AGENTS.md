@@ -48,7 +48,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 - In the same change: keep `README.md` and `docs/architecture.md` in step, record new owner decisions in `decisions/` (`agk run decision-log check --update`), and add a `## [Unreleased]` line in `CHANGELOG.md` for every change a user can see.
 
 ## Make targets
-- Build and run: `make build`, `make release`, `make run`, `make run-fresh` (`LANG=vi|en`, `SECOND=1`), `make kill`, `make watch`, `make clean`.
+- Build and run: `make build`, `make release`, `make dist`, `make run`, `make run-fresh` (`LANG=vi|en`, `SECOND=1`), `make kill`, `make watch`, `make clean`.
 - Checks: `make test`, `make package-test`, `make test-one FILTER=x`, `make coverage`, `make lint`, `make format`, `make strings`, `make strings-in-sync`, `make strings-check`, `make ai-config-check`, `make smoke`, `make snapshots`, `make measure` (budgets in `scripts/measure-budgets.txt`) and `make lock-check`, neither in CI. `make check` = `lint` + `test` + `strings-check` + `ai-config-check`.
 - Debugging: `make logs`, `make logs-recent` (`LAST=2h`), `make sign-check` (`CONFIG=Release`), `make bundle-tree`, `make probes` (`PROBE=G1,G2`). The owner's only: `make probe-grants`, `make reset-permissions`, `make reset-data`.
 
@@ -64,7 +64,7 @@ These lucasvu-labs rules bind NookBar as restated here (ADR-FURL-2026-11-03-004)
 See the interface yourself: `make snapshots` draws each window state as `build/snapshots/<lang>/<name>.png` with a `<name>.txt` and writes the menus as text, in English and Vietnamese. Read the PNGs, and the `.txt` for labels a PNG leaves out (Liquid Glass controls). A new window, pane or state gets its picture in `NookBar/NookBarSnapshots.swift` and its files in `scripts/snapshots.sh`. Ask the owner only for what no command can show, such as granting a permission.
 
 ## Git
-- Commit, push, branch, tag, merge or release only on the owner's word, every release again. Commit subjects follow Conventional Commits.
+- Commit, push, branch, tag, merge or release only on the owner's word, every release again. A pushed tag publishes its release files. Commit subjects follow Conventional Commits.
 - No `Co-Authored-By` trailer and no "Generated with" footer.
 
 ## Review, budget and reports
